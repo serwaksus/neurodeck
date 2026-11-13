@@ -28,6 +28,7 @@ const extractFn = (name) => extractBlock('function ' + name + '(');
 
 // Собирает изолированный скоуп: вырезанные объявления + стабы, возвращает результат body.
 function buildIn({ decls = [], stubs = {}, body }) {
+    stubs = Object.assign({ ndT: (a) => a, ndC3On: () => false }, stubs); // режим наследия (nd_c3=0): тексты и логика 2.0
     const src = decls.join('\n') + '\nreturn (' + body + ');';
     const keys = Object.keys(stubs);
     return new Function(...keys, src)(...keys.map((k) => stubs[k]));

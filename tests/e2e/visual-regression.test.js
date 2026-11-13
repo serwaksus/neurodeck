@@ -97,6 +97,7 @@ test('hero treasury screenshot matches baseline', async ({ page }) => {
 
 test('strongholds top screenshot matches baseline', async ({ page }) => {
   // Шапка карты: доход/содержание, kingdom path (переполнение!), сезон-чип, квест-доска.
+  await require('./legacy-mode.cjs')(page); // карта «Твердынь 2.0» есть только в служебном режиме nd_c3=0 (3.5 Э1)
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(DETERMINISTIC_INIT);
   await page.clock.setFixedTime(new Date('2026-09-15T10:00:00Z'));

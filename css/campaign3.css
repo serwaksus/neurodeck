@@ -113,3 +113,43 @@
 
 .c3-node .c3-done-ob { opacity: 0.55; }
 .c3-node.is-fog .c3-dot { display: none; }
+
+/* ===== «Королевство» (геймплей 3.5 Э1): одна игра вместо двух. Класс nd-kingdom ставит c3-loader.js; в служебном режиме nd_c3=0 его нет. ===== */
+html.nd-kingdom #strongholdsRoot, html.nd-kingdom #siegePill { display: none !important; }
+html.nd-kingdom #toast .t-body { white-space: pre-line; }
+.c3-facs > summary { min-height: 40px; padding: var(--sp-2) var(--sp-3); }
+.c3-facs .c3-note, .c3-facs .c3-log { padding: 0 var(--sp-3) var(--sp-2); }
+.c3-foot { display: flex; justify-content: center; margin-top: var(--sp-2); }
+.c3-foot .demo-btn { min-height: 44px; }
+
+.c3-intro { margin-bottom: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--ac-reward); border-radius: var(--r-md); background: color-mix(in srgb, var(--ac-reward) 9%, var(--s1)); }
+.c3-intro-t { margin-bottom: var(--sp-1); font-family: var(--font-display); font-size: var(--t-lg); color: var(--gold-bright); letter-spacing: 1px; }
+.c3-intro-b { font-size: var(--t-sm); color: var(--tx-1); line-height: 1.45; }
+.c3-intro-l { margin: var(--sp-2) 0; padding-left: var(--sp-4); font-size: var(--t-sm); color: var(--tx-2); line-height: 1.45; }
+.c3-intro .demo-btn { width: 100%; min-height: 44px; }
+
+.c3-boss { margin-bottom: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--ac-threat); border-radius: var(--r-md); background: color-mix(in srgb, var(--ac-threat) 8%, var(--s1)); }
+.c3-boss-h { margin-bottom: var(--sp-1); font-family: var(--font-display); font-size: var(--t-md); color: var(--gold-bright); letter-spacing: 1px; }
+.c3-boss .c3-dline { font-size: var(--t-sm); color: var(--tx-2); }
+.c3-bphs { margin: var(--sp-2) 0; padding: 0; list-style: none; font-size: var(--t-sm); color: var(--tx-3); }
+.c3-bph { padding: 2px 0; }
+.c3-bph.is-now { color: var(--tx-1); }
+.c3-bph.is-done { color: var(--ac-success); }
+.c3-quests { margin-bottom: var(--sp-3); }
+
+/* число непотраченных ходов на кнопке вкладки и строка ходов на «Колоде» */
+.c3-badge { display: inline-block; min-width: 18px; height: 18px; margin-left: var(--sp-1); padding: 0 5px; font-size: var(--t-xs); font-weight: bold; line-height: 18px; letter-spacing: 0; text-align: center; color: var(--s0); background: var(--ac-reward); border-radius: var(--r-pill); vertical-align: middle; }
+.bnav-btn .c3-badge { position: absolute; top: 2px; left: 50%; margin-left: 8px; }
+.c3-moves { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); font-size: var(--t-sm); color: var(--tx-2); background: var(--s1); border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.c3-moves b { color: var(--gold-bright); }
+
+/* «Летопись Твердынь» — лист только для просмотра */
+.c3-sheet { position: fixed; inset: 0; z-index: 400; display: flex; align-items: flex-end; justify-content: center; padding: var(--sp-3); background: color-mix(in srgb, var(--s0) 88%, transparent); }
+.c3-sheet-card { width: 100%; max-width: 560px; max-height: 86vh; overflow-y: auto; padding: var(--sp-4); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--border-hi); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
+.c3-sheet-h { font-family: var(--font-display); font-size: var(--t-lg); color: var(--gold-bright); letter-spacing: 1px; }
+.c3-sheet-h2 { margin-top: var(--sp-3); font-size: var(--t-sm); color: var(--tx-1); }
+.c3-sheet-sub { margin: var(--sp-1) 0 var(--sp-2); font-size: var(--t-xs); color: var(--tx-3); line-height: 1.4; }
+.c3-sheet .c3-flist { padding: 0; }
+.c3-sheet-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-3); }
+.c3-sheet-foot .demo-btn { min-height: 44px; min-width: 120px; }
+@media (min-width: 720px) { .c3-sheet { align-items: center; } }

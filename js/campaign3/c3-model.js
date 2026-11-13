@@ -62,7 +62,7 @@
             own += ch; gar.push(n.gar);
         });
         var s = {
-            v: 6, day: String(dayKey), wk: 0, idle: 0, bc: 0, stk: zeros(4), dc: zeros(4), ob: zeros(4), obb: zeros(4), cyc: 0, mp: 1, tasksToday: 0, deedsToday: 0,
+            v: 7, gd: 0, bk: 0, day: String(dayKey), wk: 0, idle: 0, bc: 0, stk: zeros(4), dc: zeros(4), ob: zeros(4), obb: zeros(4), cyc: 0, mp: 1, tasksToday: 0, deedsToday: 0,
             ap: zeros(4), apDay: zeros(4), apWeek: zeros(4),
             pend: { s: zeros(4), h: zeros(4), o: zeros(4) }, // срывы закрываемых суток ПО СФЕРАМ из хуков Ф0 — ждут dayEnd
             res: { g: C.START_GOLD, st: 0, kn: 0, wl: 0, in: 0 },
@@ -173,6 +173,31 @@
         s.res[D.RES_KEY[sphere]] += 1;
         addXp(s, h, amount);
         return { gained: amount, hero: h, sphere: sphere, comeback: comeback };
+    }
+    // ---------- единая казна («Королевство», 3.5 Э1) ----------
+    // Золото из дел и квестов идёт в казну кампании, но не больше DEED_GOLD_CAP_DAY в сутки (gd — зачислено сегодня, обнуляется в dayEnd).
+    // Основной доход — города, шахты и добыча; ОД эта функция не трогает (инвариант C4).
+    function deedGoldLeft(s) { return Math.max(0, C.DEED_GOLD_CAP_DAY - (s.gd || 0)); }
+    function addDeedGold(s, n) {
+        n = Math.floor(Number(n));
+        if (!(n > 0)) return 0;
+        var add = Math.min(n, deedGoldLeft(s));
+        if (add <= 0) return 0;
+        s.res.g += add; s.gd = (s.gd || 0) + add;
+        return add;
+    }
+    function spendGold(s, n) { // штраф за пропуск, призрак задачи, проваленная цель, переролл события: из казны, не ниже 0
+        n = Math.floor(Number(n));
+        if (!(n > 0)) return 0;
+        var take = Math.min(s.res.g, n);
+        s.res.g -= take;
+        return take;
+    }
+    // Ключи вызова Поверенных Тьмы: взятый оплот фракции или Цитадель дают ключ (до 5 за карту), начало вызова нового босса тратит один.
+    function bossKeyUse(s) {
+        if (!((s.bk || 0) > 0)) return { ok: false, reason: 'nokey' };
+        s.bk--;
+        return { ok: true, left: s.bk };
     }
     function addXp(s, h, n) {
         var hero = s.heroes[h];
@@ -318,6 +343,7 @@
                 if (!Array.isArray(s.lib)) s.lib = [0, 0, 0, 0];
                 s.lib[lt] = s.day;
             }
+            if (id === LAIR || (pf >= 0 && id === FAC[pf].bastion)) s.bk = Math.min(C.BOSS_KEYS_MAX, (s.bk || 0) + 1); // логово пало — ключ вызова Поверенного Тьмы
             if (id === LAIR) {
                 if (allLairsFallen(s)) { s.done = true; pushLog(s, 'Победа! «' + n.name + '» пала — все логова взяты, карта пройдена'); }
                 else pushLog(s, '«' + n.name + '» пала; осталось логов: ' + lairsLeft(s) + '. Победа — когда падут все пять');
@@ -433,7 +459,7 @@
         for (var m = 0; m < 4; m++) if (s.own.charAt(D.MINES[m]) === '1') s.res[D.RES_KEY[SPHERES[m]]] += C.MINE_DAY;
         for (var q = 0; q < 4; q++) s.stk[q] = s.apDay[q] > 0 ? Math.min(99, s.stk[q] + 1) : 0; // дней подряд с делами сферы (святилища)
         for (var w = 0; w < 4; w++) if (s.stk[w] === C.WEAKEN_STREAK && !s.fac[w].dead) pushLog(s, 'Серия ' + C.WEAKEN_STREAK + ' дней дел «' + D.SPHERE_NAME[SPHERES[w]] + '»: «' + FAC[w].name + '» ослаблена на ' + Math.round(C.WEAKEN_STREAK_PCT * 100) + '%'); // ровно 7 — событие пересечения; повторится только после обрыва и новой серии
-        s.apDay = zeros(4); s.tasksToday = 0; s.deedsToday = 0; s.dc = zeros(4);
+        s.apDay = zeros(4); s.tasksToday = 0; s.deedsToday = 0; s.dc = zeros(4); s.gd = 0;
         for (var o = 0; o < 4; o++) if (s.ob[o] === 1) { s.ob[o] = 0; s.obb[o] = 0; } // непринятый за сутки челлендж обелиска сгорает; взятая награда (2) остаётся
         s.day = String(nextDay);
         delete s.eot; // «Закончить ход» живёт до смены суток; новый день — новый ход
@@ -490,6 +516,7 @@
     function newMap(s) {
         var n = newState(s.day, carryLegacy(s));
         n.cyc = s.done ? (s.cyc || 0) + 1 : (s.cyc || 0); n.mp = (s.mp || 1) + 1;
+        n.bk = s.bk || 0; n.gd = s.gd || 0; // ключи вызова переносятся; дневной потолок золота из дел новой картой не сбрасывается
         pushLog(n, 'Карта ' + n.mp + (n.cyc > s.cyc ? ': пороки сильнее на ' + Math.round(C.CYC_K * 100 * n.cyc) + '%' : ': новый сезон'));
         return n;
     }
@@ -733,7 +760,7 @@
         obeliskAt: obeliskAt, obeliskLeft: obeliskLeft, obeliskActivate: obeliskActivate, obeliskClaim: obeliskClaim, pushLog: pushLog, markSeen: markSeen,
         hall: hall, townOwned: townOwned, townsOwned: townsOwned, facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp,
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
-        rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed,
+        rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,
         shortestPath: shortestPath, route: route, travel: travel,
         tacticPower: tacticPower, skillBonus: skillBonus, offerTactics: offerTactics, forecast: forecast, engage: engage,
         townAt: townAt, hire: hire, hireGold: hireGold, resNeed: resNeed, dwellingCost: dwellingCost, buildDwelling: buildDwelling, hallCost: hallCost, buyHall: buyHall,

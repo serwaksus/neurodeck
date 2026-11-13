@@ -89,6 +89,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await require('../tests/e2e/legacy-mode.cjs')(ctx); // «Твердыни 2.0» — в служебном режиме nd_c3=0 (3.5 Э1: по умолчанию игра — «Королевство»)
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => pageErrors.push('PAGEERROR: ' + e.message));
     pg.on('console', (m) => { if (m.type() === 'error') pageErrors.push('CONSOLE: ' + m.text()); });

@@ -224,6 +224,7 @@ async function nodePhase() {
   try {
     b = await chromium.launch();
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await require('../tests/e2e/legacy-mode.cjs')(ctx); // «Твердыни 2.0» — в служебном режиме nd_c3=0 (3.5 Э1: по умолчанию игра — «Королевство»)
     pg = await ctx.newPage(); // общий контекст: вкладки (B12) должны видеть общий localStorage
     pg._ctx = ctx;
   } catch (e) {

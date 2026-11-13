@@ -63,7 +63,7 @@ test('флаг включён: панель с 4 вкладками героев
     const s = await c3(page);
     expect(s.ap).toEqual([2, 1, 1, 3]);
     expect([s.res.st, s.res.kn, s.res.wl, s.res.in]).toEqual([1, 1, 1, 1]);
-    await expect(page.locator('.c3-tab').nth(3).locator('.c3-tabap')).toHaveText('3 ОД');
+    await expect(page.locator('.c3-tab').nth(3).locator('.c3-tabap')).toHaveText('3 хода');
 });
 
 test('повторная отметка той же карточки не даёт ОД (связка с Ф0.6)', async ({ page }) => {
@@ -194,15 +194,16 @@ test('сутки закрываются: срывы идут фракциям С
     expect(s.day).toBe(await page.evaluate(() => getMSKDayKey()));
     expect(s.fac.map((f) => f.sh[f.sh.length - 1])).toEqual([1, 1, 1, 0]); // Тело, Разум, Дух; Связи без карточек
     expect(s.ap).toEqual([1, 1, 1, 1]);
-    expect(s.res.g).toBeGreaterThanOrEqual(40 + 40);
+    expect(s.res.g).toBeGreaterThanOrEqual(40 - 3 + 4 * 8); // старт 40, штраф за 3 молчания — из той же казны (3.5 Э1), доход 4 городов по 8
 });
 
 test('панель фракций: 4 фракции, перемирие и лазарет переключаются, лазарет требует подтверждения', async ({ page }) => {
     await boot(page, true);
     await openStrongholds(page);
-    await page.click('.c3-facs:not(.c3-legacy) > summary');
-    await expect(page.locator('.c3-facs:not(.c3-legacy) .c3-frow')).toHaveCount(4);
-    await expect(page.locator('.c3-facs:not(.c3-legacy)')).toHaveAttribute('open', '');
+    await page.click('.c3-facs[data-k="fac"] > summary');
+    await expect(page.locator('.c3-facs[data-k="fac"] .c3-frow')).toHaveCount(4);
+    await expect(page.locator('.c3-facs[data-k="fac"]')).toHaveAttribute('open', '');
+    await page.click('.c3-facs[data-k="rest"] > summary'); // 3.5 Э1: лазарет — в свёрнутом блоке «Отдых и лазарет»
     await page.click('[data-c3="truce"][data-f="2"]');
     expect((await c3(page)).fac[2].truce).toBe(1);
     await expect(page.locator('[data-c3="truce"][data-f="0"]')).toBeDisabled(); // одновременно один обет
@@ -217,7 +218,8 @@ test('панель фракций: 4 фракции, перемирие и ла�
     await page.waitForTimeout(300);
     expect((await c3(page)).lz.on).toBe(1);
     await expect(page.locator('[data-c3="truce"][data-f="1"]')).toBeDisabled(); // в лазарете обет недоступен
-    await expect(page.locator('.c3-facs:not(.c3-legacy)')).toHaveAttribute('open', ''); // панель не схлопывается от действий
+    await expect(page.locator('.c3-facs[data-k="fac"]')).toHaveAttribute('open', ''); // панель не схлопывается от действий
+    await expect(page.locator('.c3-facs[data-k="rest"]')).toHaveAttribute('open', '');
 });
 
 test('ход фракций: после недели со срывами Лень занимает узел, панель и карта показывают её власть; сейв хранит владельца', async ({ page }) => {
@@ -310,13 +312,17 @@ test('ленивая загрузка: при nd_c3=0 модули c3 не за�
     expect(urls2).toEqual(['c3-loader.js', 'campaign3.css', 'c3-data.js', 'c3-model.js', 'c3-runtime.js', 'campaign3.js']);
 });
 
-test('тумблер беты в «Синхронизации»: включает флаг и перезапускает; панель появляется', async ({ page }) => {
+test('тумблера беты в «Синхронизации» больше нет (3.5 Э1): режим наследия включается только служебным ?c3=0 и снимается ?c3=1', async ({ page }) => {
     await boot(page, false);
     await page.evaluate(() => openSyncModal());
-    await expect(page.locator('#c3ToggleBtn')).toContainText('Включить');
-    await Promise.all([page.waitForNavigation(), page.click('#c3ToggleBtn')]);
+    await expect(page.locator('#syncModal')).toHaveClass(/show/);
+    await expect(page.locator('#c3ToggleBtn, #c3Section, [data-action="toggle-c3"]')).toHaveCount(0);
+    await expect(page.locator('#syncModal')).not.toContainText('Кампания 3.0');
+    await page.goto('/?c3=1');
+    await page.waitForSelector('.app-wrap');
     expect(await page.evaluate(() => localStorage.getItem('nd_c3'))).toBe('1');
     await page.waitForFunction(() => window.renderCampaign3 && window.NDC3, null, { timeout: 8000 });
+    await page.waitForTimeout(800);
     await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((m) => m.classList.remove('show')); });
     await openStrongholds(page);
     await expect(page.locator('#c3Root .c3')).toBeVisible();
@@ -357,9 +363,14 @@ test('наследие твердынь 2.0: при создании карты 
     const s = await c3(page);
     expect(s.lg).toBeTruthy(); expect(s.lg.hall).toEqual([1, 1, 0, 0]); expect(s.lg.g).toBe(200 + 300);
     expect(s.res.g).toBe(40 + 500); expect(s.towns[0].hall).toBe(1);
-    await expect(page.locator('.c3-legacy')).toContainText('Наследие твердынь 2.0');
-    await page.click('.c3-legacy > summary');
-    await expect(page.locator('.c3-legacy')).toContainText('+500');
+    // 3.5 Э1: панель «Наследие» переехала в лист «Летопись Твердынь»; игрок из 2.0 один раз видит карточку «Новая кампания»
+    expect(s.nw).toBe(1);
+    await expect(page.locator('.c3-intro')).toContainText('заслуги прежней игры перешли бонусами наследия');
+    await expect(page.locator('.c3-legacy')).toHaveCount(0);
+    await page.click('[data-c3="chron"]');
+    await expect(page.locator('#c3Chronicle')).toContainText('Что перешло в Королевство');
+    await expect(page.locator('#c3Chronicle')).toContainText('+500');
+    await expect(page.locator('#c3Chronicle')).toContainText('10/20');
 });
 
 test('обелиск: принять испытание, сделать 2 реальных дела сферы, забрать награду — один раз за карту', async ({ page }) => {
@@ -397,5 +408,5 @@ test('новая карта: после победы появляется кно
     const s = await c3(page);
     expect(s.mp).toBe(2); expect(s.cyc).toBe(1); expect(s.done).toBe(false); expect(s.wk).toBe(0);
     expect(s.res.g).toBe(40 + 200); expect(s.towns[0].hall).toBe(1);
-    await expect(page.locator('.c3-week')).toContainText('карта 2 (+15%)');
+    await expect(page.locator('.c3-head')).toContainText('Карта 2 (+15%)');
 });

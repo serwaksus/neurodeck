@@ -17,7 +17,9 @@
 //  C13 каждая следующая карта сложнее (монотонно), но проходима;
 //  C12 наследие твердынь 2.0 ускоряет умеренно (не раньше 5-й недели);
 //  C11 тактики ускоряют карту умеренно (не позже, чем без них, и не более чем на 4 недели);
-//  C10 фракции отвечают на срывы СВОЕЙ сферы: без дел Духа Уныние занимает заметно больше узлов остальных.
+//  C10 фракции отвечают на срывы СВОЕЙ сферы: без дел Духа Уныние занимает заметно больше узлов остальных;
+//  C14 единая казна (3.5 Э1): золото из дел и квестов ≤ 10 в день на каждом дне каждого прогона, без дел — 0.
+// Бот получает золото из дел: +1 за каждое сделанное дело, а в день с ≥ 3 делами добирает до потолка (верхняя оценка наград квестов).
 // Выход 1 при провале любого гейта.
 // ============================================================
 const path = require('path');
@@ -134,23 +136,29 @@ function run(p, seed, opts) {
   const rng = M.mulberry32(seed * 7919 + Math.round(p * 100));
   const s = M.newState(dayKey(0), opts.legacy ? M.legacyFromV14(opts.legacy) : null);
   if (opts.cyc) s.cyc = opts.cyc;
-  const out = { doneWeek: null, maxActions: 0, apGained: [0, 0, 0, 0], maxFar: [0, 0, 0, 0], falls: 0, takes: 0 };
+  const out = { doneWeek: null, maxActions: 0, apGained: [0, 0, 0, 0], maxFar: [0, 0, 0, 0], falls: 0, takes: 0, deedGold: 0, deedGoldMaxDay: 0, deedGoldAsked: 0, deedGoldAskedMaxDay: 0 };
+  // золото из дел меряется по фактическому приросту казны, а не по счётчику модели — гейт C14 независим от gd
+  const credit = (n) => { const before = s.res.g; M.addDeedGold(s, n); return s.res.g - before; };
   for (let i = 0; i < DAYS; i++) {
     const missedBy = [0, 0, 0, 0], overdue = [0, 0, 0, 0];
+    let deeds = 0, goldDay = 0, askedDay = 0;
     if (opts.noDeeds !== true) {
       SPH.forEach((sp, k) => {
         if (opts.skipSphere === sp) { missedBy[k] += CARDS[sp]; return; }
         for (let c = 0; c < CARDS[sp]; c++) {
-          if (rng() < p) { const r = M.applyDeed(s, { kind: 'habit', sphere: sp, rank: 'B' }); out.apGained[k] += r.gained; }
+          if (rng() < p) { const r = M.applyDeed(s, { kind: 'habit', sphere: sp, rank: 'B' }); out.apGained[k] += r.gained; deeds++; askedDay += 1; goldDay += credit(1); }
           else missedBy[k]++;
         }
       });
       for (let t = 0; t < TASKS_PER_DAY; t++) {
         const k = Math.floor(rng() * 4), sp = SPH[k];
-        if (rng() < p && opts.skipSphere !== sp) { const r = M.applyDeed(s, { kind: 'task', sphere: sp }); out.apGained[k] += r.gained; }
+        if (rng() < p && opts.skipSphere !== sp) { const r = M.applyDeed(s, { kind: 'task', sphere: sp }); out.apGained[k] += r.gained; deeds++; askedDay += 1; goldDay += credit(1); }
         else if (rng() < 0.3) overdue[k]++;
       }
+      if (deeds >= 3) { askedDay += D.C.DEED_GOLD_CAP_DAY; goldDay += credit(D.C.DEED_GOLD_CAP_DAY); } // квесты и цель дня: верхняя оценка — до потолка
     }
+    out.deedGold += goldDay; out.deedGoldMaxDay = Math.max(out.deedGoldMaxDay, goldDay);
+    out.deedGoldAsked += askedDay; out.deedGoldAskedMaxDay = Math.max(out.deedGoldAskedMaxDay, askedDay);
     const a = opts.noDeeds === true ? 0 : bot(s);
     out.maxActions = Math.max(out.maxActions, a);
     for (let h = 0; h < 4; h++) { const far = M.shortestPath(D.TOWNS[h], s.heroes[h].node); out.maxFar[h] = Math.max(out.maxFar[h], far ? far.cost : 0); }
@@ -222,6 +230,12 @@ gate('C12', legWeeks >= 5 && legWeeks <= med(0.7), 'наследие: медиа
 const cycMed = (c) => SEEDS.map((seed) => { const r = run(0.7, seed, { cyc: c }); return r.doneWeek === null ? Infinity : r.doneWeek; }).sort((a, b) => a - b)[1];
 const c0 = cycMed(0), c1 = cycMed(1), c3 = cycMed(3);
 gate('C13', c0 <= c1 && c1 <= c3 && c3 <= 26, 'сложность карт: медиана победы при 70 % — карта 1: ' + c0 + ', 2: ' + c1 + ', 4: ' + c3 + ' нед. (монотонно, ≤ 26)');
+
+// C14: единая казна — золото из дел и квестов ≤ 10 в день на каждом дне каждого прогона (при том, что бот просит больше), без дел — 0
+const allRuns = PROFILES.flatMap((p) => res[p]);
+const goldMaxDay = Math.max(...allRuns.map((r) => r.deedGoldMaxDay)), askedMaxDay = Math.max(...allRuns.map((r) => r.deedGoldAskedMaxDay));
+gate('C14', goldMaxDay <= D.C.DEED_GOLD_CAP_DAY && askedMaxDay > D.C.DEED_GOLD_CAP_DAY && allRuns.every((r) => r.deedGold <= r.deedGoldAsked) && dead.deedGold === 0 && dead.deedGoldAsked === 0,
+  'золото из дел ≤ ' + D.C.DEED_GOLD_CAP_DAY + ' в день: максимум за день ' + goldMaxDay + ' при запросе до ' + askedMaxDay + ' (' + allRuns.length + ' прогонов × ' + DAYS + ' дн.); без дел — ' + dead.deedGold);
 
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

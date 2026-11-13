@@ -64,8 +64,8 @@ test('schedulerTick: режим sunday — только воскресенье',
     assert.equal(calls.filter((c) => c.method === 'sendMessage').length, 0, 'в понедельник тишина');
     await bot.schedulerTick(SUN_2131);
     const sent = calls.filter((c) => c.method === 'sendMessage');
-    assert.equal(sent.length, 1, 'в воскресенье напоминание об осаде');
-    assert.ok(sent[0].body.text.includes('осада'), 'текст про осаду');
+    assert.equal(sent.length, 1, 'в воскресенье напоминание перед ходом пороков');
+    assert.ok(sent[0].body.text.includes('ходят пороки'), 'текст про ход пороков в понедельник (3.5 Э1: осады 2.0 больше нет)');
     assert.equal(readChats()['777'].lastFire, '2026-9-20', 'lastFire персистится');
 });
 

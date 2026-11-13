@@ -150,7 +150,6 @@ case 'copy-share-link': copyShareLink(); break;
 case 'share-link': shareLinkNative(); break;
 case 'download-sync-file': downloadSyncFile(); break;
 case 'undo-import': ndUndoImport(); break;
-case 'toggle-c3': ndToggleC3(); break; // кампания 3.0: бета-тумблер
 case 'choose-sync-file': document.getElementById('syncFileInput').click(); break;
 case 'export-json': exportJson(); break;
 case 'export-metrics': exportMetrics(); break; // A2
@@ -886,9 +885,9 @@ function applySilentMisses(dayKey) {
     ndC3Pend('onSilentMisses', ndSilentBySphere(dayKey)); // кампания 3.0: молчание сферы = тень её фракции
     var n = ndSilentMisses(dayKey);
     if (n <= 0) return 0;
-    siege.wkSkips = (siege.wkSkips || 0) + n;
-    HERO.gold = Math.max(0, (HERO.gold || 0) - n);
-    showToast('🌫 Молчание — тоже пропуск', n + ' ' + (n === 1 ? 'дело' : 'дел') + ' без отметки: −' + n + ' 💰 и гнев +' + n + '. Честная отметка ✕ стоит вдвое меньше гнева.', 'blood');
+    if (!ndC3On()) siege.wkSkips = (siege.wkSkips || 0) + n;
+    ndGold(-n);
+    showToast('🌫 Молчание — тоже пропуск', n + ' ' + (n === 1 ? 'дело' : 'дел') + ' без отметки: −' + n + ' 💰 и ' + ndT('гнев +' + n + '. Честная отметка ✕ стоит вдвое меньше гнева.', 'miss'), 'blood');
     return n;
 }
 var MASTERY_MIN = 5; // Ф0.3
@@ -906,7 +905,7 @@ var oathBreak = bloodOath && bloodOath.status === 'active' && bloodOath.cardId =
  screenShake(6, 300);
  sfxFail(); haptic('error');
  HERO.dailySkips++;
- siege.wkHonest = (siege.wkHonest || 0) + 1; // Ф0.1: честный пропуск весит половину молчаливого (см. wkSkipWrath)
+ if (!ndC3On()) siege.wkHonest = (siege.wkHonest || 0) + 1; // Ф0.1: честный пропуск весит половину молчаливого (см. wkSkipWrath)
  if (window.NDC3 && NDC3.enabled()) NDC3.onHonestSkip(card.stat); // кампания 3.0: 0.5 тени фракции сферы дела
  if ((HERO.streakShields || 0) > 0) {
 showToast('🛡 Стрик сохранён щитом!', 'Осталось щитов: ' + HERO.streakShields, 'save');
@@ -917,9 +916,9 @@ card.streak = 0; renderCards();
 HERO.streakShields--;
 showToast('🛡 Щит стрика!', 'Щит поглотил пропуск. Осталось щитов: ' + HERO.streakShields, 'save');
 } else {
-HERO.gold = Math.max(0, (HERO.gold || 0) - 1);
+ndGold(-1);
 }
-showToast('💢 Пропуск', '«' + card.name + '» — стрик сброшен, −1 💰', 'blood', (!oathBreak && (HERO.gold || 0) >= 1) ? { label: '↩ Отменить (−1💰)', fn: function() { undoSkip(id, undo); } } : null); // #89: undo пропуска, клятву не отменяем
+showToast('💢 Пропуск', '«' + card.name + '» — стрик сброшен, −1 💰', 'blood', (!oathBreak && ndGoldNow() >= 1) ? { label: '↩ Отменить (−1💰)', fn: function() { undoSkip(id, undo); } } : null); // #89: undo пропуска, клятву не отменяем
  updateHeroUI();
  renderDashboard();
  renderStatsView();
@@ -929,11 +928,11 @@ showToast('💢 Пропуск', '«' + card.name + '» — стрик сбро�
 function undoSkip(id, undo) { // #89: восстановить прогресс/стрик, пошлина −1💰
 var card = findCard(id);
 if (!card) return;
-HERO.gold = Math.max(0, undo.gold - 1);
+if (!ndC3On()) HERO.gold = Math.max(0, undo.gold - 1); else if (undo.shields > 0) ndGold(-1); // «Королевство»: пошлина из казны
 card.streak = undo.streak;
 card.lastFailDay = null;
 HERO.dailySkips = Math.max(0, (HERO.dailySkips || 0) - 1);
-siege.wkHonest = Math.max(0, (siege.wkHonest || 0) - 1);
+if (!ndC3On()) siege.wkHonest = Math.max(0, (siege.wkHonest || 0) - 1);
 if (window.NDC3 && NDC3.enabled()) NDC3.onUndoSkip(card.stat); // кампания 3.0: отменённый честный пропуск не даёт тень фракции
 HERO.streakShields = undo.shields;
 showToast('↩ Отменено', '«' + card.name + '» — стрик восстановлен, пошлина −1 💰', 'save');
@@ -1068,13 +1067,13 @@ const ringCirc = 2 * Math.PI * ringR;
 document.getElementById('ringFill').setAttribute('stroke-dasharray', ringCirc);
 document.getElementById('ringFill').setAttribute('stroke-dashoffset', ringCirc * (1 - HERO.xp / HERO.xpToNext));
 var goldEl = document.getElementById('heroGoldVal');
-if (goldEl) goldEl.textContent = (HERO.gold || 0).toLocaleString('ru');
+if (goldEl) goldEl.textContent = ndGoldNow().toLocaleString('ru');
 var _gchip = document.getElementById('goldChipVal');
 if (_gchip) {
     var _prevGold = parseInt(String(_gchip.textContent).replace(/[^\d-]/g, ''), 10) || 0;
-    animateNumber(_gchip, HERO.gold || 0, 500);
+    animateNumber(_gchip, ndGoldNow(), 500);
     var _gchipBox = document.getElementById('goldChip');
-    if (_gchipBox && (HERO.gold || 0) > _prevGold) { // DS2.0: вспышка при приходе золота
+    if (_gchipBox && ndGoldNow() > _prevGold) { // DS2.0: вспышка при приходе золота
         _gchipBox.classList.remove('gain'); void _gchipBox.offsetWidth; _gchipBox.classList.add('gain');
     }
 }
@@ -1386,7 +1385,7 @@ sd.id = 'bpShards';
 bpHead.appendChild(sd);
 }
 var shardEl = document.getElementById('bpShards');
-if (shardEl) shardEl.textContent = '💰 ' + (HERO.gold || 0);
+if (shardEl) shardEl.textContent = '💰 ' + ndGoldNow();
 filtered.forEach(item => {
 const rc = getRankColorInfo(item.rank);
 const cell = document.createElement('div');
@@ -2910,8 +2909,9 @@ function dqProgress(counter, n) {
 function goldGain(n, src) {
     n = Math.round(Number(n)) || 0;
     if (n <= 0) return;
+    if (ndC3On()) ndGold(n); else { // «Королевство»: в казну кампании, потолок дня — в модели
     n = Math.round(n * doctrineCrownMult()); // Г1-2: корона +10% ко ВСЕМУ золоту
-    HERO.gold = (HERO.gold || 0) + n;
+    HERO.gold = (HERO.gold || 0) + n; }
     dqProgress('gold', n);
     checkDailyGoldGoal();
     bossProgressTick(); // Г2-1: gold-фазы боссов
@@ -2934,7 +2934,7 @@ function checkDailyGoldGoal() { // #71: однократный бонус за �
     if (_df.goal) return;
     try { if (localStorage.getItem('nd_dailgoaldone_' + tk)) return; localStorage.setItem('nd_dailgoaldone_' + tk, '1'); } catch (e) {}
     _df.goal = true;
-    HERO.gold = (HERO.gold || 0) + 10; // напрямую: goldGain зациклил бы проверку
+    ndGold(10); // напрямую: goldGain зациклил бы проверку
     showToast('🎯 Цель дня!', 'Заработано ' + p + ' 💰 (цель ' + goal + '): +10 💰 бонус', 'crit');
     sfxGoalComplete(); haptic('success');
     renderDashboard();
@@ -3859,6 +3859,7 @@ function applyKingdomAtmosphere(n) { // визуал-план фаза 4: чем
 function updateStrongholdProgress() {
 var n = capturedCount();
 applyKingdomAtmosphere(n);
+if (ndC3On()) return; // шапку рисует ui/campaign3.js
 var el = document.getElementById('progressVal');
 if (el) el.textContent = n + '/' + STRONGHOLDS.length;
 var chip = document.getElementById('seasonChip');
@@ -4653,7 +4654,7 @@ var t = findTask(id);
 if (!t || t.status !== 'active') return;
 if (t.name.indexOf('🔥 Восстание:') === 0) {
   var _ok = revoltResolvable(t);
-  if (!_ok) { showToast('🔥 Мятеж ещё бушует', 'Восстанови ≥2 постройки в мятежной провинции — тогда штраф снимут.', 'blood'); sfxError(); return; }
+  if (!_ok && !ndC3On()) { showToast('🔥 Мятеж ещё бушует', 'Восстанови ≥2 постройки в мятежной провинции — тогда штраф снимут.', 'blood'); sfxError(); return; }
 }
 t.status = 'done'; t.doneAt = Date.now();
 if (window.NDC3 && NDC3.enabled() && t.name.indexOf('🔥 Восстание:') !== 0) NDC3.onDeed({ kind: 'task', sphere: t.sphere }); // кампания 3.0: ОД герою сферы задачи
@@ -4725,14 +4726,14 @@ showToast('👻 Призрак ушёл', '«' + t.name + '» растворил
 }
 });
 TASKS = TASKS.filter(function(t) { return t.status !== 'gone' && t.status !== 'chest_open'; });
-if (newGhosts > 0) siege.wkTaskFails = (siege.wkTaskFails || 0) + newGhosts;
+if (newGhosts > 0 && !ndC3On()) siege.wkTaskFails = (siege.wkTaskFails || 0) + newGhosts;
 if (newGhosts > 0) ndC3Pend('onTaskOverdue', [ghostSph.body, ghostSph.mind, ghostSph.spirit, ghostSph.ties]); // кампания 3.0: просрочка = тень фракции сферы задачи
 if (ghostFree) return { ghostNights: 0, free: true }; // «Духи дремлют»: переходы и уходы работают, списаний нет
 var ghostNights = 0;
 TASKS.forEach(function(t) { if (t.status === 'ghost') ghostNights++; });
 if (ghostNights > 0) {
 var p = Math.min(5, ghostNights); // кап 5💰/ночь — анти-спираль (BALANCE круг 7)
-HERO.gold = Math.max(0, (HERO.gold || 0) - p);
+ndGold(-p);
 showToast('👻 Призраки ночью', '−' + p + ' 💰 (' + ghostNights + ' ' + pluralRu(ghostNights, 'призрак', 'призрака', 'призраков') + ' · кап 5)', 'blood');
 }
 if (changed || newGhosts > 0 || ghostNights > 0) { renderTasks(); renderDashboard(); updateHeroUI(); saveSoon(); }
@@ -5094,7 +5095,7 @@ function showReturnScreen() {
     var gapDays = Math.floor(gapMs / 86400000);
     if (gapDays < 1) return;
     HERO.lastSessionAt = now;
-    var phaseLabel = '💰 Казна: ' + (HERO.gold || 0) + ' · 🏰 Твердыни: ' + capturedCount() + '/20';
+    var phaseLabel = ndT('💰 Казна: ' + (HERO.gold || 0) + ' · 🏰 Твердыни: ' + capturedCount() + '/20', 'ret');
     var todayKey = getMSKDayKey();
     var doneToday = FORGED.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
     var oathInfo = bloodOath && bloodOath.status === 'active' ? '🩸 Клятва: ' + bloodOath.streak + '/' + bloodOath.requiredDays + ' дней' : '🩸 Клятва: не активна';
@@ -5122,7 +5123,7 @@ function showReturnScreen() {
         '<div>📈 <b>Процент выполнений за неделю:</b> ' + completionRate + '</div>' +
         '<div style="text-align:center; margin-top:12px; color:var(--text-dim); font-size:11px;">С возвращением. Подземелье ждало.</div>' +
         '<div style="text-align:center; margin-top:14px;"><button class="demo-btn primary" data-action="return-go-deck" style="width:100%;">⚔ План на 5 минут: одна карточка</button></div>' +
-        '<div style="text-align:center; margin-top:6px; font-size:10px; color:var(--text-dim);">Потом: задачи → налоги Твердынь. Фронт ждёт.</div>' +
+        '<div style="text-align:center; margin-top:6px; font-size:10px; color:var(--text-dim);">' + ndT('Потом: задачи → налоги Твердынь. Фронт ждёт.', 'ret2') + '</div>' +
         '</div>';
     var modal = document.getElementById('returnModal');
     if (modal) {
@@ -5151,8 +5152,8 @@ function toggleHelp(e) {
                 '✅ За ранг-ап: карточка растёт, +1 очко атрибута, +1 к побегу',
                 '⚠️ За пропуск: −1 💰 и стрик сбрасывается',
                 '🔥 Стрик: каждый день делает карточку сильнее (макс ×2)',
-                '💰 Золото трать на Твердыни: постройки и наём армии',
-                '🏰 Каждая захваченная твердыня платит золото каждый день'
+                ndT('💰 Золото трать на Твердыни: постройки и наём армии', 'h1'),
+                ndT('🏰 Каждая захваченная твердыня платит золото каждый день', 'h2')
             ],
             { color: '#fbbf24', rect: r }
         );
@@ -5176,7 +5177,7 @@ function toggleHelp(e) {
                 '✅ За ранг-ап: +1 очко атрибута, +1 к побегу',
                 '⚠️ За пропуск: −1 💰 и стрик сбрасывается',
                 '🔥 Стрик: каждый день делает карточку сильнее (макс ×2)',
-                '💰 Золото — крепи Твердыни. 🏰 Налог платят ежедневно.'
+                ndT('💰 Золото — крепи Твердыни. 🏰 Налог платят ежедневно.', 'h3')
             ],
             null
         );
@@ -5265,7 +5266,7 @@ function renderDashboard() {
     if (_tot && HERO.totem && !HERO.totem.rechoose) html += '<div class="dash-line"><span class="dash-chip" title="' + esc(_tot.tip) + '">' + _tot.icon + ' ' + esc(_tot.name) + '</span></div>';
     var _docs = activeDoctrineList(); // Г1-2: чип активных доктрин
     if (_docs.length) html += '<div class="dash-line">' + _docs.map(function(d) { return '<span class="dash-chip" title="' + esc(d.tip) + '">' + d.icon + ' ' + esc(d.name) + '</span>'; }).join(' ') + '</div>';
-    var _wf = weatherForecastChips(); // G1: погода как решение — эффект виден ДО решения
+    var _wf = ndC3On() ? '' : weatherForecastChips(); // G1: погода как решение — эффект виден ДО решения
     if (_wf) html += '<div class="dash-line">' + _wf + '</div>';
     var pom = activePomodoro();
     if (pom) { // #65: помодоро — чип-обратный отсчёт
@@ -5286,8 +5287,8 @@ function renderDashboardBeginner() {
     var remaining = FORGED.length - doneToday;
     var openTasks = TASKS.filter(function(t) { return t.status === 'active'; }).length;
     return '<div class="dash-begin">' +
-        '<div class="dash-begin-head">⚔ УРОВЕНЬ ' + Math.max(1, HERO.level) + ' · 💰 ' + (HERO.gold || 0) + '</div>' +
-        '<div>⛏ Выполняй карточки — золото крепит Твердыни.</div>' +
+        '<div class="dash-begin-head">⚔ УРОВЕНЬ ' + Math.max(1, HERO.level) + ' · 💰 ' + ndGoldNow() + '</div>' +
+        '<div>⛏ Выполняй карточки — ' + ndT('золото крепит Твердыни.', 'beg') + '</div>' +
         '<div class="dash-begin-row">📖 Сегодня сделано: <b>' + doneToday + '</b> из\u00A0<b>' + FORGED.length + '</b> · осталось\u00A0<b>' + remaining + '</b>' + (openTasks > 0 ? '\u00A0· 📋 задач в\u00A0работе:\u00A0<b class="info">' + openTasks + '</b>' : '') + '</div>' +
         '<div class="dash-begin-hint">✅ За выполнение: <b class="ok">+15 XP · +1 💰 · +1 очко атрибута</b></div>' +
         '<div class="dash-begin-hint">⚠️ За пропуск: <b class="bad">−1 💰</b> и стрик сбросится</div>' +
@@ -5310,14 +5311,14 @@ function renderDashboardVeteran() {
     var ic = function(n) { return '<svg class="icn" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; };
     var ghosts = countGhostTasks();
     return '<div class="dash-stats">' +
-        '<button class="dash-stat treasury-chip" data-action="treasury-info" title="Разбивка казны">' + ic('gold') + '<span>Казна</span><b class="gold">' + (HERO.gold || 0) + '</b></button>' +
-        '<div class="dash-stat" title="Захвачено твердынь, доход в день">' + ic('strongholds') + '<span>Твердыни</span><b>' + capturedCount() + '/20</b><em class="up">+' + revenue + ' 💰/день</em></div>' +
+        '<button class="dash-stat treasury-chip" data-action="treasury-info" title="Разбивка казны">' + ic('gold') + '<span>Казна</span><b class="gold">' + ndGoldNow() + '</b></button>' +
+        ndT('<div class="dash-stat" title="Захвачено твердынь, доход в день">' + ic('strongholds') + '<span>Твердыни</span><b>' + capturedCount() + '/20</b><em class="up">+' + revenue + ' 💰/день</em></div>', 'tile') +
         '<div class="dash-stat" title="Карточек выполнено сегодня">' + ic('check') + '<span>Сегодня</span><b>' + doneToday + '/' + FORGED.length + '</b>' + (remaining > 0 ? '<em>осталось ' + remaining + '</em>' : '') + '</div>' +
         (openTasks > 0 ? '<div class="dash-stat" title="Задач в работе">' + ic('quests') + '<span>Задач</span><b class="info">' + openTasks + '</b></div>' : '') +
         '<div class="dash-stat' + (ghosts > 0 ? ' warn' : '') + '" title="Призраки просроченных задач">' + ic('ghost') + '<span>Призраков</span><b>' + ghosts + '</b></div>' +
         '<div class="dash-stat" title="Максимальный стрик среди карточек">' + ic('flame') + '<span>Стрик</span><b>' + maxStreak + '</b><em>дн.</em></div>' +
         '</div>' +
-        '<div class="dash-note">' + toNext + comboInfo + oathProgress + '</div>';
+        '<div class="dash-note">' + ndT(toNext) + comboInfo + oathProgress + '</div>';
 }
 
 // ===== Today Loop 2.0 (фаза 1 AAA-плана): приоритет дня =====
@@ -5369,7 +5370,7 @@ function renderTodayPriority() {
         }
         if (!pick || !pick.card) {
             return '<div class="today today-done"><div class="today-kicker">ПРИОРИТЕТ ДНЯ</div><div class="today-line ok">' + ic('check') + ' День закрыт: все ' + FORGED.length + ' карточек выполнены!</div>' +
-                '<div class="today-foot">Загляни в Твердыни — там ждут налоги и осады.</div></div>';
+                '<div class="today-foot">' + ndT('Загляни в Твердыни — там ждут налоги и осады.', 'foot') + '</div></div>';
         }
         var c = pick.card;
         var st = STATS[c.stat] || STATS.str;
@@ -5384,7 +5385,7 @@ function renderTodayPriority() {
             '<span class="today-sub">' + esc(st.name || '') + ' · ' + rank + '</span>' +
             (atRisk ? '<span class="today-risk" title="Стрик сгорит при пропуске">🔥 ' + c.streak + ' дн. — под угрозой</span>' : '') + '</div></div>';
         html += '<button class="card-complete-btn today-cta" data-action="complete-card" data-id="' + c.id + '">' + ic('sword') + ' Выполнить</button>';
-        html += '<div class="today-foot">Сегодня <b>' + pick.doneToday + '/' + pick.total + '</b> · ' + reward + todayKingdomLine(strongholds, (typeof daysToSiegeNow === 'function') ? daysToSiegeNow() : -1) + '</div>';
+        html += '<div class="today-foot">Сегодня <b>' + pick.doneToday + '/' + pick.total + '</b> · ' + reward + (ndC3On() ? '' : todayKingdomLine(strongholds, (typeof daysToSiegeNow === 'function') ? daysToSiegeNow() : -1)) + '</div>';
         html += '</div>';
         return html;
     } catch (e) { return ''; } // панель не должна ронять дашборд
@@ -5603,11 +5604,11 @@ function closeWeeklyReportModal() { document.getElementById('weeklyReportModal')
 
 function buildDailyEvents() { // C3: smith/ghostfree удалены (квази-мёртвые: no-op 99%/85%, qa-chaos/qa-economy) — пул: 3 базовых + 2 тёмных
     return [
-        { id: 'caravan', icon: '🐎', name: 'Караван', text: 'Торговцы из-за гор: +' + Math.max(20, capturedCount() * 15) + ' 💰 мгновенно!' },
-        { id: 'market', icon: '🏪', name: 'Ярмарка', text: 'Налоги твердынь ×1.5 сегодня!' },
+        { id: 'caravan', icon: '🐎', name: 'Караван', text: ndT('Торговцы из-за гор: +' + Math.max(20, capturedCount() * 15) + ' 💰 мгновенно!', 'ev1') },
+        { id: 'market', icon: '🏪', name: 'Ярмарка', text: ndT('Налоги твердынь ×1.5 сегодня!', 'ev2') },
         { id: 'quiet', icon: '🌙', name: 'Тихий день', text: 'Ничего не произошло. Но золото капает.' },
-        { id: 'bloodmoon', icon: '🌘', name: 'Кровавая луна', text: 'Налоги ×0.5, но опыт карточек ×2. Ночь безумия!' }, // #41: тёмная ветка — строго в конец (пины chaos-харнеса)
-        { id: 'wanderer', icon: '🧙', name: 'Странник', text: 'Старец оставил дары: +1 🛡 и +30 💰.' }
+        { id: 'bloodmoon', icon: '🌘', name: 'Кровавая луна', text: ndT('Налоги ×0.5, но опыт карточек ×2. Ночь безумия!', 'ev4') }, // #41: тёмная ветка — строго в конец (пины chaos-харнеса)
+        { id: 'wanderer', icon: '🧙', name: 'Странник', text: ndT('Старец оставил дары: +1 🛡 и +30 💰.', 'ev5') }
     ];
 }
 function rollDailyEvent() { // #41: базовые 3 — по индексам 0-2 (пины chaos-харнеса 0/0.4/0.8/0.99), тёмные — в окне (0.8, 0.985)
@@ -5621,8 +5622,8 @@ function rerollDailyEvent() { // #48: переролл события дня, 1/
     var tk = getMSKDayKey();
     var _rf = dayFlags(); var _rls = false; try { _rls = localStorage.getItem('neurodeck_reroll_day') === tk; } catch (e) {}
     if (_rf.reroll || _rls) { showToast('🎲 Реролл уже был', 'Один переролл события в день', 'blood'); return; }
-    if ((HERO.gold || 0) < 50) { showToast('💰 Мало золота', 'Переролл события: 50 💰', 'blood'); sfxError(); return; }
-    HERO.gold -= 50;
+    if (ndGoldNow() < 50) { showToast('💰 Мало золота', 'Переролл события: 50 💰', 'blood'); sfxError(); return; }
+    ndGold(-50);
     var pool = buildDailyEvents().filter(function(x) { return x.id !== dailyEvent.id; });
     dailyEvent = pool[Math.floor(Math.random() * pool.length)];
     _rf.reroll = true; try { localStorage.setItem('neurodeck_reroll_day', tk); } catch (e) {}
@@ -5648,6 +5649,7 @@ function showTreasuryBreakdown() { // #45: та же математика, чт�
     showToast('💰 Разбивка казны', 'База ' + strongholdTaxPerDay() + ' 💰/день · Пути +' + trade + '% · Венцы +' + crown + '% · Трон +' + th + '%' + (_synPct > 0 ? ' · Синергии +' + _synPct + '%' : '') + (_wEffs.length ? ' · 🌫 ' + _wEffs.join(', ') : ''), 'save');
 }
 function checkDailyReset() {
+var _k = ndC3On(); // «Королевство»: 2.0 стоит
 const todayKey = getMSKDayKey();
 const yesterdayKey = getMSKDayKey(Date.now() - 86400000);
 if (lastDayReset !== todayKey) {
@@ -5662,19 +5664,20 @@ var _isBackfill = gapDays > 1;
         dailyEvent = ev;
         if (ev.id === 'caravan' && !_isBackfill) { var bonus = Math.max(20, capturedCount() * 15); goldGain(bonus, 'caravan'); }
         if (ev.id === 'wanderer' && !_isBackfill) { HERO.streakShields = Math.min(100, (HERO.streakShields || 0) + 1); goldGain(30, 'wanderer'); } // #41
-        if (HERO.scouts && scoutFresh(HERO.scouts, todayKey) === null) { HERO.scouts = null; } // Г2-3: срок годности тени истёк (готовность + 2 дня)
+        if (!_k && HERO.scouts && scoutFresh(HERO.scouts, todayKey) === null) { HERO.scouts = null; } // Г2-3: срок годности тени истёк (готовность + 2 дня)
         if (!_isBackfill) showToast(ev.icon + ' ' + ev.name, ev.text, 'save');
 var revenue = 0, upkeepTotal = 0, unpaid = 0, ruinedNow = [];
 for (var gd = gapDays; gd >= 1; gd--) {
 if (gd > 1) dailyEvent = null; // события дня не действуют задним числом на пропущенные ночи
 expireGhostTasks(getMSKDayKey(Date.now() - gd * 86400000));
-var tr = strongholdsDailyTick();
+var tr = _k ? { income: 0, upkeep: 0, paid: 1 } : strongholdsDailyTick();
 revenue += tr.income;
 upkeepTotal += tr.upkeep;
 if (!tr.paid) unpaid++;
 if (tr.ruined && tr.ruined.length) ruinedNow = ruinedNow.concat(tr.ruined); // P7: что и почему обратилось в руину
 }
 dailyEvent = ev; // последний (сегодняшний) тик — под событием дня
+if (!_k) {
 resolveProvinceOrder(); // Г4: эдикты двигают порядок, базовый дрейф +1/день
 var _tech = techDailyTick(todayKey); // Г5-Т: ресурсы +2/день (порядок ≥70), очки +1/пров (порядок ≥85)
 if (_tech.pts > 0) showToast('🔬 Учёные трудятся', '+' + _tech.pts + ' очк. технологий за элитный порядок', 'save');
@@ -5687,6 +5690,7 @@ sfxEquip(); haptic('success');
 ensureSeason();
 if (getMSKDayKey() > seasonEndDate(season.start)) finishSeason();
 checkStorm(); // Г1-5: буря сезона — триггер/просрочка раз в день
+}
 if (unpaid > 0) {
 showToast('🏚 Не хватило на содержание', unpaid + ' дн. дефицита — постройки ветшают (grace ' + (2 + Math.floor(STATS.wil.value / 20)) + ' дн.)', 'blood');
 sfxFail(); haptic('error');
@@ -5713,11 +5717,12 @@ HERO.dailyCompletions = 0;
 HERO.dailySkips = 0;
 HERO.dailyUniqueStats = {};
 HERO.dayStatCounts = {}; HERO.combosToday = {}; HERO.comboDayXp = null; // Г2-4: сутки комбо — счётчики/Вихрь сброшены
-siege.assaultDay = null; // новый день = новый штурм
+if (!_k) siege.assaultDay = null; // новый день = новый штурм
 var currentMonday = getThisMondayKey();
 if (lastWeekReset !== currentMonday) {
 lastWeekReset = currentMonday;
 showToast('🗓 Новая неделя', 'Путь продолжается', 'save');
+if (!_k) {
 recalcHirePool(); // понедельник: пул = Σ прироста жилищ, непокупленное сгорает (SPEC §3)
 runWeeklySiege();
 siege.approach = 'assault'; // P11: подход сгорает вместе с неделей — новая начинается со «Штурма» (поле в сейве, схема v14)
@@ -5726,6 +5731,7 @@ siege.wkSkips = 0; siege.wkHonest = 0; siege.wkTaskFails = 0;
   siege.retriedThisWeek = false; // #95: контрштурм доступен снова
   Object.keys(TECH_ACTIVES).forEach(function(k) { delete TECH_ACTIVES[k]; }); // Г5-Т3 Ф2: приказы недели сгорают в понедельник
 if (siege.lastResult || siege.wkSkips > 0 || siege.wkTaskFails > 0) scheduleModal(showWeeklyReport, 2000); // Г5-Ф: пассивный отчёт только неделе с событиями — свежий бут не завешивает UI (гонка extended-e2e)
+}
 }
 FORGED.forEach(c => {
 if (c.firstCompletedAt) {
@@ -5763,7 +5769,7 @@ if (goal.completed || goal.failed || !goal.deadline) return;
         if (now >= goal.deadline) {
             goal.failed = true;
             changed = true;
-            HERO.gold = Math.max(0, (HERO.gold || 0) - (goal.gold || 0));
+            ndGold(-(goal.gold || 0));
             screenShake(10, 600);
             spawnBloodRain(20);
             sfxFail(); haptic('error');
@@ -5837,7 +5843,7 @@ if (!c.lastCompletedAt) return true;
 return getMSKDayKey(c.lastCompletedAt) !== getMSKDayKey();
 });
 if (uncompleted.length > 0) {
-new Notification('NeuroDeck ⚔', { body: 'Осталось ' + uncompleted.length + ' карточек! Доход твердынь капает каждый день.', icon: '🗡', tag: 'nd-warn' });
+new Notification('NeuroDeck ⚔', { body: 'Осталось ' + uncompleted.length + ' карточек! ' + ndT('Доход твердынь капает каждый день.', 'ntf'), icon: '🗡', tag: 'nd-warn' });
 }
 }, diff * 1000);
 }
@@ -6235,13 +6241,10 @@ setTimeout(() => { el.classList.remove('show'); setTimeout(playNextToast, 200); 
 var _spiritT = null;
 function spiritSay(t) { const el = document.getElementById('spiritMsg'); el.textContent = t; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(_spiritT); _spiritT = setTimeout(function() { el.classList.remove('show'); }, 4000); } // явное снятие: при reduced-motion анимации нет, иначе шёпот висел бы вечно
 function ndC3On() { try { return localStorage.getItem('nd_c3') !== '0'; } catch (e) { return true; } } // по умолчанию включена
-function ndRefreshC3Toggle() { var b = document.getElementById('c3ToggleBtn'); if (b) b.textContent = ndC3On() ? 'Выключить (перезапуск)' : 'Включить (перезапуск)'; }
-function ndToggleC3() { // флаг живёт вне сейва (localStorage); прогресс c3 в сейве остаётся при выключении
-    var on = ndC3On();
-    try { localStorage.setItem('nd_c3', on ? '0' : '1'); } catch (e) {}
-    saveGameState();
-    setTimeout(function() { location.reload(); }, 150);
-}
+// «Королевство» (3.5 Э1) = ndC3On(): 2.0 заморожена, казна одна — в кампании (res.g), HERO.gold не меняется.
+function ndGold(d) { if (ndC3On()) ndC3Pend(d > 0 ? 'onGold' : 'onSpend', Math.abs(d)); else HERO.gold = Math.max(0, (HERO.gold || 0) + d); }
+function ndGoldNow() { var s = ndC3On() && window.NDC3 && NDC3.getState(); return s ? s.res.g : ndC3On() ? 0 : HERO.gold || 0; }
+function ndT(a, k) { return !ndC3On() ? a : window.ndKt ? ndKt(k) : ''; } // текст: наследие 2.0 / «Королевство» (словарь — c3-loader.js)
 function dungeonConfirm(title, body, yesLabel, noLabel) {
 return new Promise(function(resolve) {
 var overlay = document.getElementById('confirmOverlay');
@@ -6294,8 +6297,8 @@ overlay.innerHTML =
 '<div class="onboarding-title">Добро пожаловать, Владыка</div>' +
 '<div class="onboarding-text">' +
 'Карточки — твои привычки: <b>✓</b> даёт <b style="color:var(--gold-bright)">+1 💰</b>, <b>✕</b> — <b style="color:var(--blood-bright)">−1 💰</b> и сброс стрика.<br><br>' +
-'Золото строит королевство: <b>жильё → армия → штурм твердынь</b>.<br><br>' +
-'Каждое воскресенье тьма осаждает фронт — <b>гарнизон держит удар</b>.<br><br>' +
+ndT('Золото строит королевство: <b>жильё → армия → штурм твердынь</b>.<br><br>' +
+'Каждое воскресенье тьма осаждает фронт — <b>гарнизон держит удар</b>.<br><br>', 'onb') +
 '<span style="color:var(--text-dim)">Подсказки будут появляться по мере знакомства с системами.</span>' +
 '</div>' +
 '<button class="demo-btn primary" style="width:100%;">⚔ Начать!</button>' +
@@ -6389,7 +6392,7 @@ applyAscensionPalette(); // Г2-5: палитра круга вознесени�
 checkCapturedRecovery(); // #49: следы потерянных крепостей — сразу после загрузки
 checkDailyReset();
 checkBloodOath();
-weatherMorningBrief(); // G1: погода недели — до решений дня
+if (!ndC3On()) weatherMorningBrief(); // G1: погода недели — до решений дня (в «Королевстве» 2.0 стоит)
 HERO.xpToNext = getXpToNext(HERO.level);
 renderStats();
 updateHeroUI();

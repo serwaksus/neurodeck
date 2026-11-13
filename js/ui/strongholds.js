@@ -22,6 +22,7 @@ return '<span class="sh-stage ' + m[1] + '">' + m[0] + '</span>';
 // ---- рендеры Твердынь: обзор (баннер/казна/карта/фронт/сезон) и панель твердыни ----
 // (перенос из app.js, шаг 3 state-store: app.js худеет, вызовы остаются глобальными)
 function renderStrongholds() {
+if (typeof ndC3On === 'function' && ndC3On()) { if (typeof renderCampaign3 === 'function') renderCampaign3(); return; } // «Королевство»: 2.0 не рисуется
 ensureStrongholdState();
 if (!SM) return;
 if (currentShIdx !== null) { renderStrongholdPanel(currentShIdx); return; }

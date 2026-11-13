@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 const assert = require('node:assert/strict');
 
 // P1: расширенные браузерные гейты кампании (Campaign 2.0 C2/C4/C5/C6) — реальные

@@ -23,6 +23,7 @@ function extractBlock(src, anchor) {
     return src.slice(start, end + 1);
 }
 const extractFn = (name) => extractBlock(app, 'function ' + name + '(');
+const LEGACY_MODE = 'function ndC3On() { return false; } function ndT(a) { return a; }'; // панель 2.0 проверяется в режиме наследия (nd_c3=0)
 const mkPicker = () => new Function(extractFn('pickTodayCard') + '; return pickTodayCard;')();
 // dayKey-стаб: lastCompletedAt=1 → выполнено сегодня; 2 → вчера
 const TODAY = '1';
@@ -78,7 +79,7 @@ test('todayKingdomLine: долг содержания важнее осадно�
 
 test('renderTodayPriority: кнопка переиспользует complete-card, контекст королевства присутствует', () => {
     const harness = new Function('FORGED', 'getMSKDayKey', 'STATS', 'esc', 'strongholds', 'daysToSiegeNow',
-        [extractFn('pickTodayCard'), extractFn('todayKingdomLine'), extractFn('renderTodayPriority')].join('\n') +
+        [LEGACY_MODE, extractFn('pickTodayCard'), extractFn('todayKingdomLine'), extractFn('renderTodayPriority')].join('\n') +
         '; return renderTodayPriority;')(
         [{ id: 7, name: 'Зарядка', rank: 'C', streak: 3, mastery: 2, masteryThreshold: 5, stat: 'str', lastCompletedAt: 2 }],
         () => '1',
@@ -102,7 +103,7 @@ test('renderTodayPriority: пустая колода и закрытый ден�
     // renderTodayPriority зовёт pickTodayCard без третьего параметра, как в проде
     const realKey = (ts) => new Date((ts || Date.now()) + 3 * 3600000).toISOString().slice(0, 10);
     const mk = (forged) => new Function('FORGED', 'getMSKDayKey', 'STATS', 'esc', 'strongholds', 'daysToSiegeNow',
-        [extractFn('pickTodayCard'), extractFn('todayKingdomLine'), extractFn('renderTodayPriority')].join('\n') +
+        [LEGACY_MODE, extractFn('pickTodayCard'), extractFn('todayKingdomLine'), extractFn('renderTodayPriority')].join('\n') +
         '; return renderTodayPriority;')(forged, realKey, {}, (s) => String(s), [], () => -1);
     assert.ok(mk([])().includes('Колода пуста'));
     const closed = mk([{ id: 1, streak: 1, mastery: 0, masteryThreshold: 5, stat: 'str', lastCompletedAt: Date.now() }])(); // сегодня по реальному MSK-ключу

@@ -4,6 +4,7 @@
 // Тот же паттерн, что в audit-r2-data: сид одним аргументом, один раз на вкладку.
 // ============================================================
 const { test, expect } = require('@playwright/test');
+require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 const seedSave = require('./seed.cjs');
 
 test.use({ serviceWorkers: 'block' });

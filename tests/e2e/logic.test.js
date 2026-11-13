@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 
 // Behavioral e2e tests driving REAL game logic via page.evaluate().
 // app.js is a classic script: functions/var are on window; top-level let/const

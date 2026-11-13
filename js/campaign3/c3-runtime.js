@@ -12,6 +12,15 @@
 
     var FLAG_KEY = 'nd_c3';
     var MAX_CATCHUP_DAYS = 28;
+    var BACKUP_KEY = 'nd_c3_backup_v6';
+    var TXT = { // тексты «Королевства» для app.js, не нужные до загрузки модулей (ранние — в c3-loader.js)
+        h1: '💰 Золото идёт в казну Королевства: за дела и задания — до 10 в день',
+        h2: '🗺 Каждое дело даёт ход герою своей сферы — трать ходы на карте',
+        h3: '💰 Золото — в казну Королевства. 🗺 Дела дают ходы героям.',
+        ntf: 'Каждое дело — ход героя в Королевстве.'
+    };
+    var HERO_ICON = { body: '⚔', mind: '📖', spirit: '🕯', ties: '🤝' };
+    function plural(n, one, few, many) { var a = Math.abs(n) % 100, b = a % 10; return (a > 10 && a < 20) ? many : b === 1 ? one : (b >= 2 && b <= 4) ? few : many; }
 
     function browserEnv(w) {
         return {
@@ -46,7 +55,36 @@
             sanitize: function(raw) { return w.STATE_GUARDS ? w.STATE_GUARDS.sanitizeC3(raw) : null; },
             save: function() { if (typeof w.saveGameState === 'function') w.saveGameState(); },
             render: function() { if (typeof w.renderCampaign3 === 'function') w.renderCampaign3(); },
-            toast: function(t, b, k) { if (typeof w.showToast === 'function') w.showToast(t, b, k || 'save'); }
+            toast: function(t, b, k) { if (typeof w.showToast === 'function') w.showToast(t, b, k || 'save'); },
+            // ----- «Королевство» (3.5 Э1) -----
+            backup: function(raw) { // копия состояния v6 перед чистым стартом — один раз (§9 Д2)
+                try { if (w.localStorage.getItem(BACKUP_KEY) === null) w.localStorage.setItem(BACKUP_KEY, JSON.stringify(raw)); } catch (e) {}
+            },
+            quest: function(counter, n) { try { if (typeof dqProgress === 'function') dqProgress(counter, n); } catch (e) {} }, // задания дня: найм, стройка и штурм считаются из кампании
+            signal: function(text) { if (typeof w.ndC3Signal === 'function') w.ndC3Signal(text); }, // строка «дело → ход» — UI дописывает её к отклику дела
+            weekly: function() { try { if (typeof scheduleModal === 'function' && typeof w.showWeeklyReport === 'function') scheduleModal(w.showWeeklyReport, 2000); } catch (e) {} },
+            // Поверенные Тьмы: поток 2.0 (HERO.bosses, bossProgressTick) без изменений; здесь только чтение и «принять вызов» без проверки провинции 2.0
+            bossInfo: function() {
+                try {
+                    ensureBossesState();
+                    var B = HERO.bosses, next = null, today = w.getMSKDayKey();
+                    BOSSES.forEach(function(b) { if (B.defeated.indexOf(b.num) < 0 && (!next || b.num < next.num)) next = b; });
+                    var act = B.activeNum !== null ? bossOf(B.activeNum) : null;
+                    function view(b) { return b ? { num: b.num, name: b.name, icon: b.icon, lore: b.lore, relic: b.artifact ? b.artifact.name : '', phases: b.phases.map(function(ph) { return bossPhaseLabel(ph, bossEscalation(b.num)); }) } : null; }
+                    return { active: view(act), next: view(next), phase: act ? B.phase : 0, canToday: B.attemptDay !== today, accepted: !!act && B.attemptDay === today,
+                        defeated: B.defeated.map(function(n) { var b = bossOf(n); return b ? b.name : '№' + n; }), total: BOSSES.length };
+                } catch (e) { return null; }
+            },
+            bossStart: function(num) {
+                try {
+                    ensureBossesState();
+                    var b = bossOf(num); if (!b) return null;
+                    if (HERO.bosses.activeNum !== num) { HERO.bosses.activeNum = num; HERO.bosses.phase = 0; } // новый босс — фазы с нуля; тот же — продолжает
+                    HERO.bosses.attemptDay = w.getMSKDayKey();
+                    return { name: b.name, label: bossPhaseLabel(b.phases[HERO.bosses.phase], bossEscalation(num)) };
+                } catch (e) { return null; }
+            },
+            bossTick: function() { try { if (typeof bossProgressTick === 'function') bossProgressTick(); } catch (e) {} }
         };
     }
 
@@ -56,6 +94,8 @@
 
     function create(env) {
         var flag = null, state = null;
+        var migrated = false;                 // в сейве лежала кампания старой версии (v6): карта начата заново
+        var tick = { asked: 0, added: 0 };    // золото текущего дела: запрошено / зачислено под потолком дня — для строки сигнала
         function enabled() { if (flag === null) flag = !!env.getFlag(); return flag; }
         function ensure() {
             if (!enabled()) return null;
@@ -63,6 +103,8 @@
                 var lg = (typeof env.legacySource === 'function') ? M.legacyFromV14(env.legacySource()) : null;
                 if (lg && !(lg.g || lg.a || lg.hall.some(Boolean) || lg.sk.some(Boolean) || lg.l.some(function(v) { return v > 1; }))) lg = null; // нечего переносить
                 state = M.newState(env.dayKey(), lg);
+                if (migrated || lg) state.nw = 1; // один раз показать карточку «Новая кампания» (игрок пришёл из 2.0 или из кампании v6)
+                migrated = false;
             }
             return state;
         }
@@ -75,14 +117,26 @@
             getState: function() { return state; },
             ensure: ensure,
             serialize: function() { return state || undefined; }, // нет состояния → ключа в сейве нет (флаг никогда не включали)
-            load: function(raw) { var s = env.sanitize(raw); if (s) state = s; return !!s; },
+            load: function(raw) {
+                var s = env.sanitize(raw);
+                if (s) { state = s; migrated = false; return true; }
+                if (raw && typeof raw === 'object' && typeof raw.v === 'number' && raw.v < 7) { // 3.5 Э1: чистый старт — состояние v6 не переносится
+                    if (env.backup) env.backup(raw);
+                    state = null; migrated = true; // новую карту (с бонусами наследия 2.0) создаст ensure()
+                }
+                return false;
+            },
             reset: function() { state = null; },
             // ленивая загрузка: модули подгружены после старта игры — подхватить отложенный сейв (storage.js кладёт его в window.__ndC3Raw) и закрыть сутки
             boot: function() {
                 if (!state && env.takeStash) { var raw = env.takeStash(); if (raw) api.load(raw); }
                 var early = env.takeEarly ? env.takeEarly() : null; // checkDailyReset идёт раньше загрузки модулей — его срывы лежат в буфере
-                if (early && enabled()) early.forEach(function(e) { if (e[0] === 'onSilentMisses' || e[0] === 'onTaskOverdue') api[e[0]](e[1]); });
+                var fresh = !state; // кампании v7 в сейве нет: карта начинается сегодня (первый запуск или чистый старт Э1)
+                if (enabled()) ensure(); // «Королевство» — основной режим: карта есть всегда
+                if (early && enabled() && !fresh) early.forEach(function(e) { if (e[0] === 'onSilentMisses' || e[0] === 'onTaskOverdue') api[e[0]](e[1]); }); // срывы вчера — не на свежую карту
                 if (enabled() && state) api.dayEnd(env.dayKey());
+                if (early && enabled()) early.forEach(function(e) { if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh)) api[e[0]](e[1]); }); // золото утра — после закрытия суток (gd уже обнулён)
+                if (fresh && enabled()) env.save();
                 env.render();
             },
 
@@ -91,7 +145,9 @@
                 if (!ensure()) return null;
                 var sphere = deed.kind === 'habit' ? (D.SPHERE_OF_STAT[deed.stat] || null) : (D.SPHERES.indexOf(deed.sphere) >= 0 ? deed.sphere : 'mind');
                 var r = M.applyDeed(state, { kind: deed.kind, sphere: sphere, rank: deed.rank });
-                if (r.comeback) env.toast('🗺 Возвращение', 'Первое дело после перерыва даёт ×2 очков движения');
+                tick = { asked: 0, added: 0 };
+                var sig = api.signalText(r);
+                if (sig && env.signal) env.signal(sig); // одна строка на дело: UI дописывает её к отклику «✅ Выполнено», вторым тостом не идёт
                 env.render();
                 return r;
             },
@@ -100,6 +156,43 @@
             onUndoSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i] = Math.max(0, state.pend.h[i] - 1); },
             onSilentMisses: function(by) { if (ensure()) addPend(state.pend.s, by); },
             onTaskOverdue: function(by) { if (ensure()) addPend(state.pend.o, by); },
+            // «Королевство» (3.5 Э1): единая казна — золото дел и квестов (потолок дня в модели) и списания штрафов
+            onGold: function(n) {
+                if (!ensure()) return 0;
+                var add = M.addDeedGold(state, n);
+                tick.asked += Math.max(0, Math.floor(Number(n)) || 0); tick.added += add;
+                env.render(); return add;
+            },
+            onSpend: function(n) { if (!ensure()) return 0; var take = M.spendGold(state, n); env.render(); return take; },
+            // строка сигнала «дело → ход» по результату M.applyDeed (r) — текст для тоста
+            signalText: function(r) {
+                if (!r || !state) return '';
+                var cap = D.C.AP_CAP_DAY;
+                if (r.gained > 0) {
+                    var sp = D.SPHERES[r.hero], k = D.RES_KEY[sp];
+                    return HERO_ICON[sp] + ' ' + D.HERO_NAME[sp] + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '');
+                }
+                if (r.reason !== 'cap') return '';
+                if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': предел ходов на сегодня (' + cap + '/' + cap + ')';
+                return 'Задачи: предел ходов на сегодня (' + D.C.TASK_CAP_DAY + '/' + D.C.TASK_CAP_DAY + ')';
+            },
+            goldNote: function() { // хвост сигнала: потолок дня срезал золото этого дела
+                return tick.asked > tick.added ? ' · в казну +' + tick.added + ' из ' + tick.asked + ' 💰 (предел дня ' + D.C.DEED_GOLD_CAP_DAY + ')' : '';
+            },
+            bossInfo: function() { return (enabled() && env.bossInfo) ? env.bossInfo() : null; },
+            moves: function() { // ходы героев: получено сегодня по сферам и не потрачено всего
+                if (!state) return { day: [0, 0, 0, 0], left: 0 };
+                return { day: state.apDay.slice(), left: state.ap[0] + state.ap[1] + state.ap[2] + state.ap[3] };
+            },
+            // вставки для app.js через словарь загрузчика (ndT → ndKt): плитка панели «Сегодня», строка экрана возвращения
+            txt: function(k) {
+                if (TXT[k]) return TXT[k];
+                if (!state) return '';
+                var left = api.moves().left;
+                if (k === 'tile') return '<div class="dash-stat" title="Непотраченные ходы героев Королевства"><svg class="icn" aria-hidden="true"><use href="#i-strongholds"/></svg><span>Королевство</span><b>' + left + '</b><em>' + plural(left, 'ход', 'хода', 'ходов') + '</em></div>';
+                if (k === 'ret') return '💰 Казна: ' + state.res.g + ' · 🗺 Логова: ' + (5 - M.lairsLeft(state)) + '/5';
+                return '';
+            },
             // ранг-ап карточки — действие пользователя, модули к этому моменту загружены: буфер __ndC3Early не нужен, сейв делает сам completeCard
             onCardRankUp: function(stat) {
                 if (!ensure()) return null;
@@ -127,6 +220,7 @@
                 // большой ход фракций: тост на самое важное (падение города, затем занятие узла), остальное — в журнале панели
                 var pick = events.filter(function(e) { return e.kind === 'fall'; })[0] || events.filter(function(e) { return e.kind === 'siege'; })[0] || events.filter(function(e) { return e.kind === 'take'; })[0] || events.filter(function(e) { return e.kind === 'retreat'; })[0];
                 if (pick) env.toast(pick.kind === 'fall' ? '🏚 Город пал' : (pick.kind === 'retreat' ? '🛡 Пороки отступают' : '🌑 Ход фракций'), pick.text, pick.kind === 'retreat' ? 'save' : 'blood');
+                if (weekly && events.length && env.weekly) env.weekly(); // дайджест недели — только когда пороки ходили
                 env.render();
                 return { days: closed, weekly: weekly, events: events };
             },
@@ -137,13 +231,39 @@
                 offer: function(h) { if (!ensure()) return []; return M.offerTactics(state, h, env.sphereRanks(D.SPHERES[h])); },
                 engage: function(h, node, tactic) {
                     if (!ensure()) return null;
-                    var r = M.engage(state, h, node, tactic); env.save(); env.render();
+                    var r = M.engage(state, h, node, tactic);
+                    if (r.ok && env.quest) env.quest('assault', 1);
+                    env.save(); env.render();
                     if (r.ok) env.toast(r.win ? '⚔ Победа' : '💢 Штурм отбит', state.log.length ? state.log[state.log.length - 1].t : '', r.win ? 'save' : 'blood');
                     return r;
                 },
-                hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); env.save(); env.render(); return r; },
-                hall: function(h) { if (!ensure()) return null; var r = M.buyHall(state, h); env.save(); env.render(); return r; },
-                dwelling: function(h, tier) { if (!ensure()) return null; var r = M.buildDwelling(state, h, tier); env.save(); env.render(); return r; },
+                hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); if (r.ok && env.quest) env.quest('hire', n); env.save(); env.render(); return r; },
+                hall: function(h) { if (!ensure()) return null; var r = M.buyHall(state, h); if (r.ok && env.quest) env.quest('build', 1); env.save(); env.render(); return r; },
+                dwelling: function(h, tier) { if (!ensure()) return null; var r = M.buildDwelling(state, h, tier); if (r.ok && env.quest) env.quest('build', 1); env.save(); env.render(); return r; },
+                intro: function() { if (!ensure()) return null; delete state.nw; env.save(); env.render(); return { ok: true }; }, // карточка «Новая кампания» закрыта
+                // «Поверенный Тьмы»: вызов. Активный босс продолжается без ключа (раз в сутки, как в 2.0); новый — тратит ключ bk и открывает
+                // следующего непобеждённого по возрастанию номера. Испытание ведёт прежний bossProgressTick.
+                boss: function() {
+                    if (!ensure() || !env.bossInfo) return null;
+                    var bi = env.bossInfo();
+                    if (!bi) return { ok: false, reason: 'nodata' };
+                    if (!bi.canToday) return { ok: false, reason: 'day' };
+                    var num, key = false;
+                    if (bi.active) num = bi.active.num;
+                    else {
+                        if (!bi.next) return { ok: false, reason: 'none' };
+                        if (!((state.bk || 0) > 0)) return { ok: false, reason: 'nokey' };
+                        num = bi.next.num; key = true;
+                    }
+                    var st = env.bossStart(num);
+                    if (!st) return { ok: false, reason: 'nodata' };
+                    if (key) M.bossKeyUse(state);
+                    env.save(); env.render();
+                    env.toast('⚔ Вызов принят', '«' + st.name + '»: ' + st.label, 'crit');
+                    if (env.bossTick) env.bossTick(); // условия фазы могли быть выполнены ещё до вызова
+                    env.render();
+                    return { ok: true, num: num, key: key };
+                },
                 lazaret: function(on) { if (!ensure()) return null; var r = on ? M.lazaretStart(state) : M.lazaretEnd(state); env.save(); env.render(); return r; },
                 declareRest: function(dayKey) { if (!ensure()) return null; var r = M.declareRest(state, dayKey); env.save(); env.render(); return r; }, // объявленный отдых на будущий день
                 cancelRest: function(dayKey) { if (!ensure()) return null; var r = M.cancelRest(state, dayKey); env.save(); env.render(); return r; },
@@ -173,5 +293,5 @@
         return api;
     }
 
-    return { create: create, browserEnv: browserEnv, FLAG_KEY: FLAG_KEY };
+    return { create: create, browserEnv: browserEnv, FLAG_KEY: FLAG_KEY, BACKUP_KEY: BACKUP_KEY };
 });

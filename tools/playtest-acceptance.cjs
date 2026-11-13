@@ -31,6 +31,7 @@ async function shot(pg, label) {
   srv.listen(8792);
   const b = await chromium.launch();
   const pg = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await require('../tests/e2e/legacy-mode.cjs')(pg); // «Твердыни 2.0» — в служебном режиме nd_c3=0 (3.5 Э1: по умолчанию игра — «Королевство»)
   const errors = [];       // все ошибки консоли (гейт)
   const errors404 = [];    // из них: 404 ресурсов (кандидат — баг дубля shSprite)
   pg.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));

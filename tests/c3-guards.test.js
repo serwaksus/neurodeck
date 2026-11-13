@@ -137,9 +137,12 @@ test('рантайм: load принимает валидный c3 и отвер�
     assert.equal(c3.load(s), true);
     assert.equal(c3.serialize().res.g, 77);
     assert.equal(c3.load({ nope: 1 }), false);
-    assert.equal(c3.load({ v: 1, own: '100000002', day: '2026-10-05' }), false, 'старый срез Ф1 отвергается');
-    assert.equal(c3.load(Object.assign(fresh(), { v: 5 })), false, 'состояние Ф5 отвергается');
+    assert.equal(c3.load(null), false);
+    assert.equal(c3.load(Object.assign(fresh(), { own: 'x' })), false, 'битое состояние v7 отвергается');
     assert.equal(c3.serialize().res.g, 77, 'мусор не затирает прежнее состояние');
+    // 3.5 Э1: сейв с кампанией старой версии (v < 7) — чистый старт, а не «мусор»: прежняя карта не переносится (tests/kingdom-e1.test.js)
+    assert.equal(c3.load(Object.assign(fresh(), { v: 5 })), false, 'состояние Ф5 не загружается');
+    assert.equal(c3.serialize(), undefined, 'старая версия → карта начнётся заново');
 });
 
 test('рантайм: действия UI сохраняют и перерисовывают; бой тостит исход', () => {

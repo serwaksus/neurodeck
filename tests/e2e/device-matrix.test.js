@@ -20,6 +20,7 @@
 // ============================================================
 
 const { test, expect } = require('@playwright/test');
+require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 const fs = require('fs');
 const path = require('path');
 

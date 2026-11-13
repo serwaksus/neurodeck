@@ -36,6 +36,7 @@ async function shot(pg, label) {
   srv.listen(8801);
   const b = await chromium.launch();
   const pg = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await require('../tests/e2e/legacy-mode.cjs')(pg); // «Твердыни 2.0» — в служебном режиме nd_c3=0 (3.5 Э1)
   const errors = [];       // гейт: pageerror + console.error
   const errors404 = [];
   pg.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));

@@ -39,14 +39,16 @@ test('отдых: объявить на завтра через кнопку, з
     await boot(page);
     await openStrongholds(page);
     await expect(page.locator('#c3Root .c3')).toBeVisible();
+    await expect(page.locator('[data-c3="rest-on"]')).toBeHidden(); // 3.5 Э1: отдых и лазарет свёрнуты
+    await page.click('.c3-facs[data-k="rest"] > summary');
     await expect(page.locator('[data-c3="rest-on"]')).toBeVisible();
-    await expect(page.locator('.c3-lz').filter({ hasText: 'объявлено: 0 из 2' })).toBeVisible();
+    await expect(page.locator('.c3-lz').filter({ hasText: 'объявлено 0 из 2' })).toBeVisible();
     await page.click('[data-c3="rest-on"]');
     const tm = await page.evaluate(() => getMSKDayKey(Date.now() + 86400000));
     let r = await page.evaluate(() => NDC3.getState().rest || []);
     expect(r).toEqual([tm]);
     await expect(page.locator('[data-c3="rest-off"]')).toBeVisible();
-    await expect(page.locator('.c3-lz').filter({ hasText: 'объявлено: 1 из 2' })).toBeVisible();
+    await expect(page.locator('.c3-lz').filter({ hasText: 'объявлено 1 из 2' })).toBeVisible();
     // закрыли сегодня (обычный день): молчание Тела → тень; закрыли завтра (отдых): то же молчание → 0
     await page.evaluate(() => {
         NDC3.onSilentMisses([1, 0, 0, 0]);
@@ -63,12 +65,13 @@ test('отдых: объявить на завтра через кнопку, з
 test('отдых: отмена возвращает день, слот недели освобождается', async ({ page }) => {
     await boot(page);
     await openStrongholds(page);
+    await page.click('.c3-facs[data-k="rest"] > summary'); // блок раскрыт игроком и остаётся раскрытым после перерисовки
     await page.click('[data-c3="rest-on"]');
     await expect(page.locator('[data-c3="rest-off"]')).toBeVisible();
     await page.click('[data-c3="rest-off"]');
     expect(await page.evaluate(() => (NDC3.getState().rest || []).length)).toBe(0);
     await expect(page.locator('[data-c3="rest-on"]')).toBeVisible();
-    await expect(page.locator('.c3-lz').filter({ hasText: 'объявлено: 0 из 2' })).toBeVisible();
+    await expect(page.locator('.c3-lz').filter({ hasText: 'объявлено 0 из 2' })).toBeVisible();
     await page.click('[data-c3="rest-on"]'); // слот свободен — объявление снова доступно
     expect(await page.evaluate(() => (NDC3.getState().rest || []).length)).toBe(1);
 });

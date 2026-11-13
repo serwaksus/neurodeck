@@ -52,6 +52,7 @@ function finding(sev, title, evidence) { findings.push({ sev, title, evidence })
     catch (e2) { console.error('SKIP-infra: браузер не поднялся после 1 повтора: ' + e2.message.split('\n')[0]); process.exit(3); }
   }
   const pg = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await require('../tests/e2e/legacy-mode.cjs')(pg); // «Твердыни 2.0» — в служебном режиме nd_c3=0 (3.5 Э1: по умолчанию игра — «Королевство»)
   // Стресс-детерминизм: CHAOS_DAY_SHIFT=±N — сдвиг «сегодня» на N дней ДО загрузки приложения.
   // Все date-ветки продукта (пара дня, праздники, сезоны, недели) отрабатывают на сдвинутом todayKey.
   const DAY_SHIFT = parseInt(process.env.CHAOS_DAY_SHIFT || '0', 10) || 0;
