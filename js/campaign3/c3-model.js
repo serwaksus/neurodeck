@@ -79,6 +79,7 @@
             s.heroes.forEach(function(h, i) { h.lvl = s.lg.l[i]; h.sk = s.lg.sk[i]; h.army.t1 += s.lg.a; s.towns[i].hall = s.lg.hall[i]; });
         }
         markSeen(s);
+        for (var f = 0; f < 4; f++) s.fac[f].pl = choosePlan(s, f); // 3.5 Э2: планы пороков объявлены с первого дня карты
         return s;
     }
     function pushLog(s, text) {
@@ -108,7 +109,8 @@
     function rubber(s) { return playerShare(s) < C.RUBBER_SHARE ? C.RUBBER_MULT : 1; }
     function cycMult(s) { return 1 + C.CYC_K * (s.cyc || 0); } // сложность следующих карт
     function streakWeak(s, f) { return s.stk[f] >= C.WEAKEN_STREAK ? 1 - C.WEAKEN_STREAK_PCT : 1; } // серия дел сферы ≥7 дней держит натиск фракции ниже, обрыв — возвращает силу
-    function facPower(s, f, truceBroken) { return Math.round(C.FAC_BASE * facMult(s, f) * streakWeak(s, f) * rubber(s) * cycMult(s) * (truceBroken ? C.TRUCE_BREAK_MULT : 1)); }
+    function powerAt(s, f, T, truceBroken, stk) { return Math.round(C.FAC_BASE * Math.min(C.SHADOW_CAP, 1 + shadowK(s) * T) * (stk === undefined ? streakWeak(s, f) : (stk >= C.WEAKEN_STREAK ? 1 - C.WEAKEN_STREAK_PCT : 1)) * rubber(s) * cycMult(s) * (truceBroken ? C.TRUCE_BREAK_MULT : 1)); } // сила натиска при T тенях сферы (3.5 Э2: прогноз плана; stk — серия на момент хода)
+    function facPower(s, f, truceBroken) { return powerAt(s, f, facSum(s, f), truceBroken); }
     function armyPower(s, h) {
         var hero = s.heroes[h], p = 0;
         D.UNIT_KEYS.forEach(function(k) { p += (hero.army[k] || 0) * D.UNITS[k].power; });
@@ -123,13 +125,13 @@
         D.UNIT_KEYS.forEach(function(k) { p += (hero.army[k] || 0) * D.UNITS[k].power; });
         return Math.round(p * (1 + C.LVL_ATK * (hero.lvl - 1)));
     }
-    function nodeDefense(s, id) {
+    function nodeDefense(s, id, atDay) { // atDay — оборона на другой день (прогноз плана: «освобождение» к понедельнику истекает)
         var o = s.own.charAt(id);
         if (o === '1') {
-            if (NODES[id].type !== 'town') return C.NODE_DEF + C.HALL_DEF * hall(s, 'spirit');
+            if (NODES[id].type !== 'town') return C.NODE_DEF + C.HALL_DEF * hall(s, 'spirit') + (fxOn(s, id) ? C.PLAN_FX_DEF : 0); // 3.5 Э2: «Укрепить узел» до понедельника
             var t = SPHERES.indexOf(NODES[id].sphere), def = C.TOWN_DEF + C.HALL_DEF * hall(s, 'spirit') + townGar(s, t);
             for (var hh = 0; hh < 4; hh++) if (s.heroes[hh].node === id) def += heroDefPower(s, hh); // герой в городе складывается с гарнизоном, а не заменяет его
-            if (freedLeft(s, t) > 0) def = Math.round(def * C.FREE_DEF); // «освобождение»: первые FREE_DAYS дней оборона −30%
+            if (freedLeft(s, t, atDay) > 0) def = Math.round(def * C.FREE_DEF); // «освобождение»: первые FREE_DAYS дней оборона −30%
             return def;
         }
         if (id === LAIR) return Math.round(s.gar[id] * lairMult(s) * cycMult(s));
@@ -242,11 +244,16 @@
         var moved = [], hero = s.heroes[h];
         for (var i = 0; i < r.steps.length; i++) {
             var id = r.steps[i], c = NODES[id].cost;
-            if (s.ap[h] < c) { markSeen(s); return { moved: moved, stopped: 'ap', battleNode: null }; }
+            if (s.ap[h] < c) { markSeen(s); refreshCounters(s, moved); return { moved: moved, stopped: 'ap', battleNode: null }; }
             s.ap[h] -= c; hero.node = id; moved.push(id);
         }
         markSeen(s);
+        refreshCounters(s, moved);
         return { moved: moved, stopped: r.battleNode !== null ? 'hostile' : 'arrived', battleNode: r.battleNode };
+    }
+    function refreshCounters(s, moved) { // герой ушёл с узла: фракция с потерями этой недели может переключить контратаку на освободившийся узел
+        if (!moved || !moved.length) return;
+        for (var cf = 0; cf < 4; cf++) if (!s.fac[cf].dead && s.fac[cf].lost && s.fac[cf].lost.length) planCounter(s, cf);
     }
 
     // ---------- бой ----------
@@ -290,7 +297,7 @@
         });
     }
     function defeatFaction(s, f) { // оплот взят: фракция разбита до конца карты, её узлы становятся нейтральными
-        s.fac[f].dead = 1; s.fac[f].truce = 0;
+        s.fac[f].dead = 1; s.fac[f].truce = 0; delete s.fac[f].pl;
         var code = facCode(f);
         for (var i = 0; i < N; i++) if (s.own.charAt(i) === code) { s.own = strSet(s.own, i, '0'); s.gar[i] = 0; }
     }
@@ -330,6 +337,7 @@
             var prevOwner = s.own.charAt(id), pf = facOf(prevOwner);
             if (pf >= 0 && id !== FAC[pf].bastion) (s.fac[pf].lost = s.fac[pf].lost || []).push(id); // фракция ответит контратакой на этой неделе
             s.own = strSet(s.own, id, '1'); s.gar[id] = 0; hero.node = id;
+            if (pf >= 0 && id !== FAC[pf].bastion) planCounter(s, pf); // 3.5 Э2, правило 3: видимая причина смены плана — с записью в журнал
             var loot = D.LOOT[n.type] || {}, gold = Math.round((loot.g || 0) * (D.SKILL[SPHERES[h]].kind === null ? 1 + C.DIPLO_LOOT * hero.sk : 1));
             s.res.g += gold;
             if (n.type === 'cache' && s.stk[h] >= C.SHRINE_STREAK && hero.sk < C.SKILL_MAX) { // святилище: серия дел сферы героя → навык
@@ -593,9 +601,9 @@
 
     // ---------- «освобождение» города (план: первые 7 дней после отбивания оборона −30%) ----------
     // lib[t] — день освобождения города t (ленивое необязательное поле, как rest; 0 — штраф прошёл или город не освобождали)
-    function freedLeft(s, t) {
-        var d = Array.isArray(s.lib) ? s.lib[t] : 0;
-        return (typeof d === 'string' && DAY_RE.test(d) && DAY_RE.test(s.day)) ? Math.max(0, C.FREE_DAYS - dayDiff(d, s.day)) : 0;
+    function freedLeft(s, t, atDay) {
+        var d = Array.isArray(s.lib) ? s.lib[t] : 0, day = atDay || s.day;
+        return (typeof d === 'string' && DAY_RE.test(d) && DAY_RE.test(day)) ? Math.max(0, C.FREE_DAYS - dayDiff(d, day)) : 0;
     }
 
     // ---------- ход фракций (большой ход недели) ----------
@@ -641,8 +649,9 @@
         });
         return tie.length > 1 ? tie[Math.floor(rnd() * tie.length)] : best;
     }
+    function facCap(f, id) { return 2 * (id === FAC[f].bastion ? NODES[id].gar : NODES[id].type === 'town' ? C.FAC_TOWN_GAR : C.FAC_NODE_GAR); } // потолок гарнизона узла фракции
     function fortify(s, f, id, ev, why) { // укрепиться: рост гарнизона до двойного исходного; false — потолок достигнут
-        var cap = 2 * (id === FAC[f].bastion ? NODES[id].gar : NODES[id].type === 'town' ? C.FAC_TOWN_GAR : C.FAC_NODE_GAR);
+        var cap = facCap(f, id);
         if (s.gar[id] >= cap) return false;
         s.gar[id] = Math.min(cap, s.gar[id] + C.FAC_FORT_GROW);
         ev.push({ f: f, kind: 'fortify', node: id, text: '«' + FAC[f].name + '» ' + why + ': гарнизон «' + NODES[id].name + '» ' + s.gar[id] });
@@ -695,37 +704,159 @@
         }
         return pick || weakestOf(s, mine, rnd);
     }
-    function factionTurn(s, f, ev, apWk) {
-        var F = FAC[f], fs = s.fac[f], sum = facSum(s, f), truce = fs.truce === 1, kept = truce && sum === 0;
+    function factionTurn(s, f, ev, apWk, summary) { // 3.5 Э2: исполняет план, объявленный в начале недели (fac[f].pl) — необъявленных натисков нет
+        var F = FAC[f], fs = s.fac[f], sum = facSum(s, f), truce = fs.truce === 1, kept = truce && sum === 0, pl = planOf(s, f, apWk), n0 = ev.length;
         fs.truce = 0;
-        if (kept) { retreat(s, f, ev, 'Перемирие соблюдено: «' + F.name + '» отступает'); return; }
-        if (sum < C.FAC_MIN_SHADOW) { if (sum === 0) retreat(s, f, ev, '«' + F.name + '» теряет силу и отступает'); return; }
+        if (kept) {
+            retreat(s, f, ev, 'Перемирие соблюдено: «' + F.name + '» отступает');
+            if (summary) summary[f] = ev.length > n0 ? ev[ev.length - 1] : { f: f, kind: 'kept', node: -1 };
+            return;
+        }
+        if (sum < C.FAC_MIN_SHADOW) {
+            if (sum === 0) retreat(s, f, ev, '«' + F.name + '» теряет силу и отступает');
+            if (summary) summary[f] = ev.length > n0 ? ev[ev.length - 1] : { f: f, kind: sum === 0 ? 'calm' : 'idle', node: -1 };
+            return;
+        }
         var power = facPower(s, f, truce); // truce здесь = обет нарушен
-        var rnd = mulberry32(hashStr(s.day + '|' + F.id)); // сид ИИ = день + фракция
-        var cand = factionTargets(s, f);
-        // 1) ответить на угрозу: контратака на слабейший из узлов, взятых игроком на этой неделе
-        var lost = (fs.lost || []).filter(function(id) { return s.own.charAt(id) === '1' && cand.indexOf(id) >= 0; });
-        if (lost.length > 0) { facAttack(s, f, weakestOf(s, lost, rnd), power, ev, true); return; }
-        var mine = cand.filter(function(id) { return s.own.charAt(id) === '1'; });
-        if (mine.length > 0) { // 2) атака слабейшего соседнего узла игрока (отбитый натиск тратит ход)
-            facAttack(s, f, facPick(s, f, mine, rnd, apWk), power, ev, false);
+        if (pl[0] === PL_ATK || pl[0] === PL_TAKE) {
+            var why = planBlock(s, f, pl[1]);
+            if (!why) { facAttack(s, f, pl[1], power, ev, (fs.lost || []).indexOf(pl[1]) >= 0); if (summary && ev.length > n0) summary[f] = ev[ev.length - 1]; return; }
+            var tmp = []; fortifyFallback(s, f, tmp); // цель стала недопустима — «план сорван», фракция укрепляется (одна строка журнала)
+            ev.push({ f: f, kind: 'broken', node: pl[1], why: why, text: 'План «' + F.name + '» на «' + NODES[pl[1]].name + '» сорван: ' + PLAN_WHY[why] + (tmp.length ? ', укрепляется' : '') });
+            if (summary) summary[f] = ev[ev.length - 1];
             return;
         }
-        if (cand.length > 0) { // 3) занять нейтральный — слабейшего; Лень прежде всего берёт шахту Стали
-            var steel = F.id === 'sloth' ? cand.filter(function(id) { return NODES[id].type === 'mine' && NODES[id].sphere === 'body'; }) : [];
-            facAttack(s, f, steel.length > 0 ? weakestOf(s, steel, rnd) : weakestOf(s, cand, rnd), power, ev, false);
-            return;
-        }
-        // 4) укрепиться: герой рядом с владениями — усиливается ближайший к угрозе узел, иначе оплот
-        var point = threatPoint(s, f);
-        if (!(point >= 0 && fortify(s, f, point, ev, 'отвечает на угрозу'))) fortify(s, f, F.bastion, ev, 'укрепляется');
+        if (pl[0] === PL_FORT && !(s.own.charAt(pl[1]) === facCode(f) && fortify(s, f, pl[1], ev, pl[1] === F.bastion ? 'укрепляется' : 'отвечает на угрозу'))) fortify(s, f, F.bastion, ev, 'укрепляется');
+        if (summary) summary[f] = ev.length > n0 ? ev[ev.length - 1] : { f: f, kind: 'hold', node: -1 };
+        // PL_HOLD: целей нет, гарнизоны на пределе — хода нет
+    }
+    function fortifyFallback(s, f, ev) { var point = threatPoint(s, f); if (!(point >= 0 && fortify(s, f, point, ev, 'отвечает на угрозу'))) fortify(s, f, FAC[f].bastion, ev, 'укрепляется'); }
+    function retreatNode(s, f) { // куда отступит фракция: самый далёкий от оплота её узел (кроме оплота); -1 — отступать некуда
+        var b = FAC[f].bastion, far = -1, best = -1;
+        factionNodes(s, f).forEach(function(i) { if (i === b) return; var sp = shortestPath(b, i); if (sp && sp.cost > best) { best = sp.cost; far = i; } });
+        return far;
     }
     function retreat(s, f, ev, text) { // самый далёкий от оплота узел фракции (кроме оплота) становится нейтральным
-        var b = FAC[f].bastion, far = -1, best = -1, owned = factionNodes(s, f);
-        owned.forEach(function(i) { if (i === b) return; var sp = shortestPath(b, i); if (sp && sp.cost > best) { best = sp.cost; far = i; } });
+        var far = retreatNode(s, f);
         if (far < 0) return;
         s.own = strSet(s.own, far, '0'); s.gar[far] = 0;
         ev.push({ f: f, kind: 'retreat', node: far, text: text + ' («' + NODES[far].name + '» свободна)' });
+    }
+    // ---------- 3.5 Э2: планы пороков — цель объявлена в начале недели, сила растёт по дням ----------
+    // fac[f].pl = [вид, узел]: 0 натиск на узел игрока (город — осада), 1 занять нейтральный, 2 укрепиться, 3 хода нет (целей нет, гарнизоны на пределе).
+    // Отступление — не вид плана, а исход: 0 теней за неделю или соблюдённый обет. Сид развязок — понедельник недели + фракция.
+    var PL_ATK = 0, PL_TAKE = 1, PL_FORT = 2, PL_HOLD = 3;
+    var PLAN_WHY = { hero: 'на узле герой', far: 'цель отрезана', owner: 'узел уже не свободен', gone: 'цели нет' };
+    function planRnd(s, f, salt) { return mulberry32(hashStr(weekKey(s.day) + '|' + FAC[f].id + (salt || ''))); }
+    function isPlan(p) { return Array.isArray(p) && p.length === 2 && p[0] >= 0 && p[0] <= 3 && (p[0] === PL_HOLD ? p[1] === -1 : p[1] >= 0 && p[1] < N); }
+    function choosePlan(s, f, apWk) { // приоритеты прежнего factionTurn (контратака — правило 3, planCounter): натиск на узел игрока с особым интересом фракции → нейтральный → укрепиться
+        var F = FAC[f], rnd = planRnd(s, f), cand = factionTargets(s, f);
+        var mine = cand.filter(function(id) { return s.own.charAt(id) === '1'; });
+        if (mine.length > 0) return [PL_ATK, facPick(s, f, mine, rnd, apWk || s.apWeek)];
+        if (cand.length > 0) {
+            var steel = F.id === 'sloth' ? cand.filter(function(id) { return NODES[id].type === 'mine' && NODES[id].sphere === 'body'; }) : []; // Лень прежде всего берёт шахту Стали
+            return [PL_TAKE, weakestOf(s, steel.length > 0 ? steel : cand, rnd)];
+        }
+        var point = threatPoint(s, f);
+        if (point >= 0 && s.gar[point] < facCap(f, point)) return [PL_FORT, point];
+        return s.gar[F.bastion] < facCap(f, F.bastion) ? [PL_FORT, F.bastion] : [PL_HOLD, -1];
+    }
+    function planOf(s, f, apWk) { var fs = s.fac[f]; if (!isPlan(fs.pl)) fs.pl = choosePlan(s, f, apWk); return fs.pl; } // ленивое поле: сейв без плана получает его той же функцией
+    function planWeek(s, apWk) { for (var f = 0; f < 4; f++) { if (s.fac[f].dead) delete s.fac[f].pl; else s.fac[f].pl = choosePlan(s, f, apWk); } return s; } // объявить планы на неделю по нынешней карте
+    function ensurePlans(s) { for (var f = 0; f < 4; f++) { if (s.fac[f].dead) delete s.fac[f].pl; else planOf(s, f); } return s; }
+    function planBlock(s, f, id) { // почему натиск по плану не состоится: '' — цель допустима (соседствует с владениями фракции, без героя, владелец — игрок или никто)
+        if (!(id >= 0 && id < N) || id === LAIR) return 'gone';
+        var o = s.own.charAt(id);
+        if (o !== '0' && o !== '1') return 'owner';
+        for (var h = 0; h < 4; h++) if (s.heroes[h].node === id) return 'hero';
+        var code = facCode(f);
+        return ADJ[id].some(function(c) { return s.own.charAt(c) === code; }) ? '' : 'far';
+    }
+    function planFrom(s, f, id) { var code = facCode(f), out = -1; if (id >= 0) ADJ[id].forEach(function(c) { if (out < 0 && s.own.charAt(c) === code) out = c; }); return out; } // узел фракции, с которого идёт натиск (стрелка на карте)
+    function planCounter(s, f) { // правило 3: игрок взял узел фракции — план меняется на контратаку по слабейшему из взятых на этой неделе (без героя)
+        var fs = s.fac[f]; if (fs.dead) return;
+        var code = facCode(f);
+        var lost = (fs.lost || []).filter(function(id) { return planBlock(s, f, id) === ''; });
+        if (lost.length) {
+            var id = weakestOf(s, lost, planRnd(s, f, '|c'));
+            if (fs.pl && fs.pl[0] === PL_ATK && fs.pl[1] === id) return;
+            fs.pl = [PL_ATK, id];
+            pushLog(s, '«' + FAC[f].name + '» меняет план: контратака на «' + NODES[id].name + '»');
+            return;
+        }
+        // цель плана «укрепиться» потеряна (игрок захватил узел) — переводим план на оплот, чтобы UI не показывал укрепление чужого узла
+        if (fs.pl && fs.pl[0] === PL_FORT && s.own.charAt(fs.pl[1]) !== code) {
+            var np = s.gar[FAC[f].bastion] < facCap(f, FAC[f].bastion) ? [PL_FORT, FAC[f].bastion] : [PL_HOLD, -1];
+            if (fs.pl[0] !== np[0] || fs.pl[1] !== np[1]) {
+                fs.pl = np;
+                pushLog(s, '«' + FAC[f].name + '» меняет план: ' + (np[0] === PL_FORT ? 'укрепляет «' + NODES[np[1]].name + '»' : 'целей нет'));
+            }
+        }
+    }
+    function weekShadows(s, f) { // тени сферы с понедельника: закрытые дни этой недели + срывы текущих суток (их, как и dayEnd, не копят отдых и лазарет)
+        var n = Math.max(0, Math.min(7, dayDiff(weekKey(s.day), s.day))), sh = s.fac[f].sh, t = 0;
+        for (var i = Math.max(0, sh.length - n); i < sh.length; i++) t += sh[i];
+        if (!s.lz.on && !isRestDay(s, s.day)) t += s.pend.s[f] + 0.5 * s.pend.h[f] + s.pend.o[f];
+        return Math.round(t * 10) / 10;
+    }
+    function planThreshold(s, f, def, truce, stk) { // порог: наибольшее целое T, при котором натиск отбит (сила/оборона ≤ FAC_RATIO); 0 тенями фракция не ходит. Infinity — не пройдёт и на потолке силы
+        var tMax = Math.ceil((C.SHADOW_CAP - 1) / shadowK(s) - 1e-9), T;
+        if (!(def > 0)) return 0;
+        for (T = 1; T <= tMax; T++) if (powerAt(s, f, T, truce, stk) / def > C.FAC_RATIO) return T - 1;
+        return Infinity;
+    }
+    function daysToMonday(s) { return 7 - Math.max(0, Math.min(6, dayDiff(weekKey(s.day), s.day))); }
+    // Прогноз плана для интерфейса и симулятора: вид, узел, оборона, порог, тени недели, сила сейчас, исход.
+    // out: lazaret | retreat (0 теней или соблюдённый обет) | idle (меньше FAC_MIN_SHADOW) | fortify | hold | broken (why) | pass | repel
+    // Фракции ходят по очереди (0…3): прогноз проигрывает исходы раньше ходящих на копии владений — занятая ими цель, доля карты
+    // («резиновая лента»), залы павшего города и вторая неделя осады учитываются. Оборона — на понедельник (штраф «освобождения»
+    // к нему может истечь); серия дел — сегодняшняя, а в воскресенье — какой станет после закрытия суток.
+    function planForecasts(s) {
+        var out = [], own = s.own, sgAdd = {};
+        for (var f = 0; f < 4; f++) {
+            var o = forecastOne(own === s.own ? s : Object.assign({}, s, { own: own }), f, sgAdd);
+            out.push(o);
+            if (!o || o.out !== 'pass') continue;
+            if (NODES[o.node].type === 'town' && s.own.charAt(o.node) === '1' && !o.falls) sgAdd[o.node] = (sgAdd[o.node] || 0) + 1;
+            else own = strSet(own, o.node, facCode(f));
+        }
+        return out;
+    }
+    function planForecast(s, f) { return planForecasts(s)[f]; }
+    function forecastOne(v, f, sgAdd) { // v — состояние с владениями после ходов раньше ходящих фракций (поверхностная копия, не меняется)
+        var fs = v.fac[f]; if (!fs || fs.dead) return null;
+        var pl = planOf(v, f), id = pl[1], T = weekShadows(v, f), truce = fs.truce === 1, mon = dayAdd(weekKey(v.day), 7);
+        var stk = daysToMonday(v) === 1 ? (v.apDay[f] > 0 ? Math.min(99, v.stk[f] + 1) : 0) : v.stk[f];
+        var o = { f: f, kind: pl[0], node: id, T: T, truce: truce ? 1 : 0, def: id >= 0 ? nodeDefense(v, id, mon) : 0, thr: 0, power: powerAt(v, f, T, truce && T > 0, stk), out: '', why: '', from: -1, back: retreatNode(v, f),
+            counter: (fs.lost || []).indexOf(id) >= 0 ? 1 : 0, fx: 0, fxThr: 0, fxOut: '' };
+        var atk = pl[0] === PL_ATK || pl[0] === PL_TAKE;
+        if (atk) { o.why = planBlock(v, f, id); o.from = planFrom(v, f, id); o.thr = planThreshold(v, f, o.def, truce, stk); }
+        if (v.lz.on && v.lz.left > daysToMonday(v)) o.out = 'lazaret'; // лазарет ещё будет идти в понедельник — фракции не ходят
+        else if (T === 0) o.out = 'retreat';
+        else if (T < C.FAC_MIN_SHADOW) o.out = 'idle';
+        else if (pl[0] === PL_FORT) o.out = 'fortify';
+        else if (pl[0] === PL_HOLD) o.out = 'hold';
+        else if (o.why) o.out = 'broken';
+        else o.out = (o.def > 0 && o.power / o.def <= C.FAC_RATIO) ? 'repel' : 'pass';
+        if (atk && v.own.charAt(id) === '1' && NODES[id].type !== 'town') { // ответ «Укрепить узел»: 1 — доступен, 2 — уже укреплён на этой неделе
+            o.fx = fxOn(v, id) ? 2 : 1;
+            var d2 = o.def + (o.fx === 1 ? C.PLAN_FX_DEF : 0);
+            o.fxThr = planThreshold(v, f, d2, truce, stk);
+            o.fxOut = o.power / d2 <= C.FAC_RATIO ? 'repel' : 'pass';
+        }
+        if (atk && NODES[id] && NODES[id].type === 'town' && v.own.charAt(id) === '1') { var tt = SPHERES.indexOf(NODES[id].sphere); o.siege = v.sg[tt] + 1 + (sgAdd[id] || 0); o.falls = o.out === 'pass' && o.siege >= C.SIEGE_WEEKS && townsOwned(v) > 1 ? 1 : 0; }
+        return o;
+    }
+    function fxOn(s, id) { return Array.isArray(s.fx) && s.fx.indexOf(id) >= 0; }
+    function fortifyNode(s, id) { // ответ «Укрепить узел»: свой узел (не город), +PLAN_FX_DEF обороны до понедельника за PLAN_FX_COST ресурса сферы региона; раз на узел в неделю, без ОД
+        if (s.done) return { ok: false, reason: 'done' };
+        if (!(id >= 0 && id < N) || id === LAIR || s.own.charAt(id) !== '1' || NODES[id].type === 'town') return { ok: false, reason: 'node' };
+        if (fxOn(s, id)) return { ok: false, reason: 'already' };
+        var fx = Array.isArray(s.fx) ? s.fx : [], k = D.RES_KEY[NODES[id].sphere];
+        if (fx.length >= C.PLAN_FX_MAX) return { ok: false, reason: 'max' };
+        if (s.res[k] < C.PLAN_FX_COST) return { ok: false, reason: 'res' };
+        s.res[k] -= C.PLAN_FX_COST; s.fx = fx.concat([id]);
+        return { ok: true, def: nodeDefense(s, id) };
     }
     function weekEnd(s) {
         var ev = [];
@@ -742,16 +873,19 @@
         }
         s.apWeek = zeros(4);
         if (s.wk % C.SEASON_WEEKS === 0) { s.lz.left = C.LAZARET_DAYS; } // новый сезон — новый запас лазарета
-        if (s.done) return { events: ev };
+        var summary = [null, null, null, null];
+        if (s.done) return { events: ev, summary: summary };
         if (!s.lz.on) {
-            for (var f = 0; f < 4; f++) if (!s.fac[f].dead) factionTurn(s, f, ev, apWk);
-        } else for (var f2 = 0; f2 < 4; f2++) s.fac[f2].truce = 0;
+            for (var f = 0; f < 4; f++) { if (s.fac[f].dead) summary[f] = { f: f, kind: 'dead' }; else factionTurn(s, f, ev, apWk, summary); }
+        } else for (var f2 = 0; f2 < 4; f2++) { s.fac[f2].truce = 0; summary[f2] = { f: f2, kind: s.fac[f2].dead ? 'dead' : 'lazaret' }; }
         for (var tt = 0; tt < 4; tt++) { // осада снимается, если рядом с городом нет узлов фракции
             if (!ADJ[D.TOWNS[tt]].some(function(a) { return facOf(s.own.charAt(a)) >= 0; })) s.sg[tt] = 0;
         }
         for (var f3 = 0; f3 < 4; f3++) s.fac[f3].lost = []; // контратака отвечает только на узлы, взятые игроком на текущей неделе
+        delete s.fx; // «Укрепить узел» действует до понедельника
+        planWeek(s, apWk); // 3.5 Э2: планы новой недели — сразу после ходов
         ev.forEach(function(e) { pushLog(s, e.text); });
-        return { events: ev };
+        return { events: ev, summary: summary };
     }
 
     return {
@@ -768,6 +902,8 @@
         dayEnd: dayEnd, weekEnd: weekEnd, lazaretStart: lazaretStart, lazaretEnd: lazaretEnd, declareTruce: declareTruce, revokeTruce: revokeTruce,
         declareRest: declareRest, cancelRest: cancelRest, isRestDay: isRestDay, restLeft: restLeft, weekKey: weekKey,
         endTurn: endTurn, turnEnded: turnEnded,
+        choosePlan: choosePlan, planWeek: planWeek, ensurePlans: ensurePlans, planBlock: planBlock, planForecast: planForecast, planForecasts: planForecasts, planThreshold: planThreshold, powerAt: powerAt, weekShadows: weekShadows, fortifyNode: fortifyNode, retreatNode: retreatNode,
+        PLAN: { ATK: PL_ATK, TAKE: PL_TAKE, FORT: PL_FORT, HOLD: PL_HOLD },
         ADJ: ADJ
     };
 });

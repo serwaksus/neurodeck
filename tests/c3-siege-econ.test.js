@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const D = require('../js/campaign3/c3-data.js');
 const M = require('../js/campaign3/c3-model.js');
+const turn = (s) => { M.planWeek(s); return M.weekEnd(s); }; // 3.5 Э2: цель хода — план, объявленный в начале недели; сценарий теста = карта на начало недели
 const SG = require('../js/state-guards.js');
 
 const fresh = () => M.newState('2026-10-05');
@@ -32,7 +33,7 @@ test('осада: доход города ×SIEGE_TOLL, включая золо�
 test('осада: событие хода фракции называет размер сбора', () => {
     const s = fresh(); shadowsOf(s, 0, 3);
     own(s, [1, 2, 3, 4, 5, 6], M.facCode(0)); s.heroes[BODY].node = 6; s.gar[1] = 40;
-    const ev = M.weekEnd(s).events;
+    const ev = turn(s).events;
     assert.equal(ev[0].kind, 'siege');
     assert.ok(ev[0].text.includes('доход и прирост −50%'), ev[0].text);
 });
@@ -82,7 +83,7 @@ test('гарнизон: старый сейв без towns[t].gar получае
 function liberationState() { // город Тела пал после двух недель осады и только что освобождён героем
     const s = fresh(); shadowsOf(s, 0, 3);
     own(s, [1, 2, 3, 4, 5, 6], M.facCode(0)); s.heroes[BODY].node = 6; s.gar[1] = 40;
-    M.weekEnd(s); M.weekEnd(s);
+    turn(s); turn(s);
     assert.equal(s.own.charAt(0), M.facCode(0), 'город у фракции');
     s.heroes[BODY].node = 1; s.ap[BODY] = 5; s.heroes[BODY].army = { t1: 400, t3: 0, t5: 0 };
     const r = M.engage(s, BODY, 0);

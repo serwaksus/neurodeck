@@ -20,7 +20,6 @@
 // ============================================================
 
 const { test, expect } = require('@playwright/test');
-require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 const fs = require('fs');
 const path = require('path');
 
@@ -138,8 +137,11 @@ test.describe('service worker (S1/S12)', () => {
     await page.waitForSelector('.app-wrap', { timeout: BOOT_GATE_MS });
     const offlineMs = Date.now() - t0;
     console.log(`[device-matrix] S1 офлайн cold-boot → .app-wrap: ${offlineMs} ms (SW network-first → cache fallback)`);
-    // никаких сетевых ошибок не должно упасть в рендер: приложение живо и рисует
+    // никаких сетевых ошибок не должно упасть в рендер: приложение и режим по умолчанию («Королевство») живы офлайн
     await expect(page.locator('#particles')).toBeVisible();
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: BOOT_GATE_MS });
+    await page.click('.bnav-btn[data-view="strongholds"]');
+    await expect(page.locator('#c3Root .c3')).toBeVisible();
     await contextOffline(page, false);
   });
 
@@ -176,11 +178,12 @@ test.describe('service worker (S1/S12)', () => {
       navigator.serviceWorker.controller && navigator.serviceWorker.controller.scriptURL);
     expect(controllerUrl, 'после activate+claim страницей обязан управлять новый SW').toContain('sw-update-probe.js');
 
-    // Обновлённый shell целен: офлайн-бут работает и после обновления (нет смеси поколений)
+    // Обновлённый shell целен: офлайн-бут и «Королевство» работают и после обновления (нет смеси поколений)
     await contextOffline(page, true);
     await page.reload({ waitUntil: 'commit' });
     await page.waitForSelector('.app-wrap', { timeout: BOOT_GATE_MS });
-    console.log('[device-matrix] S12 офлайн-бут после обновления: интерактивен');
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: BOOT_GATE_MS });
+    console.log('[device-matrix] S12 офлайн-бут после обновления: интерактивен (включая Королевство)');
     await contextOffline(page, false);
   });
 

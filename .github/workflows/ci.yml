@@ -115,7 +115,7 @@ jobs:
       - name: Собрать публичный артефакт
         run: |
           mkdir _site
-          cp -r index.html sw.js manifest.json css js fonts img config _site/
+          cp -r index.html sw.js manifest.json css js fonts img config assets _site/
           find _site -type f | wc -l
           du -sh _site
       - uses: actions/configure-pages@v5

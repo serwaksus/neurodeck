@@ -201,7 +201,7 @@ test('панель фракций: 4 фракции, перемирие и ла�
     await boot(page, true);
     await openStrongholds(page);
     await page.click('.c3-facs[data-k="fac"] > summary');
-    await expect(page.locator('.c3-facs[data-k="fac"] .c3-frow')).toHaveCount(4);
+    await expect(page.locator('.c3-facs[data-k="fac"] .c3-vcard')).toHaveCount(4); // 3.5 Э2: карточки фракций с планом
     await expect(page.locator('.c3-facs[data-k="fac"]')).toHaveAttribute('open', '');
     await page.click('.c3-facs[data-k="rest"] > summary'); // 3.5 Э1: лазарет — в свёрнутом блоке «Отдых и лазарет»
     await page.click('[data-c3="truce"][data-f="2"]');

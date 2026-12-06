@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const D = require('../js/campaign3/c3-data.js');
 const M = require('../js/campaign3/c3-model.js');
+const turn = (s) => { M.planWeek(s); return M.weekEnd(s); }; // 3.5 Э2: цель хода — план, объявленный в начале недели; сценарий теста = карта на начало недели
 const SD = require('../js/stronghold-data.js');
 
 const fresh = () => M.newState('2026-10-05');
@@ -326,7 +327,7 @@ test('фракция без теней не ходит и отступает; с
 test('приоритеты фракции: город игрока → узел игрока (в её регионе раньше) → нейтрал', () => {
     const s = fresh(); shadowsOf(s, FAC_SLOTH, 2); own(s, [5], M.facCode(FAC_SLOTH)); // Лень стоит на топи
     own(s, [3, 6]); s.gar[3] = 0; // узлы игрока 3 (соседний с топью) и 6 (тайник, сосед топи)
-    const ev = M.weekEnd(s).events;
+    const ev = turn(s).events;
     assert.equal(ev[0].kind, 'take');
     assert.ok([3, 6].includes(ev[0].node), 'берёт узел игрока, а не нейтральный оплот/цитадель');
     assert.equal(s.own.charAt(ev[0].node), M.facCode(FAC_SLOTH));
@@ -335,10 +336,10 @@ test('приоритеты фракции: город игрока → узел 
 test('натиск отбивается обороной (зал Духа) и узел с героем не трогают', () => {
     const s = fresh(); own(s, [5], M.facCode(FAC_SLOTH)); own(s, [3]); shadowsOf(s, FAC_SLOTH, 0.5); // 3.5 тени: сила ≈ 91
     s.towns[SPIRIT].hall = 3;
-    const w = M.weekEnd(s).events;
+    const w = turn(s).events;
     assert.equal(w[0].kind, 'repelled'); assert.equal(s.own.charAt(3), '1');
     const g = fresh(); own(g, [5], M.facCode(FAC_SLOTH)); own(g, [3]); shadowsOf(g, FAC_SLOTH, 1); g.heroes[BODY].node = 3;
-    const e2 = M.weekEnd(g).events;
+    const e2 = turn(g).events;
     assert.notEqual(e2[0].node, 3, 'герой защищает свой узел');
 });
 
@@ -347,9 +348,9 @@ test('город: осада два недельных хода, затем па
     own(s, [1], M.facCode(FAC_SLOTH)); own(s, [2, 3, 4, 5, 6], M.facCode(FAC_SLOTH)); // Лень стоит у города Тела (узлы вокруг заняты)
     s.heroes[BODY].node = 6; // герой ушёл из города (стоящий в городе герой не даёт его осадить)
     s.gar[1] = 40;
-    const e1 = M.weekEnd(s).events;
+    const e1 = turn(s).events;
     assert.equal(e1[0].kind, 'siege'); assert.equal(s.sg[BODY], 1); assert.equal(s.own.charAt(0), '1');
-    const e2 = M.weekEnd(s).events;
+    const e2 = turn(s).events;
     assert.equal(e2[0].kind, 'fall'); assert.equal(s.own.charAt(0), M.facCode(FAC_SLOTH)); assert.equal(s.gar[0], D.C.FAC_TOWN_GAR);
     assert.equal(M.townsOwned(s), 3);
     // потерянный город: нет найма, нет эффекта зала, нет дохода
@@ -383,7 +384,7 @@ test('резиновая лента: у игрока < 30% карты — сил
 test('Рассеянность наводит туман вокруг взятого узла', () => {
     const s = fresh(); shadowsOf(s, FAC_DISTRACT, 1); own(s, [13], M.facCode(FAC_DISTRACT));
     s.seen = '1'.repeat(33);
-    M.weekEnd(s);
+    turn(s);
     assert.ok(s.seen.includes('0'), 'часть карты скрылась из виду');
     assert.equal(s.seen.charAt(0), '1', 'город игрока остаётся видимым');
 });
@@ -403,12 +404,12 @@ test('перемирие: соблюдён обет — фракция проп�
     const kept = fresh(); own(kept, [5], M.facCode(FAC_SLOTH));
     assert.equal(M.declareTruce(kept, FAC_SLOTH).ok, true);
     assert.equal(M.declareTruce(kept, FAC_SLOTH).reason, 'already'); assert.equal(M.declareTruce(kept, FAC_GLOOM).reason, 'one');
-    const ev = M.weekEnd(kept).events;
+    const ev = turn(kept).events;
     assert.equal(ev[0].kind, 'retreat'); assert.equal(kept.own.charAt(5), '0'); assert.equal(kept.fac[FAC_SLOTH].truce, 0, 'обет снят в конце недели');
     const broken = fresh(); own(broken, [5], M.facCode(FAC_SLOTH)); shadowsOf(broken, FAC_SLOTH, 0.5);
     M.declareTruce(broken, FAC_SLOTH);
     assert.ok(M.facPower(broken, FAC_SLOTH, true) >= M.facPower(broken, FAC_SLOTH, false) * (D.C.TRUCE_BREAK_MULT - 0.02));
-    assert.equal(M.weekEnd(broken).events[0].kind, 'take', 'при нарушенном обете фракция ходит');
+    assert.equal(turn(broken).events[0].kind, 'take', 'при нарушенном обете фракция ходит');
     assert.equal(M.revokeTruce(kept, FAC_SLOTH).reason, 'none');
 });
 
@@ -541,8 +542,11 @@ const SIM_C11 = (() => {
         });
         return best;
     }
-    function record(s, h, id, out) { // точка решения боя: прогнозы без тактики и с лучшей из предложенных
+    function record(s, h, id, out) { // точка решения боя: прогнозы без тактики и с лучшей из предложенных (дедуп повторных дней ожидания)
         const f0 = M.forecast(s, h, id), f1 = M.forecast(s, h, id, bestTactic(s, h, id));
+        const key = h + '|' + id + '|' + f0.atk + '|' + f0.def;
+        if (out._s.has(key)) return;
+        out._s.add(key);
         out.push({ ratio: f0.ratio, flip: !f0.win && f1.win });
     }
     function econ(s, h) {
@@ -619,13 +623,16 @@ const SIM_C11 = (() => {
     }
     return { run(seed) {
         const rng = M.mulberry32(seed * 7919 + 70), s = M.newState(dayKey(0)), out = { samples: [], doneWeek: null };
+        out.samples._s = new Set();
         for (let i = 0; i < DAYS; i++) {
             const missedBy = [0, 0, 0, 0], overdue = [0, 0, 0, 0];
+            let deeds = 0;
             D.SPHERES.forEach((sp, k) => {
-                for (let c = 0; c < CARDS[sp]; c++) { if (rng() < 0.7) M.applyDeed(s, { kind: 'habit', sphere: sp, rank: 'B' }); else missedBy[k]++; }
+                for (let c = 0; c < CARDS[sp]; c++) { if (rng() < 0.7) { M.applyDeed(s, { kind: 'habit', sphere: sp, rank: 'B' }); M.addDeedGold(s, 1); deeds++; } else missedBy[k]++; }
             });
             const k = Math.floor(rng() * 4);
-            if (rng() < 0.7) M.applyDeed(s, { kind: 'task', sphere: D.SPHERES[k] }); else if (rng() < 0.3) overdue[k]++;
+            if (rng() < 0.7) { M.applyDeed(s, { kind: 'task', sphere: D.SPHERES[k] }); M.addDeedGold(s, 1); deeds++; } else if (rng() < 0.3) overdue[k]++;
+            if (deeds >= 3) M.addDeedGold(s, 10); // синхронизация с tools/sim-campaign3.cjs после Э1 (GOLD_TOWN_DAY 10→8 + золото дел ≤10/день)
             bot(s, out.samples);
             const honest = missedBy.map((m) => Math.round(m * 0.2)), silent = missedBy.map((m, j) => Math.min(3, m - honest[j]));
             M.dayEnd(s, dayKey(i + 1), { silent, honest, overdue });
@@ -637,7 +644,7 @@ const SIM_C11 = (() => {
 })();
 
 test('C11: доля пограничных боёв реального прогона (0.8–1.3 без тактики), где тактика переводит поражение в победу', () => {
-    const runs = [11, 23, 47].map((seed) => SIM_C11.run(seed));
+    const runs = [11, 23, 47, 13, 17, 29, 31, 37, 41, 53].map((seed) => SIM_C11.run(seed)); // 10 сидов + дедуп ожидания: статистически устойчивая выборка без ослабления порога 0.25
     assert.ok(runs.every((r) => r.doneWeek !== null && r.doneWeek <= 26), 'мини-симуляция жива: все 3 сида проходят карту ≤ 26 нед. (' + runs.map((r) => r.doneWeek).join(', ') + ')');
     const all = runs.flatMap((r) => r.samples);
     const band = all.filter((x) => x.ratio >= 0.8 && x.ratio < 1.3), flips = band.filter((x) => x.flip);

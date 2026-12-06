@@ -2934,8 +2934,10 @@ function checkDailyGoldGoal() { // #71: однократный бонус за �
     if (_df.goal) return;
     try { if (localStorage.getItem('nd_dailgoaldone_' + tk)) return; localStorage.setItem('nd_dailgoaldone_' + tk, '1'); } catch (e) {}
     _df.goal = true;
+    var _gb = ndGoldNow();
     ndGold(10); // напрямую: goldGain зациклил бы проверку
-    showToast('🎯 Цель дня!', 'Заработано ' + p + ' 💰 (цель ' + goal + '): +10 💰 бонус', 'crit');
+    var _gg = ndC3On() ? Math.max(0, ndGoldNow() - _gb) : 10;
+    showToast('🎯 Цель дня!', 'Заработано ' + p + ' 💰 (цель ' + goal + '): ' + ((ndC3On() && _gg < 10) ? '+' + _gg + ' из 10 💰 (предел дня)' : '+10 💰 бонус'), 'crit');
     sfxGoalComplete(); haptic('success');
     renderDashboard();
 }
@@ -2955,8 +2957,8 @@ var _p = (dailyQuests.progress || {})[_q.counter] || 0;
 if (_p < _q.goal) { showToast('📋 Ещё не выполнено', 'Прогресс: ' + Math.min(_p, _q.goal) + '/' + _q.goal, 'blood'); return; }
 dailyQuests.done[qid] = true;
 bossProgressTick(); // Г2-1: quests-фазы боссов
-goldGain(reward, 'quest');
-showToast('📋 Квест выполнен!', '+' + reward + ' 💰', 'save');
+var _got = ndGoldCredit(reward, 'quest');
+showToast('📋 Квест выполнен!', (ndC3On() && _got < reward) ? '+' + _got + ' из ' + reward + ' 💰 (предел дня)' : '+' + reward + ' 💰', 'save');
 sfxGoalComplete(); haptic('success');
 burstParticles(window.innerWidth/2, 120, 40, { color: '#fbbf24', speed: 8, decay: 0.012, size: 3, shape: 'star', gravity: 0.08 });
 saveGameState(); renderStrongholds();
@@ -4678,8 +4680,8 @@ choice = 'xp';
 showToast('📦 Лимит наград дня', 'Больше ' + TASK_CHEST_DAILY_CAP + ' сундуков в сутки дают только XP', 'blood');
 }
 if (choice === 'gold') {
-goldGain(tier.gold, 'chest');
-showToast('🎁 Сундук открыт', '+' + tier.gold + ' 💰 в казну', 'save');
+var _cg = ndGoldCredit(tier.gold, 'chest');
+showToast('🎁 Сундук открыт', (ndC3On() && _cg < tier.gold) ? '+' + _cg + ' из ' + tier.gold + ' 💰 (предел дня)' : '+' + tier.gold + ' 💰 в казну', 'save');
 sfxEquip();
 } else {
 addXpReward(tier.xp);
@@ -4778,7 +4780,11 @@ if (t.status === 'active') {
 actions = '<button class="task-btn primary" data-action="complete-task" data-id="' + t.id + '" title="Выполнено">✓</button>' +
 '<button class="task-btn del" data-action="delete-task" data-id="' + t.id + '" title="Удалить"><svg class="icn" aria-hidden="true"><use href="#i-trash"/></svg></button>';
 } else if (t.status === 'done') {
-actions = '<button class="task-btn gold" data-action="claim-task-gold" data-id="' + t.id + '">💰 +' + tier.gold + '</button>' +
+var _gl = ndDeedGoldLeft();
+var _gbtn = _gl <= 0
+    ? '<button class="task-btn gold" data-action="claim-task-gold" data-id="' + t.id + '" disabled title="Предел золота из дел (10/день) исчерпан — возьми ✨ XP">💰 лимит</button>'
+    : '<button class="task-btn gold" data-action="claim-task-gold" data-id="' + t.id + '"' + (_gl < tier.gold ? ' title="Остаток предела дня: +' + _gl + ' из ' + tier.gold + ' 💰"' : '') + '>💰 +' + Math.min(tier.gold, _gl) + '</button>';
+actions = _gbtn +
 '<button class="task-btn xp" data-action="claim-task-xp" data-id="' + t.id + '">✨ +' + tier.xp + '</button>' +
 '<button class="task-btn del" data-action="delete-task" data-id="' + t.id + '" title="Удалить"><svg class="icn" aria-hidden="true"><use href="#i-trash"/></svg></button>';
 } else {
@@ -5259,7 +5265,7 @@ function renderDashboard() {
     if (!bar) return;
     var isBeginner = (HERO.level || 1) <= 2 && FORGED.length > 0 && FORGED.length <= 5;
     var html = '<button class="info-btn dash-help" data-action="toggle-help" title="Что получишь и чем рискуешь" aria-label="Что получишь и чем рискуешь">?</button>';
-    if (dailyEvent) html += '<div class="dash-line"><span class="dash-event">📅 ' + dailyEvent.icon + ' ' + dailyEvent.name + '</span> <button class="dash-mini-btn" data-action="reroll-event" title="Переролл события дня (50 💰, 1/день)">🎲 50💰</button></div>'; // #50/#48: чип события + реролл
+    if (dailyEvent && !ndC3On()) html += '<div class="dash-line"><span class="dash-event">📅 ' + dailyEvent.icon + ' ' + dailyEvent.name + '</span> <button class="dash-mini-btn" data-action="reroll-event" title="Переролл события дня (50 💰, 1/день)">🎲 50💰</button></div>'; // #50/#48: чип события + реролл (только 2.0; в Королевстве — Приказ дня Э4)
     var hol = holidayBonus();
     if (hol) html += '<div class="dash-line"><span class="dash-chip" title="' + esc(hol.tip) + '">🎉 ' + esc(hol.label) + '</span></div>'; // #8: праздник
     var _tot = totemOf(); // Ф2: чип активного тотема
@@ -5558,6 +5564,7 @@ function showWeeklyReport() {
         '</div>';
     }).join('');
     var captured = capturedCount();
+    var _wkN = (ndC3On() && window.NDC3 && NDC3.getState()) ? Math.min(520, Math.max(1, ((NDC3.getState().mp || 1) - 1) * 26 + (NDC3.getState().wk || 0) + 1)) : (siege.week || 1);
     var html =
     '<div class="digest-head">📊 Дайджест недели</div>' +
     '<div class="digest-chart">' + chart + '</div>' +
@@ -5569,18 +5576,19 @@ function showWeeklyReport() {
     '</div>' +
     '<div class="dt-label" style="text-align:center;">🏰 Кампания: ' + captured + '/' + STRONGHOLDS.length + ' · осада №' + (siege.week || 1) + '</div>' +
     '<div class="digest-kp"><div class="digest-kp-fill" style="width:' + Math.round(captured / STRONGHOLDS.length * 100) + '%;"></div></div>' +
-    weeklyDeltaHtml(siege.week || 1) + // #42: дельты vs прошлая неделя
+    weeklyDeltaHtml(_wkN) + // #42: дельты vs прошлая неделя
     '<div class="digest-foot">Новая неделя начинается. Используй опыт прошлой.</div>';
     var modal = document.getElementById('weeklyReportModal');
     if (modal) {
         modal.querySelector('.modal-body').innerHTML = html;
         modal.classList.add('show');
     }
-    saveWeeklySnapshot(siege.week || 1); // #42: снимок недели сохраняем ПОСЛЕ показа (дельты — vs прошлый снимок)
+    saveWeeklySnapshot(_wkN); // #42: снимок недели сохраняем ПОСЛЕ показа (дельты — vs прошлый снимок)
     saveSoon();
 }
 function saveWeeklySnapshot(week) { // #42: снапшот недели в hero.weeklyPrev (только при смене недели)
-    var cur = { gold: HERO.gold || 0, xp: HERO.totalXp || 0, completions: FORGED.reduce(function(a, c) { return a + (c.totalCompletions || 0); }, 0), week: week };
+    var _g = (typeof ndGoldNow === 'function') ? ndGoldNow() : (HERO.gold || 0);
+    var cur = { gold: _g, xp: HERO.totalXp || 0, completions: FORGED.reduce(function(a, c) { return a + (c.totalCompletions || 0); }, 0), week: week };
     if (!HERO.weeklyPrev || HERO.weeklyPrev.week !== week) HERO.weeklyPrev = cur;
 }
 function weeklyDeltaHtml(week) { // #42: блок «vs прошлая неделя» со стрелками
@@ -5592,10 +5600,11 @@ function weeklyDeltaHtml(week) { // #42: блок «vs прошлая недел
         var up = d > 0;
         return '<div style="font-size:12px; color:' + (up ? '#34d399' : 'var(--blood-bright)') + ';">' + label + ': ' + curV.toLocaleString('ru') + ' <b>' + (up ? '↑' : '↓') + ' ' + Math.abs(d).toLocaleString('ru') + '</b> vs прошлой недели</div>';
     }
+    var _g = (typeof ndGoldNow === 'function') ? ndGoldNow() : (HERO.gold || 0);
     var completions = FORGED.reduce(function(a, c) { return a + (c.totalCompletions || 0); }, 0);
     return '<div class="digest-head" style="margin-top:10px;">📈 vs прошлая неделя</div>' +
         '<div style="display:flex; flex-direction:column; gap:2px; align-items:center;">' +
-        deltaRow('💰 Казна', HERO.gold || 0, prev.gold) +
+        deltaRow('💰 Казна', _g, prev.gold) +
         deltaRow('✨ Всего XP', HERO.totalXp || 0, prev.xp) +
         deltaRow('✅ Выполнений', completions, prev.completions) +
         '</div>';
@@ -5617,8 +5626,8 @@ function rollDailyEvent() { // #41: базовые 3 — по индексам 0
     if (r > 0.8 && r < 0.985) return r < 0.895 ? events[3] : events[4]; // ponytail: ~9% у тёмных против ~27% у базовых — окно зажато пинами харнеса; равные веса только после переписки пинов
     return events[Math.floor(r * 3)];
 }
-function rerollDailyEvent() { // #48: переролл события дня, 1/день, 50💰 — флаг дня в localStorage (в сейв не пишем)
-    if (!dailyEvent) return;
+function rerollDailyEvent() { // #48: переролл события дня, 1/день, 50💰 — только 2.0 (в Королевстве отключено)
+    if (ndC3On() || !dailyEvent) return;
     var tk = getMSKDayKey();
     var _rf = dayFlags(); var _rls = false; try { _rls = localStorage.getItem('neurodeck_reroll_day') === tk; } catch (e) {}
     if (_rf.reroll || _rls) { showToast('🎲 Реролл уже был', 'Один переролл события в день', 'blood'); return; }
@@ -5659,13 +5668,13 @@ if (_prevDay !== null) {
 var gapDays = Math.max(1, daysBetween(_prevDay, todayKey));
 if (gapDays > 7) gapDays = 7; // ponytail: backfill cap — пропуск >7 дней докручивается как 7 (ADR §5: кап 7 суток)
 var _isBackfill = gapDays > 1;
-        // Ежедневное событие: ролл ДО тиков дня — Ярмарка действует в свой день
-        var ev = rollDailyEvent();
+        // Ежедневное событие 2.0: в Королевстве отключено (не сжигает дневной лимит 10💰 и не показывает пустую «Ярмарку»)
+        var ev = _k ? null : rollDailyEvent();
         dailyEvent = ev;
-        if (ev.id === 'caravan' && !_isBackfill) { var bonus = Math.max(20, capturedCount() * 15); goldGain(bonus, 'caravan'); }
-        if (ev.id === 'wanderer' && !_isBackfill) { HERO.streakShields = Math.min(100, (HERO.streakShields || 0) + 1); goldGain(30, 'wanderer'); } // #41
+        if (ev && ev.id === 'caravan' && !_isBackfill) { var bonus = Math.max(20, capturedCount() * 15); goldGain(bonus, 'caravan'); }
+        if (ev && ev.id === 'wanderer' && !_isBackfill) { HERO.streakShields = Math.min(100, (HERO.streakShields || 0) + 1); goldGain(30, 'wanderer'); } // #41
         if (!_k && HERO.scouts && scoutFresh(HERO.scouts, todayKey) === null) { HERO.scouts = null; } // Г2-3: срок годности тени истёк (готовность + 2 дня)
-        if (!_isBackfill) showToast(ev.icon + ' ' + ev.name, ev.text, 'save');
+        if (ev && !_isBackfill) showToast(ev.icon + ' ' + ev.name, ev.text, 'save');
 var revenue = 0, upkeepTotal = 0, unpaid = 0, ruinedNow = [];
 for (var gd = gapDays; gd >= 1; gd--) {
 if (gd > 1) dailyEvent = null; // события дня не действуют задним числом на пропущенные ночи
@@ -6244,6 +6253,8 @@ function ndC3On() { try { return localStorage.getItem('nd_c3') !== '0'; } catch 
 // «Королевство» (3.5 Э1) = ndC3On(): 2.0 заморожена, казна одна — в кампании (res.g), HERO.gold не меняется.
 function ndGold(d) { if (ndC3On()) ndC3Pend(d > 0 ? 'onGold' : 'onSpend', Math.abs(d)); else HERO.gold = Math.max(0, (HERO.gold || 0) + d); }
 function ndGoldNow() { var s = ndC3On() && window.NDC3 && NDC3.getState(); return s ? s.res.g : ndC3On() ? 0 : HERO.gold || 0; }
+function ndDeedGoldLeft() { var s = ndC3On() && window.NDC3 && NDC3.getState(); return s ? Math.max(0, 10 - (s.gd || 0)) : Infinity; }
+function ndGoldCredit(n, src) { var b = ndGoldNow(); goldGain(n, src); return ndC3On() ? Math.max(0, ndGoldNow() - b) : n; }
 function ndT(a, k) { return !ndC3On() ? a : window.ndKt ? ndKt(k) : ''; } // текст: наследие 2.0 / «Королевство» (словарь — c3-loader.js)
 function dungeonConfirm(title, body, yesLabel, noLabel) {
 return new Promise(function(resolve) {

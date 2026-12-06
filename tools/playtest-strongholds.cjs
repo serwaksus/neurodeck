@@ -62,7 +62,7 @@ async function shot(pg, label) {
     const st = await pg.evaluate(() => ({
       map: document.querySelectorAll('.sh-map-wrap').length,
       nodes: document.querySelectorAll('.km-node').length,
-      fronts: document.querySelectorAll('.km-node.km-front').length,
+      fronts: document.querySelectorAll('.km-node.km-front, .km-node.km-siege').length, // в воскресенье (ds===0) фронт получает класс km-siege
       locked: document.querySelectorAll('.km-node.km-locked').length,
       captured: document.querySelectorAll('.km-node.km-captured').length,
       header: document.getElementById('progressVal').textContent,

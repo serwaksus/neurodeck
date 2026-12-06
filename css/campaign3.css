@@ -153,3 +153,31 @@ html.nd-kingdom #toast .t-body { white-space: pre-line; }
 .c3-sheet-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-3); }
 .c3-sheet-foot .demo-btn { min-height: 44px; min-width: 120px; }
 @media (min-width: 720px) { .c3-sheet { align-items: center; } }
+
+/* 3.5 Э2: планы пороков — строка угроз, карточки фракций с ответами, стрелки и кольца угрозы на карте, итоги в сводке недели */
+.c3-threats { display: block; width: 100%; min-height: 44px; margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); font: inherit; font-size: var(--t-sm); line-height: 1.4; text-align: left; color: var(--tx-1); background: color-mix(in srgb, var(--ac-threat) 8%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-threat) 35%, var(--hairline)); border-radius: var(--r-md); cursor: pointer; }
+.c3-threats-t { color: var(--tx-2); }
+.c3-threats:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-vcard { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2); align-items: start; padding: var(--sp-2) 0; border-top: 1px dashed var(--hairline); font-size: var(--t-sm); }
+.c3-vcard.is-dead { opacity: 0.6; }
+.nd-medal.c3-vface { --tone: var(--ac-threat); width: 40px; height: 40px; }
+.c3-vbody { min-width: 0; }
+.c3-vhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.c3-vplan { margin: var(--sp-1) 0; color: var(--tx-1); line-height: 1.45; }
+.c3-oath { font-size: var(--t-xs); color: var(--tx-2); }
+.c3-vacts { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); }
+.c3-vacts .c3-act { text-align: left; }
+.c3-plan .c3-parrow { stroke: var(--tx-3); stroke-width: 0.55; stroke-linecap: round; stroke-dasharray: 1.2 1; }
+.c3-plan .c3-phead { fill: var(--tx-3); }
+.c3-plan .c3-pring { fill: none; stroke: var(--tx-3); stroke-width: 0.45; stroke-dasharray: 1 0.8; }
+.c3-plan.is-pass .c3-parrow { stroke: var(--ac-threat); stroke-dasharray: none; }
+.c3-plan.is-pass .c3-phead { fill: var(--ac-threat); }
+.c3-plan.is-pass .c3-pring { stroke: var(--ac-threat); stroke-width: 0.6; stroke-dasharray: none; }
+.c3-plan.is-repel .c3-parrow, .c3-plan.is-repel .c3-pring { stroke: var(--ac-reward); }
+.c3-plan.is-repel .c3-phead { fill: var(--ac-reward); }
+.c3-wkplans { margin-top: var(--sp-3); }
+.c3-wkplans ul { margin: var(--sp-1) 0 0; padding-left: 1.2em; font-size: var(--t-sm); text-align: left; }
+.c3-wkplans li { margin: 2px 0; }
+.c3-wkplans .is-done b { color: var(--ac-threat); }
+.c3-wkplans .is-broken b { color: var(--ac-success); }
+.c3-threats .c3-calm { color: var(--tx-3); }

@@ -278,8 +278,8 @@ test('perf.js file size is reasonable (<300 lines)', () => {
 // его загрузки. Бюджет — регрессионный гейт: превысил — режь/выноси, а не поднимай порог
 // молча (репин бюджета = осознанный коммит с комментарием, как у parity-эталонов).
 
-// Бюджет прекэша 960 КБ (2026-10-03: +11 КБ — общая SVG-фигура героя и css/hero-figure.css; ранее 945 КБ) (осознанный репин аудита 2026-10-03: +<1 КБ санитайзера c3 в state-guards.js и хук ранг-апа в app.js; запас был <1 КБ). Модули кампании 3.0 (≈ 75 КБ) в прекэш НЕ входят: грузятся лениво лоадером js/campaign3/c3-loader.js только при бете (nd_c3).
-const P22_BUDGET_KB = { appJs: 520, styleCss: 200, precacheJsCss: 960 };
+// Бюджет прекэша 1200 КБ (2026-12-06: осознанный репин 960 → 1200 КБ после аудита Э1/Э2 — «Королевство» стало режимом по умолчанию, поэтому модули c3-* и css/campaign3.css (≈193 КБ) обязаны входить в SW-прекэш для честного офлайн-старта PWA; после удаления замороженных файлов 2.0 (−74 КБ) бюджет опустится обратно к ~1100 КБ). Картинки assets/art/*.webp в прекэш не входят и грузятся лениво.
+const P22_BUDGET_KB = { appJs: 520, styleCss: 200, precacheJsCss: 1200, c3JsCss: 220 };
 
 function precacheLocalEntries() {
     const sw = read('sw.js');
@@ -310,6 +310,10 @@ test('P22 perf budget: суммарный JS+CSS из SW-прекэша в пр�
     });
     assert.ok(total <= P22_BUDGET_KB.precacheJsCss * 1024,
         'precache JS+CSS ' + Math.round(total / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.precacheJsCss + 'KB (' + perFile.join(', ') + ')');
+    const c3Entries = ['css/campaign3.css', 'js/campaign3/c3-loader.js', 'js/campaign3/c3-data.js', 'js/campaign3/c3-model.js', 'js/campaign3/c3-runtime.js', 'js/ui/campaign3.js'];
+    c3Entries.forEach((rel) => assert.ok(precacheLocalEntries().includes(rel), 'модуль «Королевства» обязан входить в SW-прекэш для офлайн-старта: ' + rel));
+    const c3Bytes = c3Entries.reduce((sum, rel) => sum + fs.statSync(path.join(root, rel)).size, 0);
+    assert.ok(c3Bytes <= P22_BUDGET_KB.c3JsCss * 1024, 'модули Королевства ' + Math.round(c3Bytes / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.c3JsCss + 'KB');
 });
 
 test('P22 perf budget: версии в SW-прекэше едины и совпадают с index.html', () => {

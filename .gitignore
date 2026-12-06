@@ -14,5 +14,14 @@ test-results/
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
 
-# локальные настройки Claude Code (содержат разрешения)
+# локальные настройки и временные worktree Claude Code
 .claude/settings.local.json
+.claude/worktrees/
+
+# рабочие черновики сессий
+.e1-scratch/
+.e2-scratch/
+.art-scratch/
+
+# сырьё картинок из GPT до конвертации (см. docs/art/GPT-PROMPTS.md)
+art-inbox/

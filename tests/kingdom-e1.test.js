@@ -310,3 +310,20 @@ test('задания дня: найм, стройка и штурм кампан
     if (h.ok) assert.ok(calls.quests.includes('build:1'));
     assert.ok(r.ok || h.ok, 'хотя бы одно действие в родном городе доступно: ' + JSON.stringify([r, h]));
 });
+
+// ---------------------------------------------------------------- Аудит 2026-12-06: регрессионные проверки Э1 + storage.js
+test('аудит: storage.js не теряет __ndC3Raw при saveGameState/экспорте до NDC3.boot()', () => {
+    const st = fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8');
+    const hits = st.match(/NDC3\.serialize\(\)\)\s*\|\|\s*window\.__ndC3Raw/g) || [];
+    assert.equal(hits.length, 2, 'оба пути сериализации (saveGameState и экспорт) откатываются на window.__ndC3Raw, если NDC3.serialize() ещё undefined');
+});
+
+test('аудит: в Королевстве события дня 2.0 (caravan/wanderer/reroll 50💰) не сжигают дневной кап и не тратят казну; дельта недели использует ndGoldNow()', () => {
+    const r = runDailyReset(true);
+    assert.equal(r.vars.dailyEvent, null, 'в режиме Королевства dailyEvent 2.0 не выкатывается');
+    assert.ok(/function rerollDailyEvent\([\s\S]*?if \(ndC3On\(\) \|\| !dailyEvent\) return;/.test(app), 'rerollDailyEvent заблокирован в Королевстве');
+    assert.ok(/if \(dailyEvent && !ndC3On\(\)\)/.test(app), 'чип и кнопка реролла 2.0 скрыты на дашборде в Королевстве');
+    assert.ok(/function ndDeedGoldLeft\(\)/.test(app) && /function ndGoldCredit\(/.test(app), 'хелперы честного показа остатка капа золота на месте');
+    assert.ok(/предела дня|предел дня/.test(extractFn('claimTaskChest')) && /предел дня/.test(extractFn('completeDailyQuest')), 'сундук задачи и квест дня честно сообщают о срезе капом 10/день');
+    assert.ok(/typeof ndGoldNow === 'function'/.test(extractFn('weeklyDeltaHtml')) && /typeof ndGoldNow === 'function'/.test(extractFn('saveWeeklySnapshot')), 'дельта дайджеста недели опирается на ndGoldNow()');
+});

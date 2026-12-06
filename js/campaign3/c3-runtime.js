@@ -13,6 +13,7 @@
     var FLAG_KEY = 'nd_c3';
     var MAX_CATCHUP_DAYS = 28;
     var BACKUP_KEY = 'nd_c3_backup_v6';
+    var LASTWK_KEY = 'nd_c3_lastwk';
     var TXT = { // тексты «Королевства» для app.js, не нужные до загрузки модулей (ранние — в c3-loader.js)
         h1: '💰 Золото идёт в казну Королевства: за дела и задания — до 10 в день',
         h2: '🗺 Каждое дело даёт ход герою своей сферы — трать ходы на карте',
@@ -60,6 +61,8 @@
             backup: function(raw) { // копия состояния v6 перед чистым стартом — один раз (§9 Д2)
                 try { if (w.localStorage.getItem(BACKUP_KEY) === null) w.localStorage.setItem(BACKUP_KEY, JSON.stringify(raw)); } catch (e) {}
             },
+            saveLastWk: function(wk) { try { w.localStorage.setItem(LASTWK_KEY, JSON.stringify(wk)); } catch (e) {} },
+            loadLastWk: function() { try { var s = w.localStorage.getItem(LASTWK_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
             quest: function(counter, n) { try { if (typeof dqProgress === 'function') dqProgress(counter, n); } catch (e) {} }, // задания дня: найм, стройка и штурм считаются из кампании
             signal: function(text) { if (typeof w.ndC3Signal === 'function') w.ndC3Signal(text); }, // строка «дело → ход» — UI дописывает её к отклику дела
             weekly: function() { try { if (typeof scheduleModal === 'function' && typeof w.showWeeklyReport === 'function') scheduleModal(w.showWeeklyReport, 2000); } catch (e) {} },
@@ -96,6 +99,7 @@
         var flag = null, state = null;
         var migrated = false;                 // в сейве лежала кампания старой версии (v6): карта начата заново
         var tick = { asked: 0, added: 0 };    // золото текущего дела: запрошено / зачислено под потолком дня — для строки сигнала
+        var lastWk = null;                    // 3.5 Э2: события последнего большого хода (итоги планов пороков в понедельничной сводке)
         function enabled() { if (flag === null) flag = !!env.getFlag(); return flag; }
         function ensure() {
             if (!enabled()) return null;
@@ -119,7 +123,7 @@
             serialize: function() { return state || undefined; }, // нет состояния → ключа в сейве нет (флаг никогда не включали)
             load: function(raw) {
                 var s = env.sanitize(raw);
-                if (s) { state = s; migrated = false; return true; }
+                if (s) { state = M.ensurePlans(s); migrated = false; return true; } // 3.5 Э2: сейв без планов (Э1) получает их той же функцией — без сброса
                 if (raw && typeof raw === 'object' && typeof raw.v === 'number' && raw.v < 7) { // 3.5 Э1: чистый старт — состояние v6 не переносится
                     if (env.backup) env.backup(raw);
                     state = null; migrated = true; // новую карту (с бонусами наследия 2.0) создаст ensure()
@@ -137,6 +141,10 @@
                 if (enabled() && state) api.dayEnd(env.dayKey());
                 if (early && enabled()) early.forEach(function(e) { if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh)) api[e[0]](e[1]); }); // золото утра — после закрытия суток (gd уже обнулён)
                 if (fresh && enabled()) env.save();
+                if (!lastWk && env.loadLastWk && state) {
+                    var lw = env.loadLastWk();
+                    if (lw && lw.wk === state.wk && lw.mp === state.mp) lastWk = lw;
+                }
                 env.render();
             },
 
@@ -176,10 +184,14 @@
                 if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': предел ходов на сегодня (' + cap + '/' + cap + ')';
                 return 'Задачи: предел ходов на сегодня (' + D.C.TASK_CAP_DAY + '/' + D.C.TASK_CAP_DAY + ')';
             },
-            goldNote: function() { // хвост сигнала: потолок дня срезал золото этого дела
-                return tick.asked > tick.added ? ' · в казну +' + tick.added + ' из ' + tick.asked + ' 💰 (предел дня ' + D.C.DEED_GOLD_CAP_DAY + ')' : '';
+            goldNote: function(clear) { // хвост сигнала: потолок дня срезал золото этого дела
+                var s = tick.asked > tick.added ? ' · в казну +' + tick.added + ' из ' + tick.asked + ' 💰 (предел дня ' + D.C.DEED_GOLD_CAP_DAY + ')' : '';
+                if (clear) tick = { asked: 0, added: 0 };
+                return s;
             },
             bossInfo: function() { return (enabled() && env.bossInfo) ? env.bossInfo() : null; },
+            weekPlans: function() { return lastWk ? lastWk.events : null; }, // 3.5 Э2: события последнего понедельника (массив для обратной совместимости)
+            weekSummary: function() { return lastWk ? (lastWk.summary || null) : null; }, // 3.5 Э2: точный итог по каждой из 4 фракций (переживает перезагрузку)
             moves: function() { // ходы героев: получено сегодня по сферам и не потрачено всего
                 if (!state) return { day: [0, 0, 0, 0], left: 0 };
                 return { day: state.apDay.slice(), left: state.ap[0] + state.ap[1] + state.ap[2] + state.ap[3] };
@@ -218,8 +230,12 @@
                     closed++;
                 }
                 // большой ход фракций: тост на самое важное (падение города, затем занятие узла), остальное — в журнале панели
-                var pick = events.filter(function(e) { return e.kind === 'fall'; })[0] || events.filter(function(e) { return e.kind === 'siege'; })[0] || events.filter(function(e) { return e.kind === 'take'; })[0] || events.filter(function(e) { return e.kind === 'retreat'; })[0];
-                if (pick) env.toast(pick.kind === 'fall' ? '🏚 Город пал' : (pick.kind === 'retreat' ? '🛡 Пороки отступают' : '🌑 Ход фракций'), pick.text, pick.kind === 'retreat' ? 'save' : 'blood');
+                if (weekly) {
+                    lastWk = { wk: state.wk, mp: state.mp, events: weekly.events, summary: weekly.summary || null };
+                    if (env.saveLastWk) env.saveLastWk(lastWk);
+                }
+                var pick = events.filter(function(e) { return e.kind === 'fall'; })[0] || events.filter(function(e) { return e.kind === 'siege'; })[0] || events.filter(function(e) { return e.kind === 'take'; })[0] || events.filter(function(e) { return e.kind === 'retreat' || e.kind === 'broken'; })[0];
+                if (pick) env.toast(pick.kind === 'fall' ? '🏚 Город пал' : (pick.kind === 'retreat' ? '🛡 Пороки отступают' : (pick.kind === 'broken' ? '🛡 План порока сорван' : '🌑 Ход фракций')), pick.text, pick.kind === 'retreat' || pick.kind === 'broken' ? 'save' : 'blood');
                 if (weekly && events.length && env.weekly) env.weekly(); // дайджест недели — только когда пороки ходили
                 env.render();
                 return { days: closed, weekly: weekly, events: events };
@@ -287,7 +303,14 @@
                     env.toast('🗺 Карта ' + state.mp, state.cyc > 0 ? 'Пороки сильнее на ' + Math.round(D.C.CYC_K * 100 * state.cyc) + '%: перенесено наследие прошлой карты' : 'Новый сезон: перенесено наследие прошлой карты');
                     return { ok: true };
                 },
-                gather: function(from, to) { if (!ensure()) return null; var r = M.transferAll(state, from, to); env.save(); env.render(); return r; }
+                gather: function(from, to) { if (!ensure()) return null; var r = M.transferAll(state, from, to); env.save(); env.render(); return r; },
+                // 3.5 Э2, ответ на план порока: «Укрепить узел» — +20 обороны до понедельника за 3 ресурса сферы региона, без ОД
+                fortify: function(node) {
+                    if (!ensure()) return null;
+                    var r = M.fortifyNode(state, node); env.save(); env.render();
+                    if (r.ok) env.toast('🛡 Узел укреплён', '«' + D.NODES[node].name + '»: оборона ' + r.def + ' до понедельника', 'save');
+                    return r;
+                }
             }
         };
         return api;

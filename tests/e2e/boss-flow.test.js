@@ -164,6 +164,7 @@ test('P12: интро-лор ровно один раз; вызов босса �
 
 // ============== День 2: gold-фаза → повержен → reward-choice → pending после reload ==============
 test('P12: gold-фаза честным доходом → босс повержен; reward-choice и pending после reload', async ({ page }) => {
+  test.setTimeout(60000); // тест делает 4 навигации/reload подряд — на нагруженном раннере 30с впритык
   await bootWithSave(page, makeSave({
     bosses: { activeNum: 1, phase: 2, attemptDay: DAY(-1), closedDay: DAY(-1), closedCount: 2, introSeen: [1] },
   }));
@@ -213,8 +214,8 @@ test('P12: gold-фаза честным доходом → босс поверж
   assert.equal(await page.evaluate(() => HERO.bosses.pendingReward), 1);
 
   // reload → вход в Твердыни снова предлагает выбор
-  await page.waitForTimeout(1000); // saveSoon debounce
-  await page.reload();
+  await page.evaluate(() => saveGameState()); // явный flush вместо гонки с debounce
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await openStrongholds(page);
   await expect(modal).toHaveClass(/show/);
 
@@ -226,8 +227,8 @@ test('P12: gold-фаза честным доходом → босс поверж
   assert.equal(await page.evaluate(() => season.crownBonus), 1);
 
   // выбор один и навсегда: reload больше не предлагает
-  await page.waitForTimeout(1000);
-  await page.reload();
+  await page.evaluate(() => saveGameState());
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await openStrongholds(page);
   await expect(modal).not.toHaveClass(/show/);
 });

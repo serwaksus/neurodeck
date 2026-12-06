@@ -98,7 +98,7 @@ test('П1.1: по умолчанию на вкладке только «Коро
     console.log('[П1.1] высота вкладки «Королевство» на 390×844: блок ' + h.view + ' px, вся прокрутка ' + h.scroll + ' px (предел 2110)');
     expect(h.scroll).toBeLessThanOrEqual(2110);
     // середина игры: тени у всех фракций, карточка вызова босса, журнал из 6 записей — отдых, лазарет, фракции и журнал свёрнуты
-    await patch(page, 's.fac.forEach(function(f) { f.sh = [2, 1, 0, 0, 3, 0, 1]; }); s.bk = 1; s.log = [1, 2, 3, 4, 5, 6].map(function(i) { return { d: s.day, t: "Запись журнала №" + i + " — длинная строка события кампании для проверки высоты" }; });');
+    await patch(page, 's.fac.forEach(function(f) { f.sh = [2, 1, 0, 0, 3, 0, 1]; }); s.pend.s = [2, 1, 0, 0]; s.bk = 1; s.log = [1, 2, 3, 4, 5, 6].map(function(i) { return { d: s.day, t: "Запись журнала №" + i + " — длинная строка события кампании для проверки высоты" }; });');
     await expect(page.locator('.c3-boss')).toBeVisible();
     await expect(page.locator('.sh-quest-board .sh-quest')).toHaveCount(3);
     await expect(page.locator('.c3-facs[data-k="fac"] > summary')).toContainText('опаснее всех');
