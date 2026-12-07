@@ -510,6 +510,24 @@
             out.lib = [0, 1, 2, 3].map(function(k) { var v = Array.isArray(src.lib) ? src.lib[k] : 0; return (typeof v === 'string' && DATE.test(v)) ? v : 0; });
         }
         if (src.fx !== undefined) out.fx = ids(src.fx); // 3.5 Э2: «Укрепить узел» до понедельника
+        if (src.wd) out.wd = 1; // 3.5 Э4 «Дозор»: +10 обороны до понедельника
+        var ORD_RE = /^(?:(?:march|drill|supply|purge):[0-3]|convoy|watch|raid|muster)$/;
+        if (src.ord && typeof src.ord === 'object' && src.ord.d === src.day) { // 3.5 Э4: приказ дня (только текущий день)
+            var oo = (Array.isArray(src.ord.o) ? src.ord.o : []).filter(function(x) { return typeof x === 'string' && ORD_RE.test(x); }).slice(0, 3);
+            var ok = (typeof src.ord.k === 'string' && ORD_RE.test(src.ord.k)) ? src.ord.k : '';
+            if (oo.length === 3 && ok) out.ord = { d: src.day, o: oo, k: ok, n: int(src.ord.n, 0, 9, 0), f: src.ord.f ? 1 : 0, m: int(src.ord.m, 0, 15, 0) };
+        }
+        if (Array.isArray(src.ev)) { // 3.5 Э4: события на карте (≤ 4 пары [узел, id])
+            var evSeen = {}, evOut = [];
+            src.ev.forEach(function(p) {
+                if (!Array.isArray(p) || p.length < 2 || evOut.length >= 4) return;
+                var nid = int(p[0], 0, N - 1, -1), eid = int(p[1], 0, 23, -1);
+                if (nid >= 0 && eid >= 0 && !evSeen[nid]) { evSeen[nid] = 1; evOut.push([nid, eid]); }
+            });
+            if (evOut.length) out.ev = evOut;
+        }
+        if (src.evu !== undefined) out.evu = int(src.evu, 0, 16777215, 0);
+        if (src.evp && typeof src.evp === 'object') out.evp = { s: int(src.evp.s, 0, 3, 0), n: int(src.evp.n, 0, N - 1, 0), id: int(src.evp.id, 0, 23, 0) };
         return out;
     }
 

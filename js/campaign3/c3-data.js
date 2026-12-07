@@ -56,7 +56,7 @@
         LOCAL_EDGES.forEach(function(e) { EDGES.push([k * 8 + e[0], k * 8 + e[1]]); });
     });
     var LAIR = NODES.length; // 32
-    NODES.push({ id: LAIR, type: 'lair', sphere: null, name: 'Цитадель Пороков', cost: 1, gar: 1400, x: 50, y: 50 });
+    NODES.push({ id: LAIR, type: 'lair', sphere: null, name: 'Цитадель Пороков', cost: 1, gar: 1500, x: 50, y: 50 }); // 3.5 Э4: 1400→1500 (компенсация приказов дня, событий узлов и «Нанять всех», гейт C1)
     // граничные дороги по кольцу Тело–Разум–Дух–Связи и подступы к логову
     EDGES.push([4, 12], [14, 22], [20, 28], [30, 6]);
     [7, 15, 23, 31].forEach(function(f) { EDGES.push([f, LAIR]); });
@@ -176,10 +176,24 @@
         START_ARMY: { t1: 8, t3: 0, t5: 0 },
         START_POOL: { t1: 10, t3: 0, t5: 0 },
         START_GOLD: 40,
-        LOG_MAX: 6
+        LOG_MAX: 6,
+        ORD_WATCH_DEF: 10,    // 3.5 Э4 «Дозор»: +10 обороны всем своим узлам до понедельника
+        ORD_RAID_MULT: 0.8    // 3.5 Э4 «Вылазка»: первый бой дня — потери ×0,8
     };
+
+    // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
+    var ORDER_KEYS = ['march', 'drill', 'supply', 'purge', 'convoy', 'watch', 'raid', 'muster'];
+    var ORDERS = [], EVENTS = [];
+    function setCatalog(raw) {
+        if (!raw || typeof raw !== 'object') return false;
+        if (Array.isArray(raw.orders) && raw.orders.length) { ORDERS.length = 0; raw.orders.forEach(function(o) { ORDERS.push(o); }); }
+        if (Array.isArray(raw.events) && raw.events.length) { EVENTS.length = 0; raw.events.forEach(function(ev) { EVENTS.push(ev); }); }
+        return !!(ORDERS.length && EVENTS.length);
+    }
+    try { if (typeof require === 'function') setCatalog(require('../../config/c3-events.v1.json')); } catch (e) {}
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
-        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL, C: C };
+        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
+        ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

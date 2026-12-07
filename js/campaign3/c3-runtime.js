@@ -178,7 +178,7 @@
                 var cap = D.C.AP_CAP_DAY;
                 if (r.gained > 0) {
                     var sp = D.SPHERES[r.hero], k = D.RES_KEY[sp];
-                    return HERO_ICON[sp] + ' ' + D.HERO_NAME[sp] + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '');
+                    return HERO_ICON[sp] + ' ' + D.HERO_NAME[sp] + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '');
                 }
                 if (r.reason !== 'cap') return '';
                 if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': предел ходов на сегодня (' + cap + '/' + cap + ')';
@@ -253,6 +253,19 @@
                     return r;
                 },
                 hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); if (r.ok && env.quest) env.quest('hire', n); env.save(); env.render(); return r; },
+                hireAll: function(h) { if (!ensure()) return null; var r = M.hireAll(state, h); if (r.ok && env.quest) env.quest('hire', r.total); env.save(); env.render(); return r; },
+                order: function(idx) {
+                    if (!ensure()) return null;
+                    var r = M.chooseOrder(state, idx); env.save(); env.render();
+                    if (r.ok) env.toast('📜 Приказ дня принят', 'В зачёт идут дела, сделанные после выбора', 'save');
+                    return r;
+                },
+                event: function(h, choice) {
+                    if (!ensure()) return null;
+                    var r = M.resolveEvent(state, h, choice); env.save(); env.render();
+                    if (r.ok) env.toast(r.promise ? '🤝 Обещание дано' : '✨ Событие завершено', state.log.length ? state.log[state.log.length - 1].t : '', 'save');
+                    return r;
+                },
                 hall: function(h) { if (!ensure()) return null; var r = M.buyHall(state, h); if (r.ok && env.quest) env.quest('build', 1); env.save(); env.render(); return r; },
                 dwelling: function(h, tier) { if (!ensure()) return null; var r = M.buildDwelling(state, h, tier); if (r.ok && env.quest) env.quest('build', 1); env.save(); env.render(); return r; },
                 intro: function() { if (!ensure()) return null; delete state.nw; env.save(); env.render(); return { ok: true }; }, // карточка «Новая кампания» закрыта

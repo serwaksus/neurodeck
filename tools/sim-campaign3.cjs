@@ -20,7 +20,8 @@
 //  C10 фракции отвечают на срывы СВОЕЙ сферы: без дел Духа Уныние занимает заметно больше узлов остальных;
 //  C14 единая казна (3.5 Э1): золото из дел и квестов ≤ 10 в день на каждом дне каждого прогона, без дел — 0;
 //  C15 план честен (3.5 Э2): каждое действие фракций в понедельник совпадает с планом, объявленным до хода (или это «план сорван» / отступление);
-//  C16 ответ окупается (3.5 Э2): бот, который защищает цель плана («Укрепить узел»), при 40 % теряет узлов по медиане меньше, чем бот без защиты.
+//  C16 ответ окупается (3.5 Э2): бот, который защищает цель плана («Укрепить узел»), при 40 % теряет узлов по медиане меньше, чем бот без защиты;
+//  C18 приказы и события (3.5 Э4): без дел прогон с приказами и событиями даёт тот же хеш, что без них; при 70 % ускоряют победу по медиане ≤ 2 недель.
 // Бот получает золото из дел: +1 за каждое сделанное дело, а в день с ≥ 3 делами добирает до потолка (верхняя оценка наград квестов).
 // Выход 1 при провале любого гейта.
 // ============================================================
@@ -51,16 +52,12 @@ function bestTactic(s, h, id) {
 function econ(s, h, count) {
   let a = 0;
   if (M.townAt(s, h) < 0) return 0;
-  const t = M.townAt(s, h);
   while (M.buyHall(s, h).ok) a++;
   for (const tier of ['t3', 't5']) if (M.buildDwelling(s, h, tier).ok) a++;
-  for (const tier of ['t5', 't3', 't1']) {
-    const pool = s.towns[t].pool[tier];
-    for (let n = pool; n >= 1; n = Math.floor(n / 2)) { if (M.hire(s, h, tier, n).ok) { a++; break; } }
-  }
+  if (M.hireAll(s, h).ok) a++;
   return a;
 }
-const OPTS = { tactics: true, helpLast: true, defend: false }; // helpLast: зачищенный герой помогает взять оплот отставшего региона; defend: ответ на план пороков (C16)
+const OPTS = { tactics: true, helpLast: true, defend: false, orders: true, events: true }; // helpLast: зачищенный герой помогает взять оплот отставшего региона; defend: ответ на план пороков (C16); orders/events: Э4
 // 3.5 Э2: защита цели плана — «Укрепить узел» (+20 обороны до понедельника за 3 ресурса сферы), когда натиск уже проходит или пройдёт от ещё одной тени
 function defend(s) {
   let a = 0;
@@ -78,8 +75,21 @@ function goTo(s, h, target) {
     if (s.heroes[h].node === target) break;
     const r = M.route(s, h, target);
     if (!r) break;
-    if (r.battleNode === null) { const t = M.travel(s, h, target); if (t.moved.length) a++; break; }
-    if (r.steps.length) { const t = M.travel(s, h, target); if (t.moved.length) a++; }
+    if (r.battleNode === null) {
+      const t = M.travel(s, h, target); if (t.moved.length) a++;
+      if (t.stopped === 'event') {
+        if (OPTS.events) { if (!M.resolveEvent(s, h, 'b').ok) M.resolveEvent(s, h, 'a'); a++; }
+        continue;
+      }
+      break;
+    }
+    if (r.steps.length) {
+      const t = M.travel(s, h, target); if (t.moved.length) a++;
+      if (t.stopped === 'event') {
+        if (OPTS.events) { if (!M.resolveEvent(s, h, 'b').ok) M.resolveEvent(s, h, 'a'); a++; }
+        continue;
+      }
+    }
     const tac = OPTS.tactics ? bestTactic(s, h, r.battleNode) : null;
     const f = M.forecast(s, h, r.battleNode, tac);
     if (!f.adjacent || f.ratio < 1.3 || s.ap[h] < f.ap) break;
@@ -167,7 +177,8 @@ function run(p, seed, opts) {
   const credit = (n) => { const before = s.res.g; M.addDeedGold(s, n); return s.res.g - before; };
   for (let i = 0; i < DAYS; i++) {
     const missedBy = [0, 0, 0, 0], overdue = [0, 0, 0, 0];
-    let deeds = 0, goldDay = 0, askedDay = 0;
+    let deeds = 0, goldDay = 0, askedDay = 0, ordAct = 0;
+    if (OPTS.orders && !s.done && M.chooseOrder(s, 0).ok) ordAct = 1;
     if (opts.noDeeds !== true) {
       SPH.forEach((sp, k) => {
         if (opts.skipSphere === sp) { missedBy[k] += CARDS[sp]; return; }
@@ -185,7 +196,8 @@ function run(p, seed, opts) {
     }
     out.deedGold += goldDay; out.deedGoldMaxDay = Math.max(out.deedGoldMaxDay, goldDay);
     out.deedGoldAsked += askedDay; out.deedGoldAskedMaxDay = Math.max(out.deedGoldAskedMaxDay, askedDay);
-    const a = opts.noDeeds === true ? 0 : bot(s);
+    const a = opts.noDeeds === true ? 0 : (ordAct + bot(s));
+    if (opts.noDeeds === true && OPTS.events) for (let eh = 0; eh < 4; eh++) M.resolveEvent(s, eh, 'a');
     out.maxActions = Math.max(out.maxActions, a);
     for (let h = 0; h < 4; h++) { const far = M.shortestPath(D.TOWNS[h], s.heroes[h].node); out.maxFar[h] = Math.max(out.maxFar[h], far ? far.cost : 0); }
     const honest = missedBy.map((m) => Math.round(m * 0.2)), silent = missedBy.map((m, k) => Math.min(3, m - honest[k]));
@@ -285,6 +297,15 @@ const def70 = SEEDS.map((seed) => run(0.7, seed));
 OPTS.defend = false;
 gate('C16', medOf(lostDef) < medOf(lostNo), 'ответ окупается: при 40 % потеряно узлов (медиана) с защитой ' + medOf(lostDef) + ' (' + lostDef.join('/') + '), без защиты ' + medOf(lostNo) + ' (' + lostNo.join('/') + ')');
 console.log(' бот с защитой: 40 % — победа ' + defRuns.map((r) => r.doneWeek === null ? '—' : r.doneWeek).join('/') + ' нед., макс. действий ' + Math.max(...defRuns.map((r) => r.maxActions)) + '; 70 % — победа ' + def70.map((r) => r.doneWeek === null ? '—' : r.doneWeek).join('/') + ' нед., макс. действий ' + Math.max(...def70.map((r) => r.maxActions)));
+
+// C18: приказы дня и события узлов (3.5 Э4) — без дел тот же хеш, что без них; при 70 % ускоряют победу по медиане ≤ 2 недель
+OPTS.orders = false; OPTS.events = false;
+const deadNoOE = run(0.7, 11, { noDeeds: true });
+const noOE70 = SEEDS.map((seed) => run(0.7, seed).doneWeek === null ? Infinity : run(0.7, seed).doneWeek);
+OPTS.orders = true; OPTS.events = true;
+const medNoOE = medOf(noOE70), medWithOE = medOf(res[0.7].map((r) => r.doneWeek === null ? Infinity : r.doneWeek));
+gate('C18', dead.hash === deadNoOE.hash && medWithOE <= medNoOE && medNoOE - medWithOE <= 2,
+  'приказы и события: без дел хеш совпал (' + dead.hash + '); при 70 % медиана с ними ' + medWithOE + ' нед., без ' + medNoOE + ' нед. (ускорение 0…2)');
 
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

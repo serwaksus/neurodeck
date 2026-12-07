@@ -147,10 +147,11 @@ test('бой: нельзя бить далёкий или мирный узел,
 
 test('цитадель: победа завершает карту; оборона растёт с тенями ВСЕХ фракций до потолка; Монастырь смягчает рост', () => {
     const s = fresh();
-    assert.equal(M.nodeDefense(s, D.LAIR), 1400);
+    const lair0 = D.NODES[D.LAIR].gar;
+    assert.equal(M.nodeDefense(s, D.LAIR), lair0);
     s.fac.forEach((f) => { f.sh = [10, 10, 10, 10, 10, 10, 10]; });
     assert.equal(M.lairMult(s), D.C.SHADOW_CAP);
-    assert.equal(M.nodeDefense(s, D.LAIR), 3500);
+    assert.equal(M.nodeDefense(s, D.LAIR), Math.round(lair0 * D.C.SHADOW_CAP));
     const w = fresh(); w.fac.forEach((f) => { f.sh = [1, 1, 1, 1, 1, 1, 1]; });
     const m0 = M.lairMult(w); w.towns[SPIRIT].hall = 3;
     assert.ok(M.lairMult(w) < m0, 'зал Духа снижает множитель');
@@ -804,7 +805,7 @@ test('новая карта: сезон окончен по победе или 
 test('сложность: следующие карты усиливают натиск фракций и оплоты/цитадель на 15% за пройденную карту', () => {
     const a = fresh(), b = fresh(); b.cyc = 2;
     assert.equal(M.cycMult(b), 1.3);
-    assert.equal(M.nodeDefense(b, D.LAIR), Math.round(1400 * 1.3)); assert.equal(M.nodeDefense(b, 7), Math.round(120 * 1.3));
+    assert.equal(M.nodeDefense(b, D.LAIR), Math.round(D.NODES[D.LAIR].gar * 1.3)); assert.equal(M.nodeDefense(b, 7), Math.round(120 * 1.3));
     a.fac[0].sh = [1, 1, 1, 1, 1, 1, 1]; b.fac[0].sh = [1, 1, 1, 1, 1, 1, 1];
     assert.ok(M.facPower(b, 0) > M.facPower(a, 0));
     assert.equal(M.nodeDefense(b, 4), a.gar[4], 'нейтральные узлы не усиливаются');

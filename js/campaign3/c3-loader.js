@@ -53,9 +53,19 @@
     var q = ver ? '?' + ver : '';
     var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'css/campaign3.css' + q; document.head.appendChild(link);
     var files = ['c3-data.js', 'c3-model.js', 'c3-runtime.js', '../ui/campaign3.js'], i = 0;
-    // boot — после DOMContentLoaded: app.js выполнен, сейв загружен (иначе свежая карта сохранилась бы раньше загрузки сейва)
-    var domReady = document.readyState === 'complete', loaded = false;
-    function boot() { if (!domReady || !loaded) return; try { if (window.NDC3 && NDC3.boot) NDC3.boot(); } catch (e) { console.warn('[c3] boot', e); } }
+    // 3.5 Э4: каталог приказов и событий (config/c3-events.v1.json) грузим параллельно скриптам — до boot()
+    var domReady = document.readyState === 'complete', loaded = false, catReady = false, catData = null;
+    function boot() {
+        if (!domReady || !loaded || !catReady) return;
+        try { if (catData && window.NeuroDeckC3Data && window.NeuroDeckC3Data.setCatalog) window.NeuroDeckC3Data.setCatalog(catData); } catch (e) {}
+        try { if (window.NDC3 && NDC3.boot) NDC3.boot(); } catch (e) { console.warn('[c3] boot', e); }
+    }
+    if (typeof fetch === 'function') {
+        fetch('config/c3-events.v1.json', { credentials: 'same-origin' })
+            .then(function(r) { return r && r.ok ? r.json() : null; })
+            .then(function(d) { catData = d; catReady = true; boot(); })
+            .catch(function() { catReady = true; boot(); });
+    } else { catReady = true; }
     if (!domReady) document.addEventListener('DOMContentLoaded', function() { domReady = true; boot(); });
     function next() {
         if (i >= files.length) { loaded = true; boot(); return; }

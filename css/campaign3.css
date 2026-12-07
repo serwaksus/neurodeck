@@ -4,7 +4,7 @@
 .c3-title { font-family: var(--font-display); font-size: var(--t-lg); color: var(--gold-bright); letter-spacing: 1px; }
 .c3-week { font-size: var(--t-sm); color: var(--tx-2); }
 
-.c3-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.c3-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .c3-tab { display: grid; justify-items: center; gap: 2px; min-height: 44px; padding: var(--sp-2) var(--sp-1); font-family: inherit; color: var(--tx-1); background: var(--s3); border: 1px solid var(--hairline); border-radius: var(--r-md); cursor: pointer; }
 .c3-tab.is-active { border-color: var(--ac-reward); background: color-mix(in srgb, var(--ac-reward) 12%, var(--s3)); }
 .c3-tab:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
@@ -15,11 +15,11 @@
 .c3-stats { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-bottom: var(--sp-2); }
 .c3-chip { display: inline-flex; align-items: baseline; gap: var(--sp-1); min-height: 28px; padding: var(--sp-1) var(--sp-2); font-size: var(--t-sm); color: var(--tx-1); background: var(--s3); border: 1px solid var(--hairline); border-radius: var(--r-md); }
 .c3-chip b { color: var(--gold-bright); }
-.c3-hline { margin-bottom: var(--sp-3); font-size: var(--t-sm); color: var(--tx-2); }
+.c3-hline { margin-bottom: var(--sp-2); font-size: var(--t-sm); color: var(--tx-2); }
 .c3-hline b { color: var(--tx-1); }
 .c3-done { margin-bottom: var(--sp-3); padding: var(--sp-3); font-size: var(--t-sm); color: var(--ac-success); border: 1px solid var(--ac-success); border-radius: var(--r-md); background: color-mix(in srgb, var(--ac-success) 10%, var(--s1)); }
 
-.c3-mapwrap { overflow: auto; max-height: 460px; margin-bottom: var(--sp-2); border: 1px solid var(--border-hi); border-radius: var(--r-md); background: var(--s0); box-shadow: inset 0 0 24px color-mix(in srgb, var(--s0) 80%, transparent); -webkit-overflow-scrolling: touch; }
+.c3-mapwrap { overflow: auto; max-height: 370px; margin-bottom: var(--sp-2); border: 1px solid var(--border-hi); border-radius: var(--r-md); background: var(--s0); box-shadow: inset 0 0 24px color-mix(in srgb, var(--s0) 80%, transparent); -webkit-overflow-scrolling: touch; }
 .c3-map { position: relative; width: max(100%, 640px); aspect-ratio: 1 / 1; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 14%, var(--s1)), var(--s0) 70%); }
 .c3-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .c3-q { fill: var(--s0); fill-opacity: 0; }
@@ -61,7 +61,7 @@
 .c3-node.is-own .c3-dot { background: var(--mat-gilded-edge); box-shadow: 0 0 0 1px var(--mat-gilded-edge); }
 .c3-node:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
 
-.c3-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-3); font-size: var(--t-xs); color: var(--tx-2); }
+.c3-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-2); font-size: var(--t-xs); color: var(--tx-2); }
 .c3-legend span { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .c3-lg { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tx-3); background: var(--s1); }
 .c3-lg-own { border-color: var(--mat-gilded-edge); }
@@ -70,7 +70,7 @@
 .c3-lg-route { width: 18px; height: 0; border-radius: 0; border: 0; border-top: 3px dotted var(--ac-info); background: transparent; }
 .c3-lg-fog { border: 1px dashed var(--s4); }
 
-.c3-detail { margin-bottom: var(--sp-3); padding: var(--sp-3); font-size: var(--t-sm); color: var(--tx-1); background: var(--s1); border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.c3-detail { margin-bottom: var(--sp-2); padding: var(--sp-2) var(--sp-3); font-size: var(--t-sm); color: var(--tx-1); background: var(--s1); border: 1px solid var(--hairline); border-radius: var(--r-md); }
 .c3-hint { color: var(--tx-2); }
 .c3-dname { font-family: var(--font-display); font-size: var(--t-md); color: var(--gold-bright); margin-bottom: var(--sp-1); }
 .c3-dtype { margin-left: var(--sp-1); font-family: inherit; font-size: var(--t-xs); color: var(--tx-2); }
@@ -89,7 +89,7 @@
 .c3-fbadge { position: absolute; left: -2px; bottom: -2px; min-width: 18px; height: 18px; padding: 0 4px; font-size: var(--t-xs); font-weight: bold; line-height: 18px; text-align: center; color: var(--s0); background: var(--ac-threat); border-radius: var(--r-pill); }
 .c3-fbadge.c3-sg { left: auto; right: -4px; bottom: -2px; background: var(--ac-reward); }
 
-.c3-facs { margin-bottom: var(--sp-3); background: var(--s1); border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.c3-facs { margin-bottom: var(--sp-2); background: var(--s1); border: 1px solid var(--hairline); border-radius: var(--r-md); }
 .c3-facs > summary { min-height: 44px; padding: var(--sp-3); font-size: var(--t-sm); color: var(--tx-1); cursor: pointer; list-style-position: inside; }
 .c3-flist { margin: 0; padding: 0 var(--sp-3) var(--sp-2); list-style: none; }
 .c3-frow { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-2); align-items: center; padding: var(--sp-2) 0; border-top: 1px dashed var(--hairline); font-size: var(--t-sm); }
@@ -128,14 +128,14 @@ html.nd-kingdom #toast .t-body { white-space: pre-line; }
 .c3-intro-l { margin: var(--sp-2) 0; padding-left: var(--sp-4); font-size: var(--t-sm); color: var(--tx-2); line-height: 1.45; }
 .c3-intro .demo-btn { width: 100%; min-height: 44px; }
 
-.c3-boss { margin-bottom: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--ac-threat); border-radius: var(--r-md); background: color-mix(in srgb, var(--ac-threat) 8%, var(--s1)); }
+.c3-boss { margin-bottom: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--ac-threat); border-radius: var(--r-md); background: color-mix(in srgb, var(--ac-threat) 8%, var(--s1)); }
 .c3-boss-h { margin-bottom: var(--sp-1); font-family: var(--font-display); font-size: var(--t-md); color: var(--gold-bright); letter-spacing: 1px; }
 .c3-boss .c3-dline { font-size: var(--t-sm); color: var(--tx-2); }
 .c3-bphs { margin: var(--sp-2) 0; padding: 0; list-style: none; font-size: var(--t-sm); color: var(--tx-3); }
 .c3-bph { padding: 2px 0; }
 .c3-bph.is-now { color: var(--tx-1); }
 .c3-bph.is-done { color: var(--ac-success); }
-.c3-quests { margin-bottom: var(--sp-3); }
+.c3-quests { margin-bottom: var(--sp-2); }
 
 /* число непотраченных ходов на кнопке вкладки и строка ходов на «Колоде» */
 .c3-badge { display: inline-block; min-width: 18px; height: 18px; margin-left: var(--sp-1); padding: 0 5px; font-size: var(--t-xs); font-weight: bold; line-height: 18px; letter-spacing: 0; text-align: center; color: var(--s0); background: var(--ac-reward); border-radius: var(--r-pill); vertical-align: middle; }
@@ -251,3 +251,34 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-bmuted { color: var(--tx-2); font-size: var(--t-xs); }
 .c3-beff { margin: var(--sp-2) 0 0; padding-left: 1.2em; font-size: var(--t-sm); color: var(--ac-reward); }
 .c3-beff li { margin: 2px 0; }
+
+/* ===== 3.5 Э4: приказ дня, события узлов и обещания ===== */
+.c3-ord-deck { margin: 0 0 var(--sp-3); }
+.c3-ord { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); background: color-mix(in srgb, var(--ac-reward) 7%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-reward) 40%, var(--hairline)); border-radius: var(--r-md); }
+.c3-ord-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1); margin-bottom: var(--sp-1); font-size: var(--t-xs); color: var(--gold-bright); font-weight: bold; }
+.c3-ord-hint { font-weight: normal; color: var(--tx-3); }
+.c3-ord-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-1); }
+.c3-ord-btn { display: grid; align-content: start; gap: 2px; min-height: 44px; padding: var(--sp-1); text-align: left; font-family: inherit; color: var(--tx-1); background: var(--s3); border: 1px solid var(--border-hi); border-radius: var(--r-sm); cursor: pointer; }
+.c3-ord-btn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-ord-top { display: flex; align-items: center; gap: 4px; font-size: var(--t-xs); color: var(--gold-bright); line-height: 1.15; }
+.c3-ord-ico { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; object-position: 50% 18%; border: 1px solid var(--gold); flex-shrink: 0; }
+.c3-ord-em { font-size: var(--t-xs); }
+.c3-ord-sub { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.15; }
+.c3-ord-rw { font-size: var(--t-xs); color: var(--ac-success); line-height: 1.15; }
+.c3-ord-bar { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); font-size: var(--t-xs); line-height: 1.4; color: var(--tx-1); background: color-mix(in srgb, var(--ac-reward) 8%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-reward) 35%, var(--hairline)); border-radius: var(--r-sm); }
+.c3-ord-rew { color: var(--tx-2); }
+.c3-prom { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); font-size: var(--t-xs); line-height: 1.4; color: var(--tx-1); background: color-mix(in srgb, var(--ac-info) 10%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-info) 35%, var(--hairline)); border-radius: var(--r-sm); }
+
+.c3-evbadge { position: absolute; right: -2px; top: -2px; min-width: 18px; height: 18px; padding: 0 4px; font-size: var(--t-xs); font-weight: bold; line-height: 18px; text-align: center; color: var(--s0); background: var(--gold-bright); border: 1.5px solid var(--s0); border-radius: 50%; }
+.c3-evcard { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); background: color-mix(in srgb, var(--ac-reward) 8%, var(--s2)); border: 1px solid var(--ac-reward); border-radius: var(--r-md); }
+.c3-evhead { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2); align-items: start; margin-bottom: var(--sp-2); }
+.c3-evimg { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--gold); }
+.c3-evtitle { font-family: var(--font-display); font-size: var(--t-md); color: var(--gold-bright); margin-bottom: 2px; }
+.c3-evtext { font-size: var(--t-xs); color: var(--tx-1); line-height: 1.4; }
+.c3-evopts { display: grid; gap: var(--sp-2); }
+.c3-evbtn { display: grid; gap: 2px; min-height: 44px; padding: var(--sp-2) var(--sp-3); text-align: left; font-family: inherit; color: var(--tx-1); background: var(--s3); border: 1px solid var(--border-hi); border-radius: var(--r-md); cursor: pointer; }
+.c3-evbtn:disabled { opacity: 0.45; cursor: not-allowed; }
+.c3-evbtn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-evlbl { font-size: var(--t-sm); color: var(--gold-bright); }
+.c3-evout { font-size: var(--t-xs); color: var(--ac-success); }
+.c3-evfoot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
