@@ -250,7 +250,6 @@
                     var r = M.engage(state, h, node, tactic);
                     if (r.ok && env.quest) env.quest('assault', 1);
                     env.save(); env.render();
-                    if (r.ok) env.toast(r.win ? '⚔ Победа' : '💢 Штурм отбит', state.log.length ? state.log[state.log.length - 1].t : '', r.win ? 'save' : 'blood');
                     return r;
                 },
                 hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); if (r.ok && env.quest) env.quest('hire', n); env.save(); env.render(); return r; },

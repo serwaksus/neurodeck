@@ -62,11 +62,12 @@
     [7, 15, 23, 31].forEach(function(f) { EDGES.push([f, LAIR]); });
     var TOWNS = [0, 8, 16, 24]; // индекс = сфера
     // Фракции пороков: по одной на сферу; оплот — форт региона у центра. Растут от срывов ИМЕННО своей сферы.
+    // 3.5 Э3: stance — фирменная стойка фракции (выпадает с весом 50%, остальные две по 25%).
     var FACTIONS = [
-        { id: 'sloth',    name: 'Лень',         sphere: 'body',   bastion: 7 },
-        { id: 'distract', name: 'Рассеянность', sphere: 'mind',   bastion: 15 },
-        { id: 'gloom',    name: 'Уныние',       sphere: 'spirit', bastion: 23 },
-        { id: 'estrange', name: 'Отчуждение',   sphere: 'ties',   bastion: 31 }
+        { id: 'sloth',    name: 'Лень',         sphere: 'body',   bastion: 7,  stance: 'wall' },
+        { id: 'distract', name: 'Рассеянность', sphere: 'mind',   bastion: 15, stance: 'ambush' },
+        { id: 'gloom',    name: 'Уныние',       sphere: 'spirit', bastion: 23, stance: 'wall' },
+        { id: 'estrange', name: 'Отчуждение',   sphere: 'ties',   bastion: 31, stance: 'onslaught' }
     ];
     var MINES = [2, 10, 18, 26];
 
@@ -92,6 +93,13 @@
         cunning:   { name: 'Хитрость',  icon: '🦊', desc: 'оборона врага −%' }
     };
     var TACTIC_KEYS = ['rush', 'formation', 'cunning'];
+    // 3.5 Э3: стойки враждебных узлов (закреплены на неделю). Тактика-ответ снимает действие стойки и получает двойную силу (×2).
+    var STANCES = {
+        onslaught: { name: 'Натиск', icon: '⚔', desc: 'потери атакующего ×1,3', counter: 'formation' },
+        wall:      { name: 'Стена',  icon: '🛡', desc: 'оборона +15%',            counter: 'cunning' },
+        ambush:    { name: 'Засада', icon: '🏹', desc: 'атака героя −10%',        counter: 'rush' }
+    };
+    var STANCE_KEYS = ['onslaught', 'wall', 'ambush'];
     // навык героя (до 3 уровней) даёт святилище; тактика своего вида получает +5% за уровень, у Связей — +25% золота добычи
     var SKILL = {
         body:   { name: 'Мастер натиска', kind: 'rush' },
@@ -139,6 +147,11 @@
         WEAKEN_GAR_PCT: 0.05, // ранг-ап карточки сферы: −гарнизон логова её фракции (цитадели, если оплот пал)
         WEAKEN_GAR_FLOOR: 0.5, // гарнизон логова не падает ниже этой доли исходного
         TACTIC_MIN: 0.05, TACTIC_MAX: 0.25, // сила тактики от ранга карточки: C 5% … SSS 25%
+        STANCE_DEF: 1.15,     // 3.5 Э3 «Стена»: оборона врага ×1,15 (пока не снята Хитростью)
+        STANCE_ATK: 0.9,      // 3.5 Э3 «Засада»: атака игрока ×0,9 (пока не снята Натиском)
+        STANCE_ATTR: 1.3,     // 3.5 Э3 «Натиск»: потери атакующего ×1,3 (пока не снят Строем)
+        COUNTER_MULT: 2,      // 3.5 Э3: тактика-ответ получает двойную силу (p′ = 2p)
+        STANCE_SIG_WEIGHT: 0.5, // вес фирменной стойки фракции (остальные две по 25%)
         SKILL_STEP: 0.05,     // +к тактике своего вида за уровень навыка
         SKILL_MAX: 3,
         SHRINE_STREAK: 3,     // дней подряд с делами сферы героя, чтобы святилище дало навык
@@ -168,5 +181,5 @@
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
-        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, SKILL: SKILL, C: C };
+        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL, C: C };
 });

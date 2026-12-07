@@ -276,25 +276,41 @@
         var p = Number(t.p); if (!isFinite(p) || p <= 0) return null;
         return { kind: t.kind, p: Math.min(C.TACTIC_MAX + C.SKILL_STEP * C.SKILL_MAX, p) };
     }
-    function battleParams(s, h, id, tactic) {
-        var t = cleanTactic(tactic), atk = armyPower(s, h), def = nodeDefense(s, id), attrMult = 1;
-        if (t) {
-            if (t.kind === 'rush') atk = Math.round(atk * (1 + t.p));
-            else if (t.kind === 'cunning') def = Math.round(def * (1 - t.p));
-            else if (t.kind === 'formation') attrMult = Math.max(0.1, 1 - 1.5 * t.p);
+    // 3.5 Э3: стойка враждебного узла — чистая функция (карта, неделя, узел, владелец-фракция); в сейв не пишется.
+    function nodeStance(s, id) {
+        var keys = D.STANCE_KEYS, pf = facOf(s.own.charAt(id));
+        var r = mulberry32(hashStr((s.mp || 1) + '|' + (s.wk || 0) + '|' + id + '|st'))();
+        if (pf >= 0 && FAC[pf] && FAC[pf].stance) {
+            var sig = FAC[pf].stance, rest = keys.filter(function(k) { return k !== sig; });
+            if (r < C.STANCE_SIG_WEIGHT) return sig;
+            return r < C.STANCE_SIG_WEIGHT + (1 - C.STANCE_SIG_WEIGHT) / 2 ? rest[0] : rest[1];
         }
-        return { atk: atk, def: def, attrMult: attrMult, tactic: t };
+        return keys[Math.min(keys.length - 1, Math.floor(r * keys.length))];
+    }
+    function battleParams(s, h, id, tactic) {
+        var t = cleanTactic(tactic), baseAtk = armyPower(s, h), baseDef = nodeDefense(s, id);
+        var stance = nodeStance(s, id), S = D.STANCES[stance];
+        var countered = !!(t && S && t.kind === S.counter);
+        var effP = t ? Math.round(t.p * (countered ? C.COUNTER_MULT : 1) * 1000) / 1000 : 0;
+        var atk = Math.round(baseAtk * (!countered && stance === 'ambush' ? C.STANCE_ATK : 1) * (t && t.kind === 'rush' ? (1 + effP) : 1));
+        var def = baseDef > 0 ? Math.max(1, Math.round(baseDef * (!countered && stance === 'wall' ? C.STANCE_DEF : 1) * (t && t.kind === 'cunning' ? Math.max(0.1, 1 - effP) : 1))) : 0;
+        var attrMult = (!countered && stance === 'onslaught' ? C.STANCE_ATTR : 1) * (t && t.kind === 'formation' ? Math.max(0.1, 1 - 1.5 * effP) : 1);
+        return { atk: atk, def: def, baseAtk: baseAtk, baseDef: baseDef, attrMult: attrMult, tactic: t, effP: effP, stance: stance, countered: countered };
     }
     function forecast(s, h, id, tactic) {
         var adjacent = ADJ[s.heroes[h].node].indexOf(id) >= 0, b = battleParams(s, h, id, tactic);
         var out = SM.assaultOutcome(b.atk, b.def, { rand: function() { return 0.5; }, attritionMult: b.attrMult }); // прогноз: средний исход
-        return { adjacent: adjacent, hostile: isHostile(s, id), atk: b.atk, def: b.def, ratio: out.ratio, win: out.win, attritionPct: out.attritionPct, ap: NODES[id].cost };
+        return { adjacent: adjacent, hostile: isHostile(s, id), atk: b.atk, def: b.def, baseAtk: b.baseAtk, baseDef: b.baseDef, ratio: out.ratio, win: out.win, attritionPct: out.attritionPct, ap: NODES[id].cost, stance: b.stance, countered: b.countered, effP: b.effP };
     }
     function applyLoss(army, pct) {
+        var lost = {};
         D.UNIT_KEYS.forEach(function(k) {
             var n = army[k] || 0;
-            army[k] = n - Math.min(Math.ceil(n * pct), Math.max(0, n - 1)); // малые стопы тоже платят за бой; стопа не исчезает целиком
+            var d = Math.min(Math.ceil(n * pct), Math.max(0, n - 1)); // малые стопы тоже платят за бой; стопа не исчезает целиком
+            army[k] = n - d;
+            lost[k] = d;
         });
+        return lost;
     }
     function defeatFaction(s, f) { // оплот взят: фракция разбита до конца карты, её узлы становятся нейтральными
         s.fac[f].dead = 1; s.fac[f].truce = 0; delete s.fac[f].pl;
@@ -328,45 +344,58 @@
         var cost = NODES[id].cost;
         if (s.ap[h] < cost) return { ok: false, reason: 'ap' };
         s.ap[h] -= cost;
+        var prevOwner = s.own.charAt(id), pf = facOf(prevOwner);
         var b = battleParams(s, h, id, tactic);
         var out = SM.assaultOutcome(b.atk, b.def, { rand: mulberry32(hashStr(s.day + '|' + s.bc)), attritionMult: b.attrMult });
         s.bc++;
-        applyLoss(hero.army, out.attritionPct);
-        var n = NODES[id];
+        var losses = applyLoss(hero.army, out.attritionPct);
+        var n = NODES[id], lootOut = { g: 0, r: 0, rKey: null }, effects = [];
         if (out.win) {
-            var prevOwner = s.own.charAt(id), pf = facOf(prevOwner);
             if (pf >= 0 && id !== FAC[pf].bastion) (s.fac[pf].lost = s.fac[pf].lost || []).push(id); // фракция ответит контратакой на этой неделе
             s.own = strSet(s.own, id, '1'); s.gar[id] = 0; hero.node = id;
             if (pf >= 0 && id !== FAC[pf].bastion) planCounter(s, pf); // 3.5 Э2, правило 3: видимая причина смены плана — с записью в журнал
             var loot = D.LOOT[n.type] || {}, gold = Math.round((loot.g || 0) * (D.SKILL[SPHERES[h]].kind === null ? 1 + C.DIPLO_LOOT * hero.sk : 1));
-            s.res.g += gold;
+            s.res.g += gold; lootOut.g = gold;
             if (n.type === 'cache' && s.stk[h] >= C.SHRINE_STREAK && hero.sk < C.SKILL_MAX) { // святилище: серия дел сферы героя → навык
-                hero.sk++; pushLog(s, D.HERO_NAME[SPHERES[h]] + ' постиг «' + D.SKILL[SPHERES[h]].name + '» ' + hero.sk + '/' + C.SKILL_MAX);
+                hero.sk++;
+                var skTxt = D.HERO_NAME[SPHERES[h]] + ' постиг «' + D.SKILL[SPHERES[h]].name + '» ' + hero.sk + '/' + C.SKILL_MAX;
+                pushLog(s, skTxt); effects.push('🎓 ' + skTxt);
             }
-            if (loot.r && n.sphere) s.res[D.RES_KEY[n.sphere]] += loot.r;
+            if (loot.r && n.sphere) { var rk = D.RES_KEY[n.sphere]; s.res[rk] += loot.r; lootOut.r = loot.r; lootOut.rKey = rk; }
             addXp(s, h, 3);
             if (n.type === 'town') { // освобождение: осада снята, первые FREE_DAYS дней оборона города −30%
                 var lt = SPHERES.indexOf(n.sphere);
                 s.sg[lt] = 0;
                 if (!Array.isArray(s.lib)) s.lib = [0, 0, 0, 0];
                 s.lib[lt] = s.day;
+                effects.push('🏰 Город освобождён (оборона −30% ещё ' + C.FREE_DAYS + ' дн.)');
             }
-            if (id === LAIR || (pf >= 0 && id === FAC[pf].bastion)) s.bk = Math.min(C.BOSS_KEYS_MAX, (s.bk || 0) + 1); // логово пало — ключ вызова Поверенного Тьмы
+            if (id === LAIR || (pf >= 0 && id === FAC[pf].bastion)) {
+                s.bk = Math.min(C.BOSS_KEYS_MAX, (s.bk || 0) + 1); // логово пало — ключ вызова Поверенного Тьмы
+                effects.push('🗝 Получен ключ вызова Поверенного Тьмы');
+            }
             if (id === LAIR) {
-                if (allLairsFallen(s)) { s.done = true; pushLog(s, 'Победа! «' + n.name + '» пала — все логова взяты, карта пройдена'); }
-                else pushLog(s, '«' + n.name + '» пала; осталось логов: ' + lairsLeft(s) + '. Победа — когда падут все пять');
+                if (allLairsFallen(s)) { s.done = true; pushLog(s, 'Победа! «' + n.name + '» пала — все логова взяты, карта пройдена'); effects.push('🏆 Все логова пали — карта пройдена!'); }
+                else { pushLog(s, '«' + n.name + '» пала; осталось логов: ' + lairsLeft(s) + '. Победа — когда падут все пять'); effects.push('🏴 Цитадель пала · осталось логов: ' + lairsLeft(s)); }
             }
             else if (pf >= 0 && id === FAC[pf].bastion) {
                 defeatFaction(s, pf);
                 pushLog(s, D.HERO_NAME[SPHERES[h]] + ' разбил «' + FAC[pf].name + '»: оплот взят' + (gold ? ' (+' + gold + ' 💰)' : '') + ' · осталось логов: ' + lairsLeft(s));
-                if (allLairsFallen(s)) { s.done = true; pushLog(s, 'Победа! Оплот «' + FAC[pf].name + '» — последнее логово, карта пройдена'); }
+                effects.push('🏴 Оплот «' + FAC[pf].name + '» пал — фракция разбита');
+                if (allLairsFallen(s)) { s.done = true; pushLog(s, 'Победа! Оплот «' + FAC[pf].name + '» — последнее логово, карта пройдена'); effects.push('🏆 Все логова пали — карта пройдена!'); }
             }
             else pushLog(s, D.HERO_NAME[SPHERES[h]] + (n.type === 'town' ? ' освободил город: ' : ' взял: ') + n.name + (n.type === 'town' ? ' (оборона −30% ещё ' + C.FREE_DAYS + ' дн.)' : '') + (gold ? ' (+' + gold + ' 💰)' : ''));
             markSeen(s);
         } else {
             pushLog(s, D.HERO_NAME[SPHERES[h]] + ': штурм «' + n.name + '» отбит (потери ' + Math.round(out.attritionPct * 100) + '%)');
         }
-        return { ok: true, win: out.win, ratio: out.ratio, attritionPct: out.attritionPct, tactic: b.tactic };
+        return {
+            ok: true, win: out.win, ratio: out.ratio, attritionPct: out.attritionPct,
+            node: id, hero: h, faction: pf,
+            stance: b.stance, countered: b.countered, tactic: b.tactic, effP: b.effP,
+            baseAtk: b.baseAtk, atk: b.atk, baseDef: b.baseDef, def: b.def,
+            losses: losses, loot: lootOut, effects: effects
+        };
     }
 
     // ---------- города: найм, жилища, залы, передача армий ----------
@@ -896,7 +925,7 @@
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
         rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,
         shortestPath: shortestPath, route: route, travel: travel,
-        tacticPower: tacticPower, skillBonus: skillBonus, offerTactics: offerTactics, forecast: forecast, engage: engage,
+        tacticPower: tacticPower, skillBonus: skillBonus, offerTactics: offerTactics, nodeStance: nodeStance, battleParams: battleParams, forecast: forecast, engage: engage,
         townAt: townAt, hire: hire, hireGold: hireGold, resNeed: resNeed, dwellingCost: dwellingCost, buildDwelling: buildDwelling, hallCost: hallCost, buyHall: buyHall,
         transfer: transfer, transferAll: transferAll,
         dayEnd: dayEnd, weekEnd: weekEnd, lazaretStart: lazaretStart, lazaretEnd: lazaretEnd, declareTruce: declareTruce, revokeTruce: revokeTruce,

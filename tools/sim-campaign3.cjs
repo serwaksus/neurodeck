@@ -80,9 +80,10 @@ function goTo(s, h, target) {
     if (!r) break;
     if (r.battleNode === null) { const t = M.travel(s, h, target); if (t.moved.length) a++; break; }
     if (r.steps.length) { const t = M.travel(s, h, target); if (t.moved.length) a++; }
-    const f = M.forecast(s, h, r.battleNode);
+    const tac = OPTS.tactics ? bestTactic(s, h, r.battleNode) : null;
+    const f = M.forecast(s, h, r.battleNode, tac);
     if (!f.adjacent || f.ratio < 1.3 || s.ap[h] < f.ap) break;
-    const e = M.engage(s, h, r.battleNode, OPTS.tactics ? bestTactic(s, h, r.battleNode) : null); a++;
+    const e = M.engage(s, h, r.battleNode, tac); a++;
     if (!e.ok || !e.win) break;
   }
   return a;
@@ -137,8 +138,9 @@ function bot(s) {
     actions += goTo(s, 0, rallyNode);
     if (s.heroes[0].node === rallyNode) {
       for (let h = 1; h < 4; h++) if (s.heroes[h].node === rallyNode) M.transferAll(s, h, 0);
-      const f = M.forecast(s, 0, D.LAIR);
-      if (f.adjacent && f.ratio >= 1.15 && s.ap[0] >= f.ap) { M.engage(s, 0, D.LAIR, OPTS.tactics ? bestTactic(s, 0, D.LAIR) : null); actions++; }
+      const tacL = OPTS.tactics ? bestTactic(s, 0, D.LAIR) : null;
+      const f = M.forecast(s, 0, D.LAIR, tacL);
+      if (f.adjacent && f.ratio >= 1.15 && s.ap[0] >= f.ap) { M.engage(s, 0, D.LAIR, tacL); actions++; }
     }
   }
   if (OPTS.defend) actions += defend(s);

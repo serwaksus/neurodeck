@@ -544,7 +544,7 @@ const SIM_C11 = (() => {
     }
     function record(s, h, id, out) { // точка решения боя: прогнозы без тактики и с лучшей из предложенных (дедуп повторных дней ожидания)
         const f0 = M.forecast(s, h, id), f1 = M.forecast(s, h, id, bestTactic(s, h, id));
-        const key = h + '|' + id + '|' + f0.atk + '|' + f0.def;
+        const key = h + '|' + id + '|' + f0.baseAtk + '|' + f0.baseDef + '|' + f0.stance;
         if (out._s.has(key)) return;
         out._s.add(key);
         out.push({ ratio: f0.ratio, flip: !f0.win && f1.win });
@@ -569,10 +569,11 @@ const SIM_C11 = (() => {
             if (!r) break;
             if (r.battleNode === null) { const t = M.travel(s, h, target); if (t.moved.length) a++; break; }
             if (r.steps.length) { const t = M.travel(s, h, target); if (t.moved.length) a++; }
-            const f = M.forecast(s, h, r.battleNode);
-            record(s, h, r.battleNode, out);
-            if (!f.adjacent || f.ratio < 1.3 || s.ap[h] < f.ap) break;
-            const e = M.engage(s, h, r.battleNode, bestTactic(s, h, r.battleNode)); a++;
+            const tac = bestTactic(s, h, r.battleNode);
+            const f = M.forecast(s, h, r.battleNode, tac);
+            if (f.adjacent) record(s, h, r.battleNode, out);
+            if (!f.adjacent || f.ratio < 1.2 || s.ap[h] < f.ap) break;
+            const e = M.engage(s, h, r.battleNode, tac); a++;
             if (!e.ok || !e.win) break;
         }
         return a;
@@ -602,21 +603,21 @@ const SIM_C11 = (() => {
                 const stuck = [0, 1, 2, 3].filter((u) => !doneH.includes(u));
                 const lead = doneH.slice().sort((x, y) => M.armyPower(s, y) - M.armyPower(s, x) || x - y)[0];
                 const fort = stuck.map((u) => forts[u]).sort((x, y) => M.nodeDefense(s, x) - M.nodeDefense(s, y))[0];
-                if (h === lead && fort !== undefined && M.armyPower(s, h) >= M.nodeDefense(s, fort) * 1.3) { actions += goTo(s, h, fort, out); continue; }
+                if (h === lead && fort !== undefined && M.armyPower(s, h) >= M.nodeDefense(s, fort) * 1.2) { actions += goTo(s, h, fort, out); continue; }
                 if (M.townAt(s, h) < 0 && s.ap[h] > 0) actions += goTo(s, h, D.TOWNS[h], out); continue;
             }
             const rt = M.route(s, h, t);
             const hostile = rt && rt.battleNode !== null ? rt.battleNode : (rt && rt.steps.length === 0 ? t : null);
-            if (M.armyPower(s, h) >= M.nodeDefense(s, hostile !== null ? hostile : t) * 1.3) actions += goTo(s, h, t, out);
+            if (M.armyPower(s, h) >= M.nodeDefense(s, hostile !== null ? hostile : t) * 1.2) actions += goTo(s, h, t, out);
             else if (M.townAt(s, h) < 0 && s.ap[h] > 0) actions += goTo(s, h, D.TOWNS[h], out);
         }
         if (rally) {
             actions += goTo(s, 0, 7, out);
             if (s.heroes[0].node === 7) {
                 for (let h = 1; h < 4; h++) if (s.heroes[h].node === 7) M.transferAll(s, h, 0);
-                const f = M.forecast(s, 0, D.LAIR);
+                const tacL = bestTactic(s, 0, D.LAIR), f = M.forecast(s, 0, D.LAIR, tacL);
                 if (f.adjacent) record(s, 0, D.LAIR, out); // штурм Цитадели — порог ниже (1.15)
-                if (f.adjacent && f.ratio >= 1.15 && s.ap[0] >= f.ap) M.engage(s, 0, D.LAIR, bestTactic(s, 0, D.LAIR));
+                if (f.adjacent && f.ratio >= 1.15 && s.ap[0] >= f.ap) M.engage(s, 0, D.LAIR, tacL);
             }
         }
         return actions;
@@ -643,22 +644,71 @@ const SIM_C11 = (() => {
     } };
 })();
 
-test('C11: доля пограничных боёв реального прогона (0.8–1.3 без тактики), где тактика переводит поражение в победу', () => {
-    const runs = [11, 23, 47, 13, 17, 29, 31, 37, 41, 53].map((seed) => SIM_C11.run(seed)); // 10 сидов + дедуп ожидания: статистически устойчивая выборка без ослабления порога 0.25
-    assert.ok(runs.every((r) => r.doneWeek !== null && r.doneWeek <= 26), 'мини-симуляция жива: все 3 сида проходят карту ≤ 26 нед. (' + runs.map((r) => r.doneWeek).join(', ') + ')');
+test('П3.1 (Э3): таблица 3 стойки × 4 варианта тактик — точные формулы атаки/обороны/потерь, стабильность за неделю и веса фракций', () => {
+    // Находим неделю для каждой из трёх стоек на заставе 4 (нейтральной, gar = 40)
+    const wkOf = {};
+    for (let w = 0; w < 60 && Object.keys(wkOf).length < 3; w++) {
+        const s = fresh(); s.wk = w;
+        const st = M.nodeStance(s, 4);
+        if (wkOf[st] === undefined) wkOf[st] = w;
+    }
+    assert.deepEqual(Object.keys(wkOf).sort(), ['ambush', 'onslaught', 'wall'], 'все 3 стойки достижимы');
+
+    const p = 0.2;
+    for (const st of D.STANCE_KEYS) {
+        const s = fresh(); s.wk = wkOf[st]; s.heroes[BODY].node = 3; s.ap[BODY] = 5;
+        s.heroes[BODY].army = { t1: 50, t3: 0, t5: 0 }; // baseAtk = 100, baseDef = 40
+        const baseAtk = M.armyPower(s, BODY), baseDef = M.nodeDefense(s, 4);
+        assert.equal(M.nodeStance(s, 4), st, 'стойка стабильна при повторном вызове в ту же неделю');
+        const S = D.STANCES[st];
+        for (const tac of [null, { kind: 'rush', p }, { kind: 'formation', p }, { kind: 'cunning', p }]) {
+            const b = M.battleParams(s, BODY, 4, tac);
+            const cnt = !!(tac && tac.kind === S.counter);
+            const effP = tac ? (cnt ? p * 2 : p) : 0;
+            const expAtk = Math.round(baseAtk * (!cnt && st === 'ambush' ? 0.9 : 1) * (tac && tac.kind === 'rush' ? 1 + effP : 1));
+            const expDef = Math.round(baseDef * (!cnt && st === 'wall' ? 1.15 : 1) * (tac && tac.kind === 'cunning' ? 1 - effP : 1));
+            const expAttr = (!cnt && st === 'onslaught' ? 1.3 : 1) * (tac && tac.kind === 'formation' ? Math.max(0.1, 1 - 1.5 * effP) : 1);
+            assert.equal(b.stance, st);
+            assert.equal(b.countered, cnt, st + ' + ' + (tac ? tac.kind : 'none'));
+            assert.equal(b.atk, expAtk, 'atk: ' + st + ' + ' + (tac ? tac.kind : 'none'));
+            assert.equal(b.def, expDef, 'def: ' + st + ' + ' + (tac ? tac.kind : 'none'));
+            assert.ok(Math.abs(b.attrMult - expAttr) < 1e-9, 'attrMult: ' + st + ' + ' + (tac ? tac.kind : 'none'));
+        }
+    }
+
+    // Стабильность в пределах недели (dayEnd внутри недели не меняет wk → стойка та же), детерминизм по (mp, wk, id)
+    const sd = fresh();
+    const stMon = M.nodeStance(sd, 7);
+    M.dayEnd(sd, '2026-10-06', {}); M.dayEnd(sd, '2026-10-07', {});
+    assert.equal(M.nodeStance(sd, 7), stMon, 'стойка не меняется внутри недели');
+
+    // У узла фракции фирменная стойка выпадает с весом ~50% (остальные по ~25%)
+    const cnts = { wall: 0, ambush: 0, onslaught: 0 };
+    const sf = fresh();
+    for (let w = 0; w < 300; w++) { sf.wk = w; cnts[M.nodeStance(sf, 7)]++; } // узел 7 = Оплот Лени (фирменная — wall)
+    assert.ok(cnts.wall >= 120 && cnts.wall <= 185, 'фирменная стойка Лени (Стена) ≈ 50%: ' + JSON.stringify(cnts));
+    assert.ok(cnts.ambush >= 45 && cnts.onslaught >= 45, 'остальные две ≈ по 25%: ' + JSON.stringify(cnts));
+
+    // engage возвращает полные поля для экрана итога (стойка, ответ, потери по видам, добыча, последствия)
+    const se = fresh(); se.wk = wkOf.wall; se.heroes[BODY].node = 5; se.ap[BODY] = 5; se.heroes[BODY].army = { t1: 120, t3: 5, t5: 0 };
+    const er = M.engage(se, BODY, 7, { kind: 'cunning', p: 0.2 });
+    assert.equal(er.ok && er.win, true);
+    assert.equal(er.stance, 'wall'); assert.equal(er.countered, true); assert.equal(er.faction, 0);
+    assert.equal(er.loot.g, 80);
+    assert.ok(typeof er.losses.t1 === 'number' && typeof er.losses.t3 === 'number');
+    assert.ok(er.effects.some((x) => x.includes('Оплот')) && er.effects.some((x) => x.includes('ключ')));
+});
+
+test('C17 (П3.2 Э3): среди пограничных боёв реального прогона (0.8–1.25 без тактики) выбор тактики решает 15–30 % исходов', () => {
+    const runs = [11, 23, 47, 13, 17, 29, 31, 37, 41, 53].map((seed) => SIM_C11.run(seed));
+    assert.ok(runs.every((r) => r.doneWeek !== null && r.doneWeek <= 26), 'мини-симуляция жива: все 10 сидов проходят карту ≤ 26 нед. (' + runs.map((r) => r.doneWeek).join(', ') + ')');
     const all = runs.flatMap((r) => r.samples);
-    const band = all.filter((x) => x.ratio >= 0.8 && x.ratio < 1.3), flips = band.filter((x) => x.flip);
+    const band = all.filter((x) => x.ratio >= 0.8 && x.ratio <= 1.25), flips = band.filter((x) => x.flip);
     const share = flips.length / band.length;
-    // Факт (3 сида, профиль 70%, ранг B): 307 точек решения, в полосе 10, флип 1 → 0.10.
-    // Плановые 15–30% НЕ подтверждаются (аудит B3): все реально проведённые бои идут при ratio ≥ 1.15
-    // и уже выиграны без тактики, в полосу попадают только более сильные узлы на пути. Границы —
-    // вокруг факта с запасом (±1 флип), а не вокруг плана: тактика решает меньше четверти
-    // пограничных боёв, но решает.
     assert.ok(all.length >= 250, 'прогон набрал точки решения: ' + all.length);
-    assert.ok(band.length >= 5, 'полоса 0.8–1.3 не пуста, метрика определена: ' + band.length);
-    assert.ok(flips.length >= 1, 'тактика реально решает хотя бы один пограничный бой: флипов ' + flips.length);
-    assert.ok(share <= 0.25, 'доля флипов ' + share.toFixed(2) + ' (' + flips.length + '/' + band.length + ') — не больше четверти пограничных боёв');
-    if (process.env.ND_C11_DEBUG) console.log('C11: точки=' + all.length + ' полоса=' + band.length + ' флипы=' + flips.length + ' share=' + share.toFixed(3) + ' недели=' + runs.map((r) => r.doneWeek).join('/'));
+    assert.ok(band.length >= 20, 'полоса 0.8–1.25 репрезентативна: ' + band.length);
+    assert.ok(share >= 0.15 && share <= 0.30, 'C17: доля флипов ' + (share * 100).toFixed(1) + '% (' + flips.length + '/' + band.length + ') должна быть в [15%; 30%]');
+    if (process.env.ND_C11_DEBUG) console.log('C17: точки=' + all.length + ' полоса=' + band.length + ' флипы=' + flips.length + ' share=' + share.toFixed(3) + ' недели=' + runs.map((r) => r.doneWeek).join('/'));
 });
 
 // ---------- Ф5: наследие 2.0 ----------

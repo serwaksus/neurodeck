@@ -145,13 +145,15 @@ test('рантайм: load принимает валидный c3 и отвер�
     assert.equal(c3.serialize(), undefined, 'старая версия → карта начнётся заново');
 });
 
-test('рантайм: действия UI сохраняют и перерисовывают; бой тостит исход', () => {
+test('рантайм: действия UI сохраняют и перерисовывают; бой возвращает богатый итог без тоста (Э3 П3.3)', () => {
     const { e, calls } = env(); const c3 = R.create(e);
     c3.ensure();
     const st = c3.getState(); st.ap[0] = 5; st.heroes[0].node = 3; st.heroes[0].army = { t1: 40, t3: 8, t5: 0 };
     const r = c3.act.engage(0, 4);
     assert.equal(r.ok && r.win, true);
-    assert.ok(calls.save >= 1 && calls.render >= 1 && calls.toasts.includes('⚔ Победа'));
+    assert.ok(calls.save >= 1 && calls.render >= 1 && !calls.toasts.includes('⚔ Победа'), 'итог боя рисует экран Э3, а не тост');
+    assert.ok(D.STANCE_KEYS.includes(r.stance), 'возвращена стойка врага');
+    assert.ok(r.losses && typeof r.losses.t1 === 'number' && r.loot && r.loot.g === 25, 'возвращены потери и добыча');
 });
 
 test('рантайм: тактики предлагаются по рангам карточек сферы героя; бой с тактикой применяет её', () => {
