@@ -304,3 +304,18 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-evlbl { font-size: var(--t-sm); color: var(--gold-bright); }
 .c3-evout { font-size: var(--t-xs); color: var(--ac-success); }
 .c3-evfoot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+
+/* Э6 дерево построек города */
+.c3-btree { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--sp-1); margin-top: var(--sp-2); }
+.c3-btile { display: grid; align-content: start; gap: 2px; min-height: 44px; padding: var(--sp-1) var(--sp-2); text-align: left; font-family: inherit; color: var(--tx-1); background: var(--s2); border: 1px solid var(--hairline); border-radius: var(--r-sm); cursor: pointer; }
+.c3-btile:disabled { opacity: 0.6; cursor: not-allowed; }
+.c3-btile.is-can { opacity: 1; background: var(--s3); border-color: var(--ac-success); }
+.c3-btile.is-adv { border-color: var(--gold-bright); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold-bright) 40%, transparent); }
+.c3-btile.is-done { opacity: 0.85; border-color: color-mix(in srgb, var(--ac-success) 45%, var(--hairline)); background: color-mix(in srgb, var(--ac-success) 8%, var(--s1)); }
+.c3-btile:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-btop { display: flex; align-items: center; gap: 4px; font-size: var(--t-xs); color: var(--gold-bright); line-height: 1.2; }
+.c3-btop .c3-uimg { width: 18px; height: 18px; }
+.c3-adv { margin-left: auto; padding: 0 4px; font-size: 9px; font-weight: bold; color: var(--s0); background: var(--gold-bright); border-radius: var(--r-pill); }
+.c3-bsub { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.2; }
+.c3-bcost { font-size: var(--t-xs); color: var(--tx-1); line-height: 1.2; }
+.c3-btile.is-done .c3-bcost { color: var(--ac-success); }

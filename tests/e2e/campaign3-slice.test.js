@@ -144,13 +144,14 @@ test('город: найм, жилище и зал за ресурсы сфер�
     await page.click('[data-c3="hire"][data-t="t1"]');
     let s = await c3(page);
     expect(s.heroes[0].army.t1).toBeGreaterThan(before.heroes[0].army.t1); expect(s.res.g).toBeLessThan(before.res.g);
-    await page.click('[data-c3="dw"][data-t="t3"]');
+    await page.click('[data-c3="hall-at"][data-town="0"]');
+    s = await c3(page); expect(s.towns[0].hall).toBe(1);
+    await patch(page, 'delete s.towns[0].bd; s.towns[0].dw.t2 = 1;');
+    await page.click('[data-c3="dw-at"][data-town="0"][data-t="t3"]');
     s = await c3(page); expect(s.towns[0].dw.t3).toBe(1);
     await patch(page, 's.towns[0].pool.t3 = 2;');
     await page.click('[data-c3="hire"][data-t="t3"]');
     expect((await c3(page)).heroes[0].army.t3).toBe(1);
-    await page.click('[data-c3="hall"]');
-    s = await c3(page); expect(s.towns[0].hall).toBe(1);
     await patch(page, 's.heroes[0].node = 1;');
     await page.click('[data-c3="select"][data-n="0"]');
     await expect(page.locator('[data-c3="hire"]')).toHaveCount(0);

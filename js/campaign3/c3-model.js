@@ -73,10 +73,11 @@
             sg: zeros(4), lz: { on: 0, left: C.LAZARET_DAYS },
             log: [], done: false
         };
-        if (legacy && typeof legacy === 'object') { // Ф5: наследие 2.0 — один раз при создании карты, хранится для экрана «Наследие»
+        if (legacy && typeof legacy === 'object') { // Ф5: наследие 2.0 / перенос с прошлой карты — один раз при создании карты
             s.lg = { g: legacy.g | 0, hall: legacy.hall.slice(0, 4), sk: legacy.sk.slice(0, 4), a: legacy.a | 0, l: legacy.l.slice(0, 4) };
+            if (Array.isArray(legacy.th)) s.lg.th = legacy.th.slice(0, 4);
             s.res.g += s.lg.g;
-            s.heroes.forEach(function(h, i) { h.lvl = s.lg.l[i]; h.sk = s.lg.sk[i]; h.army.t1 += s.lg.a; s.towns[i].hall = s.lg.hall[i]; });
+            s.heroes.forEach(function(h, i) { h.lvl = s.lg.l[i]; h.sk = s.lg.sk[i]; h.army.t1 += s.lg.a; s.towns[i].hall = s.lg.hall[i]; if (s.lg.th && s.lg.th[i]) s.towns[i].th = s.lg.th[i]; });
         }
         markSeen(s);
         for (var f = 0; f < 4; f++) s.fac[f].pl = choosePlan(s, f); // 3.5 Э2: планы пороков объявлены с первого дня карты
@@ -98,6 +99,8 @@
     // ---------- города, залы и силы ----------
     function townOwned(s, t) { return s.own.charAt(D.TOWNS[t]) === '1'; }
     function townsOwned(s) { var n = 0; for (var t = 0; t < 4; t++) if (townOwned(s, t)) n++; return n; }
+    function townHall(s, t) { return (s.towns[t] && Number(s.towns[t].th)) || 0; }
+    function townIncome(s, t) { var lv = townHall(s, t); return lv > 0 ? D.TOWN_HALL[lv - 1].gold : C.GOLD_TOWN_DAY; }
     function hall(s, sphere) { var t = SPHERES.indexOf(sphere); return townOwned(s, t) ? s.towns[t].hall : 0; } // потерянный город не даёт эффекта зала
     function facSum(s, f) { var t = 0; s.fac[f].sh.forEach(function(v) { t += v; }); return t; }
     function shadowSum(s) { var t = 0; for (var f = 0; f < 4; f++) t += facSum(s, f); return t; }
@@ -130,7 +133,7 @@
         if (o === '1') {
             var wd = s.wd ? C.ORD_WATCH_DEF : 0; // 3.5 Э4 «Дозор»: +10 обороны всем своим узлам до понедельника
             if (NODES[id].type !== 'town') return C.NODE_DEF + C.HALL_DEF * hall(s, 'spirit') + (fxOn(s, id) ? C.PLAN_FX_DEF : 0) + wd; // 3.5 Э2: «Укрепить узел» до понедельника
-            var t = SPHERES.indexOf(NODES[id].sphere), def = C.TOWN_DEF + C.HALL_DEF * hall(s, 'spirit') + townGar(s, t) + wd;
+            var t = SPHERES.indexOf(NODES[id].sphere), def = C.TOWN_DEF + C.TOWN_HALL_DEF * townHall(s, t) + C.HALL_DEF * hall(s, 'spirit') + townGar(s, t) + wd;
             for (var hh = 0; hh < 4; hh++) if (s.heroes[hh].node === id) def += heroDefPower(s, hh); // герой в городе складывается с гарнизоном, а не заменяет его
             if (freedLeft(s, t, atDay) > 0) def = Math.round(def * C.FREE_DEF); // «освобождение»: первые FREE_DAYS дней оборона −30%
             return def;
@@ -409,10 +412,11 @@
         var t = D.TOWNS.indexOf(s.heroes[h].node);
         return (t >= 0 && townOwned(s, t)) ? t : -1; // в захваченном фракцией городе ни нанять, ни построить
     }
-    function resNeed(unit, n, townIdx) { // ресурсы за n существ: собственный ресурс города и соседний по кольцу
-        var own = D.RES_KEY[SPHERES[townIdx]], nb = D.RES_KEY[SPHERES[(townIdx + 1) % 4]], out = {};
-        out[own] = n * unit.own;
+    function resNeed(unit, n, townIdx) { // ресурсы за n существ: свой, соседний (+1) и противоположный (+2) по кольцу
+        var own = D.RES_KEY[SPHERES[townIdx]], nb = D.RES_KEY[SPHERES[(townIdx + 1) % 4]], opp = D.RES_KEY[SPHERES[(townIdx + 2) % 4]], out = {};
+        if (unit.own) out[own] = n * unit.own;
         if (unit.nb) out[nb] = (out[nb] || 0) + n * unit.nb;
+        if (unit.opp) out[opp] = (out[opp] || 0) + n * unit.opp;
         return out;
     }
     function canPay(s, gold, need) {
@@ -431,25 +435,26 @@
         if (t < 0) return { ok: false, reason: 'away' };
         var town = s.towns[t];
         if (tier !== 't1' && !town.dw[tier]) return { ok: false, reason: 'nodwelling' };
-        if (n > town.pool[tier]) return { ok: false, reason: 'pool' };
+        if (n > (town.pool[tier] || 0)) return { ok: false, reason: 'pool' };
         var gold = hireGold(s, tier, n), need = resNeed(u, n, t), lack = canPay(s, gold, need);
         if (lack) return { ok: false, reason: lack === 'gold' ? 'gold' : 'res', res: lack };
         pay(s, gold, need);
-        town.pool[tier] -= n; s.heroes[h].army[tier] = (s.heroes[h].army[tier] || 0) + n;
+        town.pool[tier] = (town.pool[tier] || 0) - n; s.heroes[h].army[tier] = (s.heroes[h].army[tier] || 0) + n;
         return { ok: true, cost: gold };
     }
-    function hireAll(s, h) { // 3.5 Э4: «Нанять всех» — одним действием нанимает максимум доступных t5 → t3 → t1 (удерживает C5 ≤ 15)
+    function hireAll(s, h) { // 3.5 Э4/Э6: «Нанять всех» — одним действием нанимает максимум доступных t7 → ... → t1
         var t = townAt(s, h);
-        if (t < 0) return { ok: false, reason: 'away', total: 0, hired: { t1: 0, t3: 0, t5: 0 } };
-        var town = s.towns[t], hired = { t1: 0, t3: 0, t5: 0 }, total = 0, cost = 0;
-        ['t5', 't3', 't1'].forEach(function(tier) {
+        if (t < 0) return { ok: false, reason: 'away', total: 0, hired: {} };
+        var town = s.towns[t], hired = {}, total = 0, cost = 0;
+        D.UNIT_KEYS.slice().reverse().forEach(function(tier) {
             if (tier !== 't1' && !town.dw[tier]) return;
             var pool = town.pool[tier] || 0;
             if (pool <= 0) return;
-            var u = D.UNITS[tier], own = D.RES_KEY[SPHERES[t]], nb = D.RES_KEY[SPHERES[(t + 1) % 4]];
+            var u = D.UNITS[tier], own = D.RES_KEY[SPHERES[t]], nb = D.RES_KEY[SPHERES[(t + 1) % 4]], opp = D.RES_KEY[SPHERES[(t + 2) % 4]];
             var maxN = pool;
             if (u.own > 0) maxN = Math.min(maxN, Math.floor(s.res[own] / u.own));
             if (u.nb > 0) maxN = Math.min(maxN, Math.floor(s.res[nb] / u.nb));
+            if (u.opp > 0) maxN = Math.min(maxN, Math.floor(s.res[opp] / u.opp));
             var unitG = Math.max(1, u.cost * hireDiscount(s));
             maxN = Math.min(maxN, Math.floor(s.res.g / unitG));
             while (maxN > 0 && hireGold(s, tier, maxN) > s.res.g) maxN--;
@@ -460,33 +465,110 @@
         });
         return total > 0 ? { ok: true, hired: hired, total: total, cost: cost } : { ok: false, reason: 'none', hired: hired, total: 0, cost: 0 };
     }
+    function townBuiltToday(s, t) { return !!(s.towns[t] && s.towns[t].bd === s.day); }
+    function townHallCost(s, t) {
+        var lv = townHall(s, t);
+        if (lv >= C.TOWN_HALL_MAX) return null;
+        var d = D.TOWN_HALL[lv], own = D.RES_KEY[SPHERES[t]], nb = D.RES_KEY[SPHERES[(t + 1) % 4]], need = {};
+        if (d.own) need[own] = d.own;
+        if (d.nb) need[nb] = d.nb;
+        return { g: d.g, need: need, gold: d.gold };
+    }
     function dwellingCost(s, t, tier) {
-        var d = D.DWELLING[tier], own = D.RES_KEY[SPHERES[t]], nb = D.RES_KEY[SPHERES[(t + 1) % 4]], need = {};
-        need[own] = d.own; if (d.nb) need[nb] = (need[nb] || 0) + d.nb;
+        var d = D.DWELLING[tier], own = D.RES_KEY[SPHERES[t]], nb = D.RES_KEY[SPHERES[(t + 1) % 4]], opp = D.RES_KEY[SPHERES[(t + 2) % 4]], need = {};
+        if (d.own) need[own] = d.own;
+        if (d.nb) need[nb] = (need[nb] || 0) + d.nb;
+        if (d.opp) need[opp] = (need[opp] || 0) + d.opp;
         return { g: d.g, need: need };
     }
-    function buildDwelling(s, h, tier) { // жилище в городе, где стоит герой
-        var t = townAt(s, h);
-        if (t < 0) return { ok: false, reason: 'away' };
+    function dwellingPrereq(s, t, tier) { // null — условия выполнены; иначе описание недостающего условия
+        var d = D.DWELLING[tier], town = s.towns[t];
+        if (!d || !d.req) return null;
+        if (d.req.dw && !town.dw[d.req.dw]) return { kind: 'dw', need: d.req.dw };
+        if (d.req.th && townHall(s, t) < d.req.th) return { kind: 'th', need: d.req.th };
+        if (d.req.hall && town.hall < d.req.hall) return { kind: 'hall', need: d.req.hall };
+        return null;
+    }
+    function buildTownHall(s, t) { // 3.5 Э6: Ратуша (0..3), издалека (Д6), 1 стройка/день на город
+        if (s.done) return { ok: false, reason: 'done' };
+        if (!(t >= 0 && t < 4) || !townOwned(s, t)) return { ok: false, reason: 'lost' };
+        var lv = townHall(s, t);
+        if (lv >= C.TOWN_HALL_MAX) return { ok: false, reason: 'max' };
+        if (townBuiltToday(s, t)) return { ok: false, reason: 'day' };
+        var c = townHallCost(s, t), lack = canPay(s, c.g, c.need);
+        if (lack) return { ok: false, reason: lack === 'gold' ? 'gold' : 'res', res: lack };
+        pay(s, c.g, c.need); s.towns[t].th = lv + 1; s.towns[t].bd = s.day;
+        return { ok: true, lvl: s.towns[t].th };
+    }
+    function buildDwellingAt(s, t, tier) { // 3.5 Э6: жилище t2..t7, издалека (Д6), 1 стройка/день на город
+        if (s.done) return { ok: false, reason: 'done' };
+        if (!(t >= 0 && t < 4) || !townOwned(s, t)) return { ok: false, reason: 'lost' };
         if (!D.DWELLING[tier]) return { ok: false, reason: 'arg' };
         var town = s.towns[t];
         if (town.dw[tier]) return { ok: false, reason: 'built' };
-        if (tier === 't5' && !town.dw.t3) return { ok: false, reason: 'prereq' };
+        if (townBuiltToday(s, t)) return { ok: false, reason: 'day' };
+        var pre = dwellingPrereq(s, t, tier);
+        if (pre) return { ok: false, reason: 'prereq', need: pre };
         var c = dwellingCost(s, t, tier), lack = canPay(s, c.g, c.need);
         if (lack) return { ok: false, reason: lack === 'gold' ? 'gold' : 'res', res: lack };
-        pay(s, c.g, c.need); town.dw[tier] = 1;
+        pay(s, c.g, c.need); town.dw[tier] = 1; town.bd = s.day;
         return { ok: true };
     }
-    function hallCost(s, t) { return C.HALL_COST * (s.towns[t].hall + 1); }
-    function buyHall(s, h) { // зал сферы города, где стоит герой; цена — ресурс этой сферы
+    function buildDwelling(s, h, tier) { // совместимость: через стоящего в городе героя
         var t = townAt(s, h);
         if (t < 0) return { ok: false, reason: 'away' };
+        return buildDwellingAt(s, t, tier);
+    }
+    function hallCost(s, t) { return C.HALL_COST * (s.towns[t].hall + 1); }
+    function buyHallAt(s, t) { // 3.5 Э6: зал сферы, издалека (Д6), 1 стройка/день на город
+        if (s.done) return { ok: false, reason: 'done' };
+        if (!(t >= 0 && t < 4) || !townOwned(s, t)) return { ok: false, reason: 'lost' };
         var town = s.towns[t];
         if (town.hall >= C.HALL_MAX) return { ok: false, reason: 'max' };
+        if (townBuiltToday(s, t)) return { ok: false, reason: 'day' };
         var key = D.RES_KEY[SPHERES[t]], c = hallCost(s, t);
         if (s.res[key] < c) return { ok: false, reason: 'res', res: key };
-        s.res[key] -= c; town.hall++;
+        s.res[key] -= c; town.hall++; town.bd = s.day;
         return { ok: true, cost: c };
+    }
+    function buyHall(s, h) { // совместимость: через стоящего в городе героя
+        var t = townAt(s, h);
+        if (t < 0) return { ok: false, reason: 'away' };
+        return buyHallAt(s, t);
+    }
+    function townFullyBuilt(s, t) {
+        if (!(t >= 0 && t < 4)) return false;
+        var town = s.towns[t];
+        return townHall(s, t) >= C.TOWN_HALL_MAX && town.hall >= C.HALL_MAX && D.DWELLING_KEYS.every(function(k) { return !!town.dw[k]; });
+    }
+    function recommendBuild(s, t) { // 3.5 Э6 «Совет»: первая доступная (или ближайшая по условиям) постройка города t
+        if (s.done || !townOwned(s, t) || townBuiltToday(s, t)) return null;
+        var town = s.towns[t], lv = townHall(s, t), hl = town.hall;
+        var seq = [
+            { id: 'hall', need: hl < 1, fn: function() { return canPay(s, 0, (function() { var o = {}; o[D.RES_KEY[SPHERES[t]]] = hallCost(s, t); return o; })()) === null; } },
+            { id: 't2',   need: !town.dw.t2 },
+            { id: 'th',   need: lv < 1 },
+            { id: 't3',   need: !town.dw.t3 },
+            { id: 't4',   need: !town.dw.t4 },
+            { id: 'hall', need: hl < 2 },
+            { id: 't5',   need: !town.dw.t5 },
+            { id: 'th',   need: lv < 2 },
+            { id: 't6',   need: !town.dw.t6 },
+            { id: 'hall', need: hl < 3 },
+            { id: 'th',   need: lv < 3 },
+            { id: 't7',   need: !town.dw.t7 }
+        ];
+        var nextOpen = null;
+        for (var i = 0; i < seq.length; i++) {
+            var it = seq[i]; if (!it.need) continue;
+            var id = it.id, ok = false, preOk = true;
+            if (id === 'hall') { ok = s.res[D.RES_KEY[SPHERES[t]]] >= hallCost(s, t); }
+            else if (id === 'th') { var tc = townHallCost(s, t); ok = !!(tc && !canPay(s, tc.g, tc.need)); }
+            else { preOk = !dwellingPrereq(s, t, id); var dc = dwellingCost(s, t, id); ok = preOk && !canPay(s, dc.g, dc.need); }
+            if (ok) return id;
+            if (preOk && !nextOpen) nextOpen = id;
+        }
+        return nextOpen;
     }
     function transfer(s, from, to, tier, n) { // герои на одном узле передают войска (сбор армии перед штурмом)
         n = Math.floor(Number(n));
@@ -517,9 +599,9 @@
         if (s.lz.on) { s.lz.left = Math.max(0, s.lz.left - 1); if (s.lz.left === 0) s.lz.on = 0; }
         if (s.deedsToday === 0) s.idle++; else s.idle = 0;
         for (var i = 0; i < 4; i++) s.ap[i] = Math.min(C.AP_CARRY, s.ap[i]); // сгорает; перенос ≤ AP_CARRY на героя (ОД не прибавляются)
-        var inc = 0; // доход — по городам: осаждённый (sg>0) платит SIEGE_TOLL, включая золото зала Связей
+        var inc = 0; // доход — по городам: Ратуша 0..3 + золото зала Связей; осаждённый (sg>0) платит SIEGE_TOLL
         for (var gt = 0; gt < 4; gt++) if (townOwned(s, gt))
-            inc += (C.GOLD_TOWN_DAY + (SPHERES[gt] === 'ties' ? C.HALL_GOLD * s.towns[gt].hall : 0)) * (s.sg[gt] > 0 ? C.SIEGE_TOLL : 1);
+            inc += (townIncome(s, gt) + (SPHERES[gt] === 'ties' ? C.HALL_GOLD * s.towns[gt].hall : 0)) * (s.sg[gt] > 0 ? C.SIEGE_TOLL : 1);
         s.res.g += Math.round(inc);
         for (var m = 0; m < 4; m++) if (s.own.charAt(D.MINES[m]) === '1') s.res[D.RES_KEY[SPHERES[m]]] += C.MINE_DAY;
         for (var q = 0; q < 4; q++) s.stk[q] = s.apDay[q] > 0 ? Math.min(99, s.stk[q] + 1) : 0; // дней подряд с делами сферы (святилища)
@@ -530,6 +612,7 @@
         delete s.eot; // «Закончить ход» живёт до смены суток; новый день — новый ход
         delete s.ord; // 3.5 Э4: приказ дня сбрасывается на смене суток
         delete s.evp; // 3.5 Э4: невыполненное обещание события сгорает в полночь без штрафа
+        for (var bti = 0; bti < 4; bti++) delete s.towns[bti].bd; // 3.5 Э6: 1 стройка в день на город
         if (restArr(s).some(function(k) { return k < nextDay; })) s.rest = restArr(s).filter(function(k) { return k >= nextDay; }); // прошедшие дни вычищаются
         if (Array.isArray(s.lib)) for (var ft = 0; ft < 4; ft++) { var fd = s.lib[ft]; if (fd && dayDiff(fd, nextDay) >= C.FREE_DAYS) s.lib[ft] = 0; } // «освобождение» истекло
         return { shadows: shadows };
@@ -572,13 +655,16 @@
     // Перенос с завершённой карты в формате «наследия» (казна, залы, навыки, армия, уровни); победа повышает сложность следующей карты
     function carryLegacy(s) {
         var power = 0; s.heroes.forEach(function(hh, i) { power += armyPower(s, i); });
-        return {
+        var thArr = s.towns.map(function(t) { return (t.th || 0) >= 2 ? 1 : 0; });
+        var lg = {
             g: Math.min(C.CARRY_GOLD_MAX, Math.floor(s.res.g * C.CARRY_GOLD_SHARE)),
             hall: s.towns.map(function(t) { return t.hall >= 2 ? 1 : 0; }),
             sk: s.heroes.map(function(hh) { return hh.sk >= 1 ? 1 : 0; }),
             a: Math.floor(Math.min(D.LEGACY.ARMY_POWER_MAX, Math.floor(power * D.LEGACY.ARMY_SHARE)) / 2 / 4),
             l: s.heroes.map(function(hh) { return Math.min(D.LEGACY.LVL_MAX, hh.lvl); })
         };
+        if (thArr.some(function(v) { return v > 0; })) lg.th = thArr; // 3.5 Э6: Ратуша ≥ 2 → 1 на новую карту
+        return lg;
     }
     function newMap(s) {
         var n = newState(s.day, carryLegacy(s));
@@ -927,7 +1013,9 @@
             var fgr = (C.GROW_FLOOR + (1 - C.GROW_FLOOR) * Math.min(1, s.apWeek[t] / C.GROW_AP_FULL)) * (s.sg[t] > 0 ? C.SIEGE_TOLL : 1); // прирост города — от дел его сферы; осада — SIEGE_TOLL
             D.UNIT_KEYS.forEach(function(k) {
                 if (k !== 't1' && !s.towns[t].dw[k]) return;
-                s.towns[t].pool[k] = Math.min(C.POOL_CAP[k], s.towns[t].pool[k] + Math.floor(C.POOL_GROW[k] * fgr * grow));
+                if (k === 't7' && s.wk % 2 !== 0) return; // 3.5 Э6: T7 растёт раз в 2 недели (чётные недели)
+                var base = C.POOL_GROW[k], add = base === 1 ? (fgr * grow >= 0.5 ? 1 : 0) : Math.floor(base * fgr * grow);
+                if (add > 0) s.towns[t].pool[k] = Math.min(C.POOL_CAP[k], (s.towns[t].pool[k] || 0) + add);
             });
         }
         s.apWeek = zeros(4);
@@ -1162,12 +1250,13 @@
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
         obeliskAt: obeliskAt, obeliskLeft: obeliskLeft, obeliskActivate: obeliskActivate, obeliskClaim: obeliskClaim, pushLog: pushLog, markSeen: markSeen,
-        hall: hall, townOwned: townOwned, townsOwned: townsOwned, facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp,
+        hall: hall, townHall: townHall, townIncome: townIncome, townOwned: townOwned, townsOwned: townsOwned, townBuiltToday: townBuiltToday, townFullyBuilt: townFullyBuilt, recommendBuild: recommendBuild,
+        facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp,
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
         rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,
         shortestPath: shortestPath, route: route, travel: travel,
         tacticPower: tacticPower, skillBonus: skillBonus, offerTactics: offerTactics, nodeStance: nodeStance, battleParams: battleParams, forecast: forecast, engage: engage,
-        townAt: townAt, hire: hire, hireAll: hireAll, hireGold: hireGold, resNeed: resNeed, dwellingCost: dwellingCost, buildDwelling: buildDwelling, hallCost: hallCost, buyHall: buyHall,
+        townAt: townAt, hire: hire, hireAll: hireAll, hireGold: hireGold, resNeed: resNeed, townHallCost: townHallCost, buildTownHall: buildTownHall, dwellingCost: dwellingCost, dwellingPrereq: dwellingPrereq, buildDwelling: buildDwelling, buildDwellingAt: buildDwellingAt, hallCost: hallCost, buyHall: buyHall, buyHallAt: buyHallAt,
         transfer: transfer, transferAll: transferAll,
         dayEnd: dayEnd, weekEnd: weekEnd, lazaretStart: lazaretStart, lazaretEnd: lazaretEnd, declareTruce: declareTruce, revokeTruce: revokeTruce,
         declareRest: declareRest, cancelRest: cancelRest, isRestDay: isRestDay, restLeft: restLeft, weekKey: weekKey,

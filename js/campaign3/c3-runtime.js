@@ -267,7 +267,10 @@
                     return r;
                 },
                 hall: function(h) { if (!ensure()) return null; var r = M.buyHall(state, h); if (r.ok && env.quest) env.quest('build', 1); env.save(); env.render(); return r; },
+                hallAt: function(t) { if (!ensure()) return null; var r = M.buyHallAt(state, t); if (r.ok && env.quest) env.quest('build', 1); env.save(); env.render(); return r; },
+                townHall: function(t) { if (!ensure()) return null; var r = M.buildTownHall(state, t); if (r.ok && env.quest) env.quest('build', 1); env.save(); env.render(); return r; },
                 dwelling: function(h, tier) { if (!ensure()) return null; var r = M.buildDwelling(state, h, tier); if (r.ok && env.quest) env.quest('build', 1); env.save(); env.render(); return r; },
+                dwellingAt: function(t, tier) { if (!ensure()) return null; var r = M.buildDwellingAt(state, t, tier); if (r.ok && env.quest) env.quest('build', 1); env.save(); env.render(); return r; },
                 intro: function() { if (!ensure()) return null; delete state.nw; env.save(); env.render(); return { ok: true }; }, // карточка «Новая кампания» закрыта
                 // «Поверенный Тьмы»: вызов. Активный босс продолжается без ключа (раз в сутки, как в 2.0); новый — тратит ключ bk и открывает
                 // следующего непобеждённого по возрастанию номера. Испытание ведёт прежний bossProgressTick.

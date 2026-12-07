@@ -17,7 +17,7 @@
     var TYPE_ART = { obelisk: 'magic-gate', mine: 'gold-mine', camp: 'watchtower', bastion: 'guarded-tower', cache: 'cut-diamond', swamp: 'swamp', lair: 'crowned-skull' };
     var TYPE_NAME = { town: 'Город', mine: 'Шахта', camp: 'Застава нейтралов', bastion: 'Оплот порока', cache: 'Тайник', swamp: 'Топь', lair: 'Цитадель пороков', path: 'Дорога', obelisk: 'Обелиск' };
     var FAC_LETTER = ['Л', 'Р', 'У', 'О'];
-    var REASON = { away: 'Герой не в своём городе', pool: 'Пул недели исчерпан', gold: 'Не хватает золота', res: 'Не хватает ресурса', nodwelling: 'Нужно жилище', built: 'Уже построено', prereq: 'Сначала жилище Лучников', max: 'Максимальный уровень' };
+    var REASON = { away: 'Герой не в своём городе', lost: 'Город потерян', pool: 'Пул недели исчерпан', gold: 'Не хватает золота', res: 'Не хватает ресурса', nodwelling: 'Нужно жилище', built: 'Уже построено', prereq: 'Не выполнены условия', max: 'Максимальный уровень', day: 'Одна стройка в день на город' };
 
     function e(t) { return (typeof esc === 'function') ? esc(String(t)) : String(t).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function adjSeen(s, i) { return s.heroes.some(function(h) { return h.node === i || M.ADJ[h.node].indexOf(i) >= 0; }); }
@@ -32,7 +32,10 @@
     }
     function unitIcon(k) { return artImg('unit-' + k, 'c3-uimg') || D.UNITS[k].icon; }
     function bossPad(num) { return (num < 10 ? '0' : '') + num; }
-    function armyLine(a) { return D.UNIT_KEYS.map(function(k) { return '<span class="c3-upill">' + unitIcon(k) + ' ' + (a[k] || 0) + '</span>'; }).join(' · '); }
+    function armyLine(a) {
+        var ks = D.UNIT_KEYS.filter(function(k) { return k === 't1' || (a[k] || 0) > 0; });
+        return ks.map(function(k) { return '<span class="c3-upill" title="' + e(D.UNITS[k].name) + '">' + unitIcon(k) + ' ' + (a[k] || 0) + '</span>'; }).join(' · ');
+    }
     function resChips(s) {
         return '<span class="c3-chip" title="Золото">💰 <b>' + s.res.g + '</b></span>' + SPH.map(function(sp) {
             var k = D.RES_KEY[sp]; return '<span class="c3-chip" title="' + e(D.RES_NAME[k]) + '">' + D.RES_ICON[k] + ' <b>' + s.res[k] + '</b></span>';
@@ -114,30 +117,63 @@
     function btn(label, attrs, ok, why) {
         return '<button type="button" class="demo-btn' + (attrs.primary ? ' primary' : '') + '" ' + attrs.data + (ok ? '' : ' disabled') + (!ok && why ? ' title="' + e(why) + '"' : '') + '>' + label + '</button>';
     }
-    function townHtml(s, h, t) {
-        var town = s.towns[t], sp = SPH[t], key = D.RES_KEY[sp], hallInfo = D.HALL[sp], html = '', acts = '';
+    function costTxt(g, need) {
+        var p = [];
+        if (g > 0) p.push(g + '💰');
+        if (need) Object.keys(need).forEach(function(k) { if (need[k] > 0) p.push(need[k] + D.RES_ICON[k]); });
+        return p.join(' ');
+    }
+    function reqTxt(t, req) {
+        if (!req) return '';
+        var p = [], sp = SPH[t];
+        if (req.dw) p.push(D.DWELLING[req.dw].name);
+        if (req.th) p.push('Ратуша ' + req.th);
+        if (req.hall) p.push(D.HALL[sp].name + ' ' + req.hall);
+        return 'Нужно: ' + p.join(', ');
+    }
+    function townHtml(s, h, t, here) { // 3.5 Э6: лист города — вид города, найм (при герое) и дерево из 8 построек (издалека, 1/день)
+        var town = s.towns[t], sp = SPH[t], key = D.RES_KEY[sp], hallInfo = D.HALL[sp], lv = M.townHall(s, t), builtDay = M.townBuiltToday(s, t);
+        var html = '', acts = '', rec = M.recommendBuild(s, t);
         var tv = artImg('town-view-' + sp, 'c3-tvimg');
         if (tv) html += '<div class="c3-townview">' + tv + '</div>';
         if (s.sg[t] > 0) html += '<div class="c3-dline c3-bad">🏰 Под осадой: доход золота и прирост города −' + Math.round((1 - D.C.SIEGE_TOLL) * 100) + '%</div>';
-        html += '<div class="c3-dline">Пул недели: ' + D.UNIT_KEYS.map(function(k) { return '<span class="c3-upill">' + unitIcon(k) + ' ' + town.pool[k] + (k !== 't1' && !town.dw[k] ? ' (нет жилища)' : '') + '</span>'; }).join(' · ') + '</div>';
-        html += '<div class="c3-dline">' + e(hallInfo.name) + ' ' + town.hall + '/' + D.C.HALL_MAX + ': ' + e(hallInfo.desc) + '</div>';
-        var ha = check(s, function(c) { return M.hireAll(c, h); });
-        acts += btn('⚔ Нанять всех' + (ha.ok ? ' (+' + ha.total + ', ' + ha.cost + '💰)' : ''), { primary: ha.ok, data: 'data-c3="hire-all"' }, ha.ok, 'Нет доступных существ для найма');
-        D.UNIT_KEYS.forEach(function(k) {
-            var u = D.UNITS[k], n = k === 't1' ? Math.max(1, Math.min(5, town.pool.t1)) : 1;
-            var r = check(s, function(c) { return M.hire(c, h, k, n); });
-            var cost = M.hireGold(s, k, n), need = M.resNeed(u, n, t), extra = Object.keys(need).filter(function(x) { return need[x] > 0; }).map(function(x) { return need[x] + D.RES_ICON[x]; }).join(' ');
-            acts += btn(unitIcon(k) + ' +' + n + ' (' + cost + '💰' + (extra ? ' ' + extra : '') + ')', { data: 'data-c3="hire" data-t="' + k + '" data-k="' + n + '"' }, r.ok, REASON[r.reason] || '');
+        html += '<div class="c3-dline">Доход: <b>' + M.townIncome(s, t) + ' 💰/д</b> · Ратуша ' + lv + '/3 (стены +' + (lv * D.C.TOWN_HALL_DEF) + ') · Стройка дня: ' + (builtDay ? '<span class="c3-ok">✓ 1/1</span>' : '<b>0/1</b>') + '</div>';
+        var visU = D.UNIT_KEYS.filter(function(k) { return k === 't1' || town.dw[k] || (town.pool[k] || 0) > 0; });
+        html += '<div class="c3-dline">Пул недели: ' + visU.map(function(k) { return '<span class="c3-upill" title="' + e(D.UNITS[k].name) + '">' + unitIcon(k) + ' ' + (town.pool[k] || 0) + '</span>'; }).join(' · ') + '</div>';
+        if (here) {
+            var ha = check(s, function(c) { return M.hireAll(c, h); });
+            acts += btn('⚔ Нанять всех' + (ha.ok ? ' (+' + ha.total + ', ' + ha.cost + '💰)' : ''), { primary: ha.ok, data: 'data-c3="hire-all"' }, ha.ok, 'Нет доступных существ для найма');
+            visU.forEach(function(k) {
+                if (k !== 't1' && !town.dw[k]) return;
+                var u = D.UNITS[k], n = k === 't1' ? Math.max(1, Math.min(5, town.pool.t1 || 0)) : 1;
+                var r = check(s, function(c) { return M.hire(c, h, k, n); });
+                var ct = costTxt(M.hireGold(s, k, n), M.resNeed(u, n, t));
+                acts += btn(unitIcon(k) + ' +' + n + ' (' + ct + ')', { data: 'data-c3="hire" data-t="' + k + '" data-k="' + n + '"' }, r.ok, REASON[r.reason] || '');
+            });
+            html += '<div class="c3-acts">' + acts + '</div>';
+        } else {
+            html += '<div class="c3-dline c3-bmuted">🏗 Строить можно издалека (1 в день); для найма приведи сюда героя.</div>';
+        }
+        function bTile(id, icon, title, sub, costStr, done, resCheck, dataAttr, preStr) {
+            var ok = !done && resCheck.ok, adv = !done && rec === id;
+            var why = done ? 'Построено' : (resCheck.reason === 'prereq' ? preStr : (REASON[resCheck.reason] || ''));
+            return '<button type="button" class="c3-btile' + (done ? ' is-done' : '') + (ok ? ' is-can' : '') + (adv ? ' is-adv' : '') + '" ' + dataAttr + (ok ? '' : ' disabled') + (why ? ' title="' + e(why) + '"' : '') + '>' +
+                '<span class="c3-btop">' + icon + '<b>' + e(title) + '</b>' + (adv ? '<span class="c3-adv">Совет</span>' : '') + '</span>' +
+                '<span class="c3-bsub">' + e(sub) + '</span>' +
+                '<span class="c3-bcost">' + (done ? '✓ готово' : (resCheck.reason === 'prereq' && preStr ? e(preStr) : e(costStr))) + '</span></button>';
+        }
+        var thC = M.townHallCost(s, t), thR = check(s, function(c) { return M.buildTownHall(c, t); });
+        var hlR = check(s, function(c) { return M.buyHallAt(c, t); });
+        var tiles = bTile('th', '🏛 ', 'Ратуша ' + lv + '/3', thC ? ('доход ' + thC.gold + '💰/д, стены +20') : 'максимум (30💰/д)', thC ? costTxt(thC.g, thC.need) : '', lv >= D.C.TOWN_HALL_MAX, thR, 'data-c3="th" data-town="' + t + '"', '') +
+            bTile('hall', '🔨 ', hallInfo.name + ' ' + town.hall + '/3', hallInfo.desc, M.hallCost(s, t) + D.RES_ICON[key], town.hall >= D.C.HALL_MAX, hlR, 'data-c3="hall-at" data-town="' + t + '"', '');
+        D.DWELLING_KEYS.forEach(function(k) {
+            var dw = D.DWELLING[k], u = D.UNITS[k], done = !!town.dw[k];
+            var r = check(s, function(c) { return M.buildDwellingAt(c, t, k); });
+            var c = M.dwellingCost(s, t, k), pre = M.dwellingPrereq(s, t, k) ? reqTxt(t, dw.req) : '';
+            tiles += bTile(k, unitIcon(k) + ' ', dw.name, u.name + ' (сила ' + u.power + (k === 't7' ? ', 1/2 нед.' : '') + ')', costTxt(c.g, c.need), done, r, 'data-c3="dw-at" data-town="' + t + '" data-t="' + k + '"', pre);
         });
-        ['t3', 't5'].forEach(function(k) {
-            if (town.dw[k]) return;
-            var r = check(s, function(c) { return M.buildDwelling(c, h, k); }), c = M.dwellingCost(s, t, k);
-            var extra = Object.keys(c.need).filter(function(x) { return c.need[x] > 0; }).map(function(x) { return c.need[x] + D.RES_ICON[x]; }).join(' ');
-            acts += btn('🏗 ' + unitIcon(k) + ' (' + c.g + '💰 ' + extra + ')', { data: 'data-c3="dw" data-t="' + k + '"' }, r.ok, REASON[r.reason] || '');
-        });
-        var hr = check(s, function(c) { return M.buyHall(c, h); });
-        acts += btn('🔨 ' + e(hallInfo.name) + (town.hall >= D.C.HALL_MAX ? '' : ' (' + M.hallCost(s, t) + D.RES_ICON[key] + ')'), { data: 'data-c3="hall"' }, hr.ok, REASON[hr.reason] || '');
-        return html + '<div class="c3-acts">' + acts + '</div>';
+        html += '<div class="c3-btree" role="group" aria-label="Постройки города">' + tiles + '</div>';
+        return html;
     }
     function obeliskHtml(s, h, k) {
         var sp = SPH[k], st = s.ob[k], left = M.obeliskLeft(s, k), need = D.OBELISK.NEED, html = '<div class="c3-dline">🗿 Обелиск «' + e(D.SPHERE_NAME[sp]) + '»: ';
@@ -170,7 +206,7 @@
                 else acts += btn('✨ Открыть событие', { primary: true, data: 'data-c3="ev-open"' }, true, '');
             }
             var t = M.townAt(s, h);
-            if (t >= 0) html += townHtml(s, h, t);
+            if (t >= 0) html += townHtml(s, h, t, true);
             var ok = M.obeliskAt(s, h);
             if (ok >= 0) html += obeliskHtml(s, h, ok);
         } else if (M.isHostile(s, selN)) {
@@ -206,7 +242,7 @@
                 html += '<div class="c3-dline c3-rtinfo">Путь: <b>' + r2.cost + ' ' + pl(r2.cost, 'ход', 'хода', 'ходов') + '</b>, ' + (ok2 ? '<span class="c3-ok">хватает</span>' : '<span class="c3-bad">не хватает (есть ' + s.ap[h] + ')</span>') + '.</div>';
                 acts += btn('➜ Идти (' + r2.cost + ' ОД)', { primary: true, data: 'data-c3="go" data-n="' + selN + '"' }, s.ap[h] >= 1, 'Нет очков движения');
             }
-            if (tt >= 0 && tt !== h) html += '<div class="c3-dline">' + e(D.HERO_NAME[SPH[tt]]) + ' живёт здесь; найм и постройки доступны любому герою в городе.</div>';
+            if (tt >= 0 && M.townOwned(s, tt)) html += townHtml(s, h, tt, false);
         }
         if (hero.node === selN && hereOthers.length) hereOthers.forEach(function(o) { acts += btn('🤝 Принять армию: ' + e(D.HERO_NAME[SPH[o]]) + ' (' + armyLine(s.heroes[o].army) + ')', { data: 'data-c3="gather" data-from="' + o + '"' }, true, ''); });
         return html + (acts ? '<div class="c3-acts">' + acts + '</div>' : '') + '</div>';
@@ -794,6 +830,9 @@
         if (act === 'ev-open') { evSnooze = null; renderCampaign3(); return; }
         if (act === 'dw') { NDC3.act.dwelling(selH, el.dataset.t); return; }
         if (act === 'hall') { NDC3.act.hall(selH); return; }
+        if (act === 'th') { NDC3.act.townHall(parseInt(el.dataset.town, 10)); return; }
+        if (act === 'hall-at') { NDC3.act.hallAt(parseInt(el.dataset.town, 10)); return; }
+        if (act === 'dw-at') { NDC3.act.dwellingAt(parseInt(el.dataset.town, 10), el.dataset.t); return; }
         if (act === 'truce') { NDC3.act.truce(parseInt(el.dataset.f, 10), el.dataset.on === '1'); return; }
         if (act === 'fx') { NDC3.act.fortify(n); return; } // 3.5 Э2: ответ на план порока
         if (act === 'plans') { openK.fac = true; renderCampaign3(); var pd = document.querySelector('#c3Root details[data-k="fac"]'); if (pd && pd.scrollIntoView) pd.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }

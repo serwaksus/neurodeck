@@ -462,16 +462,26 @@
         var i;
         var lz = (src.lz && typeof src.lz === 'object') ? src.lz : {};
         var heroes = [], towns = [];
+        var EXTRA_U = ['t2', 't4', 't6', 't7'];
         for (i = 0; i < 4; i++) {
             var h = (Array.isArray(src.heroes) && src.heroes[i] && typeof src.heroes[i] === 'object') ? src.heroes[i] : {};
             var army = (h.army && typeof h.army === 'object') ? h.army : {};
-            heroes.push({ node: int(h.node, 0, N - 1, 8 * i), lvl: int(h.lvl, 1, 99, 1), xp: int(h.xp, 0, 100000, 0), sk: int(h.sk, 0, 3, 0),
-                army: { t1: int(army.t1, 0, 1e6, 0), t3: int(army.t3, 0, 1e6, 0), t5: int(army.t5, 0, 1e6, 0) } });
+            var hArmy = { t1: int(army.t1, 0, 1e6, 0), t3: int(army.t3, 0, 1e6, 0), t5: int(army.t5, 0, 1e6, 0) };
+            EXTRA_U.forEach(function(k) { if (army[k] !== undefined) hArmy[k] = int(army[k], 0, 1e6, 0); });
+            heroes.push({ node: int(h.node, 0, N - 1, 8 * i), lvl: int(h.lvl, 1, 99, 1), xp: int(h.xp, 0, 100000, 0), sk: int(h.sk, 0, 3, 0), army: hArmy });
             var t = (Array.isArray(src.towns) && src.towns[i] && typeof src.towns[i] === 'object') ? src.towns[i] : {};
             var pool = (t.pool && typeof t.pool === 'object') ? t.pool : {}, dw = (t.dw && typeof t.dw === 'object') ? t.dw : {};
-            var town = { pool: { t1: int(pool.t1, 0, 1000, 0), t3: int(pool.t3, 0, 1000, 0), t5: int(pool.t5, 0, 1000, 0) },
-                dw: { t3: dw.t3 ? 1 : 0, t5: (dw.t3 && dw.t5) ? 1 : 0 }, hall: int(t.hall, 0, 3, 0) };
+            var tPool = { t1: int(pool.t1, 0, 1000, 0), t3: int(pool.t3, 0, 1000, 0), t5: int(pool.t5, 0, 1000, 0) };
+            EXTRA_U.forEach(function(k) { if (pool[k] !== undefined) tPool[k] = int(pool[k], 0, 1000, 0); });
+            var tDw = { t3: dw.t3 ? 1 : 0, t5: (dw.t3 && dw.t5) ? 1 : 0 };
+            if (dw.t2 !== undefined) tDw.t2 = dw.t2 ? 1 : 0;
+            if (dw.t4 !== undefined) tDw.t4 = (tDw.t3 && dw.t4) ? 1 : 0;
+            if (dw.t6 !== undefined) tDw.t6 = (tDw.t5 && dw.t6) ? 1 : 0;
+            if (dw.t7 !== undefined) tDw.t7 = (tDw.t6 && dw.t7) ? 1 : 0;
+            var town = { pool: tPool, dw: tDw, hall: int(t.hall, 0, 3, 0) };
             if (t.gar !== undefined) town.gar = int(t.gar, 0, 100000, 40); // ленивое поле
+            if (t.th !== undefined) town.th = int(t.th, 0, 3, 0); // 3.5 Э6: Ратуша 0..3
+            if (typeof t.bd === 'string' && DATE.test(t.bd) && t.bd === src.day) town.bd = t.bd; // 3.5 Э6: 1 стройка/день на город
             towns.push(town);
         }
         var facs = [];
@@ -497,7 +507,10 @@
             heroes: heroes, own: own, seen: (typeof src.seen === 'string' && src.seen.length === N && /^[01]+$/.test(src.seen)) ? src.seen : '0'.repeat(N),
             gar: arr(src.gar, N, 0, 100000, 0), towns: towns, fac: facs, sg: arr(src.sg, 4, 0, 10, 0), lz: { on: lz.on ? 1 : 0, left: int(lz.left, 0, 30, 7) }, log: log, done: src.done === true
         };
-        if (src.lg && typeof src.lg === 'object') out.lg = { g: int(src.lg.g, 0, 2000, 0), hall: arr(src.lg.hall, 4, 0, 1, 0), sk: arr(src.lg.sk, 4, 0, 1, 0), a: int(src.lg.a, 0, 1000, 0), l: arr(src.lg.l, 4, 1, 4, 1) }; // наследие 2.0 — для экрана «Наследие»
+        if (src.lg && typeof src.lg === 'object') {
+            out.lg = { g: int(src.lg.g, 0, 2000, 0), hall: arr(src.lg.hall, 4, 0, 1, 0), sk: arr(src.lg.sk, 4, 0, 1, 0), a: int(src.lg.a, 0, 1000, 0), l: arr(src.lg.l, 4, 1, 4, 1) }; // наследие 2.0 — для экрана «Наследие»
+            if (Array.isArray(src.lg.th)) out.lg.th = arr(src.lg.th, 4, 0, 1, 0); // 3.5 Э6: Ратуша ≥ 2 → 1 на новую карту
+        }
         if (src.nw === 1) out.nw = 1; // карточка «Новая кампания» не закрыта
         if (src.rest !== undefined) { // объявленный отдых: дни без повторов, ≤ 14
             var seenRest = {}, rest = [];

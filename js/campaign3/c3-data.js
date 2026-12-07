@@ -74,16 +74,33 @@
     // награда за первое взятие узла: золото 3.0 (свой кошелёк, не HERO.gold) и ресурс сферы региона
     var LOOT = { camp: { g: 25 }, bastion: { g: 80 }, cache: { g: 50, r: 4 }, lair: { g: 200 }, mine: {} };
 
-    // Единицы; сила совпадает с UNIT_TIERS (js/stronghold-data.js) — проверяет тест; цена в золоте 3.0 вдвое выше.
-    // res — ресурсы за штуку: own — сферы города, nb — соседней сферы по кольцу (Тело→Разум→Дух→Связи→Тело).
+    // 3.5 Э6: 7 видов существ; сила совпадает с UNIT_TIERS (stronghold-data.js), цена золота ×2.
+    // own — ресурс сферы города, nb — соседней (+1 по кольцу), opp — противоположной (+2).
     var UNITS = {
-        t1: { icon: '🗡', name: 'Ополченец',   power: 2,   cost: 2,   own: 0, nb: 0 },
-        t3: { icon: '🏹', name: 'Тень-Лучник', power: 16,  cost: 30,  own: 2, nb: 0 },
-        t5: { icon: '🐎', name: 'Всадник Пепла', power: 140, cost: 320, own: 6, nb: 3 }
+        t1: { icon: '🗡', name: 'Ополченец',       power: 2,    cost: 2,    own: 0,  nb: 0, opp: 0 },
+        t2: { icon: '🔱', name: 'Копейщик',        power: 6,    cost: 10,   own: 1,  nb: 0, opp: 0 },
+        t3: { icon: '🏹', name: 'Тень-Лучник',     power: 16,   cost: 30,   own: 2,  nb: 0, opp: 0 },
+        t4: { icon: '⚔',  name: 'Заревый Мечник',  power: 45,   cost: 100,  own: 4,  nb: 1, opp: 0 },
+        t5: { icon: '🐎', name: 'Всадник Пепла',   power: 140,  cost: 320,  own: 6,  nb: 3, opp: 0 },
+        t6: { icon: '🛡', name: 'Хранитель Терна', power: 450,  cost: 1050, own: 10, nb: 5, opp: 2 },
+        t7: { icon: '👑', name: 'Архонт Угасания', power: 1400, cost: 3600, own: 16, nb: 8, opp: 4 }
     };
-    var UNIT_KEYS = ['t1', 't3', 't5'];
-    // жилища t3/t5 строятся в городе: золото + ресурсы (own — сферы города, nb — соседней)
-    var DWELLING = { t3: { g: 80, own: 5, nb: 0 }, t5: { g: 260, own: 10, nb: 5 } }; // 3.5 Э1: золото 60/200 → 80/260 (компенсация золота из дел, гейт C1)
+    var UNIT_KEYS = ['t1', 't2', 't3', 't4', 't5', 't6', 't7'];
+    var DWELLING_KEYS = ['t2', 't3', 't4', 't5', 't6', 't7'];
+    // 3.5 Э6: дерево из 8 построек (Ратуша 0..3, Зал сферы 0..3, 6 жилищ t2..t7); одна стройка в день на город, издалека (Д6)
+    var TOWN_HALL = [
+        { g: 100, own: 5,  nb: 0, gold: 15 },
+        { g: 250, own: 10, nb: 3, gold: 22 },
+        { g: 500, own: 15, nb: 6, gold: 30 }
+    ];
+    var DWELLING = {
+        t2: { name: 'Казармы',         g: 40,  own: 3,  nb: 0,  opp: 0, req: { hall: 1 } },
+        t3: { name: 'Стрельбище',      g: 60,  own: 5,  nb: 0,  opp: 0, req: { dw: 't2' } },
+        t4: { name: 'Оружейная',       g: 120, own: 8,  nb: 2,  opp: 0, req: { dw: 't3', th: 1 } },
+        t5: { name: 'Конюшни',         g: 200, own: 10, nb: 5,  opp: 0, req: { dw: 't4', hall: 2 } },
+        t6: { name: 'Роща Терна',      g: 400, own: 14, nb: 8,  opp: 4, req: { dw: 't5', th: 2 } },
+        t7: { name: 'Чертог Угасания', g: 800, own: 20, nb: 12, opp: 8, req: { dw: 't6', th: 3, hall: 3 } }
+    };
 
     // Тактики перед боем (авторасчёт остаётся, игрок выбирает 1 из 3 карт): сила от ранга реальной карточки сферы.
     var RANKS = ['C', 'CC', 'CCC', 'B', 'BB', 'BBB', 'A', 'AA', 'AAA', 'S', 'SS', 'SSS'];
@@ -135,6 +152,8 @@
         SIEGE_WEEKS: 2,       // недель успешной осады до падения города (последний город не падает)
         SIEGE_TOLL: 0.5,      // осаждённый город (sg>0) платит эту долю золота и прироста — «осада снижает прирост и доход»
         TOWN_DEF: 40,         // стены города игрока (узлы — NODE_DEF); вместе с гарнизоном TOWN_GAR — прежние 80
+        TOWN_HALL_DEF: 20,    // 3.5 Э6: Ратуша даёт +20 стен города за уровень (0..3)
+        TOWN_HALL_MAX: 3,
         TOWN_GAR: 40,         // собственный гарнизон города: в обороне складывается со стенами и армией героя в городе
         FREE_DAYS: 7,         // дней ослабленной обороны освобождённого города («освобождение»)
         FREE_DEF: 0.7,        // множитель обороны города в первые FREE_DAYS дней после освобождения (−30%)
@@ -169,8 +188,8 @@
         HALL_ATK: 0.1, HALL_GROW: 0.1, HALL_DEF: 20, HALL_SHADOW: 0.1, HALL_GOLD: 5, HALL_DISC: 0.1,
         LVL_ATK: 0.02,        // +к атаке героя за уровень
         XP_PER_LVL: 8,
-        POOL_GROW: { t1: 14, t3: 6, t5: 2 },   // недельный прирост при полной дисциплине сферы
-        POOL_CAP: { t1: 42, t3: 18, t5: 6 },
+        POOL_GROW: { t1: 14, t2: 9, t3: 6, t4: 4, t5: 2, t6: 1, t7: 1 }, // недельный прирост (t7 — только чётные недели)
+        POOL_CAP:  { t1: 42, t2: 27, t3: 18, t4: 12, t5: 6, t6: 3, t7: 2 },
         GROW_FLOOR: 0.25,     // прирост = GROW × (GROW_FLOOR + (1−GROW_FLOOR) × min(1, ОД сферы за неделю / GROW_AP_FULL))
         GROW_AP_FULL: 7,
         START_ARMY: { t1: 8, t3: 0, t5: 0 },
@@ -194,6 +213,6 @@
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
-        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
+        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

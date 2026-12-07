@@ -207,14 +207,16 @@ test('экономика суток: золото от 4 городов, рес�
     assert.equal(s.res.g, g1 + D.C.GOLD_TOWN_DAY * 4 + 2 * D.C.HALL_GOLD);
 });
 
-test('найм: только в городе; t3/t5 требуют жилище; ресурсы сферы города и соседней по кольцу; пул и золото', () => {
+test('найм: только в городе; t2..t7 требуют жилище; ресурсы сферы города, соседней и противоположной; пул и золото', () => {
     const s = fresh(); s.res = { g: 1000, st: 50, kn: 50, wl: 50, in: 50 };
     assert.equal(M.hire(s, BODY, 't1', 5).ok, true);
     assert.equal(s.heroes[BODY].army.t1, D.C.START_ARMY.t1 + 5); assert.equal(s.res.g, 990);
     assert.equal(M.hire(s, BODY, 't1', 99).reason, 'pool');
     assert.equal(M.hire(s, BODY, 't3', 1).reason, 'nodwelling');
+    s.towns[BODY].hall = 2; s.towns[BODY].th = 1; s.towns[BODY].dw.t2 = 1;
     assert.equal(M.buildDwelling(s, BODY, 't3').ok, true);
     assert.equal(M.buildDwelling(s, BODY, 't3').reason, 'built');
+    delete s.towns[BODY].bd; s.towns[BODY].dw.t4 = 1;
     assert.equal(M.buildDwelling(s, BODY, 't5').ok, true);
     s.towns[BODY].pool.t3 = 3; s.towns[BODY].pool.t5 = 2;
     const st0 = s.res.st, kn0 = s.res.kn;
@@ -229,23 +231,26 @@ test('найм: только в городе; t3/t5 требуют жилище;
     assert.equal(M.hire(broke, BODY, 't1', 1).reason, 'gold');
 });
 
-test('жилище t5 требует t3; герой любой сферы может купить в чужом городе, цена — ресурсы города', () => {
+test('жилище требует условия дерева; герой любой сферы может купить в чужом городе, цена — ресурсы города', () => {
     const s = fresh(); s.res = { g: 1000, st: 50, kn: 50, wl: 50, in: 50 };
     assert.equal(M.buildDwelling(s, BODY, 't5').reason, 'prereq');
     s.heroes[BODY].node = D.TOWNS[MIND];
+    s.towns[MIND].dw.t2 = 1;
     assert.equal(M.townAt(s, BODY), MIND);
     const kn0 = s.res.kn;
     assert.equal(M.buildDwelling(s, BODY, 't3').ok, true);
     assert.equal(s.towns[MIND].dw.t3, 1); assert.equal(s.res.kn, kn0 - D.DWELLING.t3.own, 'платит ресурсом сферы ГОРОДА (Знания)');
 });
 
-test('залы: цена растёт, потолок 3 уровня, эффекты (атака, оборона узлов, прирост, найм дешевле)', () => {
+test('залы: цена растёт, потолок 3 уровня, 1 стройка/день на город, эффекты (атака, оборона узлов, прирост, найм дешевле)', () => {
     const s = fresh(); s.res = { g: 0, st: 100, kn: 100, wl: 100, in: 100 };
     const p0 = M.armyPower(s, BODY), d0 = M.nodeDefense(s, 0), hg0 = M.hireGold(s, 't1', 10);
     assert.equal(M.hallCost(s, BODY), 5);
     assert.equal(M.buyHall(s, BODY).ok, true); assert.equal(M.hallCost(s, BODY), 10);
-    M.buyHall(s, BODY); M.buyHall(s, BODY);
-    assert.equal(M.buyHall(s, BODY).reason, 'max');
+    assert.equal(M.buyHall(s, BODY).reason, 'day', 'вторая стройка в тот же день отклоняется');
+    delete s.towns[BODY].bd; assert.equal(M.buyHall(s, BODY).ok, true);
+    delete s.towns[BODY].bd; assert.equal(M.buyHall(s, BODY).ok, true);
+    delete s.towns[BODY].bd; assert.equal(M.buyHall(s, BODY).reason, 'max');
     assert.ok(M.armyPower(s, BODY) > p0);
     s.heroes[SPIRIT].node = D.TOWNS[SPIRIT]; M.buyHall(s, SPIRIT);
     assert.equal(M.nodeDefense(s, 0), d0 + D.C.HALL_DEF);
@@ -552,14 +557,14 @@ const SIM_C11 = (() => {
     }
     function econ(s, h) {
         let a = 0;
-        if (M.townAt(s, h) < 0) return 0;
-        const t = M.townAt(s, h);
-        while (M.buyHall(s, h).ok) a++;
-        for (const tier of ['t3', 't5']) if (M.buildDwelling(s, h, tier).ok) a++;
-        for (const tier of ['t5', 't3', 't1']) {
-            const pool = s.towns[t].pool[tier];
-            for (let n = pool; n >= 1; n = Math.floor(n / 2)) { if (M.hire(s, h, tier, n).ok) { a++; break; } }
+        if (M.townOwned(s, h) && !M.townBuiltToday(s, h)) {
+            const seq = ['hall', 't2', 't3', 'th', 't4', 'hall', 't5', 'th', 't6', 'hall', 'th', 't7'];
+            for (const id of seq) {
+                const r = id === 'hall' ? M.buyHallAt(s, h) : (id === 'th' ? M.buildTownHall(s, h) : M.buildDwellingAt(s, h, id));
+                if (r.ok) { a++; break; }
+            }
         }
+        if (M.townAt(s, h) >= 0 && M.hireAll(s, h).ok) a++;
         return a;
     }
     function goTo(s, h, target, out) {
@@ -568,8 +573,15 @@ const SIM_C11 = (() => {
             if (s.heroes[h].node === target) break;
             const r = M.route(s, h, target);
             if (!r) break;
-            if (r.battleNode === null) { const t = M.travel(s, h, target); if (t.moved.length) a++; break; }
-            if (r.steps.length) { const t = M.travel(s, h, target); if (t.moved.length) a++; }
+            if (r.battleNode === null) {
+                const t = M.travel(s, h, target); if (t.moved.length) a++;
+                if (t.stopped === 'event') { if (!M.resolveEvent(s, h, 'b').ok) M.resolveEvent(s, h, 'a'); a++; continue; }
+                break;
+            }
+            if (r.steps.length) {
+                const t = M.travel(s, h, target); if (t.moved.length) a++;
+                if (t.stopped === 'event') { if (!M.resolveEvent(s, h, 'b').ok) M.resolveEvent(s, h, 'a'); a++; continue; }
+            }
             const tac = bestTactic(s, h, r.battleNode);
             const f = M.forecast(s, h, r.battleNode, tac);
             if (f.adjacent) record(s, h, r.battleNode, out);
@@ -629,6 +641,7 @@ const SIM_C11 = (() => {
         for (let i = 0; i < DAYS; i++) {
             const missedBy = [0, 0, 0, 0], overdue = [0, 0, 0, 0];
             let deeds = 0;
+            if (!s.done) M.chooseOrder(s, 0);
             D.SPHERES.forEach((sp, k) => {
                 for (let c = 0; c < CARDS[sp]; c++) { if (rng() < 0.7) { M.applyDeed(s, { kind: 'habit', sphere: sp, rank: 'B' }); M.addDeedGold(s, 1); deeds++; } else missedBy[k]++; }
             });

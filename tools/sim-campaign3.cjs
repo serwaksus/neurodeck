@@ -21,7 +21,9 @@
 //  C14 единая казна (3.5 Э1): золото из дел и квестов ≤ 10 в день на каждом дне каждого прогона, без дел — 0;
 //  C15 план честен (3.5 Э2): каждое действие фракций в понедельник совпадает с планом, объявленным до хода (или это «план сорван» / отступление);
 //  C16 ответ окупается (3.5 Э2): бот, который защищает цель плана («Укрепить узел»), при 40 % теряет узлов по медиане меньше, чем бот без защиты;
-//  C18 приказы и события (3.5 Э4): без дел прогон с приказами и событиями даёт тот же хеш, что без них; при 70 % ускоряют победу по медиане ≤ 2 недель.
+//  C18 приказы и события (3.5 Э4): без дел прогон с приказами и событиями даёт тот же хеш, что без них; при 70 % ускоряют победу по медиане ≤ 2 недель;
+//  C19 две политики стройки (3.5 Э6): «сначала доход» (Ратуша) и «сначала армия» (жилища) обе проходят в окне C1 (10–14), разница медиан ≤ 2 нед.;
+//  C20 дерево даёт выбор (3.5 Э6): при 70 % к дню победы полностью отстроено ≤ 1 города.
 // Бот получает золото из дел: +1 за каждое сделанное дело, а в день с ≥ 3 делами добирает до потолка (верхняя оценка наград квестов).
 // Выход 1 при провале любого гейта.
 // ============================================================
@@ -49,15 +51,25 @@ function bestTactic(s, h, id) {
   });
   return best;
 }
-function econ(s, h, count) {
-  let a = 0;
-  if (M.townAt(s, h) < 0) return 0;
-  while (M.buyHall(s, h).ok) a++;
-  for (const tier of ['t3', 't5']) if (M.buildDwelling(s, h, tier).ok) a++;
-  if (M.hireAll(s, h).ok) a++;
+const BUILD_SEQ = {
+  army:   ['hall', 't2', 't3', 'th', 't4', 'hall', 't5', 'th', 't6', 'hall', 'th', 't7'], // «сначала армия» (жилища вперёд)
+  income: ['th', 'hall', 't2', 't3', 'th', 't4', 'hall', 't5', 'th', 't6', 'hall', 't7']  // «сначала доход» (Ратуша вперёд)
+};
+function buildTown(s, t, policy) { // 3.5 Э6 (Д6): 1 стройка в день на город издалека
+  if (!M.townOwned(s, t) || M.townBuiltToday(s, t)) return 0;
+  const seq = BUILD_SEQ[policy] || BUILD_SEQ.army;
+  for (const id of seq) {
+    const r = id === 'hall' ? M.buyHallAt(s, t) : (id === 'th' ? M.buildTownHall(s, t) : M.buildDwellingAt(s, t, id));
+    if (r.ok) return 1;
+  }
+  return 0;
+}
+function econ(s, h, policy) {
+  let a = buildTown(s, h, policy);
+  if (M.townAt(s, h) >= 0 && M.hireAll(s, h).ok) a++;
   return a;
 }
-const OPTS = { tactics: true, helpLast: true, defend: false, orders: true, events: true }; // helpLast: зачищенный герой помогает взять оплот отставшего региона; defend: ответ на план пороков (C16); orders/events: Э4
+const OPTS = { tactics: true, helpLast: true, defend: false, orders: true, events: true, policy: 'army' }; // helpLast: зачищенный герой помогает взять оплот отставшего региона; defend: C16; orders/events: Э4; policy: Э6 C19
 // 3.5 Э2: защита цели плана — «Укрепить узел» (+20 обороны до понедельника за 3 ресурса сферы), когда натиск уже проходит или пройдёт от ещё одной тени
 function defend(s) {
   let a = 0;
@@ -108,9 +120,10 @@ function regionTargets(s, h) {
   });
   return out;
 }
-function bot(s) {
+function bot(s, policy) {
   let actions = 0;
-  for (let h = 0; h < 4; h++) actions += econ(s, h);
+  if (OPTS.defend) actions += defend(s); // сначала защита угрожаемого рубежа, затем стройка и найм на остаток ресурсов
+  for (let h = 0; h < 4; h++) actions += econ(s, h, policy || OPTS.policy);
   const forts = [7, 15, 23, 31];
   const doneH = [0, 1, 2, 3].filter((h) => s.own.charAt(forts[h]) === '1' || s.fac[h].dead); // регион зачищен: оплот взят
   const rallyPower = doneH.reduce((x, h) => x + M.armyPower(s, h), 0);
@@ -153,7 +166,6 @@ function bot(s) {
       if (f.adjacent && f.ratio >= 1.15 && s.ap[0] >= f.ap) { M.engage(s, 0, D.LAIR, tacL); actions++; }
     }
   }
-  if (OPTS.defend) actions += defend(s);
   return actions;
 }
 
@@ -172,7 +184,7 @@ function run(p, seed, opts) {
   const rng = M.mulberry32(seed * 7919 + Math.round(p * 100));
   const s = M.newState(dayKey(0), opts.legacy ? M.legacyFromV14(opts.legacy) : null);
   if (opts.cyc) s.cyc = opts.cyc;
-  const out = { doneWeek: null, maxActions: 0, apGained: [0, 0, 0, 0], maxFar: [0, 0, 0, 0], falls: 0, takes: 0, deedGold: 0, deedGoldMaxDay: 0, deedGoldAsked: 0, deedGoldAskedMaxDay: 0, facActs: 0, facDeclared: 0, lostNodes: 0, broken: 0 };
+  const out = { doneWeek: null, fullTownsAtWin: 0, maxActions: 0, apGained: [0, 0, 0, 0], maxFar: [0, 0, 0, 0], falls: 0, takes: 0, deedGold: 0, deedGoldMaxDay: 0, deedGoldAsked: 0, deedGoldAskedMaxDay: 0, facActs: 0, facDeclared: 0, lostNodes: 0, broken: 0 };
   // золото из дел меряется по фактическому приросту казны, а не по счётчику модели — гейт C14 независим от gd
   const credit = (n) => { const before = s.res.g; M.addDeedGold(s, n); return s.res.g - before; };
   for (let i = 0; i < DAYS; i++) {
@@ -196,7 +208,7 @@ function run(p, seed, opts) {
     }
     out.deedGold += goldDay; out.deedGoldMaxDay = Math.max(out.deedGoldMaxDay, goldDay);
     out.deedGoldAsked += askedDay; out.deedGoldAskedMaxDay = Math.max(out.deedGoldAskedMaxDay, askedDay);
-    const a = opts.noDeeds === true ? 0 : (ordAct + bot(s));
+    const a = opts.noDeeds === true ? 0 : (ordAct + bot(s, opts.policy));
     if (opts.noDeeds === true && OPTS.events) for (let eh = 0; eh < 4; eh++) M.resolveEvent(s, eh, 'a');
     out.maxActions = Math.max(out.maxActions, a);
     for (let h = 0; h < 4; h++) { const far = M.shortestPath(D.TOWNS[h], s.heroes[h].node); out.maxFar[h] = Math.max(out.maxFar[h], far ? far.cost : 0); }
@@ -211,7 +223,10 @@ function run(p, seed, opts) {
       });
       for (let n = 0; n < ownBefore.length; n++) if (ownBefore.charAt(n) === '1' && M.facOf(s.own.charAt(n)) >= 0) out.lostNodes++; // узлы и города, отнятые фракциями у игрока
     }
-    if (s.done && out.doneWeek === null) out.doneWeek = Math.floor(i / 7) + 1;
+    if (s.done && out.doneWeek === null) {
+      out.doneWeek = Math.floor(i / 7) + 1;
+      out.fullTownsAtWin = [0, 1, 2, 3].filter((t) => M.townFullyBuilt(s, t)).length;
+    }
   }
   out.state = s; out.hash = M.stateHash(s); out.bytes = JSON.stringify(s).length;
   out.towns = M.townsOwned(s); out.facNodes = [0, 1, 2, 3].map((f) => (s.own.split(M.facCode(f)).length - 1));
@@ -306,6 +321,17 @@ OPTS.orders = true; OPTS.events = true;
 const medNoOE = medOf(noOE70), medWithOE = medOf(res[0.7].map((r) => r.doneWeek === null ? Infinity : r.doneWeek));
 gate('C18', dead.hash === deadNoOE.hash && medWithOE <= medNoOE && medNoOE - medWithOE <= 2,
   'приказы и события: без дел хеш совпал (' + dead.hash + '); при 70 % медиана с ними ' + medWithOE + ' нед., без ' + medNoOE + ' нед. (ускорение 0…2)');
+
+// C19: две политики стройки (3.5 Э6) — «сначала доход» (Ратуша) и «сначала армия» (жилища) обе проходят в окне C1 (10–14), разница медиан ≤ 2 нед.
+const inc70 = SEEDS.map((seed) => run(0.7, seed, { policy: 'income' }));
+const incW = inc70.map((r) => r.doneWeek), armW = res[0.7].map((r) => r.doneWeek);
+const medInc = medOf(incW.map((w) => w === null ? Infinity : w)), medArm = medOf(armW.map((w) => w === null ? Infinity : w));
+gate('C19', incW.every((w) => w !== null && w >= 10 && w <= 14) && armW.every((w) => w !== null && w >= 10 && w <= 14) && Math.abs(medInc - medArm) <= 2,
+  'обе политики в окне C1 (10–14): армия ' + armW.join('/') + ' (мед. ' + medArm + '), доход ' + incW.join('/') + ' (мед. ' + medInc + '), разница ≤ 2');
+
+// C20: дерево даёт выбор (3.5 Э6) — при 70 % к дню победы полностью отстроено ≤ 1 города
+const maxFull = Math.max(...res[0.7].map((r) => r.fullTownsAtWin), ...inc70.map((r) => r.fullTownsAtWin));
+gate('C20', maxFull <= 1, 'дерево даёт выбор: при 70 % к дню победы полностью отстроено ≤ 1 города (макс. ' + maxFull + ')');
 
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);
