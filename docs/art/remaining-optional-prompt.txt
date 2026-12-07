@@ -1,0 +1,23 @@
+NEURODECK — 7 IMAGES TO GENERATE
+
+You are the illustrator for NeuroDeck, a dark fantasy strategy game. Below are 7 numbered image briefs, arranged in groups. Generate EVERY brief as its own SEPARATE image: never combine several briefs in one picture, no collages, no sprite sheets, no contact sheets. Give each image exactly the file name written in its brief. Work through all of them in order without asking questions; if something is ambiguous, choose the simpler and more readable option.
+This series continues images that already exist (hero portraits, map tokens, battle backdrops, town views): keep exactly the same rendering, brushwork, palette and lighting. If images from the series are attached, use them as a style reference only, never for subject or composition.
+
+STYLE FOR EVERY IMAGE
+Style: dark fantasy digital painting with visible oil-paint brushwork, in the tradition of classical tenebrist painting. Deep near-black navy shadows (#07070b to #1a1a28); forms are carved out of darkness by one warm ember-gold key light and a faint cold steel-blue rim light. Muted, desaturated palette with a single saturated accent colour (given in each brief). Setting: old Eastern European medieval world — rough stone and dark timber, tented shingle roofs, small onion domes, carved wooden gates, forged black iron, beeswax candles, embroidered linen, fur and worn leather; everything heavy, hand-made and weathered. Grounded, solemn, realistic proportions. Rich material detail in the focal area, looser painterly detail elsewhere.
+Strictly avoid: any text, letters, numbers, runes that resemble writing, logos, watermarks, signatures, user-interface elements, borders or frames; cartoon or anime proportions, glossy 3D-render look, neon or sci-fi elements, modern objects; gore, blood and exposed wounds.
+
+HOW TO READ THE BRIEFS
+Each group has a TEMPLATE that contains {SUBJECT} and {ACCENT}. Every numbered line has the form "file name | accent colour | subject". Insert the subject and the accent colour into the template of the group to get the complete brief for that image.
+
+=== GROUP: Map and building tokens — 7 images ===
+TEMPLATE: Isolated map token for a dark fantasy strategy game: {SUBJECT} One compact miniature standing on a small irregular patch of ground, like a hand-painted tabletop diorama piece. Seen from a three-quarter top-down angle, about 40 degrees above the horizon; key light from the upper left. The object is centred, fills about 80% of the frame and has a bold, simple silhouette that stays readable when shrunk to 64 pixels. Small glowing lights in {ACCENT}. Background: one plain, flat, uniform dark slate colour (#1f2026) filling the whole frame — no gradient, no vignette, no texture and no cast shadow beyond the patch. Square 1:1 composition.
+1. bld-townhall.png | warm ember gold | a town hall — a stout two-storey timber-and-stone hall with a tall tented shingle roof, a carved porch with a wide stair, a small bell turret and a banner over the door.
+2. bld-barracks.png | dull grey iron | barracks — a long low log building with a shingle roof, spears and almond-shaped shields racked along its wall, a small drill yard with a straw training dummy.
+3. bld-range.png | cold steel blue | an archery range — a fenced yard with straw targets on stands, arrows stuck in them, a lean-to shed holding bows and quivers.
+4. bld-armory.png | warm ember gold | an armoury — a squat stone house with an iron-bound door, a rack of swords and a suit of lamellar armour on a stand outside, a grindstone by the wall.
+5. bld-stables.png | warm ember gold | stables — a timber stable with wide double doors and a hayloft, a fenced paddock dusted with pale ash, a water trough and a saddle on the rail.
+6. bld-grove.png | emerald green | a thorn grove — a ring of ancient black thorn trees around a small standing stone, their branches woven into a living arch, small lights among the thorns.
+7. bld-fading.png | warm ember gold | the hall of the fading — a pale stone sanctuary with a tall narrow portal, a dim halo-like golden disc above its roof, white banners and cold braziers with small steady flames.
+
+Finish only when all 7 images exist, each as a separate file with its exact file name.
