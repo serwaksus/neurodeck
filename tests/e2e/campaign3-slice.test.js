@@ -298,14 +298,14 @@ test('дни без открытия приложения: молчание сч
 
 test('ленивая загрузка: при nd_c3=0 модули c3 не запрашиваются, с флагом — подгружаются по порядку', async ({ page }) => {
     const urls = [];
-    page.on('request', (r) => { const u = r.url(); if (/campaign3|c3-/.test(u)) urls.push(u.split('/').pop().split('?')[0]); });
+    page.on('request', (r) => { const u = r.url(); if (/(?:campaign3|c3-)[^/]*\.(?:js|css)(?:\?|$)/.test(u)) urls.push(u.split('/').pop().split('?')[0]); });
     await boot(page, false);
     expect(urls.filter((u) => u !== 'c3-loader.js'), 'без флага грузится только лоадер').toEqual([]);
     expect(await page.evaluate(() => typeof window.NDC3)).toBe('undefined');
     const p2 = await page.context().newPage();
     await p2.route('**/telegram-web-app.js', (r) => r.abort());
     const urls2 = [];
-    p2.on('request', (r) => { const u = r.url(); if (/campaign3|c3-/.test(u)) urls2.push(u.split('/').pop().split('?')[0]); });
+    p2.on('request', (r) => { const u = r.url(); if (/(?:campaign3|c3-)[^/]*\.(?:js|css)(?:\?|$)/.test(u)) urls2.push(u.split('/').pop().split('?')[0]); });
     await p2.addInitScript(SEED_IN_PAGE, { flag: true, save: JSON.stringify(seedSave({})) });
     await p2.goto('/');
     await p2.waitForFunction(() => window.renderCampaign3 && window.NDC3, null, { timeout: 8000 });

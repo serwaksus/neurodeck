@@ -419,7 +419,7 @@ function renderDoctrineCard() { // карточка доктрин в Hero-вк�
 }
 function renderTotemCard() { // Ф2: карточка «Тотем» в Hero-вкладке (до 1 захвата не существует)
     var box = document.getElementById('totemCard');
-    var tArt = function(id) { return (typeof artIconHtml === 'function' && TOTEM_ART[id]) ? artIconHtml(TOTEM_ART[id]) : null; }; // гард для extractFn-тестов
+    var tArt = function(id) { return (typeof ndArtImg === 'function' && ndArtImg('totem-' + id, 'totem-art-img')) || ((typeof artIconHtml === 'function' && TOTEM_ART[id]) ? artIconHtml(TOTEM_ART[id]) : null); }; // гард для extractFn-тестов
     if (!box) return;
     if (capturedCount() < 1) { box.innerHTML = ''; return; }
     var t = totemOf();
@@ -573,7 +573,7 @@ document.getElementById('deckCount').textContent = all.length;
 _dailyPairIds = {};
 dailyCardPair().forEach(function(c) { _dailyPairIds[c.id] = true; });
 if (all.length === 0) {
-grid.innerHTML = '<div class="empty-state" style="grid-column: 1/-1;">Пока пусто. Нажми «🔨 Выковать карточку», чтобы создать первую карточку.</div>';
+grid.innerHTML = '<div class="empty-state empty-deck-state">' + ndArtImg('scene-emptydeck', 'empty-scene-img') + '<div>Пока пусто. Нажми «🔨 Выковать карточку», чтобы создать первую карточку.</div></div>';
 renderGrimoire();
 return;
 }
@@ -988,7 +988,7 @@ el.style.setProperty('--stat-glow', st.color + '60');
 let poolPct = Math.min(100, (st.attributePoints / getStatThreshold(st.value)) * 100);
 el.innerHTML =
 '<div class="stat-card-head">' +
-  '<div class="stat-icon">' + artIconHtml(STAT_ART[key]) + '<div class="stat-value-big" id="statVal-' + key + '">' + st.value + '</div></div>' +
+  '<div class="stat-icon">' + (ndArtImg('stat-' + key, 'stat-art-img') || artIconHtml(STAT_ART[key])) + '<div class="stat-value-big" id="statVal-' + key + '">' + st.value + '</div></div>' +
   '<div class="stat-info"><div class="stat-name">' + st.name + '</div><div class="stat-desc">' + st.desc + '</div></div>' +
 '</div>' +
 '<div class="stat-bar"><div class="stat-bar-fill" id="statBar-' + key + '" style="width:' + pct + '%"></div></div>' +
@@ -1330,6 +1330,7 @@ ringCharisma: 'power-ring', ringInsight: 'diamond-ring', bootsWanderer: 'boots',
 crownArchon: 'crown', capeShadows: 'cape', chestVirtue: 'chest-armor'
 };
 const SLOT_ART = { head: 'visored-helm', amulet: 'emerald-necklace', chest: 'chest-armor', cape: 'cape', weapon: 'broadsword', shield: 'bordered-shield', ring1: 'power-ring', ring2: 'diamond-ring', boots: 'boots' };
+function ndArtImg(id, cls) { return (typeof art === 'function' && art.img) ? art.img(id, cls) : ''; }
 function artIconHtml(name, cls) { // инлайн-SVG силуэт: перекрашивается через currentColor
     var d = ICON_PATHS[name];
     if (!d) return '';
@@ -1394,7 +1395,7 @@ cell.style.setProperty('--item-color', rc.color);
 cell.style.setProperty('--item-bg', rc.bg);
 cell.style.setProperty('--item-glow', rc.glow);
 if (selectedItemId === item.uid) cell.classList.add('selected');
-cell.innerHTML = (artIconHtml(ART_ICON[item.id], 'bp-icon') || '<span class="bp-icon">' + item.icon + '</span>') + '<span class="bp-rank">' + item.rank + '</span>';
+cell.innerHTML = (ndArtImg('relic-' + item.id, 'bp-art-img') || artIconHtml(ART_ICON[item.id], 'bp-icon') || '<span class="bp-icon">' + item.icon + '</span>') + '<span class="bp-rank">' + item.rank + '</span>';
 cell.addEventListener('click', () => selectItem(item.uid));
 cell.addEventListener('mouseenter', (e) => showTooltip(e, item));
 cell.addEventListener('mousemove', (e) => moveTooltip(e));
@@ -1467,7 +1468,7 @@ const slotLabels = { head: 'Голова', amulet: 'Амулет', chest: 'То�
 const isEquipped = source === 'equipped';
 document.getElementById('itemPanelContent').innerHTML =
 '<div class="item-preview rank-' + item.rank + '" style="--item-color:' + rc.color + '; --item-bg:' + rc.bg + '; --item-glow:' + rc.glow + ';">' +
-(artIconHtml(ART_ICON[item.id]) || item.icon) +
+(ndArtImg('relic-' + item.id, 'item-art-img') || artIconHtml(ART_ICON[item.id]) || item.icon) +
 '<div class="item-preview-rank" style="background:' + rc.color + '">' + item.rank + '</div>' +
 '</div>' +
 '<div class="item-name" style="color:' + rc.color + '">' + item.name + '</div>' +
@@ -1579,7 +1580,7 @@ slot.classList.add('filled', 'rank-' + item.rank);
 slot.style.setProperty('--slot-color', rc.color);
 slot.style.setProperty('--slot-bg', rc.bg);
 slot.style.setProperty('--slot-glow', rc.glow);
-slot.innerHTML = (artIconHtml(ART_ICON[item.id], 'slot-icon') || '<span class="slot-icon">' + item.icon + '</span>') + '<span class="slot-rank-badge" style="background:' + rc.color + '">' + item.rank + '</span><div class="equip-flash"></div>';
+slot.innerHTML = (ndArtImg('relic-' + item.id, 'slot-art-img') || artIconHtml(ART_ICON[item.id], 'slot-icon') || '<span class="slot-icon">' + item.icon + '</span>') + '<span class="slot-rank-badge" style="background:' + rc.color + '">' + item.rank + '</span><div class="equip-flash"></div>';
 slot.onclick = () => { selectedItemId = item.uid || 'eq-' + key; renderItemPanel(item, 'equipped'); renderBackpack(); };
 slot.onmouseenter = (e) => showTooltip(e, item);
 slot.onmousemove = (e) => moveTooltip(e);
@@ -1997,7 +1998,7 @@ if (view === 'stats') renderStatsView();
 if (typeof window.__ndSetCombatActive === 'function') window.__ndSetCombatActive(view === 'boss');
 if (typeof updateBackButton === 'function') updateBackButton(); // волна 2: вне «Колоды» BackButton ведёт домой
 if (typeof updateMainButton === 'function') updateMainButton(); // волна 2: CTA штурма только во вкладке Твердынь
-var vh = VIEW_HINTS[view];
+var vh = view === 'strongholds' ? ndT(VIEW_HINTS.strongholds, 'vh_sh') : VIEW_HINTS[view];
 if (vh) hintOnce('view_' + view, vh);
 haptic('light'); // QA5-M1: тактильный отклик на смену вкладки (как complete-card)
 }
@@ -3053,19 +3054,45 @@ function renderPaperdollFigure() { // идемпотентно: перерисо
 }
 function updateHeroAvatarSprites() {
     var tier = heroTierKey();
+    var lvl = HERO.level || 1;
+    var evoId = 'evo-' + (lvl >= 15 ? 5 : lvl >= 10 ? 4 : lvl >= 6 ? 3 : lvl >= 3 ? 2 : 1);
+    var evoUrl = (typeof art === 'function') ? art(evoId) : '';
     var av = document.getElementById('heroAvatar');
     if (av) {
         var old = av.querySelector('.hero-avatar-img');
         if (old) old.remove(); // DS2.0: пиксельный спрайт больше не лицом игры (в найме остаётся)
-        var svg = av.querySelector('.champion'), kind = heroFigureKind();
-        if (!svg) {
-            av.insertAdjacentHTML('afterbegin', championSvg(tier, kind));
-        } else if (svg.getAttribute('data-hf') !== kind + '-' + tier) {
-            svg.outerHTML = championSvg(tier, kind);
+        var svg = av.querySelector('.champion'), evoImg = av.querySelector('.hero-evo-img'), kind = heroFigureKind();
+        if (evoUrl) {
+            if (svg) svg.remove();
+            if (!evoImg) {
+                av.insertAdjacentHTML('afterbegin', ndArtImg(evoId, 'hero-evo-img'));
+            } else if (evoImg.getAttribute('src') !== evoUrl) {
+                evoImg.setAttribute('src', evoUrl);
+            }
+        } else {
+            if (evoImg) evoImg.remove();
+            if (!svg) {
+                av.insertAdjacentHTML('afterbegin', championSvg(tier, kind));
+            } else if (svg.getAttribute('data-hf') !== kind + '-' + tier) {
+                svg.outerHTML = championSvg(tier, kind);
+            }
         }
     }
-    var mini = document.getElementById('heroAvatarMini');
-    if (mini && !mini.querySelector('.icn')) { mini.innerHTML = '<svg class="icn" aria-hidden="true" style="width:18px;height:18px"><use href="#i-hero"/></svg>'; }
+    var mini = document.getElementById('heroAvatarMini') || document.querySelector('.hero-avatar-mini');
+    if (mini) {
+        var mImg = mini.querySelector('.hero-evo-mini');
+        if (evoUrl) {
+            mini.classList.add('has-evo');
+            if (!mImg) mini.insertAdjacentHTML('afterbegin', ndArtImg(evoId, 'hero-evo-mini'));
+            else if (mImg.getAttribute('src') !== evoUrl) mImg.setAttribute('src', evoUrl);
+        } else {
+            mini.classList.remove('has-evo');
+            if (mImg) mImg.remove();
+            if (mini.id === 'heroAvatarMini' && !mini.querySelector('.icn')) {
+                mini.innerHTML = '<svg class="icn" aria-hidden="true" style="width:18px;height:18px"><use href="#i-hero"/></svg>';
+            }
+        }
+    }
 }
 function capturedCount() { ensureStrongholdState(); return shAll().filter(function(s) { return s.captured; }).length; } // P18: чтение через стор
 function strongholdTaxPerDay() { ensureStrongholdState(); var t = 0; shAll().forEach(function(s, i) { if (s.captured) t += STRONGHOLDS[i].tax; }); return t; } // P18: чтение через стор
@@ -5121,6 +5148,7 @@ function showReturnScreen() {
         completionRate = totalPossible > 0 ? Math.round(totalDone / totalPossible * 100) + '%' : '—';
     }
     var html = '<div style="font-size:13px; line-height:2; color:var(--text-bright);">' +
+        ndArtImg('scene-comeback', 'return-scene-img') +
         '<div style="text-align:center; font-size:18px; color:var(--gold-bright); margin-bottom:12px;">📅 Ты отсутствовал ' + gapDays + ' ' + (gapDays === 1 ? 'день' : gapDays < 5 ? 'дня' : 'дней') + '</div>' +
         '<div>📊 <b>Положение:</b> ' + phaseLabel + '</div>' +
         '<div>📖 <b>Сегодня:</b> ' + doneToday + '/' + FORGED.length + ' карточек</div>' +

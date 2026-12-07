@@ -181,3 +181,53 @@ html.nd-kingdom #toast .t-body { white-space: pre-line; }
 .c3-wkplans .is-done b { color: var(--ac-threat); }
 .c3-wkplans .is-broken b { color: var(--ac-success); }
 .c3-threats .c3-calm { color: var(--tx-3); }
+
+/* ===== Э2.5: WebP-арт (assets/art/manifest.json через js/art.js); 0 лишней высоты на 390×844, полный фолбэк ===== */
+.nd-medal.has-img { overflow: hidden; padding: 0; background: var(--s1); }
+.nd-medal.has-img::before { display: none; }
+.nd-medal.has-img > .c3-mimg { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 50%; }
+.nd-medal.has-img.is-face > .c3-mimg { object-position: 50% 18%; transform: scale(1.06); }
+.nd-medal.has-img.is-tok > .c3-mimg { object-position: 50% 50%; transform: scale(1.12); }
+.c3-tab .c3-tabicon.has-img { width: 34px; height: 34px; }
+.nd-medal.c3-vface.has-img { width: 46px; height: 46px; border-radius: var(--r-md); }
+.nd-medal.c3-vface.has-img > .c3-mimg { border-radius: calc(var(--r-md) - 2px); }
+
+html.has-art .c3-map {
+  background-image: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 8%, transparent), color-mix(in srgb, var(--s0) 42%, transparent) 80%), var(--art-c3-map);
+  background-size: cover;
+  background-position: center;
+}
+html.has-art .c3-q-body, html.has-art .c3-q-mind, html.has-art .c3-q-spirit, html.has-art .c3-q-ties { fill-opacity: 0.03; }
+html.has-art .c3-axis { stroke-opacity: 0.35; }
+html.has-art .c3-roadbg path { stroke: color-mix(in srgb, var(--s0) 88%, transparent); stroke-width: 8; }
+html.has-art .c3-road { stroke: color-mix(in srgb, var(--tx-1) 62%, var(--tx-3)); }
+html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0.95; }
+
+.c3-hline.has-art { display: grid; grid-template-columns: 44px 1fr; gap: var(--sp-2); align-items: center; }
+.c3-hpic { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: 50% 18%; border: 2px solid var(--gold); box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 35%, transparent); }
+.c3-htxt { min-width: 0; }
+.c3-upill { display: inline-flex; align-items: center; gap: 3px; }
+.c3-uimg { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; object-position: 50% 22%; vertical-align: -4px; border: 1px solid var(--border-hi); flex-shrink: 0; }
+.c3-acts .demo-btn .c3-uimg { width: 22px; height: 22px; margin-right: 3px; }
+.c3-mvsp { display: inline-flex; align-items: center; gap: 3px; }
+.c3-mvimg { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; object-position: 50% 18%; border: 1px solid var(--border-hi); flex-shrink: 0; }
+
+.c3-townview { position: relative; margin: 0 0 var(--sp-2); border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--border-hi); background: var(--s0); }
+.c3-townview::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, color-mix(in srgb, var(--s0) 78%, transparent) 100%); pointer-events: none; }
+.c3-tvimg { display: block; width: 100%; height: 112px; object-fit: cover; object-position: 50% 42%; }
+
+.c3-tac.has-art { grid-template-columns: 38px 1fr; gap: var(--sp-2); align-items: center; padding: var(--sp-2); }
+.c3-tacbody { display: grid; gap: 2px; min-width: 0; }
+.c3-tacimg { width: 38px; height: 38px; border-radius: var(--r-sm); object-fit: cover; border: 1px solid var(--border-hi); }
+
+.c3-lairbox { display: grid; grid-template-columns: 56px 1fr; gap: var(--sp-2); align-items: start; margin: var(--sp-1) 0; }
+.c3-lordimg { width: 56px; height: 56px; border-radius: var(--r-md); object-fit: cover; object-position: 50% 18%; border: 1px solid var(--ac-threat); box-shadow: 0 0 12px color-mix(in srgb, var(--ac-threat) 40%, transparent); }
+
+.c3-boss-top { display: grid; grid-template-columns: 72px 1fr; gap: var(--sp-2); align-items: start; }
+.c3-boss-art { width: 72px; height: 72px; border-radius: var(--r-md); object-fit: cover; object-position: 50% 18%; border: 1px solid var(--ac-threat); box-shadow: 0 0 14px color-mix(in srgb, var(--ac-threat) 45%, transparent); }
+.c3-boss-meta { min-width: 0; }
+.c3-relic-sm { width: 18px; height: 18px; border-radius: 3px; object-fit: cover; vertical-align: -3px; border: 1px solid var(--gold); margin-right: 2px; }
+
+.c3-scene { display: block; width: 100%; max-height: 136px; object-fit: cover; border-radius: var(--r-md); margin-bottom: var(--sp-2); border: 1px solid var(--border-hi); }
+.c3-scene-sm { display: block; width: 100%; max-height: 92px; object-fit: cover; border-radius: var(--r-md); margin-bottom: var(--sp-2); border: 1px solid var(--border-hi); }
+.c3-miniimg { width: 28px; height: 28px; border-radius: var(--r-sm); object-fit: cover; border: 1px solid var(--border-hi); flex-shrink: 0; }

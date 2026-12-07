@@ -280,6 +280,7 @@ test('П1.6: сейв с кампанией v6 → свежая карта v7 с
         await page.route('**/telegram-web-app.js', (r) => r.abort());
         const s = seedSave({ c3: c3State, savedAt: 1700000000000 }); // армия 2.0 по умолчанию (по 5 существ) → есть бонусы наследия
         s.forged = cards;
+        s.bloodOath = { cardId: 1, cardName: 'Дело 1', streak: 0, requiredDays: 5, status: 'active', assignedMonday: DAY(), lastCompletedDay: null }; // детерминизм по понедельникам (иначе assignBloodOath тянет случайную карту)
         await page.addInitScript(SEED_IN_PAGE, { save: JSON.stringify(s) });
         await page.goto('/');
         await page.waitForSelector('.app-wrap');
