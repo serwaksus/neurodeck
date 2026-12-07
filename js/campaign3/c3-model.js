@@ -745,7 +745,7 @@
             owned.forEach(function(o) {
                 var sp = shortestPath(h.node, o);
                 if (!sp) return;
-                var cost = sp.cost + (o === FAC[f].bastion ? -0.5 : 0); // при равенстве расстояний усиливается оплот
+                var cost = (ADJ[h.node].indexOf(o) >= 0 ? 0 : 10) + sp.cost + (o === FAC[f].bastion ? -0.5 : 0); // прямой сосед героя под ударом важнее тылового узла; при равенстве — оплот
                 if (cost < bestCost) { bestCost = cost; best = o; }
             });
         });

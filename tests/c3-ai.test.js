@@ -49,7 +49,7 @@ test('герой, стоящий на отбитом узле, защищает 
 test('приоритет 4: герой рядом с владениями и целей нет — усиливается ближайший к угрозе узел, а не оплот', () => {
     const s = fresh();
     own(s, [5], M.facCode(SLOTH)); s.gar[5] = D.C.FAC_NODE_GAR; shadowsOf(s, SLOTH, 2);
-    own(s, [3, 6]); s.heroes[0].node = 3; s.heroes[1].node = 6; // герои заперли Лень: атаковать и занимать нечего
+    own(s, [3, 6]); own(s, [4], M.facCode(1)); s.fac[1].dead = 1; s.heroes[0].node = 3; s.heroes[1].node = 6; // герои заперли Лень (застава 4 у чужой фракции — не трогает): атаковать и занимать нечего
     const ev = turn(s).events;
     assert.equal(ev.length, 1); assert.equal(ev[0].kind, 'fortify'); assert.equal(ev[0].node, 5, 'усилен ближайший к угрозе узел');
     assert.equal(s.gar[5], D.C.FAC_NODE_GAR + D.C.FAC_FORT_GROW);
@@ -84,7 +84,7 @@ test('приоритет 3: без соседних узлов игрока фр
 test('приоритет 4: нечего атаковать и занимать — рост гарнизона оплота; усиление узла ограничено потолком', () => {
     const s = fresh();
     own(s, [5], M.facCode(SLOTH)); shadowsOf(s, SLOTH, 1);
-    own(s, [3, 6]); s.heroes[0].node = 3; s.heroes[1].node = 6; // герои заперли Лень со всех сторон
+    own(s, [3, 4, 6]); s.heroes[0].node = 3; s.heroes[1].node = 6; s.heroes[2].node = 4; // герои заперли Лень со всех сторон (включая [4,7])
     s.gar[5] = 2 * D.C.FAC_NODE_GAR; // ближайший к угрозе узел уже укреплён до потолка
     const ev = turn(s).events;
     assert.equal(ev.length, 1); assert.equal(ev[0].kind, 'fortify'); assert.equal(ev[0].node, D.FACTIONS[SLOTH].bastion);

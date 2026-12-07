@@ -1,5 +1,5 @@
-/* Кампания 3.0, Ф6 — панель карты (js/ui/campaign3.js). Только токены дизайн-системы; без анимаций — eco и reduced-motion идентичны. */
-.c3 { margin: 0 0 var(--sp-4); padding: var(--sp-3); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--border-hi); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
+/* Кампания 3.0 / 3.5 — панель «Королевство» */
+.c3 { --sp-body: #60a5fa; --sp-mind: #c084fc; --sp-spirit: #fbbf24; --sp-ties: #34d399; --sp-vice: #da5565; margin: 0 0 var(--sp-4); padding: var(--sp-3); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--border-hi); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
 .c3-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .c3-title { font-family: var(--font-display); font-size: var(--t-lg); color: var(--gold-bright); letter-spacing: 1px; }
 .c3-week { font-size: var(--t-sm); color: var(--tx-2); }
@@ -19,8 +19,8 @@
 .c3-hline b { color: var(--tx-1); }
 .c3-done { margin-bottom: var(--sp-3); padding: var(--sp-3); font-size: var(--t-sm); color: var(--ac-success); border: 1px solid var(--ac-success); border-radius: var(--r-md); background: color-mix(in srgb, var(--ac-success) 10%, var(--s1)); }
 
-.c3-mapwrap { overflow: auto; max-height: 370px; margin-bottom: var(--sp-2); border: 1px solid var(--border-hi); border-radius: var(--r-md); background: var(--s0); box-shadow: inset 0 0 24px color-mix(in srgb, var(--s0) 80%, transparent); -webkit-overflow-scrolling: touch; }
-.c3-map { position: relative; width: max(100%, 640px); aspect-ratio: 1 / 1; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 14%, var(--s1)), var(--s0) 70%); }
+.c3-mapwrap { overflow: hidden; margin-bottom: var(--sp-2); border: 1px solid var(--border-hi); border-radius: var(--r-md); background: var(--s0); box-shadow: inset 0 0 24px color-mix(in srgb, var(--s0) 80%, transparent); }
+.c3-map { position: relative; overflow: hidden; width: 100%; max-width: 560px; margin: 0 auto; aspect-ratio: 1 / 1; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 14%, var(--s1)), var(--s0) 70%); }
 .c3-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .c3-q { fill: var(--s0); fill-opacity: 0; }
 .c3-q-body { fill: var(--mat-steel-edge); fill-opacity: 0.07; }
@@ -40,26 +40,48 @@
 .c3-qn-spirit { color: var(--mat-gilded-edge); }
 .c3-qn-ties { color: var(--ac-success); }
 
-.c3-node { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 48px; height: 48px; min-width: 44px; min-height: 44px; padding: 0; background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
-.c3-node .nd-medal { width: 38px; height: 38px; background: var(--s1); box-shadow: 0 0 0 2px var(--s0), 0 0 0 3px var(--tx-3); }
-.c3-node.t-town { width: 60px; height: 60px; }
-.c3-node.t-town .nd-medal { width: 50px; height: 50px; box-shadow: 0 0 0 3px var(--s0), 0 0 0 4px var(--tone); }
-.c3-node.t-lair { width: 84px; height: 84px; }
-.c3-node.t-lair .nd-medal { width: 68px; height: 68px; --tone: var(--ac-threat); box-shadow: 0 0 0 4px var(--s0), 0 0 0 6px var(--ac-threat), 0 0 28px color-mix(in srgb, var(--ac-threat) 70%, transparent); }
-.c3-node.is-own .nd-medal { box-shadow: 0 0 0 3px var(--s0), 0 0 0 5px var(--mat-gilded-edge), 0 0 14px color-mix(in srgb, var(--mat-gilded-edge) 60%, transparent); }
-.c3-node.is-hostile .nd-medal { --tone: var(--ac-threat); box-shadow: 0 0 0 2px var(--s0), 0 0 0 4px var(--ac-threat); }
-.c3-node.is-fac .nd-medal { --tone: var(--ac-threat); box-shadow: 0 0 0 2px var(--s0), 0 0 0 4px var(--ac-threat), 0 0 12px color-mix(in srgb, var(--ac-threat) 55%, transparent); }
-.c3-node .c3-hero { width: 46px; height: 46px; background: var(--s2); box-shadow: 0 0 0 3px var(--s0), 0 0 0 5px var(--tone), 0 0 16px var(--tone); }
-.c3-node.is-active .c3-hero { box-shadow: 0 0 0 3px var(--s0), 0 0 0 6px var(--ac-reward), 0 0 20px var(--ac-reward); }
-.c3-node.is-sel .nd-medal { box-shadow: 0 0 0 3px var(--s0), 0 0 0 6px var(--ac-info), 0 0 16px var(--ac-info); }
-.c3-node.is-siege .nd-medal { box-shadow: 0 0 0 3px var(--s0), 0 0 0 5px var(--ac-reward); }
-.c3-nlabel { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; padding: 0 var(--sp-2); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); line-height: 16px; color: var(--tx-1); background: color-mix(in srgb, var(--s0) 82%, transparent); border-radius: var(--r-sm); pointer-events: none; }
-.c3-count { position: absolute; right: 0; top: 0; min-width: 18px; height: 18px; padding: 0 4px; font-size: var(--t-xs); line-height: 18px; text-align: center; color: var(--s0); background: var(--ac-reward); border-radius: var(--r-pill); }
+.c3-node { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
+.c3-node.sp-body { --own: var(--sp-body); }
+.c3-node.sp-mind { --own: var(--sp-mind); }
+.c3-node.sp-spirit { --own: var(--sp-spirit); }
+.c3-node.sp-ties { --own: var(--sp-ties); }
+.c3-node .nd-medal { width: 26px; height: 26px; background: var(--s1); box-shadow: 0 0 0 1.5px var(--s0), 0 0 0 2.5px var(--tx-3); }
+.c3-node.t-town { width: 44px; height: 44px; }
+.c3-node.t-town .nd-medal { width: 32px; height: 32px; box-shadow: 0 0 0 2px var(--s0), 0 0 0 3.5px var(--own, var(--tone)); }
+.c3-node.t-lair { width: 52px; height: 52px; }
+.c3-node.t-lair .nd-medal { width: 42px; height: 42px; --tone: var(--sp-vice); box-shadow: 0 0 0 2.5px var(--s0), 0 0 0 4px var(--sp-vice), 0 0 18px color-mix(in srgb, var(--sp-vice) 65%, transparent); }
+.c3-node.is-own .nd-medal { box-shadow: 0 0 0 2px var(--s0), 0 0 0 3.5px var(--own, var(--mat-gilded-edge)), 0 0 10px color-mix(in srgb, var(--own, var(--mat-gilded-edge)) 55%, transparent); }
+.c3-node.is-hostile .nd-medal, .c3-node.is-fac .nd-medal { --tone: var(--sp-vice); box-shadow: 0 0 0 1.5px var(--s0), 0 0 0 3px var(--sp-vice); }
+.c3-node.is-fac .nd-medal { box-shadow: 0 0 0 1.5px var(--s0), 0 0 0 3px var(--sp-vice), 0 0 10px color-mix(in srgb, var(--sp-vice) 55%, transparent); }
+.c3-node .c3-hero, .c3-walker .c3-hero { width: 32px; height: 32px; background: var(--s2); box-shadow: 0 0 0 2px var(--s0), 0 0 0 3.5px var(--tone), 0 0 12px var(--tone); }
+.c3-node.is-active .c3-hero { box-shadow: 0 0 0 2px var(--s0), 0 0 0 4px var(--ac-reward), 0 0 14px var(--ac-reward); }
+.c3-node.is-sel .nd-medal { box-shadow: 0 0 0 2px var(--s0), 0 0 0 4px var(--ac-info), 0 0 14px var(--ac-info); }
+.c3-node.is-siege .nd-medal { box-shadow: 0 0 0 2px var(--s0), 0 0 0 4px var(--ac-reward); }
+.c3-node.is-walking .c3-hero { opacity: 0; }
+.c3-nlabel { position: absolute; top: calc(50% + 17px); left: 50%; transform: translateX(-50%); padding: 0 4px; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 14px; color: var(--tx-1); background: color-mix(in srgb, var(--s0) 84%, transparent); border-radius: var(--r-sm); pointer-events: none; z-index: 2; }
+.c3-nlabel.is-top { top: auto; bottom: calc(50% + 17px); }
+.c3-node.t-lair .c3-nlabel { top: calc(50% + 23px); }
+.c3-count { position: absolute; right: 2px; top: 2px; min-width: 16px; height: 16px; padding: 0 3px; font-size: 10px; line-height: 16px; text-align: center; color: var(--s0); background: var(--ac-reward); border-radius: var(--r-pill); }
 .c3-node.is-fog { cursor: default; }
-.c3-node.is-fog::before { content: '?'; display: grid; place-items: center; width: 30px; height: 30px; font-size: var(--t-sm); color: var(--tx-3); background: radial-gradient(circle, var(--s2), var(--s0)); border: 1px solid var(--s4); border-radius: 50%; }
-.c3-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--tx-3); border: 3px solid var(--s0); box-shadow: 0 0 0 1px var(--tx-3); }
-.c3-node.is-own .c3-dot { background: var(--mat-gilded-edge); box-shadow: 0 0 0 1px var(--mat-gilded-edge); }
+.c3-node.is-fog::before { content: '?'; display: grid; place-items: center; width: 22px; height: 22px; font-size: var(--t-xs); color: var(--tx-3); background: radial-gradient(circle, var(--s2), var(--s0)); border: 1px solid var(--s4); border-radius: 50%; }
+html.has-art .c3-node.is-fog::before { content: ''; width: 24px; height: 24px; background: radial-gradient(circle, color-mix(in srgb, var(--s0) 88%, transparent) 45%, transparent 100%); border: 1px dashed color-mix(in srgb, var(--tx-3) 35%, transparent); }
+.c3-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--tx-3); border: 2px solid var(--s0); box-shadow: 0 0 0 1px var(--tx-3); }
+.c3-node.is-own .c3-dot { background: var(--own, var(--mat-gilded-edge)); box-shadow: 0 0 0 1px var(--own, var(--mat-gilded-edge)); }
 .c3-node:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-stbadge { position: absolute; right: 0; bottom: 2px; padding: 0 3px; font-size: 9px; line-height: 13px; color: var(--tx-1); background: color-mix(in srgb, var(--s0) 90%, transparent); border: 1px solid var(--sp-vice); border-radius: var(--r-pill); pointer-events: none; z-index: 3; }
+.c3-stepbg { fill: var(--s0); stroke: var(--ac-info); stroke-width: 0.45; }
+.c3-steptxt { fill: var(--tx-1); font-size: 3.1px; font-weight: bold; text-anchor: middle; dominant-baseline: central; }
+.c3-walker { position: absolute; transform: translate(-50%, -50%); z-index: 6; pointer-events: none; transition: left var(--step-ms, 200ms) linear, top var(--step-ms, 200ms) linear; }
+:root.perf-eco .c3-walker { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .c3-walker { transition: none !important; } }
+@media (min-width: 540px) {
+  .c3-node .nd-medal { width: 34px; height: 34px; }
+  .c3-node.t-town .nd-medal { width: 44px; height: 44px; }
+  .c3-node.t-lair .nd-medal { width: 58px; height: 58px; }
+  .c3-node .c3-hero, .c3-walker .c3-hero { width: 42px; height: 42px; }
+  .c3-nlabel { top: calc(50% + 22px); font-size: var(--t-xs); line-height: 16px; max-width: 120px; }
+  .c3-node.t-lair .c3-nlabel { top: calc(50% + 31px); }
+}
 
 .c3-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-2); font-size: var(--t-xs); color: var(--tx-2); }
 .c3-legend span { display: inline-flex; align-items: center; gap: var(--sp-1); }
@@ -114,7 +136,7 @@
 .c3-node .c3-done-ob { opacity: 0.55; }
 .c3-node.is-fog .c3-dot { display: none; }
 
-/* ===== «Королевство» (геймплей 3.5 Э1): одна игра вместо двух. Класс nd-kingdom ставит c3-loader.js; в служебном режиме nd_c3=0 его нет. ===== */
+/* Э1 «Королевство» */
 html.nd-kingdom #strongholdsRoot, html.nd-kingdom #siegePill { display: none !important; }
 html.nd-kingdom #toast .t-body { white-space: pre-line; }
 .c3-facs > summary { min-height: 40px; padding: var(--sp-2) var(--sp-3); }
@@ -154,7 +176,7 @@ html.nd-kingdom #toast .t-body { white-space: pre-line; }
 .c3-sheet-foot .demo-btn { min-height: 44px; min-width: 120px; }
 @media (min-width: 720px) { .c3-sheet { align-items: center; } }
 
-/* 3.5 Э2: планы пороков — строка угроз, карточки фракций с ответами, стрелки и кольца угрозы на карте, итоги в сводке недели */
+/* Э2 планы пороков */
 .c3-threats { display: block; width: 100%; min-height: 44px; margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); font: inherit; font-size: var(--t-sm); line-height: 1.4; text-align: left; color: var(--tx-1); background: color-mix(in srgb, var(--ac-threat) 8%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-threat) 35%, var(--hairline)); border-radius: var(--r-md); cursor: pointer; }
 .c3-threats-t { color: var(--tx-2); }
 .c3-threats:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
@@ -182,7 +204,7 @@ html.nd-kingdom #toast .t-body { white-space: pre-line; }
 .c3-wkplans .is-broken b { color: var(--ac-success); }
 .c3-threats .c3-calm { color: var(--tx-3); }
 
-/* ===== Э2.5: WebP-арт (assets/art/manifest.json через js/art.js); 0 лишней высоты на 390×844, полный фолбэк ===== */
+/* Э2.5 WebP-арт */
 .nd-medal.has-img { overflow: hidden; padding: 0; background: var(--s1); }
 .nd-medal.has-img::before { display: none; }
 .nd-medal.has-img > .c3-mimg { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 50%; }
@@ -232,7 +254,7 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-scene-sm { display: block; width: 100%; max-height: 92px; object-fit: cover; border-radius: var(--r-md); margin-bottom: var(--sp-2); border: 1px solid var(--border-hi); }
 .c3-miniimg { width: 28px; height: 28px; border-radius: var(--r-sm); object-fit: cover; border: 1px solid var(--border-hi); flex-shrink: 0; }
 
-/* ===== 3.5 Э3: стойка врага, тактика-ответ ×2 и экран итога боя (без анимаций — eco и reduced-motion идентичны) ===== */
+/* Э3 бой */
 .c3-stance { margin: var(--sp-1) 0; padding: var(--sp-1) var(--sp-2); font-size: var(--t-xs); line-height: 1.4; color: var(--tx-1); background: color-mix(in srgb, var(--ac-threat) 10%, var(--s2)); border: 1px solid color-mix(in srgb, var(--ac-threat) 35%, var(--hairline)); border-radius: var(--r-sm); }
 .c3-tac.is-counter { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 10%, var(--s3)); }
 .c3-tac2x { display: inline-block; margin-left: 4px; padding: 0 5px; font-size: var(--t-xs); font-weight: bold; color: var(--s0); background: var(--ac-success); border-radius: var(--r-pill); vertical-align: middle; }
@@ -252,7 +274,7 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-beff { margin: var(--sp-2) 0 0; padding-left: 1.2em; font-size: var(--t-sm); color: var(--ac-reward); }
 .c3-beff li { margin: 2px 0; }
 
-/* ===== 3.5 Э4: приказ дня, события узлов и обещания ===== */
+/* Э4 приказы и события */
 .c3-ord-deck { margin: 0 0 var(--sp-3); }
 .c3-ord { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); background: color-mix(in srgb, var(--ac-reward) 7%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-reward) 40%, var(--hairline)); border-radius: var(--r-md); }
 .c3-ord-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1); margin-bottom: var(--sp-1); font-size: var(--t-xs); color: var(--gold-bright); font-weight: bold; }
