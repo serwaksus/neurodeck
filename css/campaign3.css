@@ -234,9 +234,41 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-mvsp { display: inline-flex; align-items: center; gap: 3px; }
 .c3-mvimg { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; object-position: 50% 18%; border: 1px solid var(--border-hi); flex-shrink: 0; }
 
-.c3-townview { position: relative; margin: 0 0 var(--sp-2); border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--border-hi); background: var(--s0); }
-.c3-townview::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, color-mix(in srgb, var(--s0) 78%, transparent) 100%); pointer-events: none; }
-.c3-tvimg { display: block; width: 100%; height: 112px; object-fit: cover; object-position: 50% 42%; }
+.c3-townview { position: relative; aspect-ratio: 3 / 2; margin: 0 0 var(--sp-2); border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--border-hi); background: radial-gradient(circle at 50% 42%, var(--s2), var(--s0)); }
+.c3-townview.is-fallback { min-height: 180px; }
+.c3-townview::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--s0) 42%, transparent) 0%, transparent 24%, transparent 72%, color-mix(in srgb, var(--s0) 58%, transparent) 100%); pointer-events: none; z-index: 20; }
+.c3-tvimg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.c3-tvhud { position: absolute; top: 6px; left: 6px; right: 6px; z-index: 30; display: flex; justify-content: space-between; align-items: center; gap: 6px; pointer-events: none; }
+.c3-tvpill { padding: 3px 8px; font-size: var(--t-xs); font-weight: bold; color: var(--tx-1); background: color-mix(in srgb, var(--s0) 78%, transparent); border: 1px solid var(--border-hi); border-radius: var(--r-pill); }
+.c3-tvfull { pointer-events: auto; min-height: 32px; padding: 3px 10px; font: inherit; font-size: var(--t-xs); font-weight: bold; color: var(--gold-bright); background: color-mix(in srgb, var(--s0) 86%, transparent); border: 1px solid var(--gold); border-radius: var(--r-pill); cursor: pointer; }
+.c3-tvfull:focus-visible, .c3-tvslot:focus-visible, .c3-tvu:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-tvslot { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; font: inherit; color: var(--tx-1); }
+.c3-tvslot.is-built { aspect-ratio: 1 / 1; transform: translate(-50%, -95%); }
+.c3-tvbld { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--s0) 85%, transparent)); transition: filter 0.15s, transform 0.15s; }
+.c3-tvslot.is-built:hover .c3-tvbld, .c3-tvslot.is-built.is-sel .c3-tvbld { filter: drop-shadow(0 0 7px var(--gold-bright)) drop-shadow(0 3px 5px var(--s0)); transform: scale(1.04); }
+.c3-tvslot.is-built.is-rise .c3-tvbld { animation: c3BuildRise 0.45s ease-out; }
+@keyframes c3BuildRise { from { opacity: 0; transform: translateY(10px) scale(0.92); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.c3-tvslot.is-plot { width: 34px; height: 34px; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; }
+.c3-tvplot { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 13px; font-weight: bold; color: var(--tx-2); background: color-mix(in srgb, var(--s0) 70%, transparent); border: 1.5px dashed color-mix(in srgb, var(--tx-3) 70%, transparent); }
+.c3-tvplot.is-done { color: var(--ac-success); border-style: solid; border-color: var(--ac-success); }
+.c3-tvslot.is-plot.is-can .c3-tvplot { width: 26px; height: 26px; color: var(--s0); background: var(--ac-success); border: 1.5px solid var(--tx-1); box-shadow: 0 0 10px color-mix(in srgb, var(--ac-success) 75%, transparent); }
+.c3-tvslot.is-plot.is-adv .c3-tvplot { background: var(--gold-bright); box-shadow: 0 0 12px var(--gold-bright); }
+.c3-tvslot.is-plot.is-sel .c3-tvplot { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+.c3-tvtag { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); padding: 0 5px; font-size: 9px; font-weight: bold; line-height: 14px; color: var(--gold-bright); background: color-mix(in srgb, var(--s0) 86%, transparent); border: 1px solid var(--gold-bright); border-radius: var(--r-pill); white-space: nowrap; pointer-events: none; z-index: 2; }
+.c3-tvpop { margin: 0 0 var(--sp-2); padding: var(--sp-2); background: var(--s2); border: 1px solid var(--gold); border-radius: var(--r-md); }
+.c3-tvpop-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: 2px; font-size: var(--t-sm); color: var(--gold-bright); }
+.c3-tvpop-x { min-width: 28px; min-height: 28px; border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--s1); color: var(--tx-2); cursor: pointer; font: inherit; font-size: var(--t-xs); }
+.c3-townsheet .c3-towncard { max-width: 680px; padding: var(--sp-3); }
+.c3-townhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1); margin-bottom: var(--sp-2); }
+.c3-townhead .c3-stats { margin: 0; }
+.c3-tvroster { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0 0 var(--sp-2); }
+.c3-tvu { position: relative; aspect-ratio: 1 / 1; padding: 0; border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--hairline); background: var(--s0); cursor: pointer; font: inherit; color: var(--tx-1); }
+.c3-tvu:disabled { cursor: default; }
+.c3-tvu.is-can { border-color: var(--ac-success); box-shadow: 0 0 6px color-mix(in srgb, var(--ac-success) 45%, transparent); }
+.c3-tvu.is-lock { opacity: 0.45; }
+.c3-tvuimg { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+.c3-tvuem { font-size: 16px; }
+.c3-tvucnt { position: absolute; right: 2px; bottom: 2px; padding: 0 3px; font-size: 10px; font-weight: bold; line-height: 14px; color: var(--tx-1); background: color-mix(in srgb, var(--s0) 86%, transparent); border-radius: 3px; }
 
 .c3-tac.has-art { grid-template-columns: 38px 1fr; gap: var(--sp-2); align-items: center; padding: var(--sp-2); }
 .c3-tacbody { display: grid; gap: 2px; min-width: 0; }

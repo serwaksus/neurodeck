@@ -451,7 +451,7 @@ function chromiumEncoder() {
 }
 
 // ---------- сводные листы и README к ним ----------
-const SHEET_ORDER = ['key', 'hero', 'vice', 'evo', 'boss', 'unit', 'tactic', 'token', 'relic', 'seal', 'stat', 'town', 'battle', 'scene', 'bg', 'map', 'icon'];
+const SHEET_ORDER = ['key', 'hero', 'vice', 'evo', 'boss', 'unit', 'tactic', 'token', 'relic', 'seal', 'stat', 'town', 'bld', 'battle', 'scene', 'bg', 'map', 'icon'];
 const sheetCats = (items, data) => { const have = new Set(Object.keys(items).map(id => items[id].cat)); return SHEET_ORDER.filter(c => have.has(c)).concat(Object.keys(data.CATS).filter(c => have.has(c) && !SHEET_ORDER.includes(c))); };
 function sheetSpec(cat, items, out, data) {
     const ids = Object.keys(items).filter(id => items[id].cat === cat).sort(), fin = parseFinal(data.CATS[cat].final), r = fin.w / fin.h;

@@ -92,7 +92,7 @@ test('Э2.5: manifest.json загружается, арт горит на все
         document.querySelector('.c3-node[data-n="0"]').click();
         document.querySelector('details[data-k="fac"]').open = true;
     });
-    await expect(page.locator('.c3-townview img.c3-tvimg')).toHaveAttribute('src', /town-view-body\.webp/);
+    await expect(page.locator('.c3-townview img.c3-tvimg')).toHaveAttribute('src', /town-base-body\.webp/);
     await expect(page.locator('details[data-k="fac"] img.c3-mimg')).toHaveCount(4);
 
     // Все загруженные на экране <img> имеют naturalWidth > 0

@@ -56,9 +56,9 @@ test('js/art.js: setManifest включает URL с хешем, art.img экр�
     art.setManifest(null);
 });
 
-test('assets/art/manifest.json: все 112 артов и все ключи, подключённые в UI (app.js + campaign3.js), присутствуют на диске', () => {
+test('assets/art/manifest.json: все 148 артов и все ключи, подключённые в UI (app.js + campaign3.js), присутствуют на диске', () => {
     const items = manifest.items || {};
-    assert.equal(Object.keys(items).length, 112, 'в манифесте должно быть 112 WebP-артов');
+    assert.equal(Object.keys(items).length, 148, 'в манифесте должно быть 148 WebP-артов');
     const required = [
         'bg-deck', 'bg-hero', 'bg-map', 'bg-diary', 'c3-map',
         'evo-1', 'evo-2', 'evo-3', 'evo-4', 'evo-5',
@@ -73,10 +73,14 @@ test('assets/art/manifest.json: все 112 артов и все ключи, по
         'c3-bastion-body', 'c3-bastion-mind', 'c3-bastion-spirit', 'c3-bastion-ties',
         'c3-lair', 'c3-node-obelisk', 'c3-node-camp', 'c3-node-swamp', 'c3-node-shrine',
         'town-view-body', 'town-view-mind', 'town-view-spirit', 'town-view-ties',
-        'unit-t1', 'unit-t3', 'unit-t5',
+        'town-base-body', 'town-base-mind', 'town-base-spirit', 'town-base-ties',
+        'unit-t1', 'unit-t2', 'unit-t3', 'unit-t4', 'unit-t5', 'unit-t6', 'unit-t7',
         'tactic-rush', 'tactic-formation', 'tactic-cunning',
         'scene-newmap', 'scene-victory', 'scene-week', 'scene-emptydeck', 'scene-comeback', 'scene-rest', 'scene-lazaret'
     ];
+    for (const sp of ['body', 'mind', 'spirit', 'ties']) {
+        for (const b of ['th', 'hall', 't2', 't3', 't4', 't5', 't6', 't7']) required.push('town-bld-' + sp + '-' + b);
+    }
     for (let i = 1; i <= 11; i++) {
         const p = (i < 10 ? '0' : '') + i;
         required.push('boss-' + p, 'relic-boss-' + p);

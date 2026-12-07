@@ -34,6 +34,7 @@ const SW_NEXT_SUFFIX = '-update-probe';
 // прохождения прод-ветки регистрации включаем её override-ом.
 const ENABLE_SW = () => {
   Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: true });
+  try { localStorage.setItem('neurodeck_onboarding_done', '1'); localStorage.setItem('neurodeck_starter_done', '1'); } catch (e) {}
 };
 
 const BOOT_GATE_MS = 8000; // CI-гейт (целевой порог матрицы 3.5 c — см. док)

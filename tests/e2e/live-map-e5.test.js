@@ -75,7 +75,7 @@ test('П5.1 + П5.2 + П5.3: живая карта 390 px без скролла,
 
     // Клик по городу 0 открывает лист города с town-view-body.webp в шапке
     await page.evaluate(() => { document.querySelector('.c3-node[data-n="0"]').click(); });
-    await expect(page.locator('.c3-townview img.c3-tvimg')).toHaveAttribute('src', /town-view-body\.webp/);
+    await expect(page.locator('.c3-townview img.c3-tvimg')).toHaveAttribute('src', /town-base-body\.webp/);
 
     // П5.2: предпросмотр маршрута до Топи (узел 5: 0→1→3→5, шаги 1, 1, 2 = 4 хода)
     await page.evaluate(() => { document.querySelector('.c3-node[data-n="5"]').click(); });

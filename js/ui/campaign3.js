@@ -5,7 +5,14 @@
     if (!D || !M) return;
     var selH = 0, selN = null, tacOpen = null, evSnooze = null, walkT = null;
     var openK = { fac: false, rest: false, log: false, note: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
-    var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, FCS = [];
+    var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, townEl = null, townModal = null, tvSlot = null, tvSlotTown = null, townTreeOpen = false, justBuilt = null, justBuiltT = null, FCS = [];
+    // Интерактивный город (HoMM3): координаты 8 слоёв [id, x%, yBottom%, width%] от дальних к ближним по панорамам town-base-*
+    var TOWN_SLOTS = {
+        body:   [['t7', 24, 46, 24], ['t6', 77, 48, 20], ['hall', 44, 50, 23], ['th', 61, 54, 20], ['t4', 35, 61, 18], ['t5', 73, 62, 20], ['t3', 23, 68, 17], ['t2', 53, 67, 18]],
+        mind:   [['t7', 50, 50, 23], ['t6', 77, 52, 19], ['hall', 32, 55, 22], ['th', 63, 59, 22], ['t4', 44, 64, 19], ['t5', 78, 68, 20], ['t3', 27, 72, 18], ['t2', 57, 75, 20]],
+        spirit: [['t7', 52, 46, 23], ['t6', 77, 48, 19], ['hall', 35, 50, 21], ['th', 65, 54, 19], ['t4', 48, 59, 19], ['t5', 78, 63, 20], ['t3', 31, 65, 19], ['t2', 61, 68, 19]],
+        ties:   [['t7', 43, 47, 23], ['t6', 64, 49, 18], ['th', 26, 52, 20], ['hall', 51, 59, 23], ['t5', 19, 63, 20], ['t4', 37, 66, 19], ['t3', 68, 65, 19], ['t2', 51, 74, 19]]
+    };
     var QUEST_TXT = { dq_assault: 'Штурмуй узел на карте' }; // формулировки заданий дня под «Королевство» (каталог DQ_POOL общий с 2.0)
     var SPH = D.SPHERES;
     var TONE = { body: 'steel', mind: 'arcane', spirit: 'gilded', ties: 'ec' };
@@ -131,11 +138,104 @@
         if (req.hall) p.push(D.HALL[sp].name + ' ' + req.hall);
         return 'Нужно: ' + p.join(', ');
     }
-    function townHtml(s, h, t, here) { // 3.5 Э6: лист города — вид города, найм (при герое) и дерево из 8 построек (издалека, 1/день)
-        var town = s.towns[t], sp = SPH[t], key = D.RES_KEY[sp], hallInfo = D.HALL[sp], lv = M.townHall(s, t), builtDay = M.townBuiltToday(s, t);
-        var html = '', acts = '', rec = M.recommendBuild(s, t);
-        var tv = artImg('town-view-' + sp, 'c3-tvimg');
-        if (tv) html += '<div class="c3-townview">' + tv + '</div>';
+    function townSfx(kind) {
+        try {
+            var A = window.NDAudio; if (!A || typeof A.tone !== 'function') return;
+            if (kind === 'build') {
+                A.tone('reward', 196, 0.14, 'triangle', 0.14, 140);
+                setTimeout(function() { A.tone('reward', 392, 0.16, 'triangle', 0.14); }, 85);
+                setTimeout(function() { A.tone('reward', 523, 0.24, 'triangle', 0.15); }, 170);
+            } else {
+                A.tone('ui', 330, 0.1, 'triangle', 0.11);
+                setTimeout(function() { A.tone('ui', 440, 0.14, 'triangle', 0.12); }, 65);
+            }
+        } catch (err) {}
+    }
+    function markBuilt(t, id) {
+        justBuilt = t + ':' + id;
+        if (justBuiltT) clearTimeout(justBuiltT);
+        justBuiltT = setTimeout(function() { justBuilt = null; justBuiltT = null; }, 900);
+        townSfx('build');
+    }
+    function slotMeta(s, t, id) {
+        var town = s.towns[t], sp = SPH[t], key = D.RES_KEY[sp], hallInfo = D.HALL[sp], lv = M.townHall(s, t);
+        if (id === 'th') {
+            var thC = M.townHallCost(s, t), thR = check(s, function(c) { return M.buildTownHall(c, t); });
+            return { id: id, icon: '🏛 ', title: 'Ратуша ' + lv + '/3', short: 'Ратуша', sub: thC ? ('доход ' + thC.gold + '💰/д, стены +20') : 'максимум (30💰/д)',
+                costStr: thC ? costTxt(thC.g, thC.need) : '', built: lv > 0, done: lv >= D.C.TOWN_HALL_MAX, lv: lv, r: thR, can: lv < D.C.TOWN_HALL_MAX && thR.ok,
+                attr: 'data-c3="th" data-town="' + t + '"', pre: '' };
+        }
+        if (id === 'hall') {
+            var hlR = check(s, function(c) { return M.buyHallAt(c, t); });
+            return { id: id, icon: '🔨 ', title: hallInfo.name + ' ' + town.hall + '/3', short: hallInfo.name, sub: hallInfo.desc,
+                costStr: M.hallCost(s, t) + D.RES_ICON[key], built: town.hall > 0, done: town.hall >= D.C.HALL_MAX, lv: town.hall, r: hlR, can: town.hall < D.C.HALL_MAX && hlR.ok,
+                attr: 'data-c3="hall-at" data-town="' + t + '"', pre: '' };
+        }
+        var dw = D.DWELLING[id], u = D.UNITS[id], done = !!town.dw[id];
+        var r = check(s, function(c) { return M.buildDwellingAt(c, t, id); }), c = M.dwellingCost(s, t, id), pre = M.dwellingPrereq(s, t, id) ? reqTxt(t, dw.req) : '';
+        return { id: id, icon: unitIcon(id) + ' ', title: dw.name, short: dw.name, sub: u.name + ' (сила ' + u.power + (id === 't7' ? ', 1/2 нед.' : '') + ')',
+            costStr: costTxt(c.g, c.need), built: done, done: done, lv: done ? 1 : 0, r: r, can: !done && r.ok,
+            attr: 'data-c3="dw-at" data-town="' + t + '" data-t="' + id + '"', pre: pre };
+    }
+    function builtCountOf(s, t) {
+        var town = s.towns[t], n = (M.townHall(s, t) > 0 ? 1 : 0) + (town.hall > 0 ? 1 : 0);
+        D.DWELLING_KEYS.forEach(function(k) { if (town.dw[k]) n++; });
+        return n;
+    }
+    function townStageHtml(s, h, t, here, isModal) { // HoMM3: пустая панорама town-base-* + прозрачные слои построенных зданий + кликабельные площадки
+        var town = s.towns[t], sp = SPH[t], rec = M.recommendBuild(s, t), slots = TOWN_SLOTS[sp] || [];
+        var baseImg = artImg('town-base-' + sp, 'c3-tvimg') || artImg('town-view-' + sp, 'c3-tvimg');
+        var hasLayerArt = typeof window.art === 'function' && window.art.has && window.art.has('town-base-' + sp);
+        var builtN = builtCountOf(s, t), activeSlot = (tvSlotTown === t) ? tvSlot : null;
+        var layers = slots.map(function(sl, idx) {
+            var id = sl[0], x = sl[1], y = sl[2], w = sl[3], m = slotMeta(s, t, id);
+            var isAdv = !m.done && rec === id, isSel = activeSlot === id, rise = !noMotion() && justBuilt === (t + ':' + id);
+            var pool = (id !== 'th' && id !== 'hall') ? (town.pool[id] || 0) : 0;
+            var bImg = (m.built && hasLayerArt) ? artImg('town-bld-' + sp + '-' + id, 'c3-tvbld') : '';
+            var cls = 'c3-tvslot ' + (m.built ? 'is-built' : 'is-plot') + (m.can ? ' is-can' : '') + (isAdv ? ' is-adv' : '') + (isSel ? ' is-sel' : '') + (rise ? ' is-rise' : '');
+            var tag = (m.built && m.can && (id === 'th' || id === 'hall')) ? '<span class="c3-tvtag is-up" aria-hidden="true">▲</span>' : '';
+            var inner = m.built ? (bImg || '<span class="c3-tvplot is-done" aria-hidden="true">✓</span>') + tag
+                : '<span class="c3-tvplot" aria-hidden="true">' + (m.can ? '+' : '·') + '</span>';
+            var st = m.built ? ('left:' + x + '%;top:' + y + '%;width:' + w + '%;z-index:' + (2 + idx)) : ('left:' + x + '%;top:' + Math.max(12, y - 6) + '%;z-index:' + (12 + idx));
+            return '<button type="button" class="' + cls + '" data-c3="tv-slot" data-town="' + t + '" data-slot="' + id + '" style="' + st + '" aria-label="' + e(m.title + (m.built ? ' — построено' : (m.can ? ' — можно построить' : ''))) + '">' + inner + '</button>';
+        }).join('');
+        var hud = '<div class="c3-tvhud"><span class="c3-tvpill">🏰 ' + e(D.HALL[sp].name) + ' · ' + builtN + '/8</span>' +
+            (isModal ? '<button type="button" class="c3-tvfull" data-c3="town-close">✕ На карту</button>'
+                : '<button type="button" class="c3-tvfull" data-c3="town-open" data-town="' + t + '" title="Открыть экран города">⛶ Город</button>') + '</div>';
+        var pop = activeSlot ? slotPopoverHtml(s, h, t, here, activeSlot) : '';
+        return '<div class="c3-townview' + (baseImg ? '' : ' is-fallback') + (isModal ? ' is-modal' : '') + '" data-town="' + t + '">' + baseImg + layers + hud + '</div>' + pop;
+    }
+    function slotPopoverHtml(s, h, t, here, id) {
+        var m = slotMeta(s, t, id), town = s.towns[t], acts = '';
+        var why = m.done ? 'Максимум' : (m.r.reason === 'prereq' ? m.pre : (REASON[m.r.reason] || ''));
+        if (!m.done) acts += btn('🏗 ' + (m.built ? 'Улучшить' : 'Построить') + ' (' + m.costStr + ')', { primary: m.can, data: m.attr }, m.can, why);
+        if (m.built && id !== 'th' && id !== 'hall') {
+            if (here) {
+                var u = D.UNITS[id], pool = town.pool[id] || 0, hr = check(s, function(c) { return M.hire(c, h, id, 1); });
+                var hc = costTxt(M.hireGold(s, id, 1), M.resNeed(u, 1, t));
+                acts += btn(unitIcon(id) + ' Нанять +1 (' + hc + ')', { primary: hr.ok, data: 'data-c3="hire" data-t="' + id + '" data-k="1"' }, hr.ok, pool <= 0 ? REASON.pool : (REASON[hr.reason] || ''));
+            } else acts += '<span class="c3-bmuted">Для найма приведи героя в город</span>';
+        }
+        return '<div class="c3-tvpop" role="region" aria-label="' + e(m.title) + '">' +
+            '<div class="c3-tvpop-h"><span>' + m.icon + '<b>' + e(m.title) + '</b></span><button type="button" class="c3-tvpop-x" data-c3="tv-slot-close" aria-label="Закрыть">✕</button></div>' +
+            '<div class="c3-bsub">' + e(m.sub) + (!m.done && !m.can && why ? ' · <span class="c3-bad">' + e(why) + '</span>' : '') + '</div>' +
+            (acts ? '<div class="c3-acts">' + acts + '</div>' : '') + '</div>';
+    }
+    function bTreeHtml(s, t) {
+        var rec = M.recommendBuild(s, t), order = ['th', 'hall'].concat(D.DWELLING_KEYS);
+        var tiles = order.map(function(id) {
+            var m = slotMeta(s, t, id), adv = !m.done && rec === id;
+            var why = m.done ? 'Построено' : (m.r.reason === 'prereq' ? m.pre : (REASON[m.r.reason] || ''));
+            return '<button type="button" class="c3-btile' + (m.done ? ' is-done' : '') + (m.can ? ' is-can' : '') + (adv ? ' is-adv' : '') + '" ' + m.attr + (m.can ? '' : ' disabled') + (why ? ' title="' + e(why) + '"' : '') + '>' +
+                '<span class="c3-btop">' + m.icon + '<b>' + e(m.title) + '</b>' + (adv ? '<span class="c3-adv">Совет</span>' : '') + '</span>' +
+                '<span class="c3-bsub">' + e(m.sub) + '</span>' +
+                '<span class="c3-bcost">' + (m.done ? '✓ готово' : (m.r.reason === 'prereq' && m.pre ? e(m.pre) : e(m.costStr))) + '</span></button>';
+        }).join('');
+        return '<div class="c3-btree" role="group" aria-label="Постройки города">' + tiles + '</div>';
+    }
+    function townHtml(s, h, t, here) { // 3.5 Э6 + HoMM3 интерактивный город: слои зданий на панораме, найм (при герое) и дерево из 8 построек
+        var town = s.towns[t], lv = M.townHall(s, t), builtDay = M.townBuiltToday(s, t);
+        var html = townStageHtml(s, h, t, here, false), acts = '';
         if (s.sg[t] > 0) html += '<div class="c3-dline c3-bad">🏰 Под осадой: доход золота и прирост города −' + Math.round((1 - D.C.SIEGE_TOLL) * 100) + '%</div>';
         html += '<div class="c3-dline">Доход: <b>' + M.townIncome(s, t) + ' 💰/д</b> · Ратуша ' + lv + '/3 (стены +' + (lv * D.C.TOWN_HALL_DEF) + ') · Стройка дня: ' + (builtDay ? '<span class="c3-ok">✓ 1/1</span>' : '<b>0/1</b>') + '</div>';
         var visU = D.UNIT_KEYS.filter(function(k) { return k === 't1' || town.dw[k] || (town.pool[k] || 0) > 0; });
@@ -152,28 +252,59 @@
             });
             html += '<div class="c3-acts">' + acts + '</div>';
         } else {
-            html += '<div class="c3-dline c3-bmuted">🏗 Строить можно издалека (1 в день); для найма приведи сюда героя.</div>';
+            html += '<div class="c3-dline c3-bmuted">🏗 Нажми на площадку в городе или в дереве ниже (1 стройка/день); для найма приведи героя.</div>';
         }
-        function bTile(id, icon, title, sub, costStr, done, resCheck, dataAttr, preStr) {
-            var ok = !done && resCheck.ok, adv = !done && rec === id;
-            var why = done ? 'Построено' : (resCheck.reason === 'prereq' ? preStr : (REASON[resCheck.reason] || ''));
-            return '<button type="button" class="c3-btile' + (done ? ' is-done' : '') + (ok ? ' is-can' : '') + (adv ? ' is-adv' : '') + '" ' + dataAttr + (ok ? '' : ' disabled') + (why ? ' title="' + e(why) + '"' : '') + '>' +
-                '<span class="c3-btop">' + icon + '<b>' + e(title) + '</b>' + (adv ? '<span class="c3-adv">Совет</span>' : '') + '</span>' +
-                '<span class="c3-bsub">' + e(sub) + '</span>' +
-                '<span class="c3-bcost">' + (done ? '✓ готово' : (resCheck.reason === 'prereq' && preStr ? e(preStr) : e(costStr))) + '</span></button>';
-        }
-        var thC = M.townHallCost(s, t), thR = check(s, function(c) { return M.buildTownHall(c, t); });
-        var hlR = check(s, function(c) { return M.buyHallAt(c, t); });
-        var tiles = bTile('th', '🏛 ', 'Ратуша ' + lv + '/3', thC ? ('доход ' + thC.gold + '💰/д, стены +20') : 'максимум (30💰/д)', thC ? costTxt(thC.g, thC.need) : '', lv >= D.C.TOWN_HALL_MAX, thR, 'data-c3="th" data-town="' + t + '"', '') +
-            bTile('hall', '🔨 ', hallInfo.name + ' ' + town.hall + '/3', hallInfo.desc, M.hallCost(s, t) + D.RES_ICON[key], town.hall >= D.C.HALL_MAX, hlR, 'data-c3="hall-at" data-town="' + t + '"', '');
-        D.DWELLING_KEYS.forEach(function(k) {
-            var dw = D.DWELLING[k], u = D.UNITS[k], done = !!town.dw[k];
-            var r = check(s, function(c) { return M.buildDwellingAt(c, t, k); });
-            var c = M.dwellingCost(s, t, k), pre = M.dwellingPrereq(s, t, k) ? reqTxt(t, dw.req) : '';
-            tiles += bTile(k, unitIcon(k) + ' ', dw.name, u.name + ' (сила ' + u.power + (k === 't7' ? ', 1/2 нед.' : '') + ')', costTxt(c.g, c.need), done, r, 'data-c3="dw-at" data-town="' + t + '" data-t="' + k + '"', pre);
-        });
-        html += '<div class="c3-btree" role="group" aria-label="Постройки города">' + tiles + '</div>';
+        html += bTreeHtml(s, t);
         return html;
+    }
+    function townModalHtml(s, t) { // Полноэкранный HoMM3-экран города (#c3Town)
+        var sp = SPH[t], town = s.towns[t], h = selH, here = M.townAt(s, h) === t, lv = M.townHall(s, t), builtDay = M.townBuiltToday(s, t);
+        var roster = D.UNIT_KEYS.map(function(k) {
+            var u = D.UNITS[k], unlocked = k === 't1' || !!town.dw[k], pool = town.pool[k] || 0;
+            var n = k === 't1' ? Math.max(1, Math.min(5, pool)) : 1;
+            var hr = (here && unlocked) ? check(s, function(c) { return M.hire(c, h, k, n); }) : { ok: false };
+            var act = unlocked ? (here ? ('data-c3="hire" data-t="' + k + '" data-k="' + n + '"') : '') : ('data-c3="tv-slot" data-town="' + t + '" data-slot="' + k + '"');
+            var dis = unlocked ? !hr.ok : false;
+            return '<button type="button" class="c3-tvu' + (unlocked ? '' : ' is-lock') + (hr.ok ? ' is-can' : '') + '" ' + act + (dis ? ' disabled' : '') + ' title="' + e(u.name + ' · сила ' + u.power + (unlocked ? ' · пул ' + pool : ' · нужно жилище')) + '">' +
+                (artImg('unit-' + k, 'c3-tvuimg') || '<span class="c3-tvuem">' + u.icon + '</span>') +
+                '<span class="c3-tvucnt">' + (unlocked ? pool : '🔒') + '</span></button>';
+        }).join('');
+        var acts = '';
+        if (here) {
+            var ha = check(s, function(c) { return M.hireAll(c, h); });
+            acts += btn('⚔ Нанять всех' + (ha.ok ? ' (+' + ha.total + ', ' + ha.cost + '💰)' : ''), { primary: ha.ok, data: 'data-c3="hire-all"' }, ha.ok, 'Нет доступных существ для найма');
+        } else {
+            var rt = M.route(s, h, D.TOWNS[t]);
+            if (rt && rt.steps.length) acts += btn('➜ Привести героя (' + rt.cost + ' ОД)', { primary: s.ap[h] >= 1, data: 'data-c3="go" data-n="' + D.TOWNS[t] + '"' }, s.ap[h] >= 1, 'Нет очков движения');
+        }
+        acts += '<button type="button" class="demo-btn" data-c3="town-tree">' + (townTreeOpen ? '▲ Скрыть список' : '🏗 Все постройки (' + builtCountOf(s, t) + '/8)') + '</button>';
+        return '<div class="c3-sheet-card c3-towncard" role="document">' +
+            '<div class="c3-townhead"><div><div class="c3-sheet-h">🏰 ' + e(D.HALL[sp].name) + ' <span class="c3-dtype">' + e(D.SPHERE_NAME[sp]) + '</span></div>' +
+            '<div class="c3-dline">Доход <b>' + M.townIncome(s, t) + ' 💰/д</b> · Ратуша ' + lv + '/3 · Стройка дня: ' + (builtDay ? '<span class="c3-ok">✓ 1/1</span>' : '<b>0/1</b>') + '</div></div>' +
+            '<div class="c3-stats">' + resChips(s) + '</div></div>' +
+            townStageHtml(s, h, t, here, true) +
+            '<div class="c3-tvroster" role="group" aria-label="Гарнизон города (7 существ)">' + roster + '</div>' +
+            '<div class="c3-acts">' + acts + '</div>' +
+            (townTreeOpen ? bTreeHtml(s, t) : '') + '</div>';
+    }
+    function openTown(t) {
+        if (t === null || t === undefined) {
+            townModal = null;
+            if (townEl) { townEl.remove(); townEl = null; }
+            return;
+        }
+        var s = NDC3.getState(); if (!s || !M.townOwned(s, t)) { openTown(null); return; }
+        townModal = t;
+        if (!townEl) {
+            townEl = document.createElement('div'); townEl.id = 'c3Town'; townEl.className = 'c3-sheet c3-townsheet';
+            townEl.setAttribute('role', 'dialog'); townEl.setAttribute('aria-modal', 'true'); townEl.setAttribute('aria-label', 'Город');
+            townEl.addEventListener('click', function(ev) {
+                if (ev.target === townEl || ev.target.closest('[data-c3="town-close"]')) { openTown(null); return; }
+                onClick(ev);
+            });
+            document.body.appendChild(townEl);
+        }
+        townEl.innerHTML = townModalHtml(s, t);
     }
     function obeliskHtml(s, h, k) {
         var sp = SPH[k], st = s.ob[k], left = M.obeliskLeft(s, k), need = D.OBELISK.NEED, html = '<div class="c3-dline">🗿 Обелиск «' + e(D.SPHERE_NAME[sp]) + '»: ';
@@ -718,7 +849,7 @@
             if (!queued) { queued = true; setTimeout(function() { queued = false; if (document.getElementById('c3Root')) renderCampaign3(); }, 0); }
             return r;
         };
-        document.addEventListener('keydown', function(ev) { if (ev.key === 'Escape') { if (battleEl) openBattle(null); else if (chronEl) chronicle(false); } });
+        document.addEventListener('keydown', function(ev) { if (ev.key === 'Escape') { if (battleEl) openBattle(null); else if (townEl) openTown(null); else if (chronEl) chronicle(false); } });
         // подписи 2.0 вне вкладки, не нужные в первый кадр (ранние — в c3-loader.js)
         var d = document, el;
         if ((el = d.getElementById('progressSlider'))) el.setAttribute('aria-label', 'Взято логов пороков');
@@ -765,6 +896,10 @@
             '</section>';
         root.innerHTML = html;
         if (!root.dataset.bound) { root.dataset.bound = '1'; root.addEventListener('click', onClick); root.addEventListener('toggle', function(ev) { var k = ev.target.dataset && ev.target.dataset.k; if (k && ev.target.classList.contains('c3-facs')) openK[k] = ev.target.open; }, true); }
+        if (townModal !== null && townEl) {
+            if (M.townOwned(s, townModal)) townEl.innerHTML = townModalHtml(s, townModal);
+            else openTown(null);
+        }
         chrome(s);
     };
 
@@ -822,17 +957,26 @@
             if (tr && tr.moved && tr.moved.length && fromN >= 0) walkHero(selH, [fromN].concat(tr.moved));
             return;
         }
-        if (act === 'hire') { NDC3.act.hire(selH, el.dataset.t, parseInt(el.dataset.k, 10) || 1); return; }
-        if (act === 'hire-all') { NDC3.act.hireAll(selH); return; }
+        if (act === 'hire') { var hr = NDC3.act.hire(selH, el.dataset.t, parseInt(el.dataset.k, 10) || 1); if (hr && hr.ok) townSfx('hire'); return; }
+        if (act === 'hire-all') { var ha = NDC3.act.hireAll(selH); if (ha && ha.ok) townSfx('hire'); return; }
+        if (act === 'town-open') { openTown(parseInt(el.dataset.town, 10)); return; }
+        if (act === 'town-close') { openTown(null); return; }
+        if (act === 'town-tree') { townTreeOpen = !townTreeOpen; renderCampaign3(); return; }
+        if (act === 'tv-slot') {
+            var stw = parseInt(el.dataset.town, 10), sid = el.dataset.slot;
+            if (tvSlotTown === stw && tvSlot === sid) { tvSlot = null; tvSlotTown = null; } else { tvSlotTown = stw; tvSlot = sid; }
+            renderCampaign3(); return;
+        }
+        if (act === 'tv-slot-close') { tvSlot = null; tvSlotTown = null; renderCampaign3(); return; }
         if (act === 'ord') { NDC3.act.order(parseInt(el.dataset.i, 10)); return; }
         if (act === 'ev') { NDC3.act.event(selH, el.dataset.c); return; }
         if (act === 'ev-later') { evSnooze = selN; renderCampaign3(); return; }
         if (act === 'ev-open') { evSnooze = null; renderCampaign3(); return; }
         if (act === 'dw') { NDC3.act.dwelling(selH, el.dataset.t); return; }
         if (act === 'hall') { NDC3.act.hall(selH); return; }
-        if (act === 'th') { NDC3.act.townHall(parseInt(el.dataset.town, 10)); return; }
-        if (act === 'hall-at') { NDC3.act.hallAt(parseInt(el.dataset.town, 10)); return; }
-        if (act === 'dw-at') { NDC3.act.dwellingAt(parseInt(el.dataset.town, 10), el.dataset.t); return; }
+        if (act === 'th') { var tw0 = parseInt(el.dataset.town, 10), r0 = NDC3.act.townHall(tw0); if (r0 && r0.ok) { markBuilt(tw0, 'th'); renderCampaign3(); } return; }
+        if (act === 'hall-at') { var tw1 = parseInt(el.dataset.town, 10), r1 = NDC3.act.hallAt(tw1); if (r1 && r1.ok) { markBuilt(tw1, 'hall'); renderCampaign3(); } return; }
+        if (act === 'dw-at') { var tw2 = parseInt(el.dataset.town, 10), tk = el.dataset.t, r2 = NDC3.act.dwellingAt(tw2, tk); if (r2 && r2.ok) { markBuilt(tw2, tk); renderCampaign3(); } return; }
         if (act === 'truce') { NDC3.act.truce(parseInt(el.dataset.f, 10), el.dataset.on === '1'); return; }
         if (act === 'fx') { NDC3.act.fortify(n); return; } // 3.5 Э2: ответ на план порока
         if (act === 'plans') { openK.fac = true; renderCampaign3(); var pd = document.querySelector('#c3Root details[data-k="fac"]'); if (pd && pd.scrollIntoView) pd.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
