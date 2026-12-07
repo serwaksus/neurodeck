@@ -188,6 +188,46 @@ test.describe('service worker (S1/S12)', () => {
     await contextOffline(page, false);
   });
 
+  test('S12b (аудит 2026-12-07 P1): сбой загрузки app.js не активирует новый SW и сохраняет рабочий старый кэш', async ({ page }) => {
+    await page.goto('/');
+    const firstGen = await waitForShellCache(page);
+    expect(firstGen.length).toBe(1);
+    const currentVersion = firstGen[0];
+
+    const swSource = await fs.promises.readFile(path.join(REPO_ROOT, 'sw.js'), 'utf8');
+    const nextVersion = currentVersion + SW_NEXT_SUFFIX;
+    const brokenSource = swSource
+      .split(`'${currentVersion}'`).join(`'${nextVersion}'`)
+      .replace(/'js\/app\.js\?v=\d+'/, "'js/app-missing-404.js'");
+    expect(brokenSource).not.toBe(swSource);
+    const probePath = path.join(REPO_ROOT, 'sw-update-probe.js');
+    await fs.promises.writeFile(probePath, brokenSource);
+
+    // Регистрируем битый SW (несуществующий app.js → 404 при precache) — install обязан упасть,
+    // рабочий старый кэш не удаляется, а офлайн-перезагрузка остаётся живой
+    const regState = await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.register('sw-update-probe.js');
+      const w = reg.installing || reg.waiting || reg.active;
+      if (!w) return 'none';
+      if (w.state === 'redundant' || w.state === 'activated') return w.state;
+      return new Promise((resolve) => {
+        w.addEventListener('statechange', () => {
+          if (w.state === 'redundant' || w.state === 'activated') resolve(w.state);
+        });
+        setTimeout(() => resolve(w.state), 10000);
+      });
+    });
+    expect(regState, 'SW с нескачавшимся app.js обязан откатиться в redundant').toBe('redundant');
+    const gensAfter = await page.evaluate(() => caches.keys());
+    expect(gensAfter, 'старый рабочий кэш цел, битый новый удалён').toEqual([currentVersion]);
+
+    await contextOffline(page, true);
+    await page.reload({ waitUntil: 'commit' });
+    await page.waitForSelector('.app-wrap', { timeout: BOOT_GATE_MS });
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: BOOT_GATE_MS });
+    await contextOffline(page, false);
+  });
+
   test.afterEach(async () => {
     // стенд-файл симуляции деплоя не должен переживать тест
     await fs.promises.rm(path.join(REPO_ROOT, 'sw-update-probe.js'), { force: true });

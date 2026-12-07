@@ -793,7 +793,7 @@ card.streak = (card.streak || 0) + 1;
 card.lastCompletedAt = Date.now();
 HERO.dailyCompletions++;
 bossProgressTick(); // Г2-1: фазы боссов (cards/streak)
-if (window.NDC3 && NDC3.enabled()) NDC3.onDeed({ kind: 'habit', stat: card.stat, rank: card.rank }); // кампания 3.0: ОД только из дел (флаг nd_c3)
+ndC3Pend('onDeed', { kind: 'habit', stat: card.stat, rank: card.rank }); // кампания 3.0: ОД только из дел (флаг nd_c3); до загрузки модулей буферизуется в __ndC3Early
 HERO.dailyUniqueStats = HERO.dailyUniqueStats || {};
 HERO.dailyUniqueStats[card.stat] = true;
 HERO.dayStatCounts = HERO.dayStatCounts || {}; // Г2-4: счётчик статов дня для комбо
@@ -832,7 +832,7 @@ showToast('👑 МАКСИМУМ!', card.name + ' достигла SSS', 'crit')
 spiritSay('«Легенда... Твоя дисциплина несокрушима.»');
 }
 }
-if (rankUpHappened && window.NDC3 && NDC3.enabled()) NDC3.onCardRankUp(card.stat); // кампания 3.0: ранг-ап карточки ослабляет логово фракции её сферы (§3 «как ослабить»; действие пользователя — буфера не нужно)
+if (rankUpHappened) ndC3Pend('onCardRankUp', card.stat); // кампания 3.0: ранг-ап карточки ослабляет логово фракции её сферы (§3 «как ослабить»)
 goldGain(dayMult, 'card');
 checkCombos(finalXp); // Г2-4: комбо статов дня — после счётчика и награды карты, до тостов
 dqProgress('cards');
@@ -906,7 +906,7 @@ var oathBreak = bloodOath && bloodOath.status === 'active' && bloodOath.cardId =
  sfxFail(); haptic('error');
  HERO.dailySkips++;
  if (!ndC3On()) siege.wkHonest = (siege.wkHonest || 0) + 1; // Ф0.1: честный пропуск весит половину молчаливого (см. wkSkipWrath)
- if (window.NDC3 && NDC3.enabled()) NDC3.onHonestSkip(card.stat); // кампания 3.0: 0.5 тени фракции сферы дела
+ ndC3Pend('onHonestSkip', card.stat); // кампания 3.0: 0.5 тени фракции сферы дела
  if ((HERO.streakShields || 0) > 0) {
 showToast('🛡 Стрик сохранён щитом!', 'Осталось щитов: ' + HERO.streakShields, 'save');
 } else {
@@ -933,7 +933,7 @@ card.streak = undo.streak;
 card.lastFailDay = null;
 HERO.dailySkips = Math.max(0, (HERO.dailySkips || 0) - 1);
 if (!ndC3On()) siege.wkHonest = Math.max(0, (siege.wkHonest || 0) - 1);
-if (window.NDC3 && NDC3.enabled()) NDC3.onUndoSkip(card.stat); // кампания 3.0: отменённый честный пропуск не даёт тень фракции
+ndC3Pend('onUndoSkip', card.stat); // кампания 3.0: отменённый честный пропуск не даёт тень фракции
 HERO.streakShields = undo.shields;
 showToast('↩ Отменено', '«' + card.name + '» — стрик восстановлен, пошлина −1 💰', 'save');
 renderCards(); updateHeroUI(); renderDashboard(); saveGameState();
@@ -4686,7 +4686,7 @@ if (t.name.indexOf('🔥 Восстание:') === 0) {
   if (!_ok && !ndC3On()) { showToast('🔥 Мятеж ещё бушует', 'Восстанови ≥2 постройки в мятежной провинции — тогда штраф снимут.', 'blood'); sfxError(); return; }
 }
 t.status = 'done'; t.doneAt = Date.now();
-if (window.NDC3 && NDC3.enabled() && t.name.indexOf('🔥 Восстание:') !== 0) NDC3.onDeed({ kind: 'task', sphere: t.sphere }); // кампания 3.0: ОД герою сферы задачи
+if (t.name.indexOf('🔥 Восстание:') !== 0) ndC3Pend('onDeed', { kind: 'task', sphere: t.sphere }); // кампания 3.0: ОД герою сферы задачи
 HERO.lastActiveDay = getMSKDayKey(); // #19: активность дня
 sfxGoalComplete(); haptic('success');
 burstParticles(window.innerWidth / 2, window.innerHeight / 2, 60, { color: '#fbbf24', speed: 10, decay: 0.01, size: 3, shape: 'star', gravity: 0.08 });
@@ -6387,7 +6387,9 @@ hirePool = { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 };
 dailyQuests = null; dailyEvent = null; throne = 0; lastDayReset = null; lastWeekReset = getThisMondayKey();
 xpHistory = []; bloodOath = null;
 season = STATE_GUARDS.sanitizeSeason({ num: 1, start: getMSKDayKey() }, getMSKDayKey());
-try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('neurodeck_ever_saved'); localStorage.removeItem('neurodeck_onboarding_done'); localStorage.removeItem('neurodeck_starter_done'); } catch(e) {}
+try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('neurodeck_ever_saved'); localStorage.removeItem('neurodeck_onboarding_done'); localStorage.removeItem('neurodeck_starter_done'); localStorage.removeItem('nd_c3_lastwk'); localStorage.removeItem('nd_c3_backup_v6'); localStorage.removeItem('nd_cloud_base'); } catch(e) {}
+window.__ndC3Raw = undefined; window.__ndC3Early = null;
+if (window.NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
 // location.reload() → свежая загрузка: saveGameState здесь НЕ вызывать,
 // иначе ever_saved=1 воскресает и старт-колода не вернётся (QA-lead O-10)
 try { var csR = getCloudStorage(); if (csR) csR.removeItem(CLOUD_META_KEY, function(){}); } catch(e) {}
@@ -6398,10 +6400,9 @@ location.reload();
 function newGameKeepCards() {
 dungeonConfirm('🔄 Новая игра', 'Сбросить весь прогресс?<br><b>Карточки сохранятся.</b><br><span style="color:var(--blood-bright)">Необратимо.</span>').then(function(ok) {
 if (!ok) return;
-HERO.level = 1; HERO.xp = 0; HERO.xpToNext = 50; HERO.totalXp = 0; HERO.gold = 30;
-HERO.name = 'Странник'; HERO.title = '«Тот, кто только начал путь»';
-HERO.consecutivePerfectDays = 0; HERO.dailyCompletions = 0; HERO.dailySkips = 0;
-HERO.lastSessionAt = Date.now(); HERO.dailyUniqueStats = {}; HERO.cardHistory = {}; HERO.lastWeeklyReport = null;
+var freshHero = STATE_GUARDS.sanitizeHero({ name: 'Странник', title: '«Тот, кто только начал путь»', gold: 30 });
+Object.keys(HERO).forEach(function(k) { if (!Object.prototype.hasOwnProperty.call(freshHero, k)) delete HERO[k]; });
+Object.keys(freshHero).forEach(function(k) { HERO[k] = freshHero[k]; });
 Object.keys(STATS).forEach(function(k) { STATS[k].value = 3; STATS[k].attributePoints = 0; });
 strongholds = null; ensureStrongholdState();
 army = { units: { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 }, week: 0 };
@@ -6409,9 +6410,13 @@ siege = { week: 1, lastResult: null, assaultDay: null, wkSkips: 0, wkTaskFails: 
 hirePool = { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 };
 TASKS = []; taskIdCounter = 1;
 dailyQuests = null; dailyEvent = null; throne = 0; lastDayReset = null; lastWeekReset = getThisMondayKey();
+TECHS = { owned: {}, lvl: {} }; TECH_PTS = 0; TECH_IDEA = null; TECH_ACTIVES = {};
 season = STATE_GUARDS.sanitizeSeason({ num: 1, start: getMSKDayKey() }, getMSKDayKey());
 xpHistory = []; bloodOath = null;
-try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); } catch(e) {}
+window.__ndC3Raw = undefined; window.__ndC3Early = null;
+try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('nd_c3_lastwk'); localStorage.removeItem('nd_cloud_base'); } catch(e) {}
+if (window.NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
+if (window.NDC3 && NDC3.enabled()) NDC3.ensure(); // аудит 2026-12-07 P1: «Новая игра» сбрасывает и Королевство (чистая карта, неделя 0, 40 💰, без старого наследия)
 localStorage.removeItem('neurodeck_onboarding_done');
 try { var csR = getCloudStorage(); if (csR) { csR.removeItem(CLOUD_META_KEY, function(){}); } } catch(e) {}
 saveGameState();

@@ -347,3 +347,100 @@ test('служебный режим ?c3=0: «Твердыни 2.0» работа
     await page.evaluate(() => goldGain(25, 'test'));
     expect(await page.evaluate(() => HERO.gold)).toBeGreaterThanOrEqual(g0 + 25); // золото 2.0 — в HERO.gold, потолка нет
 });
+
+// ---------- Аудит 2026-12-07: браузерные регрессии P0 и P1 ----------
+test('Аудит 2026-12-07 P0: отметка задачи после загрузки NDC3, но до NDC3.boot() сохраняет неделю 12 и 731 💰', async ({ page }) => {
+    let releaseCatalog;
+    const catHold = new Promise((r) => { releaseCatalog = r; });
+    await page.route('**/config/c3-events.v1.json', async (route) => {
+        await catHold;
+        await route.continue();
+    });
+    const c3Saved = M.newState(DAY(0));
+    c3Saved.wk = 12; c3Saved.res.g = 731;
+    c3Saved.own = c3Saved.own.slice(0, 1) + '1' + c3Saved.own.slice(2);
+    const s = seedSave(Object.assign({}, NO_ARMY, {
+        c3: c3Saved,
+        tasks: [{ id: 1, name: 'Ранняя задача', tier: 'normal', deadline: null, status: 'active', sphere: 'mind', createdAt: Date.now() - 1000, doneAt: null, ghostSince: null }],
+        taskIdCounter: 2,
+    }));
+    s.forged = CARDS();
+    await page.addInitScript(SEED_IN_PAGE, { save: JSON.stringify(s) });
+    await page.goto('/');
+    await page.waitForSelector('.app-wrap');
+    // Ждём ровно окно гонки: c3-runtime.js уже создал window.NDC3, но c3-events.v1.json удерживается → boot() ещё не вызывался
+    await page.waitForFunction(() => !!window.NDC3 && window.__ndC3Raw !== undefined, null, { timeout: 8000 });
+    await page.evaluate(() => { completeTask(1); });
+    const mid = await page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem('neurodeck_full_save') || 'null');
+        return { wk: saved && saved.c3 && saved.c3.wk, g: saved && saved.c3 && saved.c3.res && saved.c3.res.g, ap1: saved && saved.c3 && saved.c3.ap && saved.c3.ap[1] };
+    });
+    expect(mid.wk, 'неделя 12 не сбросилась в 0').toBe(12);
+    expect(mid.g, '731 золотой не сбросился в 40').toBe(731);
+    expect(mid.ap1, 'задача дала 2 ОД Разуму поверх сохранённой кампании').toBe(2);
+    releaseCatalog();
+    await page.waitForFunction(() => window.renderCampaign3 && NDC3.getState(), null, { timeout: 8000 });
+    await page.reload();
+    await page.waitForFunction(() => window.renderCampaign3 && NDC3.getState(), null, { timeout: 8000 });
+    const after = await c3(page);
+    expect(after.wk).toBe(12);
+    expect(after.res.g).toBe(731);
+});
+
+test('Аудит 2026-12-07 P1: после потери города в осаде (3 города) сохранение и перезагрузка не возвращают 4-й город', async ({ page }) => {
+    const c3Saved = M.newState(DAY(0));
+    c3Saved.own = M.facCode(0) + c3Saved.own.slice(1); // город Тела (узел 0) пал в осаде → осталось 3 города
+    c3Saved.gar[0] = D.C.FAC_TOWN_GAR;
+    await boot(page, { c3: c3Saved });
+    const before = await page.evaluate(() => ({ owned: NeuroDeckC3Model.townsOwned(NDC3.getState()), ch0: NDC3.getState().own.charAt(0) }));
+    expect(before.owned).toBe(3);
+    expect(before.ch0).toBe(M.facCode(0));
+    await page.evaluate(() => saveGameState());
+    await page.reload();
+    await page.waitForFunction(() => window.renderCampaign3 && NDC3.getState(), null, { timeout: 8000 });
+    const after = await page.evaluate(() => ({ owned: NeuroDeckC3Model.townsOwned(NDC3.getState()), ch0: NDC3.getState().own.charAt(0) }));
+    expect(after.owned, 'после перезагрузки по-прежнему 3 города').toBe(3);
+    expect(after.ch0, 'захваченный город остался у фракции').toBe(M.facCode(0));
+});
+
+test('Аудит 2026-12-07 P1: «Новая игра» сбрасывает и героя, и Королевство (неделя 0, 40 💰, чистая карта), карточки сохраняются', async ({ page }) => {
+    const c3Saved = M.newState(DAY(0));
+    c3Saved.wk = 12; c3Saved.res.g = 731; c3Saved.towns[0].hall = 3;
+    c3Saved.own = c3Saved.own.slice(0, 1) + '1' + c3Saved.own.slice(2);
+    await boot(page, {
+        c3: c3Saved,
+        hero: Object.assign(seedSave().hero, { level: 12, xp: 400, totalXp: 5000, ascension: 2, bosses: { defeated: [1, 2], activeNum: null, phase: 0 } }),
+        throne: 3,
+    });
+    const cardsBefore = await page.evaluate(() => FORGED.length);
+    await page.evaluate(() => newGameKeepCards());
+    await expect(page.locator('#confirmOverlay')).toHaveClass(/show/);
+    await page.click('#confirmYes');
+    await page.waitForTimeout(300);
+    const check = async () => page.evaluate(() => {
+        const st = NDC3.getState();
+        const saved = JSON.parse(localStorage.getItem('neurodeck_full_save') || 'null');
+        return {
+            heroLvl: HERO.level, cards: FORGED.length,
+            wk: st.wk, g: st.res.g, hall0: st.towns[0].hall, own1: st.own.charAt(1), lg: st.lg || null,
+            savedWk: saved && saved.c3 && saved.c3.wk, savedG: saved && saved.c3 && saved.c3.res && saved.c3.res.g,
+        };
+    });
+    const now = await check();
+    expect(now.heroLvl).toBe(1);
+    expect(now.cards).toBe(cardsBefore);
+    expect(now.wk, 'Королевство сброшено на неделю 0').toBe(0);
+    expect(now.g, 'казна сброшена к стартовым 40 💰').toBe(D.C.START_GOLD);
+    expect(now.hall0).toBe(0);
+    expect(now.own1).toBe('0');
+    expect(now.lg, 'старое наследие не перенеслось в новую игру').toBeNull();
+    expect(now.savedWk).toBe(0);
+    expect(now.savedG).toBe(D.C.START_GOLD);
+    // Проверка после перезагрузки: старое Королевство не воскресает
+    await page.reload();
+    await page.waitForFunction(() => window.renderCampaign3 && NDC3.getState(), null, { timeout: 8000 });
+    const reloaded = await check();
+    expect(reloaded.heroLvl).toBe(1);
+    expect(reloaded.wk).toBe(0);
+    expect(reloaded.g).toBe(D.C.START_GOLD);
+});

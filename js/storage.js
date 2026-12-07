@@ -401,9 +401,13 @@ function autoCloudSave(json, force, bypassConflictCheck) {
     var savedAt = 0;
     try { savedAt = JSON.parse(json).savedAt || 0; } catch(e) {}
     cs.getItem(CLOUD_META_KEY, function(err, metaStr) {
-        if ((!force || !bypassConflictCheck) && !err && metaStr) {
+        var prevMeta = null;
+        if (!err && metaStr) {
+            try { prevMeta = JSON.parse(metaStr); } catch(e) {}
+        }
+        if ((!force || !bypassConflictCheck) && prevMeta) {
             try {
-                var meta = JSON.parse(metaStr);
+                var meta = prevMeta;
                 var _div = (typeof ndCloudDiverged === 'function') && ndCloudDiverged(meta); // P0 1.2: облако менял не этот девайс — не затираем, спрашиваем
                 if (meta && (meta.t > savedAt + 10000 || _div)) {
                     if (_div && !window._cloudDialogOpen && typeof smartCloudSync === 'function' && Date.now() - (window._lastReconcileTry || 0) >= 20000) setTimeout(smartCloudSync, 0);
@@ -426,10 +430,10 @@ function autoCloudSave(json, force, bypassConflictCheck) {
             _pushInFlight = false;
             var pending = window._pendingCloudForce;
             if (pending) { window._pendingCloudForce = null; autoCloudSave(pending.json, true, pending.bypass); }
-        });
+        }, prevMeta);
     });
 }
-function pushCloudChunks(cs, json, onDone) {
+function pushCloudChunks(cs, json, onDone, prevMeta) {
     var settled = false;
     var pushOk = false;
     var t0 = Date.now();
@@ -440,7 +444,7 @@ function pushCloudChunks(cs, json, onDone) {
         settled = true;
         ndClosingGuard(false);
         clearTimeout(hangTimer);
-        if (!pushOk && typeof ndTel === 'function') ndTel('cloud_push_interrupted', { ms: Date.now() - t0 }); // meta не перезаписан — старое поколение живо
+        if (!pushOk && typeof ndTel === 'function') ndTel('cloud_push_interrupted', { ms: Date.now() - t0 }); // meta и чанки старого поколения не тронуты — предыдущая копия жива
         if (typeof onDone === 'function') onDone();
     }
     try {
@@ -449,10 +453,11 @@ function pushCloudChunks(cs, json, onDone) {
         var chunks = [];
         for (var i = 0; i < json.length; i += CLOUD_MAX_CHUNK) { chunks.push(json.slice(i, i + CLOUD_MAX_CHUNK));
         { if (chunks.length >= 200) { updateSyncBadge('offline'); if (typeof showToast === 'function') showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); settle(); return; } } }
-        // Envelope v2 («Trust»): чанки пишутся первыми, nd_meta — ПОСЛЕДНИМ как commit-pointer
-        // с отпечатком c, id поколения и размером. Обрыв прошлого пуша, поверх старых данных,
-        // больше не читается как валидный сейв — контрольная сумма его отсекает.
+        // Envelope v3 (аудит 2026-12-07 P1, copy-on-write): каждое поколение пишет в свой префикс nd_<saveId>_<i>,
+        // НЕ перезаписывая чанки старого сохранения; nd_meta коммитится ПОСЛЕДНИМ с полем p (префикс).
+        // При обрыве посреди записи старая облачная копия остаётся целиком нетронутой и открывается без ошибок.
         var saveId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        var chunkPrefix = CLOUD_DATA_PREFIX + saveId + '_';
         var checksum = (typeof ndSnapshotChecksum === 'function') ? ndSnapshotChecksum(json) : '';
         if (typeof ndTel === 'function') ndTel('cloud_push_started', { n: chunks.length, sz: json.length });
         var doneCount = 0;
@@ -466,16 +471,16 @@ function pushCloudChunks(cs, json, onDone) {
             settle();
         }
         chunks.forEach(function(chunk, idx) {
-            cs.setItem(CLOUD_DATA_PREFIX + idx, chunk, function(err) {
+            cs.setItem(chunkPrefix + idx, chunk, function(err) {
                 doneCount++;
                 if (err) { failChunk(err); return; }
                 if (!aborted && doneCount === chunks.length) {
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(null, saveId); // P0 1.2: meta мог записаться, а колбэк не дойти — id «в полёте» тоже наш
-                    cs.setItem(CLOUD_META_KEY, JSON.stringify({n: chunks.length, t: savedAt, c: checksum, id: saveId, sz: json.length}), function(err2) {
+                    cs.setItem(CLOUD_META_KEY, JSON.stringify({n: chunks.length, t: savedAt, c: checksum, id: saveId, sz: json.length, p: chunkPrefix}), function(err2) {
                         if (err2 || aborted) { updateSyncBadge('offline'); settle(); return; }
                         pushOk = true;
                         if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet({ id: saveId, t: savedAt });
-                        clearSurplusChunks(chunks.length);
+                        clearSurplusChunks(chunks.length, chunkPrefix, prevMeta);
                         updateSyncBadge('synced');
                         if (typeof ndTel === 'function') ndTel('cloud_push_ok', { n: chunks.length, ms: Date.now() - t0 });
                         settle();
@@ -841,9 +846,10 @@ function loadCloudChunks(meta, onDone, timeoutMs) {
         try { settle(null, JSON.parse(joined)); }
         catch(e) { settle(e, null); }
     }
+    var prefix = (meta && typeof meta.p === 'string' && /^nd_(?:[a-z0-9]+_)?$/.test(meta.p)) ? meta.p : CLOUD_DATA_PREFIX;
     for (var i = 0; i < meta.n; i++) {
         (function(idx) {
-            cs.getItem(CLOUD_DATA_PREFIX + idx, function(e2, val) {
+            cs.getItem(prefix + idx, function(e2, val) {
                 loaded++;
                 if (!e2 && typeof val === 'string') parts[idx] = val;
                 check();
@@ -851,12 +857,42 @@ function loadCloudChunks(meta, onDone, timeoutMs) {
         })(i);
     }
 }
-function clearSurplusChunks(n) {
+function clearSurplusChunks(n, activePrefix, prevMeta) {
     var cs = getCloudStorage();
     if (!cs || !(n > 0)) return;
+    var curPrefix = (typeof activePrefix === 'string' && /^nd_(?:[a-z0-9]+_)?$/.test(activePrefix)) ? activePrefix : CLOUD_DATA_PREFIX;
+    if (typeof cs.getKeys === 'function') {
+        try {
+            cs.getKeys(function(err, keys) {
+                if (err || !Array.isArray(keys)) return;
+                var keep = Object.create(null);
+                keep[CLOUD_META_KEY] = true;
+                for (var k = 0; k < n; k++) keep[curPrefix + k] = true;
+                var stale = keys.filter(function(key) {
+                    return typeof key === 'string' && key.indexOf(CLOUD_DATA_PREFIX) === 0 && !keep[key];
+                });
+                if (!stale.length) return;
+                if (typeof cs.removeItems === 'function') {
+                    try { cs.removeItems(stale, function() {}); } catch(e) {}
+                } else {
+                    stale.forEach(function(key) { try { cs.removeItem(key, function() {}); } catch(e) {} });
+                }
+            });
+            return;
+        } catch(e) {}
+    }
+    if (prevMeta && prevMeta.n > 0) {
+        var prevPrefix = (typeof prevMeta.p === 'string' && /^nd_(?:[a-z0-9]+_)?$/.test(prevMeta.p)) ? prevMeta.p : CLOUD_DATA_PREFIX;
+        if (prevPrefix !== curPrefix) {
+            for (var j = 0; j < prevMeta.n; j++) {
+                (function(key) { try { cs.removeItem(key, function() {}); } catch(e) {} })(prevPrefix + j);
+            }
+            return;
+        }
+    }
     for (var i = n; i < n + 64; i++) {
         (function(idx) {
-            try { cs.removeItem(CLOUD_DATA_PREFIX + idx, function() {}); } catch(e) {}
+            try { cs.removeItem(curPrefix + idx, function() {}); } catch(e) {}
         })(i);
     }
 }
@@ -916,8 +952,11 @@ if (el) el.textContent = '☁ Сохраняю...';
 var json = JSON.stringify(buildSyncData());
 var savedAt = Date.now();
 try { savedAt = JSON.parse(json).savedAt || savedAt; } catch(e) {}
-var checksum = (typeof ndSnapshotChecksum === 'function') ? ndSnapshotChecksum(json) : ''; // envelope v2, как в pushCloudChunks
+var checksum = (typeof ndSnapshotChecksum === 'function') ? ndSnapshotChecksum(json) : ''; // envelope v3 (copy-on-write), как в pushCloudChunks
 var saveId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+var chunkPrefix = CLOUD_DATA_PREFIX + saveId + '_';
+var prevMeta = null;
+try { if (typeof cs.getItem === 'function') cs.getItem(CLOUD_META_KEY, function(e, s) { if (!e && s) { try { prevMeta = JSON.parse(s); } catch(_) {} } }); } catch(e) {}
 var chunks = [];
 for (var i = 0; i < json.length; i += CLOUD_MAX_CHUNK) { chunks.push(json.slice(i, i + CLOUD_MAX_CHUNK));
         { if (chunks.length >= 200) { finished = true; ndClosingGuard(false); if (el) el.textContent = '⚠ Слишком много данных'; showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); return; } } }
@@ -932,12 +971,13 @@ showToast('⚠ Таймаут', 'Облако не ответило. Скача�
 var doneCount = 0;
 function saveMeta() {
     if (finished) return;  // belt-and-suspenders, никогда не nullаем ненулевой finished
-cs.setItem(CLOUD_META_KEY, JSON.stringify({n: chunks.length, t: savedAt, c: checksum, id: saveId, sz: json.length}), function(err) {
+if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(null, saveId);
+cs.setItem(CLOUD_META_KEY, JSON.stringify({n: chunks.length, t: savedAt, c: checksum, id: saveId, sz: json.length, p: chunkPrefix}), function(err) {
 if (finished) return;
 finished = true; ndClosingGuard(false);
 if (!err) {
 if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet({ id: saveId, t: savedAt });
-clearSurplusChunks(chunks.length);
+clearSurplusChunks(chunks.length, chunkPrefix, prevMeta);
 updateCloudStatus();
 ndSyncHaptic();
 showToast('☁ Сохранено в облако', 'Доступно на всех устройствах');
@@ -950,7 +990,7 @@ showToast('⚠ Ошибка', String(err), 'blood');
 });
 }
 chunks.forEach(function(chunk, idx) {
-cs.setItem(CLOUD_DATA_PREFIX + idx, chunk, function(err) {
+cs.setItem(chunkPrefix + idx, chunk, function(err) {
 if (finished) return;
 if (err) {
 finished = true; ndClosingGuard(false);
@@ -1218,7 +1258,7 @@ if (typeof data.lastDayReset === 'string') lastDayReset = RESET_DATE_RE.test(dat
 if (Array.isArray(data.strongholds)) strongholds = STATE_GUARDS.sanitizeStrongholds(data.strongholds, strongholdCatalog());
 if (data.army && typeof data.army === 'object') army = STATE_GUARDS.sanitizeArmy(data.army);
 if (data.siege) siege = STATE_GUARDS.sanitizeSiege(data.siege);
-if (data.c3 !== undefined) { if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.load === 'function') NDC3.load(data.c3); else window.__ndC3Raw = data.c3; } // кампания 3.0: необязательный ключ, схема v14 не меняется; модули грузятся лениво — до их загрузки сейв ждёт в window.__ndC3Raw
+if (data.c3 !== undefined) { window.__ndC3Raw = undefined; if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.load === 'function') NDC3.load(data.c3); else window.__ndC3Raw = data.c3; } // кампания 3.0: необязательный ключ, схема v14 не меняется; модули грузятся лениво — до их загрузки сейв ждёт в window.__ndC3Raw
 if (data.hirePool) hirePool = STATE_GUARDS.sanitizeHirePool(data.hirePool);
     if (typeof dailyQuests !== 'undefined' && data.dailyQuests && typeof data.dailyQuests === 'object') {
         var _dq = STATE_GUARDS.sanitizeDailyQuests(data.dailyQuests, (typeof DQ_POOL !== 'undefined') ? DQ_POOL : null); // P0: квесты по каталогу, не как есть
@@ -1272,8 +1312,10 @@ if (!ok) return;
 try {
     for (var i = localStorage.length - 1; i >= 0; i--) {
         var k = localStorage.key(i);
-        if (k && k.indexOf('neurodeck_') === 0) localStorage.removeItem(k);
+        if (k && (k.indexOf('neurodeck_') === 0 || k === 'nd_c3_lastwk' || k === 'nd_c3_backup_v6' || k === 'nd_cloud_base')) localStorage.removeItem(k);
     }
+    window.__ndC3Raw = undefined; window.__ndC3Early = null;
+    if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
 } catch(e) {}
 try { var csR = getCloudStorage(); if (csR) csR.removeItem(CLOUD_META_KEY, function() {}); } catch(e) {}
 try {

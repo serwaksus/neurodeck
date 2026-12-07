@@ -613,7 +613,8 @@
         delete s.ord; // 3.5 Э4: приказ дня сбрасывается на смене суток
         delete s.evp; // 3.5 Э4: невыполненное обещание события сгорает в полночь без штрафа
         for (var bti = 0; bti < 4; bti++) delete s.towns[bti].bd; // 3.5 Э6: 1 стройка в день на город
-        if (restArr(s).some(function(k) { return k < nextDay; })) s.rest = restArr(s).filter(function(k) { return k >= nextDay; }); // прошедшие дни вычищаются
+        var curWeek = DAY_RE.test(String(nextDay)) ? weekKey(String(nextDay)) : String(nextDay); // аудит 2026-12-07: прошедшие дни отдыха текущей недели храним до понедельника, чтобы лимит REST_PER_WEEK (2/нед) не обнулялся каждый день
+        if (restArr(s).some(function(k) { return k < curWeek; })) s.rest = restArr(s).filter(function(k) { return k >= curWeek; });
         if (Array.isArray(s.lib)) for (var ft = 0; ft < 4; ft++) { var fd = s.lib[ft]; if (fd && dayDiff(fd, nextDay) >= C.FREE_DAYS) s.lib[ft] = 0; } // «освобождение» истекло
         return { shadows: shadows };
     }

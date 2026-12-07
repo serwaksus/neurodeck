@@ -96,7 +96,7 @@ test('T5-M1: quota на full_save — backup/IDB/cloud записаны, тос�
     assert.ok(idb.latest && idb.latest.data, 'снапшот лежит в IndexedDB');
     // 3) облако получило данные: чанк + метаданные
     const setKeys = cs.log.filter((x) => x[0] === 'setItem').map((x) => x[1]);
-    assert.ok(setKeys.includes('nd_0'), 'облако: nd_0 записан, got: ' + setKeys.join(','));
+    assert.ok(setKeys.some((k) => /^nd_(?:[a-z0-9]+_)?0$/.test(k)), 'облако: чанк 0 записан, got: ' + setKeys.join(','));
     assert.ok(setKeys.includes('nd_meta'), 'облако: nd_meta записан');
     // 4) ошибка квоты НЕ проглочена молча — юзер предупреждён
     assert.ok(toasts.some((t) => t.kind === 'blood'), 'тост «Хранилище переполнено» показан');

@@ -263,9 +263,14 @@ test('1.2 «Взять облако»: прогресс из облака при
     await page.locator('#confirmYes').click();
     await expect.poll(async () => (await savedState(page)).hero.gold, { timeout: 5000 }).toBeGreaterThanOrEqual(99999);
     await page.waitForTimeout(1500); // после принятия штатное сохранение может запушить слитый сейв под новым id — база обязана за ним следовать
-    const after = await page.evaluate(() => ({
-        meta: JSON.parse(window.__cloud.store.nd_meta), nd0: window.__cloud.store.nd_0, base: JSON.parse(localStorage.getItem('nd_cloud_base') || 'null'),
-    }));
+    const after = await page.evaluate(() => {
+        const meta = JSON.parse(window.__cloud.store.nd_meta);
+        return {
+            meta,
+            nd0: window.__cloud.store[(meta.p || 'nd_') + '0'],
+            base: JSON.parse(localStorage.getItem('nd_cloud_base') || 'null'),
+        };
+    });
     expect(after.nd0).toContain('99999'); // чужой прогресс в облаке на месте
     expect(after.base).not.toBeNull();
     expect([after.base.id, after.base.pid]).toContain(after.meta.id); // база = то, что сейчас лежит в облаке (до фикса базы не было вовсе)

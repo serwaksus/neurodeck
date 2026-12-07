@@ -156,8 +156,8 @@ test('T1-H3: beforeunload exit-sync writes to cloud (setItem logged)', async ({ 
   const pageLog = await page.context().newPage();
   await pageLog.goto('/robots.txt');
   const writes = await pageLog.evaluate(() => JSON.parse(localStorage.getItem('__cs_writes') || '[]'));
-  // Фикс: savedAt=now в buildSyncData → конфликт-чек пропускает → nd_0 записан.
+  // Фикс: savedAt=now в buildSyncData → конфликт-чек пропускает → чанк 0 (copy-on-write) и nd_meta записаны.
   // До фикса: savedAt||0 → meta.t(вчера) > 0+10000 → return без записи → 0 setItem.
-  expect(writes.some(l => l === 'setItem nd_0')).toBe(true);
+  expect(writes.some(l => /^setItem nd_(?:[a-z0-9]+_)?0$/.test(l))).toBe(true);
   expect(writes.some(l => l === 'setItem nd_meta')).toBe(true);
 });

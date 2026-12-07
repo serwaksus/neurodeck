@@ -56,10 +56,20 @@ test('отдых: объявить на завтра через кнопку, з
         NDC3.onSilentMisses([1, 0, 0, 0]);
         NDC3.dayEnd(getMSKDayKey(Date.now() + 2 * 86400000));
     });
-    const out = await page.evaluate((tm) => { const s = JSON.parse(JSON.stringify(NDC3.getState())); return { sh: s.fac[0].sh, rest: s.rest }; }, tm);
+    const out = await page.evaluate((tm) => {
+        const s = JSON.parse(JSON.stringify(NDC3.getState()));
+        const curWk = NeuroDeckC3Model.weekKey(s.day);
+        const tmWk = NeuroDeckC3Model.weekKey(tm);
+        // продвигаемся до понедельника следующей недели — тогда прошлый отдых обязан вычиститься
+        const nextMon = new Date(Date.parse(curWk + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
+        NDC3.dayEnd(nextMon);
+        const restAfterMonday = (NDC3.getState().rest || []).slice();
+        return { sh: s.fac[0].sh, rest: s.rest || [], sameWeek: curWk === tmWk, restAfterMonday };
+    }, tm);
     expect(out.sh[out.sh.length - 2], 'обычный день: молчание дало тень').toBeGreaterThan(0);
     expect(out.sh[out.sh.length - 1], 'отдых-день: теней нет').toBe(0);
-    expect(out.rest, 'прошедший отдых вычищен').toEqual([]);
+    expect(out.rest, 'внутри текущей недели отдых остаётся в учёте лимита 2/нед').toEqual(out.sameWeek ? [tm] : []);
+    expect(out.restAfterMonday, 'на понедельник новой недели прошлый отдых вычищен').toEqual([]);
 });
 
 test('отдых: отмена возвращает день, слот недели освобождается', async ({ page }) => {

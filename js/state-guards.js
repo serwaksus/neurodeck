@@ -496,8 +496,14 @@
         var log = (Array.isArray(src.log) ? src.log : []).slice(-6).filter(function(e) { return e && typeof e === 'object'; }).map(function(e) {
             return { d: DATE.test(String(e.d)) ? e.d : src.day, t: safeString(e.t, '', 90) };
         });
-        var own = src.own; // города (индексы 0, 8, 16, 24) всегда игрока
-        [0, 8, 16, 24].forEach(function(c) { own = own.slice(0, c) + '1' + own.slice(c + 1); });
+        var own = src.own; // города (0, 8, 16, 24) могут пасть в осаде ('2'..'5') или стать свободными после гибели фракции ('0'), но не бывают цитаделью ('6'), и ≥ 1 город всегда остаётся у игрока (аудит 2026-12-07 P1)
+        var TOWNS = [0, 8, 16, 24], playerTowns = 0;
+        TOWNS.forEach(function(c) {
+            var ch = own.charAt(c);
+            if (ch === '6') { own = own.slice(0, c) + '1' + own.slice(c + 1); ch = '1'; }
+            if (ch === '1') playerTowns++;
+        });
+        if (playerTowns === 0) own = '1' + own.slice(1);
         var out = {
             v: 7, gd: int(src.gd, 0, 10, 0), bk: int(src.bk, 0, 11, 0), day: src.day, wk: int(src.wk, 0, 520, 0), idle: int(src.idle, 0, 100000, 0), bc: int(src.bc, 0, 10000000, 0), stk: arr(src.stk, 4, 0, 99, 0), dc: arr(src.dc, 4, 0, 99, 0), ob: arr(src.ob, 4, 0, 2, 0), obb: arr(src.obb, 4, 0, 99, 0), cyc: int(src.cyc, 0, 99, 0), mp: int(src.mp, 1, 999, 1),
             tasksToday: int(src.tasksToday, 0, 5, 0), deedsToday: int(src.deedsToday, 0, 1000, 0),

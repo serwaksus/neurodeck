@@ -63,6 +63,7 @@
             },
             saveLastWk: function(wk) { try { w.localStorage.setItem(LASTWK_KEY, JSON.stringify(wk)); } catch (e) {} },
             loadLastWk: function() { try { var s = w.localStorage.getItem(LASTWK_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
+            clearLastWk: function() { try { w.localStorage.removeItem(LASTWK_KEY); } catch (e) {} },
             quest: function(counter, n) { try { if (typeof dqProgress === 'function') dqProgress(counter, n); } catch (e) {} }, // задания дня: найм, стройка и штурм считаются из кампании
             signal: function(text) { if (typeof w.ndC3Signal === 'function') w.ndC3Signal(text); }, // строка «дело → ход» — UI дописывает её к отклику дела
             weekly: function() { try { if (typeof scheduleModal === 'function' && typeof w.showWeeklyReport === 'function') scheduleModal(w.showWeeklyReport, 2000); } catch (e) {} },
@@ -98,18 +99,81 @@
     function create(env) {
         var flag = null, state = null;
         var migrated = false;                 // в сейве лежала кампания старой версии (v6): карта начата заново
+        var stashedPending = false;           // сейв подхвачен из __ndC3Raw, но догонка суток/early ещё не выполнена
+        var unsavedFresh = false;             // чистая карта создана до boot() — boot() обязан её сохранить
+        var replayedEarly = false;            // ранние действия из __ndC3Early применены — boot() обязан сохранить
+        var needEventsOnCatalog = false;      // смена недели прошла до загрузки c3-events.v1.json — засеять события в boot()
+        var hydrating = false;                // защита от рекурсии hydrate ↔ dayEnd / хуки
         var tick = { asked: 0, added: 0 };    // золото текущего дела: запрошено / зачислено под потолком дня — для строки сигнала
         var lastWk = null;                    // 3.5 Э2: события последнего большого хода (итоги планов пороков в понедельничной сводке)
         function enabled() { if (flag === null) flag = !!env.getFlag(); return flag; }
+        function loadFromStash() {
+            if (!state && env.takeStash) {
+                var raw = env.takeStash();
+                if (raw && api.load(raw)) stashedPending = true;
+            }
+        }
+        // Аудит 2026-12-07 (P0): существующая кампания из __ndC3Raw обязана загружаться ДО обработки любого действия игрока,
+        // а не только в boot() — иначе ранний клик по делу создавал новую карту недели 0 поверх недели 12.
+        function hydrate(fromBoot) {
+            if (hydrating) return state;
+            hydrating = true;
+            try {
+                var hadState = !!state;
+                loadFromStash();
+                if (!enabled()) return null;
+                var early = env.takeEarly ? env.takeEarly() : null; // checkDailyReset и ранние действия до загрузки модулей
+                var fresh = !state; // кампании v7 в сейве нет: карта начинается сегодня (первый запуск или чистый старт Э1)
+                if (!state) {
+                    var lg = (typeof env.legacySource === 'function') ? M.legacyFromV14(env.legacySource()) : null;
+                    if (lg && !(lg.g || lg.a || lg.hall.some(Boolean) || lg.sk.some(Boolean) || lg.l.some(function(v) { return v > 1; }))) lg = null; // нечего переносить
+                    state = M.newState(env.dayKey(), lg);
+                    if (migrated || lg) state.nw = 1; // один раз показать карточку «Новая кампания» (игрок пришёл из 2.0 или из кампании v6)
+                    migrated = false;
+                    if (!fromBoot) unsavedFresh = true;
+                }
+                if (early && !fresh) {
+                    early.forEach(function(e) {
+                        if (e[0] === 'onSilentMisses' || e[0] === 'onTaskOverdue') api[e[0]](e[1]); // срывы вчера — не на свежую карту
+                    });
+                }
+                if (state && (fromBoot || stashedPending || (early && !fresh))) {
+                    stashedPending = false;
+                    var dr = api.dayEnd(env.dayKey());
+                    if (dr && dr.weekly && (!D.EVENTS || !D.EVENTS.length)) needEventsOnCatalog = true;
+                }
+                if (early) {
+                    early.forEach(function(e) {
+                        if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp') {
+                            if (typeof api[e[0]] === 'function') { api[e[0]](e[1]); replayedEarly = true; }
+                        }
+                    });
+                }
+                if (fromBoot) {
+                    if (needEventsOnCatalog && state && !state.done && !state.ev && D.EVENTS && D.EVENTS.length) {
+                        M.spawnEvents(state);
+                        needEventsOnCatalog = false;
+                        env.save();
+                    }
+                    if ((fresh && !hadState) || unsavedFresh || replayedEarly) {
+                        unsavedFresh = false;
+                        replayedEarly = false;
+                        env.save();
+                    }
+                }
+                if (!lastWk && env.loadLastWk && state) {
+                    var lw = env.loadLastWk();
+                    if (lw && lw.wk === state.wk && lw.mp === state.mp) lastWk = lw;
+                }
+                return state;
+            } finally {
+                hydrating = false;
+            }
+        }
         function ensure() {
             if (!enabled()) return null;
-            if (!state) {
-                var lg = (typeof env.legacySource === 'function') ? M.legacyFromV14(env.legacySource()) : null;
-                if (lg && !(lg.g || lg.a || lg.hall.some(Boolean) || lg.sk.some(Boolean) || lg.l.some(function(v) { return v > 1; }))) lg = null; // нечего переносить
-                state = M.newState(env.dayKey(), lg);
-                if (migrated || lg) state.nw = 1; // один раз показать карточку «Новая кампания» (игрок пришёл из 2.0 или из кампании v6)
-                migrated = false;
-            }
+            if (hydrating) return state;
+            if (!state || stashedPending) return hydrate(false);
             return state;
         }
         function addPend(target, by) {
@@ -118,33 +182,28 @@
         }
         var api = {
             enabled: enabled,
-            getState: function() { return state; },
+            getState: function() { loadFromStash(); return state; },
             ensure: ensure,
-            serialize: function() { return state || undefined; }, // нет состояния → ключа в сейве нет (флаг никогда не включали)
+            serialize: function() { loadFromStash(); return state || undefined; }, // нет состояния → ключа в сейве нет (флаг никогда не включали)
             load: function(raw) {
                 var s = env.sanitize(raw);
-                if (s) { state = M.ensurePlans(s); migrated = false; return true; } // 3.5 Э2: сейв без планов (Э1) получает их той же функцией — без сброса
+                if (s) { state = M.ensurePlans(s); migrated = false; stashedPending = false; return true; } // 3.5 Э2: сейв без планов (Э1) получает их той же функцией — без сброса
                 if (raw && typeof raw === 'object' && typeof raw.v === 'number' && raw.v < 7) { // 3.5 Э1: чистый старт — состояние v6 не переносится
                     if (env.backup) env.backup(raw);
-                    state = null; migrated = true; // новую карту (с бонусами наследия 2.0) создаст ensure()
+                    state = null; migrated = true; stashedPending = false; // новую карту (с бонусами наследия 2.0) создаст ensure()
                 }
                 return false;
             },
-            reset: function() { state = null; },
+            reset: function() {
+                state = null; migrated = false; stashedPending = false; unsavedFresh = false; replayedEarly = false; needEventsOnCatalog = false;
+                tick = { asked: 0, added: 0 }; lastWk = null;
+                if (env.takeStash) env.takeStash();
+                if (env.takeEarly) env.takeEarly();
+                if (env.clearLastWk) env.clearLastWk();
+            },
             // ленивая загрузка: модули подгружены после старта игры — подхватить отложенный сейв (storage.js кладёт его в window.__ndC3Raw) и закрыть сутки
             boot: function() {
-                if (!state && env.takeStash) { var raw = env.takeStash(); if (raw) api.load(raw); }
-                var early = env.takeEarly ? env.takeEarly() : null; // checkDailyReset идёт раньше загрузки модулей — его срывы лежат в буфере
-                var fresh = !state; // кампании v7 в сейве нет: карта начинается сегодня (первый запуск или чистый старт Э1)
-                if (enabled()) ensure(); // «Королевство» — основной режим: карта есть всегда
-                if (early && enabled() && !fresh) early.forEach(function(e) { if (e[0] === 'onSilentMisses' || e[0] === 'onTaskOverdue') api[e[0]](e[1]); }); // срывы вчера — не на свежую карту
-                if (enabled() && state) api.dayEnd(env.dayKey());
-                if (early && enabled()) early.forEach(function(e) { if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh)) api[e[0]](e[1]); }); // золото утра — после закрытия суток (gd уже обнулён)
-                if (fresh && enabled()) env.save();
-                if (!lastWk && env.loadLastWk && state) {
-                    var lw = env.loadLastWk();
-                    if (lw && lw.wk === state.wk && lw.mp === state.mp) lastWk = lw;
-                }
+                hydrate(true);
                 env.render();
             },
 
