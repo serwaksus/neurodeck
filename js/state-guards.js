@@ -811,6 +811,11 @@
                 out.kcon = kc;
             }
         }
+        // 3.12: ленивые поля Биом карты (Карты 2+) и счётчик поверженных Немезид
+        var BIO_OK = { frost_march: 1, shattered: 1, iron_bastion: 1 };
+        if (out.mp >= 2 && typeof src.bio === 'string' && BIO_OK[src.bio]) out.bio = src.bio;
+        var nemk = int(src.nemk, 0, 999, 0);
+        if (nemk > 0) out.nemk = nemk;
         return out;
     }
 

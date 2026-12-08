@@ -599,5 +599,51 @@ const s40Bytes = JSON.stringify(t40p).length;
 gate('C42', pm.barrage && brOk && kcOk && t40p.ap.every((v) => v === 0) && s40Bytes <= 4096,
   '3.10 Помодоро-залп + Кровавый контракт + сейв 3.10 = ' + s40Bytes + ' Б (≤ 4096, 0 ОД)');
 
+// C43 (3.12): Кузница Реликвий (payReforge 30💰+3⚒, 0 ОД) и 3 сета экипировки строго в потолках RELIC_CAPS
+const t43 = M.newState('2026-10-05');
+t43.res.g = 60; t43.res.st = 5;
+const rfOk = M.payReforge(t43).ok && t43.res.g === 30 && t43.res.st === 2 && t43.ap.every((v) => v === 0);
+const rbSet = M.calcRelicBonuses({
+  weapon: { id: 'swordDiscipline', rank: 'A' }, shield: { id: 'shieldWill', rank: 'A' },
+  chest: { id: 'chestVirtue', rank: 'A' }, head: { id: 'crownArchon', rank: 'S' },
+  amulet: { id: 'amuletFocus', rank: 'S' }, cape: { id: 'capeShadows', rank: 'A' }, boots: { id: 'bootsWanderer', rank: 'B' }
+});
+const capsOk = rbSet.atk <= D.RELIC_CAPS.atk && rbSet.def <= D.RELIC_CAPS.def && rbSet.tactic <= D.RELIC_CAPS.tactic;
+gate('C43', rfOk && rbSet.sets.length === 3 && rbSet.siegeBonus === 0.15 && rbSet.upkeepCut === 0.15 && rbSet.moraleBonus === 6 && capsOk,
+  '3.12 Реликвии + Сеты: перековка 0 ОД, 3 сета активны (siege+15%, upkeep−15%, mor+6) в потолках RELIC_CAPS');
+
+// C44 (3.12): Гранд-штурм Цитадели (node=32) — 2 союзных подкрепления (Ф2 и Ф3) + 3 боевые фазы Владыки
+const t44 = M.newState('2026-10-05');
+t44.heroes[0].node = 7; t44.heroes[0].army = { t1: 12, t5: 3 };
+t44.heroes[1].node = 15; t44.heroes[1].army = { t1: 10, t5: 2 };
+t44.heroes[2].node = 23; t44.heroes[2].army = { t1: 10, t4: 2 };
+const rList = M.alliedReinforcements(t44, 0, D.LAIR);
+const btCit = B.createBattle(t44, 0, D.LAIR, null, []);
+B.startBattle(btCit);
+B.stepPhase(btCit, 'shieldwall');
+if (btCit.phase === 2) B.stepPhase(btCit, 'hold');
+if (btCit.phase === 3) B.stepPhase(btCit, 'secure');
+const hasCitPh = btCit.log.some((l) => l.indexOf('Стена Бездны') >= 0);
+gate('C44', rList.length === 2 && btCit.isCitadel && !!btCit.reinforce && !!btCit.reinforce2 && hasCitPh,
+  '3.12 Гранд-штурм Цитадели: 2 подкрепления (Ф2=' + (btCit.reinforce ? btCit.reinforce.name : '—') + ', Ф3=' + (btCit.reinforce2 ? btCit.reinforce2.name : '—') + ') + ауры Владыки');
+
+// C45 (3.12): Уникальные Биомы Карт 2–4 (frost_march / shattered / iron_bastion), детерминизм и 0 ОД
+const b1 = M.newState('2026-10-05'); b1.done = true;
+const b2 = M.newMap(b1); b2.done = true;
+const b3 = M.newMap(b2); b3.done = true;
+const b4 = M.newMap(b3);
+b2.wk = 4; // в frost_march wk 4 = Зима (обычно Осень)
+const bioChainOk = !b1.bio && b2.bio === 'frost_march' && M.currentSeason(b2).id === 'winter' &&
+  b3.bio === 'shattered' && Object.keys(b3.nem || {}).length === 2 &&
+  b4.bio === 'iron_bastion' && b4.gar[7] > b1.gar[7];
+gate('C45', bioChainOk && b2.ap.every((v) => v === 0) && b3.ap.every((v) => v === 0) && b4.ap.every((v) => v === 0),
+  '3.12 Биомы Карт 2–4: Карта 1 без биома, К2=' + b2.bio + ', К3=' + b3.bio + ' (2 Немезиды), К4=' + b4.bio + ' (0 ОД)');
+
+// C46 (3.12): Полный сейв 3.12 (с bio + nemk + все поля 3.10) ≤ 4096 Б
+t40p.mp = 3; t40p.bio = 'shattered'; t40p.nemk = 4;
+const s46Bytes = JSON.stringify(t40p).length;
+gate('C46', s46Bytes <= 4096,
+  '3.12 Полный сейв с биомом и счётчиком Немезид = ' + s46Bytes + ' Б (≤ 4096)');
+
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

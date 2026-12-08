@@ -231,6 +231,7 @@ case 'delete-card': deleteCard(parseInt(el.dataset.id)); break;
 case 'equip-item': equipItem(el.dataset.uid); break;
 case 'unequip-item': unequipItem(el.dataset.slot); break;
 case 'discard-item': discardItem(el.dataset.uid); break;
+case 'reforge-relics': reforgeRelics(el.dataset.rank); break;
 case 'toggle-goal-step': toggleGoalStep(parseInt(el.dataset.id), parseInt(el.dataset.step)); break;
 case 'delete-goal': deleteGoal(parseInt(el.dataset.id)); break;
 }
@@ -1278,6 +1279,47 @@ const cell = document.createElement('div');
 cell.className = 'bp-cell';
 grid.appendChild(cell);
 }
+// 3.12: Кузница реликвий (перековка 2×B→A или 3×A→S за 30 💰 + 3 ⚒, 0 ОД; видна только при достаточном числе в рюкзаке)
+var rfBox = document.getElementById('bpReforge');
+var rfBtns = ['C', 'B', 'A'].map(function(rk) {
+    var need = rk === 'A' ? 3 : 2;
+    var cnt = INVENTORY.backpack.filter(function(i) { return i.rank === rk; }).length;
+    if (cnt < need) return '';
+    var nxt = { C: 'B', B: 'A', A: 'S' }[rk];
+    return '<button type="button" class="c3-reforge-btn" data-action="reforge-relics" data-rank="' + rk + '">⚒ ' + need + '×' + rk + ' → ' + nxt + ' (30💰 3⚒)</button>';
+}).filter(Boolean);
+if (rfBtns.length && grid.parentNode) {
+    if (!rfBox) { rfBox = document.createElement('div'); rfBox.id = 'bpReforge'; rfBox.className = 'c3-reforge-bar'; grid.parentNode.insertBefore(rfBox, grid.nextSibling); }
+    rfBox.innerHTML = '<div class="c3-reforge-h">⚒ Кузница реликвий (0 ОД)</div><div class="c3-reforge-acts">' + rfBtns.join('') + '</div>';
+} else if (rfBox) rfBox.remove();
+}
+function reforgeRelics(rank) { // 3.12: перековка реликвий одного ранга → 1 реликвия следующего ранга (2×C/B или 3×A, 0 ОД)
+    var nextRank = { C: 'B', B: 'A', A: 'S' }[rank], need = rank === 'A' ? 3 : 2;
+    if (!nextRank) return;
+    var same = INVENTORY.backpack.filter(function(i) { return i.rank === rank; });
+    if (same.length < need) return;
+    if (ndC3On() && window.NDC3 && NDC3.act && typeof NDC3.act.payReforge === 'function') {
+        var pr = NDC3.act.payReforge();
+        if (!pr || !pr.ok) {
+            showToast('⚒ Не хватает ресурсов', pr && pr.reason === 'steel' ? 'Нужно 3 ⚒ стали Королевства' : 'Нужно 30 💰 золота Королевства', 'blood');
+            sfxError(); haptic('warning'); return;
+        }
+    }
+    var drop = {}; same.slice(0, need).forEach(function(it) { drop[it.uid] = true; });
+    INVENTORY.backpack = INVENTORY.backpack.filter(function(i) { return !drop[i.uid]; });
+    var owned = {};
+    INVENTORY.backpack.forEach(function(i) { owned[i.id] = true; });
+    Object.values(INVENTORY.equipped).forEach(function(i) { if (i) owned[i.id] = true; });
+    var pool = Object.values(ARTIFACTS).filter(function(a) { return a.rank === nextRank; });
+    var fresh = pool.filter(function(a) { return !owned[a.id]; });
+    var picked = (fresh.length ? fresh : pool)[0];
+    if (!picked) return;
+    var forged = Object.assign({}, picked, { uid: 'item_' + (++uidCounter) });
+    INVENTORY.backpack.push(forged);
+    selectedItemId = forged.uid;
+    sfxForge(); haptic('heavy');
+    showToast('⚒ Перековано → ' + nextRank, forged.icon + ' ' + forged.name, 'save');
+    renderBackpack(); renderSlots(); updateTotalBonuses(); renderItemPanel(forged, 'backpack'); saveGameState();
 }
 const tooltipEl = document.getElementById('tooltip');
 function showTooltip(e, item) {
@@ -1512,11 +1554,13 @@ if (ndC3On() && window.NDC3 && typeof NDC3.relicBonuses === 'function') {
         if (rb.shadow > 0) parts.push('🌑 Тени −' + pct(rb.shadow));
         if (rb.loot > 0) parts.push('🪙 Добыча +' + pct(rb.loot));
         if (rb.tactic > 0) parts.push('🎯 Тактика +' + pct(rb.tactic));
+        var setHtml = (Array.isArray(rb.sets) && rb.sets.length && window.NeuroDeckC3Data && NeuroDeckC3Data.RELIC_SETS)
+            ? '<div class="c3-setrow">' + rb.sets.map(function(sid) { var s = NeuroDeckC3Data.RELIC_SETS[sid]; return s ? '<span class="c3-setpill" title="' + esc(s.desc) + '">' + s.icon + ' ' + esc(s.name) + '</span>' : ''; }).join('') + '</div>' : '';
         html += '<div class="total-bonus-c3">' +
             '<div class="total-bonus-c3-head">🗺 В Королевстве <span>' + (rb.activeCount ? (rb.eqCount + ' рел. · ' + rb.bossCount + ' троф. · 0 ОД') : '0 ОД') + '</span></div>' +
             (parts.length ? '<div class="total-bonus-c3-list">' + parts.map(function(p) { return '<span class="total-bonus-c3-pill">' + p + '</span>'; }).join('') + '</div>'
                 : '<div class="total-bonus-c3-empty">Надень реликвию или победи Поверенного Тьмы — бонусы работают в Королевстве.</div>') +
-            '</div>';
+            setHtml + '</div>';
     }
 }
 container.innerHTML = html;
@@ -2530,6 +2574,7 @@ container.innerHTML =
 '<div class="st-kpi"><div class="st-kpi-label">Среднее XP/день</div><div class="st-kpi-val">' + avgDaily.toLocaleString() + '</div></div>' +
 '<div class="st-kpi"><div class="st-kpi-label">Выполнений</div><div class="st-kpi-val">' + totalCompletions + '</div></div>' +
 '</div>' +
+(ndC3On() && window.NDC3 && typeof NDC3.warChronicleHtml === 'function' ? NDC3.warChronicleHtml(FORGED) : '') +
 '<div class="st-panel">' +
 '<div class="st-panel-title">XP за последние 7 дней</div>' +
 stAreaChart(last7, maxXp) +

@@ -207,6 +207,28 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .card-war-tag.is-bad { border-color: var(--ac-threat); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); color: var(--blood-bright); }
 .card-war-tag.is-heal { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 16%, var(--s2)); color: var(--ac-success); }
 
+/* 3.12: Кузница Реликвий, Сеты, Военная Летопись в Дневнике и Биомы Карт 2–4 */
+.c3-biomebar { margin: 0 0 var(--sp-2); padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--ac-info); background: color-mix(in srgb, var(--ac-info) 12%, var(--s2)); font-size: var(--t-xs); color: var(--tx-1); line-height: 1.35; }
+.c3-biomebar b { color: var(--gold-bright); }
+.c3-map[data-biome="frost_march"] { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-info) 22%, var(--s1)), var(--s0) 74%); }
+.c3-map[data-biome="shattered"] { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--gold) 20%, var(--s1)), var(--s0) 74%); }
+.c3-map[data-biome="iron_bastion"] { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 20%, var(--s1)), var(--s0) 74%); }
+.c3-reforge-bar { margin-top: var(--sp-2); padding: 8px; border-radius: var(--r-md); border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, var(--s2)); display: grid; gap: 6px; }
+.c3-reforge-h { font-size: var(--t-xs); font-weight: bold; color: var(--gold-bright); }
+.c3-reforge-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.c3-reforge-btn { min-height: 44px; padding: 6px 10px; border-radius: var(--r-sm); border: 1px solid var(--gold-bright); background: var(--s3); color: var(--gold-bright); font: inherit; font-size: var(--t-xs); font-weight: bold; cursor: pointer; }
+.c3-reforge-btn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-setrow { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.c3-setpill { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid var(--gold-bright); background: color-mix(in srgb, var(--gold) 18%, var(--s2)); color: var(--gold-bright); font-size: var(--t-xs); font-weight: bold; }
+.c3-chron-panel { border-color: color-mix(in srgb, var(--gold) 45%, var(--hairline)); }
+.c3-chron-sub { font-size: var(--t-xs); color: var(--tx-2); margin-bottom: var(--sp-2); }
+.c3-chron-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: var(--sp-2); }
+.c3-chron-tile { padding: 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s1); display: grid; gap: 2px; }
+.c3-chron-tile span { font-size: var(--t-xs); color: var(--tx-2); }
+.c3-chron-tile b { font-size: var(--t-sm); color: var(--gold-bright); font-variant-numeric: tabular-nums; }
+.c3-chron-line { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.4; margin-top: 3px; }
+.c3-chron-line b { color: var(--tx-1); }
+
 @media (prefers-reduced-motion: reduce) {
     .c3tw-fx, .c3tw-field.is-clash, .c3tw-reg.is-hit { animation: none; }
     .c3tw-bop-p, .c3tw-bar-hp, .c3tw-bar-mor { transition: none; }

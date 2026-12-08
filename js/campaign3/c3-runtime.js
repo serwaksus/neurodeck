@@ -276,6 +276,48 @@
                 }
                 return null;
             },
+            warChronicleHtml: function(forgedCards) { // 3.12: Военная Летопись в «Дневнике» (0px на чистом старте до первых действий в Королевстве)
+                if (!state) return '';
+                var lairs = 5 - M.lairsLeft(state);
+                var started = (state.mp || 1) > 1 || (state.wk || 0) > 0 || (state.log && state.log.length > 0) || lairs > 0 || (state.nemk || 0) > 0 || (state.deedsToday || 0) > 0 || (state.hof && state.hof.length > 0);
+                if (!started) return '';
+                var escH = function(v) { return String(v).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+                var totalArmy = 0, totalVice = 0, specs = [], scars = [];
+                for (var i = 0; i < 4; i++) {
+                    totalArmy += M.armyPower(state, i);
+                    if (!state.fac[i].dead) totalVice += M.facPower(state, i);
+                    var sp = M.heroSpec ? M.heroSpec(state, i) : null;
+                    if (sp && D.HERO_SPECS && D.HERO_SPECS[D.SPHERES[i]] && D.HERO_SPECS[D.SPHERES[i]][sp]) {
+                        var sm = D.HERO_SPECS[D.SPHERES[i]][sp];
+                        specs.push(sm.icon + ' ' + escH(D.HERO_NAME[D.SPHERES[i]] + ': ' + sm.name));
+                    }
+                    var sc = M.heroScar ? M.heroScar(state, i) : null;
+                    if (sc && D.HERO_SCARS && D.HERO_SCARS[sc]) {
+                        scars.push(D.HERO_SCARS[sc].icon + ' ' + escH(D.HERO_SCARS[sc].name));
+                    }
+                }
+                var bio = M.biomeMeta ? M.biomeMeta(state) : null;
+                var se = M.currentSeason ? M.currentSeason(state) : null;
+                var topCards = Array.isArray(forgedCards)
+                    ? forgedCards.slice().filter(function(c) { return c && (c.totalCompletions || 0) > 0; }).sort(function(a, b) { return (b.totalCompletions || 0) - (a.totalCompletions || 0); }).slice(0, 3)
+                    : [];
+                var metaLine = 'Карта ' + (state.mp || 1) + (bio ? (' · ' + bio.icon + ' ' + escH(bio.name)) : '') + (se ? (' · ' + se.icon + ' ' + escH(se.name)) : '');
+                var extra = '';
+                if (specs.length) extra += '<div class="c3-chron-line"><b>Путь полководцев:</b> ' + specs.join(' · ') + '</div>';
+                if (scars.length) extra += '<div class="c3-chron-line"><b>Боевые шрамы:</b> ' + scars.join(' · ') + '</div>';
+                if (topCards.length) {
+                    extra += '<div class="c3-chron-line"><b>Опора войны:</b> ' + topCards.map(function(c) { return '«' + escH(c.name) + '» (' + c.totalCompletions + ')'; }).join(' · ') + '</div>';
+                }
+                return '<div class="st-panel c3-chron-panel">' +
+                    '<div class="st-panel-title">⚔ Военная Летопись Королевства</div>' +
+                    '<div class="c3-chron-sub">' + metaLine + '</div>' +
+                    '<div class="c3-chron-grid">' +
+                        '<div class="c3-chron-tile"><span>Логова</span><b>' + lairs + '/5</b></div>' +
+                        '<div class="c3-chron-tile"><span>Неделя</span><b>' + Math.min((state.wk || 0) + 1, D.C.SEASON_WEEKS) + '/' + D.C.SEASON_WEEKS + '</b></div>' +
+                        '<div class="c3-chron-tile"><span>4 Армии vs Пороки</span><b>' + totalArmy + ' / ' + totalVice + '</b></div>' +
+                        '<div class="c3-chron-tile"><span>Немезиды ☠</span><b>' + (state.nemk || 0) + '</b></div>' +
+                    '</div>' + extra + '</div>';
+            },
             onUndoSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i] = Math.max(0, state.pend.h[i] - 1); },
             onSilentMisses: function(by) { if (ensure()) addPend(state.pend.s, by); },
             onTaskOverdue: function(by) { if (ensure()) addPend(state.pend.o, by); },
@@ -535,6 +577,12 @@
                         var pTxt = r.promotions && r.promotions.length ? (' · ' + r.promotions.map(function(p) { return p.unitName + ' ' + p.stars; }).join(', ')) : '';
                         env.toast('🎖 Муштра завершена', '+' + r.xp + ' XP всем полкам' + pTxt, 'save');
                     }
+                    return r;
+                },
+                payReforge: function() {
+                    if (!ensure() || typeof M.payReforge !== 'function') return null;
+                    var r = M.payReforge(state);
+                    if (r && r.ok) { env.save(); env.render(); }
                     return r;
                 },
                 hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); if (r.ok && env.quest) env.quest('hire', n); env.save(); env.render(); return r; },

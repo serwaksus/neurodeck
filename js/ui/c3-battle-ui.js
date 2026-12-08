@@ -213,7 +213,9 @@
         else if (out.maneuverUsed) factors.push('↪ Переброска полка в Ф2');
         if (out.usedSupply && D.WAR_SUPPLIES && D.WAR_SUPPLIES[out.usedSupply]) factors.push(D.WAR_SUPPLIES[out.usedSupply].icon + ' ' + D.WAR_SUPPLIES[out.usedSupply].name);
         if (out.abilityUsed && bt.ability) factors.push(bt.ability.icon + ' ' + bt.ability.name);
-        if (out.reinforceArrived && bt.reinforce) factors.push('📯 Подкрепление: ' + bt.reinforce.name);
+        if (out.reinforceArrived && bt.reinforce) factors.push('📯 Подкрепление Ф2: ' + bt.reinforce.name);
+        if (out.reinforce2Arrived && bt.reinforce2) factors.push('📯 2-е подкрепление Ф3: ' + bt.reinforce2.name);
+        if (bt.isCitadel) factors.push('👑 Гранд-штурм Цитадели (3 фазы Владыки)');
         if (bt.inDebt > 0) factors.push('💸 Долг (−15 духа)');
         if (bt.starving && out.usedSupply !== 'train') factors.push('🍞 Голод (−10 духа)');
         var breakHtml = '<details class="c3tw-break"><summary>📊 Разбор боя (' + factors.length + ')</summary><ul class="c3tw-break-list">' +
@@ -276,6 +278,11 @@
         var oathBadge = bt.oathBroken ? ' · <span class="c3-bad">💔 Присяга −20 духа</span>' : '';
         var ugBadges = chevronsHtml(bt.upgrades);
         var reinfHtml = bt.reinforce ? ('<div class="c3tw-reinf' + (bt.reinforce.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce.arrived ? ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> уже в бою!') : ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> прибудет в Фазе 2 (+' + bt.reinforce.power + ' силы)')) + '</div>') : '';
+        if (bt.reinforce2) {
+            reinfHtml += '<div class="c3tw-reinf' + (bt.reinforce2.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce2.arrived ? ('2-е подкрепление: <b>' + e(bt.reinforce2.name) + '</b> уже в бою!') : ('2-е подкрепление: <b>' + e(bt.reinforce2.name) + '</b> прибудет в Фазе 3 (+' + bt.reinforce2.power + ' силы)')) + '</div>';
+        }
+        var citPh = (bt.isCitadel && B.CITADEL_PHASES && bt.phase < 4) ? B.CITADEL_PHASES[Math.max(1, bt.phase)] : null;
+        var citHtml = citPh ? ('<div class="c3tw-bossab">👑 Гранд-штурм Цитадели · Фаза ' + Math.max(1, bt.phase) + '/3: ' + citPh.icon + ' <b>' + e(citPh.name) + '</b> — ' + e(citPh.desc) + '</div>') : '';
         var nemHtml = bt.nemesis ? ('<div class="c3tw-bossab">☠ <b>' + e(bt.nemesis.name) + '</b> (ур. ' + bt.nemesis.lvl + ') · ' + bt.nemesis.mutMeta.icon + ' ' + e(bt.nemesis.mutMeta.name) + ' (' + e(bt.nemesis.mutMeta.desc) + ')' + (bt.nemesisExposed ? ' · <span class="c3-ok">👁 Уязвим −20%</span>' : '') + '</div>') : '';
         var bossAbHtml = (bt.bossAbility && !bt.bossAbilityUsed && bt.phase <= 2) ? ('<div class="c3tw-bossab">⚠ Фаза 2 · Командир врага: <b>' + bt.bossAbility.icon + ' ' + e(bt.bossAbility.name) + '</b> (' + e(bt.bossAbility.desc) + ')</div>') : '';
         var eOrdHtml = (bt.lastEnemyOrder && bt.phase > 1 && bt.phase < 4) ? ('<div class="c3tw-bossab">🩸 Приказ врага: <b>' + bt.lastEnemyOrder.icon + ' ' + e(bt.lastEnemyOrder.name) + '</b> — ' + e(bt.lastEnemyOrder.desc) + '</div>') : '';
@@ -294,6 +301,7 @@
             '</div>' +
             confHtml +
             reinfHtml +
+            citHtml +
             nemHtml +
             bossAbHtml +
             eOrdHtml +

@@ -271,6 +271,12 @@
         return { terrains: terrains, regs: en.regs, profileName: en.profileName, intent: en.intent };
     }
 
+    var CITADEL_PHASES = { // 3.12: Гранд-штурм Цитадели — смена боевой ауры Владыки Пороков в Фазах 1→2→3
+        1: { id: 'wall',    icon: '🛡', name: 'Стена Бездны',     desc: 'Враг +15% защиты в Фазе 1',               eDef: 1.15, eAtk: 1.00 },
+        2: { id: 'fury',    icon: '🔥', name: 'Ярость Бездны',    desc: 'Воля Бездны + враг +12% атаки в Фазе 2',  eDef: 1.00, eAtk: 1.12 },
+        3: { id: 'despair', icon: '💀', name: 'Отчаяние Владыки', desc: 'Враг +20% атаки, но −10% защиты в Фазе 3', eDef: 0.90, eAtk: 1.20 }
+    };
+
     function createBattle(s, h, nodeId, tactic, offerList, opts) {
         opts = opts || {};
         var isDefense = opts.mode === 'defense' && opts.defenseFac >= 0 && opts.defenseFac < 4;
@@ -283,7 +289,10 @@
         var traits = traitsOf(s, h);
         var season = seasonOf(s);
         var motivated = (typeof M.heroMotivated === 'function') ? M.heroMotivated(s, h) : false;
-        var reinfRaw = (typeof M.alliedReinforcement === 'function') ? M.alliedReinforcement(s, h, nodeId) : null;
+        var reinfList = (typeof M.alliedReinforcements === 'function')
+            ? M.alliedReinforcements(s, h, nodeId)
+            : ((typeof M.alliedReinforcement === 'function' && M.alliedReinforcement(s, h, nodeId)) ? [M.alliedReinforcement(s, h, nodeId)] : []);
+        var reinfRaw = reinfList[0] || null, reinf2Raw = reinfList[1] || null;
         var bossCount = Math.max(0, Math.floor(Number(opts.bossCount) || 0));
         var bannersUnlocked = (D.REGIMENT_BANNERS || []).filter(function(bn) { return bossCount >= bn.needBosses; });
 
@@ -332,7 +341,9 @@
         var nem = (!isDefense && typeof M.nemesisAt === 'function') ? M.nemesisAt(s, nodeId) : null;
         var nemExp = !!(nem && typeof M.nemesisExposed === 'function' && M.nemesisExposed(s, nodeId));
         var po = (typeof M.regimentOath === 'function') ? M.regimentOath(s) : null;
-        var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0);
+        var relMor = (typeof M.getRelics === 'function' && M.getRelics().moraleBonus) ? M.getRelics().moraleBonus : 0; // 3.12 Сет Полководца
+        var frostCampMor = (typeof M.activeBiome === 'function' && M.activeBiome(s) === 'frost_march' && hStance === 'camp') ? 20 : 0; // 3.12 Ледяной рубеж: Лагерь +20 духа
+        var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor;
         var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraMor);
         var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride);
         if (po && po.h === h) {
@@ -351,6 +362,7 @@
         var bossAb = bossAbKey ? ENEMY_BOSS_ABILITIES[bossAbKey] : null;
         return {
             mode: isDefense ? 'defense' : 'assault',
+            isCitadel: !isDefense && nodeId === D.LAIR,
             playerWalls: !!isWallDef,
             starving: starving,
             wound: wound,
@@ -386,6 +398,7 @@
             lastEnemyOrder: null,
             trappedFlank: -1,
             reinforce: reinfRaw ? Object.assign({}, reinfRaw, { arrived: false, flank: -1 }) : null,
+            reinforce2: reinf2Raw ? Object.assign({}, reinf2Raw, { arrived: false, flank: -1 }) : null,
             bannersUnlocked: bannersUnlocked,
             bannerPick: null,
             hasRam: hasRam,
@@ -725,6 +738,7 @@
             routCount: routCount,
             flankCount: bt.flankCount || 0,
             reinforceArrived: !!(bt.reinforce && bt.reinforce.arrived),
+            reinforce2Arrived: !!(bt.reinforce2 && bt.reinforce2.arrived),
             abilityUsed: !!bt.abilityUsed,
             usedSupply: bt.supplyPick || null,
             reserveDeployed: !!bt.reserveDeployed,
@@ -837,6 +851,27 @@
             events.push({ flank: bestF, kind: 'reinforce', side: 'p', text: '📯 Подкрепление!' });
             phLog.push('📯 Подкрепление! ' + rf.name + ' вывел «' + rf.unitName + '» ' + FLANKS[bestF].loc + ' (+' + rf.power + ' силы)!');
         }
+        // 3.12 Гранд-штурм Цитадели: второе союзное подкрепление в Фазе 3!
+        if (ph === 3 && bt.reinforce2 && !bt.reinforce2.arrived) {
+            var rf2 = bt.reinforce2, bestF2 = 1, worstRatio2 = Infinity;
+            for (var rfF2 = 0; rfF2 < 3; rfF2++) {
+                var pSum2 = activeOn(bt.pRegs, rfF2).reduce(function(a, r) { return a + r.hp; }, 0);
+                var eSum2 = activeOn(bt.eRegs, rfF2).reduce(function(a, r) { return a + r.hp; }, 0);
+                if (eSum2 <= 0) continue;
+                var rat2 = pSum2 / eSum2;
+                if (rat2 < worstRatio2) { worstRatio2 = rat2; bestF2 = rfF2; }
+            }
+            var rMor2 = clamp(roleInfo(rf2.role).morale + 18 + ((rf2.vet && rf2.vet.morale) || 0), 40, 100);
+            bt.pRegs.push({
+                id: 'pr1', side: 'p', tier: rf2.tier, role: rf2.role, name: rf2.unitName + ' (' + rf2.name + ')', icon: rf2.icon,
+                count: 1, maxHp: rf2.power, hp: rf2.power, maxMorale: 100, morale: rMor2, baseMorale: rMor2, routed: false, flank: bestF2,
+                isReinforce: true, banner: null,
+                vetRank: (rf2.vet && rf2.vet.rank) || 0, vetStars: (rf2.vet && rf2.vet.stars) || '', vetName: (rf2.vet && rf2.vet.name) || '', vetXp: (rf2.vet && rf2.vet.xp) || 0, vetDef: (rf2.vet && rf2.vet.def) || 0
+            });
+            rf2.arrived = true; rf2.flank = bestF2;
+            events.push({ flank: bestF2, kind: 'reinforce', side: 'p', text: '📯 2-е подкрепление!' });
+            phLog.push('📯 Гранд-штурм! ' + rf2.name + ' ударил на помощь ' + FLANKS[bestF2].loc + ' (+' + rf2.power + ' силы)!');
+        }
 
         // 0b. 3.8 Хардкор + 3.9 Контрразведка: Способность командира Оплота / Цитадели в Фазе 2 + Адаптивный приказ ИИ врага
         var bossPAtkPen = 1, bossPFlankDef = [1, 1, 1];
@@ -910,6 +945,14 @@
         else if (eOrd.id === 'e_frenzy') { eAtk = [1.28, 1.28, 1.28]; eMorHit = [1.30, 1.30, 1.30]; eDef = [0.90, 0.90, 0.90]; }
         else if (eOrd.id === 'e_iron') { eDef = [1.35, 1.35, 1.35]; bt.eRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + 12, 0, 100); }); }
         phLog.push('🩸 Враг: ' + eOrd.icon + ' «' + eOrd.name + '» (' + eOrd.desc + ').');
+        // 3.12 Гранд-штурм Цитадели: смена боевой фазы Владыки Пороков (Ф1 Стена → Ф2 Ярость → Ф3 Отчаяние)
+        if (bt.isCitadel && CITADEL_PHASES[ph]) {
+            var cp = CITADEL_PHASES[ph];
+            eAtk = eAtk.map(function(v) { return v * cp.eAtk; });
+            eDef = eDef.map(function(v) { return v * cp.eDef; });
+            events.push({ flank: 1, kind: 'boss', side: 'e', text: cp.icon + ' ' + cp.name });
+            phLog.push('👑 Владыка Цитадели · Фаза ' + ph + ': ' + cp.icon + ' «' + cp.name + '» (' + cp.desc + ').');
+        }
 
         // 1. Ауры элиты и боевой клич
         if (orderId === 'rally') {
@@ -1169,6 +1212,7 @@
         ORDERS: ORDERS,
         ENEMY_ORDERS: ENEMY_ORDERS,
         ENEMY_BOSS_ABILITIES: ENEMY_BOSS_ABILITIES,
+        CITADEL_PHASES: CITADEL_PHASES,
         ENEMY_PROFILES: ENEMY_PROFILES,
         counterMult: counterMult,
         roleInfo: roleInfo,
