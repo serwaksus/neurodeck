@@ -220,6 +220,7 @@
         if (bt.mode === 'ghost') factors.push('👤 Дуэль Чести с Призраком Прошлого Себя (0 потерь)');
         if (bt.inDebt > 0) factors.push('💸 Долг (−15 духа)');
         if (bt.starving && out.usedSupply !== 'train') factors.push('🍞 Голод (−10 духа)');
+        if (bt.aiPlan && bt.aiPlan.reason) factors.push('🧠 Замысел ИИ-врага: ' + e(bt.aiPlan.reason));
         var breakHtml = '<details class="c3tw-break"><summary>📊 Разбор боя (' + factors.length + ')</summary><ul class="c3tw-break-list">' +
             factors.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>';
 
@@ -310,6 +311,7 @@
             eOrdHtml +
             '<div class="c3tw-phase"><b>' + e(ph.title) + '</b><span>' + e(pickedReg ? 'Выбери фланг ↪ куда перенести полк' : ph.sub) + '</span></div>' +
             (isDeploy ? '<div class="c3tw-intent">👁 Разведка: ' + e(bt.enemyIntent) + '</div>' : '') +
+            (bt.aiPlan && bt.aiPlan.taunt && bt.phase < 4 ? '<div class="c3tw-ai-taunt"><b>🧠 ' + e(bt.nemesis ? bt.nemesis.name : bt.enemyProfile) + ':</b> «' + e(bt.aiPlan.taunt) + '»</div>' : '') +
             '<div class="c3tw-field' + (clashFx ? ' is-clash' : '') + '">' + bgImg + '<div class="c3tw-cols">' + cols + '</div></div>' +
             reserveBoxHtml() +
             logHtml +
@@ -324,6 +326,11 @@
         else commitRes = NDC3.act.engageManual(bt.hero, bt.node, bt.tactic, bt.outcome);
         sfx(bt.outcome.win ? 'win' : 'lose');
         tapHaptic(bt.outcome.win ? 'heavy' : 'light');
+        if (window.NDAI && typeof NDAI.triggerSpirit === 'function') {
+            var evK = bt.mode === 'ghost' ? (bt.outcome.win ? 'ghost_win' : 'battle_lose')
+                : (bt.isCitadel && bt.outcome.win ? 'citadel_victory' : (bt.nemesis && bt.outcome.win ? 'nemesis_slain' : (bt.outcome.win ? 'battle_win' : 'battle_lose')));
+            NDAI.triggerSpirit(evK, { node: (D.NODES[bt.node] && D.NODES[bt.node].name) || '', enemy: bt.enemyProfile, nemesis: bt.nemesis ? bt.nemesis.name : '', win: Boolean(bt.outcome.win), grade: bt.outcome.grade });
+        }
     }
 
     function triggerClash() {
@@ -472,6 +479,10 @@
         pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = onAuto || null;
         mountSheet();
         render();
+        if (window.NDAI && typeof NDAI.requestCommanderPlan === 'function') {
+            var curBt = bt;
+            NDAI.requestCommanderPlan(curBt, function() { if (bt === curBt && el) render(); });
+        }
         return true;
     }
 
@@ -485,6 +496,10 @@
         pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
         mountSheet();
         render();
+        if (window.NDAI && typeof NDAI.requestCommanderPlan === 'function') {
+            var curDef = bt;
+            NDAI.requestCommanderPlan(curDef, function() { if (bt === curDef && el) render(); });
+        }
         return true;
     }
 

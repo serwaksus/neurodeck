@@ -142,7 +142,7 @@ if (!el) return;
 var action = el.dataset.action;
 switch(action) {
 case 'switch-view': switchView(el.dataset.view); break;
-case 'open-sync-modal': openSyncModal(); break;
+case 'open-sync-modal': openSyncModal(); if (window.NDAI && typeof NDAI.syncSettingsUI === 'function') NDAI.syncSettingsUI(); break;
 case 'close-sync-modal': closeSyncModal(); break;
 case 'save-cloud': saveToCloud(); break;
 case 'load-cloud': loadFromCloud(); break;
@@ -198,6 +198,14 @@ c.classList.toggle('selected', c.dataset.stat === el.dataset.stat);
 break;
 case 'skip-edit-card': skipEditCard(); break;
 case 'save-edit-card': saveEditCard(); break;
+case 'ai-save-test':
+case 'ai-disable':
+case 'ai-forge-card':
+if (window.NDAI && typeof NDAI.handleAction === 'function') NDAI.handleAction(action, el);
+break;
+case 'ai-forge-edit':
+if (editingCardId && window.NDAI && typeof NDAI.openForgeModal === 'function') { var _afId = editingCardId; closeEditCard(); NDAI.openForgeModal(_afId); }
+break;
 case 'open-goal-modal': openGoalModal(); break;
 case 'close-goal-modal': closeGoalModal(); break;
 case 'select-goal-type': selectedGoalType = el.dataset.type; updateGoalTypeSelection(); break;
@@ -437,6 +445,7 @@ var _cardTools =
    '<div class="card-btn edit" data-action="edit-card" data-id="' + card.id + '" title="Редактировать" role="button" aria-label="Редактировать"><svg class="icn" aria-hidden="true"><use href="#i-edit"/></svg></div>' +
    '<div class="card-btn delete" data-action="delete-card" data-id="' + card.id + '" title="Удалить" role="button" aria-label="Удалить"><svg class="icn" aria-hidden="true"><use href="#i-trash"/></svg></div>' +
    '<div class="card-btn pomodoro" data-action="pomodoro-toggle" data-id="' + card.id + '" title="Помодоро 25 мин (+5 XP, +1 ресурс сферы, 1/день)" role="button" aria-label="Помодоро"><svg class="icn" aria-hidden="true"><use href="#i-timer"/></svg></div>' + // #65 + Ф13: помодоро в карточке
+   (window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') ? '<div class="card-btn" data-action="ai-forge-card" data-id="' + card.id + '" title="Разобрать срыв и перековать с ИИ" role="button" aria-label="ИИ-Кузня">🧠</div>' : '') +
    (card.rank === 'SSS' && (card.prestige || 0) < 3 ? '<div class="card-btn prestige" data-action="prestige-card" data-id="' + card.id + '" title="Переродить" role="button" aria-label="Переродить"><svg class="icn" aria-hidden="true"><use href="#i-star"/></svg></div>' : '');
 var _nameHtml = schedBadge
     ? '<div class="card-head"><div class="card-name">' + esc(card.name) + '</div>' + schedBadge + '</div>'
@@ -1110,6 +1119,8 @@ const streakInfo = getStreakBonusLabel(streakMult);
     var _evoSec = document.getElementById('editEvolutionSection');
     if (_evoSec) _evoSec.style.display = 'none';
     pendingEvolutionPath = null;
+    var _aiFBtn = document.getElementById('editCardAiForgeBtn');
+    if (_aiFBtn) _aiFBtn.hidden = !(window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge'));
     loadSchedulePicker('edit', card.schedule);
     document.getElementById('editCardModal').classList.add('show');
 }
@@ -4191,4 +4202,32 @@ setTimeout(() => {
 spiritSay('«Дорога ждёт, Владыка. Отбей своё золото у лени.»');
 burstParticles(window.innerWidth / 2, window.innerHeight / 2, 30, { color: '#d4a574', speed: 4, decay: 0.015, size: 2, shape: 'spark', gravity: 0.05 });
 }, 800);
+}
+if (window.NDAI && typeof NDAI.init === 'function') {
+    document.addEventListener('change', function(ev) {
+        if (ev.target && ev.target.dataset && ev.target.dataset.aiRole) NDAI.handleAction('ai-toggle-role', { dataset: { role: ev.target.dataset.aiRole }, checked: ev.target.checked });
+    });
+    NDAI.init({
+        getCards: function() { return FORGED; },
+        getHero: function() { return HERO; },
+        getDayKey: function() { return getMSKDayKey(); },
+        spiritSay: function(t) { spiritSay(t); },
+        toast: function(a, b, c) { showToast(a, b, c); },
+        rerender: function() { renderCards(); if (typeof renderCampaign3 === 'function') renderCampaign3(); renderStats(); },
+        applyReforge: function(cardId, proposal) {
+            var card = findCard(parseInt(cardId, 10));
+            if (!card || !proposal) return false;
+            var nm = validDisplayText(proposal.name, 40);
+            if (!nm) return false;
+            var st = STATS[card.stat] || STATS.str;
+            var dur = Math.max(3, Math.min(90, Math.round(Number(proposal.duration) || 10)));
+            var tod = ['утро', 'день', 'вечер', 'любое'].indexOf(proposal.timeOfDay) >= 0 ? proposal.timeOfDay : 'утро';
+            card.name = nm;
+            card.meta = st.icon + ' ' + dur + ' мин · ' + tod;
+            saveGameState();
+            renderCards(); renderDashboard();
+            showToast('⚒ Привычка перекована (ИИ)', '«' + esc(nm) + '» · ' + dur + ' мин · ' + tod, 'crit');
+            return true;
+        }
+    });
 }

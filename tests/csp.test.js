@@ -13,7 +13,7 @@ const root = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 const html = read('index.html');
 const jsFiles = ['app.js', 'storage.js', 'audio.js', 'perf.js', 'perf-compat.js', 'event-bus.js', 'telemetry.js', 'bosses-data.js',
-    'schedule.js', 'state-guards.js', 'art.js', path.join('campaign3', 'c3-data.js'), path.join('campaign3', 'c3-model.js'), path.join('campaign3', 'c3-runtime.js'), path.join('ui', 'campaign3.js')];
+    'schedule.js', 'state-guards.js', 'art.js', 'ai-oracle.js', path.join('campaign3', 'c3-data.js'), path.join('campaign3', 'c3-model.js'), path.join('campaign3', 'c3-runtime.js'), path.join('ui', 'campaign3.js')];
 const noComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
 
 const m = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
@@ -38,7 +38,8 @@ test('CSP: директивы — default-src self, без eval и без unsafe
     assert.ok(s.includes("'self'") && s.includes('https://telegram.org'), 'свои скрипты + SDK Telegram');
     assert.ok(!s.includes("'unsafe-inline'") && !s.includes("'unsafe-eval'") && !s.includes('*'), "script-src без 'unsafe-*' и без *");
     assert.ok(s.some(x => /^'sha256-[A-Za-z0-9+/]{43}='$/.test(x)), 'inline-скрипт регистрации SW разрешён по хэшу');
-    assert.deepEqual(policy['connect-src'], ["'self'"], 'приложение ходит только на свой origin (облако — через Telegram SDK, не fetch)');
+    assert.deepEqual(policy['connect-src'], ["'self'", 'https:'], 'приложение ходит только на свой origin или HTTPS (прокси ИИ владельца; без http: и *)');
+    assert.ok(!policy['connect-src'].includes('http:') && !policy['connect-src'].includes('*'), 'connect-src без http: и *');
     assert.ok(!(policy['img-src'] || []).includes('*') && !(policy['img-src'] || []).includes('http:'));
 });
 
