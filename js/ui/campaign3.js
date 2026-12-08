@@ -4,6 +4,7 @@
     var D = window.NeuroDeckC3Data, M = window.NeuroDeckC3Model;
     if (!D || !M) return;
     var selH = 0, selN = null, tacOpen = null, evSnooze = null, walkT = null;
+    var townTab = 'all', modalTownTab = 'army'; // 3.11: вкладки Штаба города (inline default='all', modal default='army')
     var openK = { fac: false, rest: false, log: false, note: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
     var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, townEl = null, townModal = null, tvSlot = null, tvSlotTown = null, townTreeOpen = false, justBuilt = null, justBuiltT = null, FCS = [];
     // Интерактивный город (HoMM3): координаты 8 слоёв [id, x%, yBottom%, width%] от дальних к ближним по панорамам town-base-*
@@ -98,6 +99,21 @@
             inner += '<span class="c3-mbadge" aria-hidden="true">🪙</span>';
             label += ' — полевой лагерь наёмников';
         }
+        if (vis && M.nemesisAt && M.nemesisAt(s, n.id)) {
+            var nemB = M.nemesisAt(s, n.id);
+            inner += '<span class="c3-nembadge" aria-hidden="true">☠</span>';
+            label += ' — Немезида «' + nemB.name + '»';
+        }
+        if (here.length) {
+            var wh = here.indexOf(selH) >= 0 ? selH : here[0];
+            var hwB = M.heroWound && M.heroWound(s, wh);
+            var hsB = M.heroSupply && M.heroSupply(s, wh) === 0;
+            if (hwB || hsB) {
+                inner += '<span class="c3-wbadge ' + (hwB ? 'is-wound' : 'is-starve') + '" aria-hidden="true">' + (hwB ? '🩸' : '🍞') + '</span>';
+                if (hwB) label += ' — ранен (' + hwB.name + ')';
+                if (hsB) label += ' — голод обоза';
+            }
+        }
         if (sieged) { inner += '<span class="c3-fbadge c3-sg" aria-hidden="true">' + s.sg[SPH.indexOf(n.sphere)] + '/' + D.C.SIEGE_WEEKS + '</span>'; label += ' — осада'; }
         var named = vis && (n.type === 'town' || n.type === 'lair' || here.length || selN === n.id || (n.type === 'bastion' && hostile));
         if (named) {
@@ -120,7 +136,18 @@
             cased += '<path d="' + d + '"/>';
             roads += '<path class="c3-road' + (va && vb ? '' : ' is-dim') + (own ? ' is-own' : '') + '" d="' + d + '"/>';
         });
-        out += '<g class="c3-roadbg">' + cased + '</g>' + roads + planMarks(s);
+        var trdLines = '';
+        if (Array.isArray(s.trd) && s.trd.length && D.TRADE_ROUTES && M.tradeConnected && M.shortestPath) {
+            D.TRADE_ROUTES.forEach(function(rt) {
+                if (s.trd.indexOf(rt.id) < 0 || !M.tradeConnected(s, rt.id)) return;
+                var fromN = D.TOWNS[rt.a], toN = D.TOWNS[rt.b];
+                var spT = M.shortestPath(fromN, toN, s);
+                if (!spT || !spT.path || !spT.path.length) return;
+                var tPts = [fromN].concat(spT.path).map(function(i) { return D.NODES[i].x + ',' + D.NODES[i].y; }).join(' ');
+                trdLines += '<polyline class="c3-trdline" data-rt="' + e(rt.id) + '" points="' + tPts + '"/>';
+            });
+        }
+        out += '<g class="c3-roadbg">' + cased + '</g>' + roads + trdLines + planMarks(s);
         if (selN !== null && visible(s, selN) && s.heroes[selH].node !== selN) {
             var rt = M.route(s, selH, selN);
             if (rt) {
@@ -257,41 +284,61 @@
         }).join('');
         return '<div class="c3-btree" role="group" aria-label="Постройки города">' + tiles + '</div>';
     }
-    function townHtml(s, h, t, here) { // 3.5 Э6 + HoMM3 интерактивный город: слои зданий на панораме, найм (при герое) и дерево из 8 построек
+    function townTabsHtml(cur, withAll, isModal) { // 3.11: 3-вкладочный штаб города (Войска / Арсенал / Власть)
+        var tabs = withAll
+            ? [['all', 'Все'], ['army', '⚔ Войска'], ['armory', '⚒ Арсенал'], ['power', '🏛 Власть']]
+            : [['army', '⚔ Войска'], ['armory', '⚒ Арсенал'], ['power', '🏛 Власть']];
+        var scope = isModal ? 'modal' : 'inline';
+        return '<div class="c3-ttabs" role="tablist" aria-label="Разделы штаба города">' + tabs.map(function(tb) {
+            var on = cur === tb[0];
+            return '<button type="button" class="c3-ttab' + (on ? ' is-on' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-c3="town-tab" data-scope="' + scope + '" data-tab="' + tb[0] + '">' + tb[1] + '</button>';
+        }).join('') + '</div>';
+    }
+    function townHtml(s, h, t, here) { // 3.5 Э6 + HoMM3 + 3.11 3-вкладочный штаб города
         var town = s.towns[t], lv = M.townHall(s, t), builtDay = M.townBuiltToday(s, t);
         var html = townStageHtml(s, h, t, here, false), acts = '';
         if (s.sg[t] > 0) html += '<div class="c3-dline c3-bad">🏰 Под осадой: доход золота и прирост города −' + Math.round((1 - D.C.SIEGE_TOLL) * 100) + '%</div>';
         html += '<div class="c3-dline">Доход: <b>' + M.townIncome(s, t) + ' 💰/д</b> · Ратуша ' + lv + '/3 (стены +' + (lv * D.C.TOWN_HALL_DEF) + ') · Стройка дня: ' + (builtDay ? '<span class="c3-ok">✓ 1/1</span>' : '<b>0/1</b>') + '</div>';
         var visU = D.UNIT_KEYS.filter(function(k) { return k === 't1' || town.dw[k] || (town.pool[k] || 0) > 0; });
         html += '<div class="c3-dline">Пул недели: ' + visU.map(function(k) { return '<span class="c3-upill" title="' + e(D.UNITS[k].name) + '">' + unitIcon(k) + ' ' + (town.pool[k] || 0) + '</span>'; }).join(' · ') + '</div>';
-        if (here) {
-            var ha = check(s, function(c) { return M.hireAll(c, h); });
-            acts += btn('⚔ Нанять всех' + (ha.ok ? ' (+' + ha.total + ', ' + ha.cost + '💰)' : ''), { primary: ha.ok, data: 'data-c3="hire-all"' }, ha.ok, 'Нет доступных существ для найма');
-            if (M.drillArmy && M.drillCost) {
-                var dr = check(s, function(c) { return M.drillArmy(c, h); }), dc = M.drillCost(s), drDone = M.drilledToday(s, h);
-                acts += btn(drDone ? '🎖 Муштра ✓' : ('🎖 Муштра (+' + D.C.VET_DRILL_XP + ' XP · ' + dc + '💰)'), { data: 'data-c3="drill"' }, dr.ok, drDone ? 'Муштра уже проведена сегодня' : (REASON[dr.reason] || 'Нужно ' + dc + ' 💰'));
+        html += townTabsHtml(townTab, true, false);
+        var showArmy = townTab === 'all' || townTab === 'army';
+        var showArmory = townTab === 'all' || townTab === 'armory';
+        var showPower = townTab === 'all' || townTab === 'power';
+        if (showArmy) {
+            if (here) {
+                var ha = check(s, function(c) { return M.hireAll(c, h); });
+                acts += btn('⚔ Нанять всех' + (ha.ok ? ' (+' + ha.total + ', ' + ha.cost + '💰)' : ''), { primary: ha.ok, data: 'data-c3="hire-all"' }, ha.ok, 'Нет доступных существ для найма');
+                if (M.drillArmy && M.drillCost) {
+                    var dr = check(s, function(c) { return M.drillArmy(c, h); }), dc = M.drillCost(s), drDone = M.drilledToday(s, h);
+                    acts += btn(drDone ? '🎖 Муштра ✓' : ('🎖 Муштра (+' + D.C.VET_DRILL_XP + ' XP · ' + dc + '💰)'), { data: 'data-c3="drill"' }, dr.ok, drDone ? 'Муштра уже проведена сегодня' : (REASON[dr.reason] || 'Нужно ' + dc + ' 💰'));
+                }
+                visU.forEach(function(k) {
+                    if (k !== 't1' && !town.dw[k]) return;
+                    var u = D.UNITS[k], n = k === 't1' ? Math.max(1, Math.min(5, town.pool.t1 || 0)) : 1;
+                    var r = check(s, function(c) { return M.hire(c, h, k, n); });
+                    var ct = costTxt(M.hireGold(s, k, n), M.resNeed(u, n, t));
+                    acts += btn(unitIcon(k) + ' +' + n + ' (' + ct + ')', { data: 'data-c3="hire" data-t="' + k + '" data-k="' + n + '"' }, r.ok, REASON[r.reason] || '');
+                });
+                html += '<div class="c3-acts">' + acts + '</div>';
+            } else {
+                html += '<div class="c3-dline c3-bmuted">🏗 Нажми на площадку в городе или в дереве ниже (1 стройка/день); для найма приведи героя.</div>';
             }
-            visU.forEach(function(k) {
-                if (k !== 't1' && !town.dw[k]) return;
-                var u = D.UNITS[k], n = k === 't1' ? Math.max(1, Math.min(5, town.pool.t1 || 0)) : 1;
-                var r = check(s, function(c) { return M.hire(c, h, k, n); });
-                var ct = costTxt(M.hireGold(s, k, n), M.resNeed(u, n, t));
-                acts += btn(unitIcon(k) + ' +' + n + ' (' + ct + ')', { data: 'data-c3="hire" data-t="' + k + '" data-k="' + n + '"' }, r.ok, REASON[r.reason] || '');
-            });
-            html += '<div class="c3-acts">' + acts + '</div>';
-        } else {
-            html += '<div class="c3-dline c3-bmuted">🏗 Нажми на площадку в городе или в дереве ниже (1 стройка/день); для найма приведи героя.</div>';
+            html += townGarrisonHtml(s, h, t, here);
+            html += regimentOathHtml(s, h, here);
         }
-        html += townGarrisonHtml(s, h, t, here);
-        html += supplyCraftHtml(s, h, here);
-        html += regimentOathHtml(s, h, here);
-        html += armoryHtml(s);
-        html += tradeRoutesHtml(s, t);
-        html += edictHtml(s, t);
-        html += bTreeHtml(s, t);
+        if (showArmory) {
+            html += supplyCraftHtml(s, h, here);
+            html += armoryHtml(s);
+        }
+        if (showPower) {
+            html += tradeRoutesHtml(s, t);
+            html += edictHtml(s, t);
+            html += bTreeHtml(s, t);
+        }
         return html;
     }
-    function townModalHtml(s, t) { // Полноэкранный HoMM3-экран города (#c3Town)
+    function townModalHtml(s, t) { // Полноэкранный HoMM3-экран города (#c3Town) с 3-вкладочным штабом (3.11)
         var sp = SPH[t], town = s.towns[t], h = selH, here = M.townAt(s, h) === t, lv = M.townHall(s, t), builtDay = M.townBuiltToday(s, t);
         var roster = D.UNIT_KEYS.map(function(k) {
             var u = D.UNITS[k], unlocked = k === 't1' || !!town.dw[k], pool = town.pool[k] || 0;
@@ -316,6 +363,14 @@
             if (rt && rt.steps.length) acts += btn('➜ Привести героя (' + rt.cost + ' ОД)', { primary: s.ap[h] >= 1, data: 'data-c3="go" data-n="' + D.TOWNS[t] + '"' }, s.ap[h] >= 1, 'Нет очков движения');
         }
         acts += '<button type="button" class="demo-btn" data-c3="town-tree">' + (townTreeOpen ? '▲ Скрыть список' : '🏗 Все постройки (' + builtCountOf(s, t) + '/8)') + '</button>';
+        var tabBody = '';
+        if (modalTownTab === 'army') {
+            tabBody = townGarrisonHtml(s, h, t, here) + regimentOathHtml(s, h, here);
+        } else if (modalTownTab === 'armory') {
+            tabBody = supplyCraftHtml(s, h, here) + armoryHtml(s);
+        } else {
+            tabBody = tradeRoutesHtml(s, t) + edictHtml(s, t);
+        }
         return '<div class="c3-sheet-card c3-towncard" role="document">' +
             '<div class="c3-townhead"><div><div class="c3-sheet-h">🏰 ' + e(D.HALL[sp].name) + ' <span class="c3-dtype">' + e(D.SPHERE_NAME[sp]) + '</span></div>' +
             '<div class="c3-dline">Доход <b>' + M.townIncome(s, t) + ' 💰/д</b> · Ратуша ' + lv + '/3 · Стройка дня: ' + (builtDay ? '<span class="c3-ok">✓ 1/1</span>' : '<b>0/1</b>') + (M.currentSeason ? (' · ' + M.currentSeason(s).icon + ' ' + e(M.currentSeason(s).name)) : '') + '</div></div>' +
@@ -323,12 +378,8 @@
             townStageHtml(s, h, t, here, true) +
             '<div class="c3-tvroster" role="group" aria-label="Гарнизон города (7 существ)">' + roster + '</div>' +
             '<div class="c3-acts">' + acts + '</div>' +
-            townGarrisonHtml(s, h, t, here) +
-            supplyCraftHtml(s, h, here) +
-            regimentOathHtml(s, h, here) +
-            armoryHtml(s) +
-            tradeRoutesHtml(s, t) +
-            edictHtml(s, t) +
+            townTabsHtml(modalTownTab, false, true) +
+            tabBody +
             (townTreeOpen ? bTreeHtml(s, t) : '') + '</div>';
     }
     function openTown(t) {
@@ -972,7 +1023,9 @@
     function battleSfx(win) {
         try {
             var A = window.NDAudio;
-            if (!A || typeof A.tone !== 'function') return;
+            if (!A) return;
+            if (typeof A.battleSfx === 'function') { A.battleSfx(win ? 'win' : 'lose'); return; }
+            if (typeof A.tone !== 'function') return;
             if (win) {
                 A.tone('siege', 220, 0.14, 'triangle', 0.14, 150);
                 setTimeout(function() { A.tone('reward', 440, 0.16, 'triangle', 0.14); }, 70);
@@ -1305,6 +1358,33 @@
         if (!s || (s.idle || 0) < D.C.COMEBACK_IDLE || s.deedsToday > 0) return '';
         return '<div class="c3-comeback" role="status">⚡ Возвращение: первое дело сегодня даст <b>×2 хода</b> · города <b>' + M.townsOwned(s) + '/4</b> целы</div>';
     }
+    function briefingHtml(s) { // 3.11: Умная утренняя сводка штаба (0px когда нет срочных угроз)
+        if (!s || s.done) return '';
+        var items = [];
+        for (var f = 0; f < 4; f++) {
+            var fc = FCS[f];
+            if (fc && fc.out === 'pass' && mineOf(s, fc) && fc.node >= 0) {
+                items.push('<li><span>🌑 <b>' + e(D.FACTIONS[f].name) + '</b> пробьёт «' + e(D.NODES[fc.node].name) + '»</span><button type="button" class="c3-brief-go" data-c3="pick" data-n="' + fc.node + '">К узлу</button></li>');
+            }
+        }
+        for (var i = 0; i < 4; i++) {
+            var w = M.heroWound ? M.heroWound(s, i) : null;
+            if (w) items.push('<li><span>🩸 <b>' + e(D.HERO_NAME[SPH[i]]) + '</b>: ' + e(w.name) + ' (' + w.d + 'д)</span></li>');
+            if (M.heroSupply && M.heroSupply(s, i) === 0) {
+                items.push('<li><span>🍞 <b>' + e(D.HERO_NAME[SPH[i]]) + '</b>: голод обоза (−10 духа)</span></li>');
+            }
+        }
+        var kc = M.bloodContract ? M.bloodContract(s) : null;
+        if (kc && !kc.fail && kc.done < (D.C.BLOOD_CONTRACT_DAYS || 3)) {
+            items.push('<li><span>🩸 Контракт «' + e(D.FACTIONS[kc.f].name) + '»: <b>' + kc.done + '/' + (D.C.BLOOD_CONTRACT_DAYS || 3) + ' дн.</b></span></li>');
+        }
+        var po = M.regimentOath ? M.regimentOath(s) : null;
+        if (po && po.miss > 0) {
+            items.push('<li><span>💔 Срыв присяги «' + e(po.cname) + '» (−20 духа)</span></li>');
+        }
+        if (!items.length) return '';
+        return '<div class="c3-brief" role="region" aria-label="Сводка штаба"><div class="c3-brief-h">📋 Сводка штаба (' + items.length + ')</div><ul>' + items.slice(0, 4).join('') + '</ul></div>';
+    }
     function debtHtml(s) { // 3.8 Хардкор: предупреждение при невыплаченном жаловании армии (0px при deb=0)
         if (!s || !(s.deb > 0)) return '';
         var upk = (M.armyUpkeep && M.armyUpkeep(s)) || 0;
@@ -1357,6 +1437,8 @@
             return '<button type="button" class="c3-tab' + (i === selH ? ' is-active' : '') + '" data-c3="hero" data-h="' + i + '" aria-pressed="' + (i === selH) + '">' + medalArt(HERO_IMG[sp], HERO_ART[sp], TONE[sp], 'c3-tabicon is-face') + '<span class="c3-tabname">' + e(D.SPHERE_NAME[sp]) + '</span><span class="c3-tabap" title="Ходы героя (очки движения)">' + s.ap[i] + ' ' + pl(s.ap[i], 'ход', 'хода', 'ходов') + '</span></button>';
         }).join('');
         var heroPic = artImg(HERO_IMG[SPH[selH]], 'c3-hpic');
+        var curSe = (M.currentSeason && M.currentSeason(s)) ? M.currentSeason(s).id : 'summer';
+        var curCrs = (M.activeCrisis && M.activeCrisis(s)) ? M.activeCrisis(s) : '';
         var html = '<section class="c3" aria-label="Королевство">' +
             introHtml(s) +
             '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
@@ -1364,13 +1446,14 @@
             comebackHtml(s) +
             debtHtml(s) +
             crisisHtml(s) +
+            briefingHtml(s) +
             ftueHtml(s) +
             orderHtml(s) + promiseHtml(s) +
             threatLine(s) +
             '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
             (s.done ? '<div class="c3-done">' + artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.</div>' : '') +
             (M.seasonOver(s) ? '<div class="c3-done">' + (s.done ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : 'Сезон (' + D.C.SEASON_WEEKS + ' недель) закончился.') + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
-            '<div class="c3-mapwrap"><div class="c3-map">' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
+            '<div class="c3-mapwrap"><div class="c3-map" data-season="' + e(curSe) + '"' + (curCrs ? ' data-crisis="' + e(curCrs) + '"' : '') + '>' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
             detailHtml(s) +
             '<div class="c3-stats">' + resChips(s) + '</div>' +
             '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + heroRpgChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
@@ -1503,6 +1586,12 @@
         if (act === 'town-open') { openTown(parseInt(el.dataset.town, 10)); return; }
         if (act === 'town-close') { openTown(null); return; }
         if (act === 'town-tree') { townTreeOpen = !townTreeOpen; renderCampaign3(); return; }
+        if (act === 'town-tab') {
+            var tb = el.dataset.tab || 'army';
+            if (el.dataset.scope === 'modal') modalTownTab = tb;
+            else townTab = tb;
+            tapHaptic('light'); renderCampaign3(); return;
+        }
         if (act === 'tv-slot') {
             var stw = parseInt(el.dataset.town, 10), sid = el.dataset.slot;
             if (tvSlotTown === stw && tvSlot === sid) { tvSlot = null; tvSlotTown = null; } else { tvSlotTown = stw; tvSlot = sid; }

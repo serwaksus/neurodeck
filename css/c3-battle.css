@@ -179,9 +179,37 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-crisisbar, .c3-nembox { margin: var(--sp-1) 0; padding: 6px var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); border: 1px solid var(--ac-threat); font-size: var(--t-xs); color: var(--tx-1); }
 .c3-specbox, .c3-oathbox { display: grid; gap: 4px; margin-top: var(--sp-1); padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--gold); background: var(--s2); }
 
+/* 3.11: Живой Штаб, Карта, Разбор боя, Удар полка и Военные бейджи на Колоде */
+.c3tw-reg.is-hit { animation: c3twHit 0.28s ease; border-color: var(--ac-threat); }
+@keyframes c3twHit { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-3px); } 70% { transform: translateX(3px); } }
+.c3tw-break { margin: 0 0 var(--sp-2); padding: 4px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s1); font-size: var(--t-xs); color: var(--tx-1); }
+.c3tw-break > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--gold-bright); font-weight: bold; }
+.c3tw-break-list { margin: 4px 0 2px; padding-left: 16px; display: grid; gap: 3px; color: var(--tx-2); line-height: 1.35; }
+.c3-trdline { fill: none; stroke: var(--gold-bright); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1.5 6.5; stroke-opacity: 0.98; vector-effect: non-scaling-stroke; }
+.c3-nembadge { position: absolute; right: 1px; top: 1px; min-width: 18px; height: 18px; padding: 0 3px; font-size: var(--t-xs); line-height: 18px; text-align: center; background: var(--ac-threat); color: var(--tx-1); border: 1px solid var(--s0); border-radius: var(--r-pill); font-weight: bold; pointer-events: none; }
+.c3-wbadge { position: absolute; left: 1px; bottom: 1px; min-width: 18px; height: 18px; padding: 0 3px; font-size: var(--t-xs); line-height: 18px; text-align: center; background: var(--s0); color: var(--tx-1); border: 1px solid var(--ac-threat); border-radius: var(--r-pill); pointer-events: none; }
+.c3-wbadge.is-starve { border-color: var(--gold-bright); }
+.c3-map[data-season="winter"] { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-info) 16%, var(--s1)), var(--s0) 72%); }
+.c3-map[data-season="autumn"] { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--gold) 15%, var(--s1)), var(--s0) 72%); }
+.c3-map[data-season="spring"] { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-success) 14%, var(--s1)), var(--s0) 72%); }
+.c3-map[data-crisis="black_winter"] { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 22%, var(--s0)), var(--s0) 74%); }
+.c3-ttabs { display: flex; flex-wrap: wrap; gap: 4px; margin: var(--sp-1) 0; }
+.c3-ttab { flex: 1 1 0; min-height: 44px; padding: 4px 6px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s2); color: var(--tx-2); font: inherit; font-size: var(--t-xs); font-weight: bold; cursor: pointer; white-space: nowrap; }
+.c3-ttab.is-on { border-color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 16%, var(--s3)); color: var(--gold-bright); }
+.c3-ttab:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-brief { margin: var(--sp-1) 0; padding: 6px var(--sp-2); border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--hairline)); background: color-mix(in srgb, var(--gold) 8%, var(--s2)); font-size: var(--t-xs); color: var(--tx-1); }
+.c3-brief-h { font-weight: bold; color: var(--gold-bright); margin-bottom: 4px; }
+.c3-brief ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.c3-brief li { display: flex; align-items: center; justify-content: space-between; gap: 6px; line-height: 1.3; }
+.c3-brief-go { min-height: 44px; min-width: 44px; padding: 4px 8px; border-radius: var(--r-sm); border: 1px solid var(--border-hi); background: var(--s3); color: var(--gold-bright); font: inherit; font-size: var(--t-xs); cursor: pointer; flex-shrink: 0; }
+.c3-brief-go:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.card-war-tag { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: var(--r-pill); font-size: var(--t-xs); font-weight: bold; border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--s2)); color: var(--gold-bright); }
+.card-war-tag.is-bad { border-color: var(--ac-threat); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); color: var(--blood-bright); }
+.card-war-tag.is-heal { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 16%, var(--s2)); color: var(--ac-success); }
+
 @media (prefers-reduced-motion: reduce) {
-    .c3tw-fx, .c3tw-field.is-clash { animation: none; }
+    .c3tw-fx, .c3tw-field.is-clash, .c3tw-reg.is-hit { animation: none; }
     .c3tw-bop-p, .c3tw-bar-hp, .c3tw-bar-mor { transition: none; }
 }
-:root.perf-eco .c3tw-fx, :root.perf-eco .c3tw-field.is-clash { animation: none; }
+:root.perf-eco .c3tw-fx, :root.perf-eco .c3tw-field.is-clash, :root.perf-eco .c3tw-reg.is-hit { animation: none; }
 :root.perf-eco .c3tw-bop-p, :root.perf-eco .c3tw-bar-hp, :root.perf-eco .c3tw-bar-mor { transition: none; }
