@@ -261,3 +261,62 @@ test('Королевство 3.9: гарнизон города, крафт пр
     await expect(page.locator('#c3TwBattle .c3tw-grade')).toBeVisible();
     await page.locator('#c3TwBattle [data-tw="close"]').click();
 });
+
+test('Королевство 3.10: кризис, ранение + лекарь, ветки полководца, присяга полка, Немезида, Помодоро-залп и Кровавый контракт на 390×844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+    const s = seedSave();
+    s.forged = [{ id: 101, name: 'Утренний бег', rank: 'AA', stat: 'str', mastery: 0, masteryThreshold: 7, streak: 2, totalCompletions: 10, daysActive: 5 }];
+    await page.addInitScript(initStorage, JSON.stringify(s));
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && window.NDC3.getState() && window.NDC3BattleUI && window.NeuroDeckC3Battle, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.seen = '1'.repeat(st.seen.length);
+        st.nw = 0;
+        st.heroes[0].node = 0;
+        st.heroes[0].sk = 2;
+        st.heroes[0].army = { t1: 12, t5: 2 };
+        st.ux = [{ t5: 6 }, {}, {}, {}];
+        st.wn = [{ id: 'concuss', d: 3, need: 2 }, null, null, null];
+        st.crs = { id: 'black_winter', left: 2 }; st.crsd = 1;
+        st.nem = { '7': { f: 0, mut: 'iron', lvl: 2, gold: 60 } };
+        st.stk[0] = 3;
+        st.pb = 1;
+        st.res.g = 200;
+        renderCampaign3();
+    });
+
+    // 1. Кризис, Ранение + Лекарь, Ветка специализации, Присяга полка
+    await expect(page.locator('.c3-crisisbar')).toBeVisible();
+    await page.locator('.c3-node[data-n="0"]').click();
+    await expect(page.locator('.c3-specbox')).toBeVisible();
+    await page.locator('[data-c3="choose-spec"][data-br="b"]').click();
+    expect(await page.evaluate(() => NDC3.getState().sp[0])).toBe('b');
+
+    await expect(page.locator('[data-c3="heal-wound"]')).toBeVisible();
+    await page.locator('[data-c3="heal-wound"]').click();
+    expect(await page.evaluate(() => NDC3.getState().wn)).toBeUndefined();
+
+    await expect(page.locator('.c3-oathbox')).toBeVisible();
+    await page.locator('[data-c3="swear-oath"]').first().click();
+    expect(await page.evaluate(() => NDC3.getState().po.cid)).toBe(101);
+
+    // 2. Немезида (уязвимость вскрыта) + Помодоро-залп по Оплоту 7
+    await page.locator('.c3-node[data-n="7"]').click();
+    await expect(page.locator('.c3-nembox')).toContainText('Уязвим');
+    const gBefore = await page.evaluate(() => NDC3.getState().gar[7]);
+    await page.locator('[data-c3="pomo-barrage"][data-n="7"]').click();
+    expect(await page.evaluate(() => NDC3.getState().gar[7])).toBeLessThan(gBefore);
+
+    // 3. Кровавый контракт в панели фракций + 0px переполнения
+    await page.locator('details[data-k="fac"] summary').click();
+    await page.locator('[data-c3="blood-con"][data-f="0"]').click();
+    await expect(page.locator('.c3-vcard[data-f="0"]')).toContainText('Кровавый контракт');
+    const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(ov).toBeLessThanOrEqual(0);
+});

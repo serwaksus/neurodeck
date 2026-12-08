@@ -284,6 +284,7 @@
         }
         html += townGarrisonHtml(s, h, t, here);
         html += supplyCraftHtml(s, h, here);
+        html += regimentOathHtml(s, h, here);
         html += armoryHtml(s);
         html += tradeRoutesHtml(s, t);
         html += edictHtml(s, t);
@@ -324,6 +325,7 @@
             '<div class="c3-acts">' + acts + '</div>' +
             townGarrisonHtml(s, h, t, here) +
             supplyCraftHtml(s, h, here) +
+            regimentOathHtml(s, h, here) +
             armoryHtml(s) +
             tradeRoutesHtml(s, t) +
             edictHtml(s, t) +
@@ -467,6 +469,64 @@
             (gp > 0 ? 'сила ' + gp + ' (+' + defAdd + ' к стенам)' : 'пуст') + '</span></div>' +
             (rows.length ? rows.join('') : '<div class="c3-bsub">Паркуй дорогую элиту между походами — содержание в городе вдвое дешевле.</div>') + '</div>';
     }
+    function heroRpgChips(s, h) { // 3.10: чипы ранения, шрама, ветки полководца и активной присяги полка (строго условно)
+        var out = '';
+        var w = M.heroWound ? M.heroWound(s, h) : null;
+        if (w) out += ' <span class="c3-sup-warn is-zero" title="' + e(w.desc + ' · лечится ' + w.need + ' делами сферы или за ' + D.C.WOUND_HEAL_GOLD + ' 💰 в городе') + '">' + w.icon + ' ' + e(w.name) + ' (' + w.d + 'д)</span>';
+        var sc = M.heroScar ? M.heroScar(s, h) : null;
+        if (sc && D.HERO_SCARS && D.HERO_SCARS[sc]) {
+            var sm = D.HERO_SCARS[sc];
+            out += ' <span class="c3-upg-chip" title="' + e(sm.name + ': ' + sm.desc) + '">' + sm.icon + ' ' + e(sm.name.replace('Шрам ', '')) + '</span>';
+        }
+        var sp = M.heroSpec ? M.heroSpec(s, h) : null;
+        if (sp && D.HERO_SPECS && D.HERO_SPECS[SPH[h]] && D.HERO_SPECS[SPH[h]][sp]) {
+            var spm = D.HERO_SPECS[SPH[h]][sp];
+            out += ' <span class="c3-upg-chip" title="' + e(spm.name + ': ' + spm.desc) + '">' + spm.icon + ' ' + e(spm.name) + '</span>';
+        }
+        var po = M.regimentOath ? M.regimentOath(s) : null;
+        if (po && po.h === h) {
+            out += ' <span class="' + (po.miss > 0 ? 'c3-sup-warn is-zero' : 'c3-upg-chip') + '" title="' + e('Присяга полка ' + D.UNITS[po.tier].name + ' делу «' + po.cname + '»') + '">' + (po.miss > 0 ? '💔 Присяга (−20 духа)' : '⚔ Присяга «' + e(po.cname.slice(0, 14)) + '»') + '</span>';
+        }
+        return out;
+    }
+    function crisisHtml(s) { // 3.10: Кризис середины кампании (показывается только пока активен)
+        var cid = M.activeCrisis ? M.activeCrisis(s) : null;
+        if (!cid || !D.CRISES || !D.CRISES[cid]) return '';
+        var cm = D.CRISES[cid];
+        return '<div class="c3-crisisbar">' + cm.icon + ' <b>Кризис карты: «' + e(cm.name) + '»</b> (осталось ' + s.crs.left + ' нед.) — ' + e(cm.desc) + '</div>';
+    }
+    function specPickerHtml(s, h) { // 3.10: выбор 1 из 2 веток специализации при sk >= 1 (0 ОД)
+        if (!M.heroSpec || M.heroSpec(s, h) || !(s.heroes[h].sk >= 1) || !D.HERO_SPECS) return '';
+        var pair = D.HERO_SPECS[SPH[h]];
+        if (!pair) return '';
+        return '<div class="c3-specbox"><div class="c3-twbox-h"><span>🎓 Выбор пути полководца (0 ОД)</span><span class="c3-bmuted">на всю карту</span></div>' +
+            '<div class="c3-supgrid">' +
+            '<button type="button" class="c3-mini" data-c3="choose-spec" data-br="a"><b>' + pair.a.icon + ' ' + e(pair.a.name) + '</b><br><span class="c3-bmuted">' + e(pair.a.desc) + '</span></button>' +
+            '<button type="button" class="c3-mini" data-c3="choose-spec" data-br="b"><b>' + pair.b.icon + ' ' + e(pair.b.name) + '</b><br><span class="c3-bmuted">' + e(pair.b.desc) + '</span></button>' +
+            '</div></div>';
+    }
+    function regimentOathHtml(s, h, here) { // 3.10: Присяга ветеранского полка ★+ к реальной карточке (0 ОД)
+        if (!here || !M.regimentOath || !M.unitVet) return '';
+        var po = M.regimentOath(s);
+        if (po) {
+            return '<div class="c3-oathbox"><div class="c3-twbox-h"><span>⚔ Присяга полка (0 ОД)</span><button type="button" class="c3-mini" data-c3="clear-oath">Снять</button></div>' +
+                '<div class="c3-dline">' + unitIcon(po.tier) + ' <b>' + e(D.UNITS[po.tier].name) + '</b> ↔ «<b>' + e(po.cname) + '</b>» · ' +
+                (po.miss > 0 ? '<span class="c3-bad">срыв (' + po.miss + '): −20 духа до выполнения!</span>' : '<span class="c3-ok">+10% силы, −50% жалования</span>') + '</div></div>';
+        }
+        var vetTier = null;
+        for (var i = D.UNIT_KEYS.length - 1; i >= 0; i--) {
+            var tk = D.UNIT_KEYS[i];
+            if ((s.heroes[h].army[tk] || 0) > 0 && M.unitVet(s, h, tk).rank >= 1) { vetTier = tk; break; }
+        }
+        if (!vetTier) return '';
+        var cards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).slice(0, 4);
+        if (!cards.length) return '';
+        var btns = cards.map(function(c) {
+            return '<button type="button" class="c3-mini" data-c3="swear-oath" data-tier="' + vetTier + '" data-cid="' + c.id + '" data-cname="' + e(c.name) + '">⚔ «' + e(c.name.slice(0, 18)) + '»</button>';
+        }).join('');
+        return '<div class="c3-oathbox"><div class="c3-twbox-h"><span>⚔ Присяга полка ' + e(D.UNITS[vetTier].name) + ' ★ (0 ОД)</span><span class="c3-bmuted">+10% силы, −50% жалования</span></div>' +
+            '<div class="c3-supgrid">' + btns + '</div></div>';
+    }
     function supplyCraftHtml(s, h, here) { // 3.9: полевые припасы за ресурсы сфер (0 ОД, до 2 на героя)
         if (!here || !D.WAR_SUPPLIES || !M.canCraftSupply) return '';
         var carried = M.heroSupplies ? M.heroSupplies(s, h) : [];
@@ -538,7 +598,12 @@
         var hereOthers = []; s.heroes.forEach(function(o, i) { if (i !== h && o.node === selN) hereOthers.push(i); });
         if (hero.node === selN) {
             var motivTxt = (M.heroMotivated && M.heroMotivated(s, h)) ? '<div class="c3-dline c3-ok">🔥 Боевой настрой дня (+5 духа, +5% Фаза 1)</div>' : '';
-            html += '<div class="c3-dline">' + e(D.HERO_NAME[SPH[h]]) + ' здесь.' + traitChips(s, h) + heroSupplyChip(s, h) + heroSuppliesChips(s, h) + '</div>' + motivTxt;
+            html += '<div class="c3-dline">' + e(D.HERO_NAME[SPH[h]]) + ' здесь.' + traitChips(s, h) + heroSupplyChip(s, h) + heroSuppliesChips(s, h) + heroRpgChips(s, h) + '</div>' + motivTxt;
+            html += specPickerHtml(s, h);
+            if (M.heroWound && M.heroWound(s, h) && M.townAt && M.townAt(s, h) >= 0) {
+                var hCost = D.C.WOUND_HEAL_GOLD || 40;
+                acts += btn('💚 Лекарь (' + hCost + ' 💰 · 0 ОД)', { data: 'data-c3="heal-wound"' }, !s.done && s.res.g >= hCost, 'Нужно ' + hCost + ' 💰');
+            }
             if (M.heroSupply && M.heroSupply(s, h) < (D.C.SUPPLY_MAX || 3)) {
                 var rCost = D.C.SUPPLY_RESUPPLY_GOLD || 15;
                 var nearSup = M.isNodeSupplied && (M.isNodeSupplied(s, selN) || (M.ADJ[selN] || []).some(function(a) { return M.isNodeSupplied(s, a); }));
@@ -566,6 +631,12 @@
             var f = M.forecast(s, h, selN), fo2 = M.facOf(s.own.charAt(selN));
             var stObj = D.STANCES[f.stance], ctObj = stObj ? D.TACTICS[stObj.counter] : null;
             if (fo2 >= 0) html += '<div class="c3-dline c3-bad">Под властью «' + e(D.FACTIONS[fo2].name) + '»' + (n.type === 'town' ? ' — освободи город: он снова растит армию' : (selN === D.FACTIONS[fo2].bastion ? ' — разгром оплота обезвредит фракцию' : '')) + '.</div>';
+            var nemHere = M.nemesisAt ? M.nemesisAt(s, selN) : null;
+            if (nemHere) {
+                var nemExp = M.nemesisExposed && M.nemesisExposed(s, selN);
+                html += '<div class="c3-nembox">☠ <b>' + e(nemHere.name) + '</b> (ур. ' + nemHere.lvl + ' · награда +' + nemHere.gold + ' 💰)<br>' + nemHere.mutMeta.icon + ' <b>' + e(nemHere.mutMeta.name) + ':</b> ' + e(nemHere.mutMeta.desc) +
+                    (nemExp ? ' · <span class="c3-ok">👁 Уязвим (−20% силы)</span>' : ' · <span class="c3-bmuted">серия 3 дн. сферы вскроет уязвимость</span>') + '</div>';
+            }
             if (stObj && ctObj) html += '<div class="c3-stance">Стойка: <b>' + stObj.icon + ' ' + e(stObj.name) + '</b> — ' + e(stObj.desc) + '. Бьёт её: <b class="c3-ok">' + ctObj.icon + ' ' + e(ctObj.name) + ' (×2)</b></div>';
             var sg = M.siegeAt ? M.siegeAt(s, selN) : null;
             if (sg) {
@@ -578,6 +649,9 @@
             html += scoutBoxHtml(s, selN);
             if (M.isScouted && !M.isScouted(s, selN) && !s.done) {
                 acts += btn('👁 Разведка (' + D.C.SCOUT_COST + '💰 · 0 ОД)', { data: 'data-c3="scout" data-n="' + selN + '"' }, s.res.g >= D.C.SCOUT_COST, 'Нужно ' + D.C.SCOUT_COST + ' 💰');
+            }
+            if (M.pomodoroBarrages && M.pomodoroBarrages(s) > 0 && !s.done) {
+                acts += btn('🎯 Залп Помодоро (−10% / +1д осады · 0 ОД)', { data: 'data-c3="pomo-barrage" data-n="' + selN + '"' }, true, '');
             }
             if (selN === D.LAIR) {
                 var lordPic = artImg('c3-vice-lord', 'c3-lordimg');
@@ -748,8 +822,15 @@
             var defBtn = (defH >= 0 && !s.done)
                 ? '<div class="c3-diprow"><button type="button" class="c3-mini" data-c3="defend" data-f="' + f + '" data-h="' + defH + '"' + (s.ap[defH] >= D.C.DEFEND_AP_COST ? '' : ' disabled title="Герою «' + e(D.HERO_NAME[SPH[defH]]) + '» нужен 1 ОД"') + '>' + ((M.isWallDefenseTarget && fc && M.isWallDefenseTarget(s, fc.node)) ? '🏰 Оборона стен (' : '🛡 Перехватить авангард (') + e(D.HERO_NAME[SPH[defH]]) + ' · ' + D.C.DEFEND_AP_COST + ' ОД)</button></div>'
                 : '';
+            var kc = M.bloodContract ? M.bloodContract(s) : null;
+            var kcHtml = '';
+            if (kc && kc.f === f) {
+                kcHtml = '<div class="c3-dline c3-bad">🩸 Кровавый контракт: <b>' + kc.done + '/' + (D.C.BLOOD_CONTRACT_DAYS || 3) + ' дн.</b> без срывов → оплот −25%, +' + (D.C.BLOOD_CONTRACT_GOLD || 45) + ' 💰 (срыв: +2 тени, −30 💰)</div>';
+            } else if (!s.done && (!s.kcon || s.kcon.wk !== s.wk)) {
+                kcHtml = '<div class="c3-diprow"><button type="button" class="c3-mini" data-c3="blood-con" data-f="' + f + '" title="3 чистых дня дел сферы без срывов → оплот −25% и +45 💰; срыв → +2 тени и −30 💰">🩸 Кровавый контракт (3 дн.)</button></div>';
+            }
             return '<li class="c3-vcard" data-f="' + f + '">' + face + '<div class="c3-vbody"><div class="c3-vhead">' + name + tbtn + '</div>' + stat +
-                '<div class="c3-vplan">' + planLine(s, f, fc) + '</div>' + oath + defBtn + dipHtml + planActs(s, fc) + '</div></li>';
+                '<div class="c3-vplan">' + planLine(s, f, fc) + '</div>' + oath + kcHtml + defBtn + dipHtml + planActs(s, fc) + '</div></li>';
         }).join('');
         var worst = -1, total = 0, alive = 0;
         s.fac.forEach(function(f, i) { if (f.dead) return; alive++; var fc = FCS[i], v = fc ? fc.T : 0; total += v; if (v > 0 && (worst < 0 || v > (FCS[worst] ? FCS[worst].T : 0))) worst = i; });
@@ -1282,6 +1363,7 @@
             pactHtml(s) +
             comebackHtml(s) +
             debtHtml(s) +
+            crisisHtml(s) +
             ftueHtml(s) +
             orderHtml(s) + promiseHtml(s) +
             threatLine(s) +
@@ -1291,7 +1373,7 @@
             '<div class="c3-mapwrap"><div class="c3-map">' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
             detailHtml(s) +
             '<div class="c3-stats">' + resChips(s) + '</div>' +
-            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
+            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + heroRpgChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
             bossHtml(s) +
             questsHtml() +
             eotPanel(s) +
@@ -1393,6 +1475,12 @@
             return;
         }
         if (act === 'craft-sup') { var csr = NDC3.act.craftSupply(selH, el.dataset.sp); if (csr && csr.ok) { tapHaptic('success'); townSfx('build'); } return; }
+        if (act === 'heal-wound') { var hwr = NDC3.act.healWound(selH); if (hwr && hwr.ok) tapHaptic('success'); return; }
+        if (act === 'choose-spec') { var spr = NDC3.act.chooseSpec(selH, el.dataset.br); if (spr && spr.ok) { tapHaptic('success'); townSfx('build'); } return; }
+        if (act === 'swear-oath') { var sor = NDC3.act.swearOath(selH, el.dataset.tier, parseInt(el.dataset.cid, 10), el.dataset.cname); if (sor && sor.ok) tapHaptic('medium'); return; }
+        if (act === 'clear-oath') { var cor = NDC3.act.clearOath(); if (cor && cor.ok) tapHaptic('light'); return; }
+        if (act === 'pomo-barrage') { var pbr = NDC3.act.pomoBarrage(n); if (pbr && pbr.ok) tapHaptic('heavy'); return; }
+        if (act === 'blood-con') { var bcr = NDC3.act.bloodContract(parseInt(el.dataset.f, 10)); if (bcr && bcr.ok) tapHaptic('medium'); return; }
         if (act === 'defend') {
             var df = parseInt(el.dataset.f, 10), dh = el.dataset.h !== undefined ? parseInt(el.dataset.h, 10) : selH;
             if (window.NDC3BattleUI && typeof NDC3BattleUI.openDefense === 'function' && NDC3BattleUI.openDefense(dh, df)) { tapHaptic('medium'); return; }

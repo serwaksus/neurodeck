@@ -612,7 +612,7 @@ card.streak = (card.streak || 0) + 1;
 card.lastCompletedAt = Date.now();
 HERO.dailyCompletions++;
 bossProgressTick(); // Г2-1: фазы боссов (cards/streak)
-ndC3Pend('onDeed', { kind: 'habit', stat: card.stat, rank: card.rank }); // кампания 3.0: ОД только из дел (флаг nd_c3); до загрузки модулей буферизуется в __ndC3Early
+ndC3Pend('onDeed', { kind: 'habit', stat: card.stat, rank: card.rank, cardId: card.id }); // кампания 3.0: ОД только из дел (флаг nd_c3); до загрузки модулей буферизуется в __ndC3Early
 HERO.dailyUniqueStats = HERO.dailyUniqueStats || {};
 HERO.dailyUniqueStats[card.stat] = true;
 HERO.dayStatCounts = HERO.dayStatCounts || {}; // Г2-4: счётчик статов дня для комбо
@@ -727,6 +727,7 @@ var oathBreak = bloodOath && bloodOath.status === 'active' && bloodOath.cardId =
  haptic('light'); // Ф5: честный пропуск без крови, тряски и резкого звука (Deflated Failure / Pit Crew)
  HERO.dailySkips++;
  ndC3Pend('onHonestSkip', card.stat); // кампания 3.0: 0.5 тени фракции сферы дела
+ ndC3Pend('onCardMiss', card.id); // 3.10: присяга ветеранского полка к карточке
  var hadShield = (HERO.streakShields || 0) > 0;
  if (hadShield) {
 HERO.streakShields--;
@@ -764,6 +765,7 @@ bloodOath = null;
 showToast('🩸 Клятва', 'Клятва нарушена — карта уничтожена', 'blood');
 }
 FORGED = FORGED.filter(c => c.id !== id);
+if (window.NDC3 && typeof NDC3.onCardDelete === 'function') NDC3.onCardDelete(id);
 if (FORGED.length === 0) { try { localStorage.removeItem('neurodeck_cards_backup'); } catch(e) {} if (typeof clearIDBSave === 'function') clearIDBSave(); } // hard-delete последней карточки мимо бэкапа (T1-M1)
 renderCards();
 showToast('🗑 Удалено', card.name, 'blood');
@@ -2943,7 +2945,7 @@ function sweepExpiredPomodoros() { // награда за досидевший �
         st.done[dk] = tk;
         addXpReward(5);
         var _pC3 = (window.NDC3 && typeof NDC3.onPomodoro === 'function') ? NDC3.onPomodoro(card.stat) : null;
-        var _pExtra = (_pC3 && _pC3.ok) ? (' · +1 ' + _pC3.resIcon + ', +2 XP герою') : '';
+        var _pExtra = (_pC3 && _pC3.ok) ? (' · +1 ' + _pC3.resIcon + ', +2 XP герою' + (_pC3.barrage ? ', 🎯 +1 залп' : '')) : '';
         showToast('🍅 Фокус завершён: +5 XP' + _pExtra, '«' + esc(card.name) + '» — 25 минут выдержаны', 'crit');
         haptic('success');
     });

@@ -281,7 +281,21 @@
         STARVE_P1_MULT: 0.92,      // −8% силы при 0/3 припасов
         GARRISON_UPKEEP_MULT: 0.50, // войска в гарнизоне города стоят на 50% дешевле по жалованию
         GARRISON_DEF_MULT: 0.60,   // вклад гарнизона города в оборону стен от пороков
-        SUPPLY_CARRY_MAX: 2        // макс. полевых припасов с собой на героя
+        SUPPLY_CARRY_MAX: 2,       // макс. полевых припасов с собой на героя
+        // 3.10: Ранения, Шрамы, Ветки, Немезиды, Кризисы, Присяга полка, Помодоро-залп и Кровавые контракты (строго 0 ОД)
+        WOUND_DAYS: 3,             // длительность ранения после разгрома ≥25%
+        WOUND_DEEDS: 2,            // реальных дел сферы для досрочного исцеления ранения
+        WOUND_HEAL_GOLD: 40,       // цена лекаря в городе (0 ОД)
+        NEMESIS_STREAK_EXPOSE: 3,  // серия дел сферы → уязвимость Немезиды (−25% силы)
+        NEMESIS_REAVER_GOLD: 20,   // Грабитель казны уносит золото при твоём поражении
+        CRISIS_WEEK: 6,            // неделя середины кампании, на которой запускается 1 Кризис карты (2 нед.)
+        POMO_BARRAGE_MAX: 2,       // макс. накопленных «Пристрелочных залпов» от 25-мин Помодоро
+        POMO_BARRAGE_PCT: 0.10,    // −10% гарнизона враждебного узла (или +1 день осады мгновенно)
+        BLOOD_CONTRACT_DAYS: 3,    // 3 чистых дня дел сферы без теней
+        BLOOD_CONTRACT_DROP: 0.25, // −25% гарнизона Оплота при выполнении контракта
+        BLOOD_CONTRACT_GOLD: 45,   // +45 💰 награда контракта
+        BLOOD_CONTRACT_PEN_SHADOW: 2, // +2 тени при срыве контракта
+        BLOOD_CONTRACT_PEN_GOLD: 30   // −30 💰 при срыве контракта
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -427,6 +441,53 @@
         aegis:   { id: 'aegis',   icon: '🕯', short: 'Знамя рубежа',   name: 'Знамя последнего рубежа', gold: 20, res: 'wl', rCost: 4, desc: '+12 духа и иммунитет твоих полков к бегству в Фазах 1–2' },
         train:   { id: 'train',   icon: '🤝', short: 'Полевой обоз',   name: 'Полевой обоз',           gold: 20, res: 'in', rCost: 4, desc: '−20% потерь в бою и снятие штрафа голода в этом бою' }
     };
+    // 3.10: Ранения, Шрамы, 2 ветки специализации полководцев, Немезиды и Кризисы середины кампании
+    var HERO_WOUND_KEYS = ['concuss', 'shaken', 'lame'];
+    var HERO_WOUNDS = {
+        concuss: { id: 'concuss', icon: '🩸', name: 'Контузия',    desc: '−10% силы армии в бою' },
+        shaken:  { id: 'shaken',  icon: '💔', name: 'Надлом духа', desc: '−10 боевого духа полков в бою' },
+        lame:    { id: 'lame',    icon: '🦴', name: 'Хромота',     desc: 'Топи стоят 2 ОД даже зимой' }
+    };
+    var HERO_SCARS = {
+        fearless: { id: 'fearless', icon: '🔥', name: 'Шрам Бесстрашного', desc: '+12 морали в бою, но +8% риск потерь' },
+        bane:     { id: 'bane',     icon: '🐺', name: 'Шрам Оплота',       desc: '+10% силы против Оплотов и Цитадели' }
+    };
+    var HERO_SPECS = {
+        body: {
+            a: { id: 'storm',      icon: '⚔',  name: 'Штурмовик',      desc: '+6%/ур. силы и +5%/ур. урона по стенам' },
+            b: { id: 'marshal',    icon: '🛡', name: 'Маршал',         desc: '−10%/ур. жалования отряда и −4%/ур. потерь' }
+        },
+        mind: {
+            a: { id: 'ambusher',   icon: '🏹', name: 'Мастер засад',   desc: '+8%/ур. урона стрелкам и в засаде' },
+            b: { id: 'engineer',   icon: '⛏',  name: 'Осадный инженер', desc: 'Осады дополнительно снимают −4%/ур. в день' }
+        },
+        spirit: {
+            a: { id: 'inquisitor', icon: '🔥', name: 'Инквизитор',     desc: '+8%/ур. силы против Оплотов и Цитадели' },
+            b: { id: 'chaplain',   icon: '🕯', name: 'Капеллан',       desc: '+6/ур. духа полкам и вдвое меньше потерь опыта при разгроме' }
+        },
+        ties: {
+            a: { id: 'magnate',    icon: '💰', name: 'Магнат',         desc: '+1 💰/д за ур. с каждого торгового пути и −8%/ур. цена наёмников' },
+            b: { id: 'spymaster',  icon: '🕵', name: 'Тайный советник', desc: 'Саботаж сильнее на −5%/ур. и дешевле на −5 💰/ур.' }
+        }
+    };
+    var NEMESIS_MUT_KEYS = ['iron', 'dread', 'reaver'];
+    var NEMESIS_MUTATORS = {
+        iron:   { id: 'iron',   icon: '🛡', name: 'Броня от стрел',  desc: '−35% входящего урона от твоих стрелков' },
+        dread:  { id: 'dread',  icon: '💀', name: 'Ужас Фазы 1',     desc: '−14 морали твоим полкам в Фазе 1' },
+        reaver: { id: 'reaver', icon: '💰', name: 'Грабитель казны', desc: 'При твоём поражении унесёт 20 💰 из казны' }
+    };
+    var NEMESIS_NAMES = [
+        'Капитан Лени — Разрушитель строя',
+        'Капитан Рассеянности — Ловец тумана',
+        'Капитан Уныния — Пепельный страж',
+        'Капитан Отчуждения — Железный изгой'
+    ];
+    var CRISIS_KEYS = ['black_winter', 'shadow_tide', 'famine_year'];
+    var CRISES = {
+        black_winter: { id: 'black_winter', icon: '❄', name: 'Чёрная зима',    desc: '+50% жалования элите в поле, но +50% золота добычи за победы' },
+        shadow_tide:  { id: 'shadow_tide',  icon: '🌑', name: 'Восстание теней', desc: 'Все живые пороки +15% силы, но за перехват/оборону +20 💰 сверху' },
+        famine_year:  { id: 'famine_year',  icon: '🌾', name: 'Голодный год',   desc: 'Найм дороже на +20%, но оборона всех твоих узлов +20' }
+    };
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
@@ -438,5 +499,8 @@
         SIEGE_ENGINES: SIEGE_ENGINES, SIEGE_ENGINE_KEYS: SIEGE_ENGINE_KEYS, SEASONS: SEASONS,
         TRADE_ROUTES: TRADE_ROUTES, MERC_POOL: MERC_POOL, REGIMENT_BANNERS: REGIMENT_BANNERS,
         WAR_SUPPLY_KEYS: WAR_SUPPLY_KEYS, WAR_SUPPLIES: WAR_SUPPLIES,
+        HERO_WOUND_KEYS: HERO_WOUND_KEYS, HERO_WOUNDS: HERO_WOUNDS, HERO_SCARS: HERO_SCARS, HERO_SPECS: HERO_SPECS,
+        NEMESIS_MUT_KEYS: NEMESIS_MUT_KEYS, NEMESIS_MUTATORS: NEMESIS_MUTATORS, NEMESIS_NAMES: NEMESIS_NAMES,
+        CRISIS_KEYS: CRISIS_KEYS, CRISES: CRISES,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });
