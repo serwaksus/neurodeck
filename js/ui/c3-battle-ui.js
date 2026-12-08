@@ -271,8 +271,11 @@
         var motivBadge = bt.motivated ? ' · 🔥 Настрой' : '';
         var debtBadge = bt.inDebt > 0 ? ' · <span class="c3-bad">💸 Долг −15 духа</span>' : '';
         var starvBadge = (bt.starving && bt.supplyPick !== 'train') ? ' · <span class="c3-bad">🍞 Голод −10 духа</span>' : '';
+        var woundBadge = bt.wound ? (' · <span class="c3-bad">' + bt.wound.icon + ' ' + e(bt.wound.name) + '</span>') : '';
+        var oathBadge = bt.oathBroken ? ' · <span class="c3-bad">💔 Присяга −20 духа</span>' : '';
         var ugBadges = chevronsHtml(bt.upgrades);
         var reinfHtml = bt.reinforce ? ('<div class="c3tw-reinf' + (bt.reinforce.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce.arrived ? ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> уже в бою!') : ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> прибудет в Фазе 2 (+' + bt.reinforce.power + ' силы)')) + '</div>') : '';
+        var nemHtml = bt.nemesis ? ('<div class="c3tw-bossab">☠ <b>' + e(bt.nemesis.name) + '</b> (ур. ' + bt.nemesis.lvl + ') · ' + bt.nemesis.mutMeta.icon + ' ' + e(bt.nemesis.mutMeta.name) + ' (' + e(bt.nemesis.mutMeta.desc) + ')' + (bt.nemesisExposed ? ' · <span class="c3-ok">👁 Уязвим −20%</span>' : '') + '</div>') : '';
         var bossAbHtml = (bt.bossAbility && !bt.bossAbilityUsed && bt.phase <= 2) ? ('<div class="c3tw-bossab">⚠ Фаза 2 · Командир врага: <b>' + bt.bossAbility.icon + ' ' + e(bt.bossAbility.name) + '</b> (' + e(bt.bossAbility.desc) + ')</div>') : '';
         var eOrdHtml = (bt.lastEnemyOrder && bt.phase > 1 && bt.phase < 4) ? ('<div class="c3tw-bossab">🩸 Приказ врага: <b>' + bt.lastEnemyOrder.icon + ' ' + e(bt.lastEnemyOrder.name) + '</b> — ' + e(bt.lastEnemyOrder.desc) + '</div>') : '';
         var logHtml = bt.log.length ? ('<ul class="c3tw-log">' + bt.log.slice(-4).map(function(line) { return '<li>' + e(line) + '</li>'; }).join('') + '</ul>') : '';
@@ -281,7 +284,7 @@
 
         el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
             '<div class="c3tw-top">' +
-                '<div><div class="c3tw-title">' + titlePrefix + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + starvBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
+                '<div><div class="c3tw-title">' + titlePrefix + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + starvBadge + woundBadge + oathBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
                 '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>' +
             '</div>' +
             '<div class="c3tw-bop-wrap">' +
@@ -290,6 +293,7 @@
             '</div>' +
             confHtml +
             reinfHtml +
+            nemHtml +
             bossAbHtml +
             eOrdHtml +
             '<div class="c3tw-phase"><b>' + e(ph.title) + '</b><span>' + e(pickedReg ? 'Выбери фланг ↪ куда перенести полк' : ph.sub) + '</span></div>' +

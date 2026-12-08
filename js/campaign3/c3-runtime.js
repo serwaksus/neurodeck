@@ -48,6 +48,13 @@
                 try { (typeof FORGED !== 'undefined' ? FORGED : []).forEach(function(c) { var sp = c && c.firstCompletedAt ? w.NeuroDeckC3Data.SPHERE_OF_STAT[c.stat] : null; if (sp) out[idx[sp]]++; }); } catch (e) {}
                 return out;
             },
+            forgedCards: function() { // 3.10: список карточек привычек для Присяги ветеранского полка
+                try {
+                    return (typeof FORGED !== 'undefined' && Array.isArray(FORGED) ? FORGED : []).map(function(c) {
+                        return { id: c.id, name: c.name, stat: c.stat, rank: c.rank };
+                    });
+                } catch (e) { return []; }
+            },
             sanitize: function(raw) { return w.STATE_GUARDS ? w.STATE_GUARDS.sanitizeC3(raw) : null; },
             canBootSave: function() {
                 try {
@@ -168,7 +175,7 @@
                 }
                 if (early) {
                     early.forEach(function(e) {
-                        if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp') {
+                        if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp' || e[0] === 'onCardMiss') {
                             if (typeof api[e[0]] === 'function') { api[e[0]](e[1]); replayedEarly = true; }
                         }
                     });
@@ -236,10 +243,10 @@
             },
 
             // ----- хуки из app.js (все под enabled()) -----
-            onDeed: function(deed) { // deed: {kind:'habit', stat, rank} | {kind:'task', sphere?}
+            onDeed: function(deed) { // deed: {kind:'habit', stat, rank, cardId?} | {kind:'task', sphere?}
                 if (!ensure()) return null;
                 var sphere = deed.kind === 'habit' ? (D.SPHERE_OF_STAT[deed.stat] || null) : (D.SPHERES.indexOf(deed.sphere) >= 0 ? deed.sphere : 'mind');
-                var r = M.applyDeed(state, { kind: deed.kind, sphere: sphere, rank: deed.rank });
+                var r = M.applyDeed(state, { kind: deed.kind, sphere: sphere, rank: deed.rank, cardId: deed.cardId });
                 tick = { asked: 0, added: 0 };
                 var sig = api.signalText(r);
                 if (sig && env.signal) env.signal(sig); // одна строка на дело: UI дописывает её к отклику «✅ Выполнено», вторым тостом не идёт
@@ -248,6 +255,9 @@
             },
             // срывы суток копятся по сферам (массив [Тело, Разум, Дух, Связи] или сфера/стат + число)
             onHonestSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i]++; },
+            onCardMiss: function(cardId) { if (!ensure() || typeof M.onOathCardMiss !== 'function') return null; var r = M.onOathCardMiss(state, cardId); if (r) { env.save(); env.render(); } return r; },
+            onCardDelete: function(cardId) { if (!ensure()) return; if (state.po && state.po.cid === cardId) { M.clearRegimentOath(state); env.save(); env.render(); } },
+            forgedCards: function() { return (env && typeof env.forgedCards === 'function') ? env.forgedCards() : []; },
             onUndoSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i] = Math.max(0, state.pend.h[i] - 1); },
             onSilentMisses: function(by) { if (ensure()) addPend(state.pend.s, by); },
             onTaskOverdue: function(by) { if (ensure()) addPend(state.pend.o, by); },
@@ -265,7 +275,7 @@
                 var cap = D.C.AP_CAP_DAY;
                 if (r.gained > 0) {
                     var sp = D.SPHERES[r.hero], k = D.RES_KEY[sp];
-                    return HERO_ICON[sp] + ' ' + D.HERO_NAME[sp] + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '');
+                    return HERO_ICON[sp] + ' ' + D.HERO_NAME[sp] + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '');
                 }
                 if (r.reason !== 'cap') return '';
                 if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': ходы дня собраны (' + cap + '/' + cap + ') · дело растит ранг и серию';
@@ -610,6 +620,43 @@
                     if (!ensure() || typeof M.craftSupply !== 'function') return null;
                     var r = M.craftSupply(state, h, spId);
                     if (r && r.ok) { env.save(); env.render(); env.toast('🎒 Припас получен', r.sp.icon + ' ' + r.sp.name, 'save'); }
+                    return r;
+                },
+                // 3.10: Ранения, Ветки полководца, Присяга полка, Пристрелочный залп Помодоро и Кровавые контракты (строго 0 ОД)
+                healWound: function(h) {
+                    if (!ensure() || typeof M.healWound !== 'function') return null;
+                    var r = M.healWound(state, h);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('💚 Ранение исцелено', 'Лекарь города (−' + r.cost + ' 💰)', 'save'); }
+                    return r;
+                },
+                chooseSpec: function(h, branch) {
+                    if (!ensure() || typeof M.chooseSpec !== 'function') return null;
+                    var r = M.chooseSpec(state, h, branch);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('🎓 Путь выбран', r.spec.icon + ' ' + r.spec.name, 'save'); }
+                    return r;
+                },
+                swearOath: function(h, tier, cid, cname) {
+                    if (!ensure() || typeof M.swearRegimentOath !== 'function') return null;
+                    var r = M.swearRegimentOath(state, h, tier, cid, cname);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('⚔ Присяга полка', D.UNITS[tier].name + ' ↔ «' + r.oath.cname + '»', 'save'); }
+                    return r;
+                },
+                clearOath: function() {
+                    if (!ensure() || typeof M.clearRegimentOath !== 'function') return null;
+                    var r = M.clearRegimentOath(state);
+                    if (r && r.ok) { env.save(); env.render(); }
+                    return r;
+                },
+                pomoBarrage: function(nodeId) {
+                    if (!ensure() || typeof M.usePomodoroBarrage !== 'function') return null;
+                    var r = M.usePomodoroBarrage(state, nodeId);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('🎯 Пристрелочный залп', '«' + D.NODES[nodeId].name + '»: гарнизон −' + r.drop, 'crit'); }
+                    return r;
+                },
+                bloodContract: function(f) {
+                    if (!ensure() || typeof M.signBloodContract !== 'function') return null;
+                    var r = M.signBloodContract(state, f);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('🩸 Кровавый контракт', '3 дня без срывов против «' + D.FACTIONS[f].name + '»', 'crit'); }
                     return r;
                 }
             }

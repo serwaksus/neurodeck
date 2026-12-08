@@ -549,5 +549,55 @@ const s39Bytes = JSON.stringify(t39w).length;
 gate('C38', cr1 && pSupOk && nullified && M.heroSupplies(t39w, 0).length === 1 && s39Bytes <= 4096,
   '3.9 Полевые припасы: Контрразведка сорвала Оцепенение, расход 2→1, сейв 3.9 = ' + s39Bytes + ' Б (≤ 4096)');
 
+// C39 (3.10): Ранения (лечение 2 делами и лекарем 40 💰) и ветки специализации полководцев (0 ОД)
+const t40w = M.newState('2026-10-05');
+t40w.heroes[0].node = 5; t40w.ap[0] = 2; t40w.heroes[0].army = { t1: 4 };
+M.engage(t40w, 0, 7, null);
+const gotWound = !!M.heroWound(t40w, 0);
+M.applyDeed(t40w, { kind: 'habit', sphere: 'body', rank: 'C' });
+M.applyDeed(t40w, { kind: 'habit', sphere: 'body', rank: 'C' });
+const healedByDeeds = !M.heroWound(t40w, 0);
+t40w.heroes[0].sk = 2;
+const specOk = M.chooseSpec(t40w, 0, 'b').ok && M.heroSpec(t40w, 0) === 'b';
+gate('C39', gotWound && healedByDeeds && specOk,
+  '3.10 Ранения + Ветки: разгром → ранение → 2 дела исцелили; ветка «Маршал» выбрана (0 ОД)');
+
+// C40 (3.10): Немезиды (уязвимость от серии 3+ дн.) и детерминированный Кризис середины кампании (нед. 6)
+const t40n = M.newState('2026-10-05');
+t40n.heroes[0].node = 5; t40n.ap[0] = 2; t40n.heroes[0].army = { t1: 4 };
+M.engage(t40n, 0, 7, null);
+const hasNem = !!M.nemesisAt(t40n, 7);
+t40n.stk[0] = 3;
+const nemExp = M.nemesisExposed(t40n, 7);
+t40n.wk = 5; M.weekEnd(t40n);
+const crsId = M.activeCrisis(t40n);
+gate('C40', hasNem && nemExp && !!crsId,
+  '3.10 Немезида + Кризис: Капитан на Оплоте (уязвим при серии 3 дн.), нед. 6 → Кризис «' + (crsId ? D.CRISES[crsId].name : '—') + '»');
+
+// C41 (3.10): Присяга ветеранского полка к карточке (+10% силы, −50% жалования, срыв → штраф, 0 ОД)
+const t40o = M.newState('2026-10-05');
+t40o.heroes[0].army = { t1: 8, t5: 2 }; t40o.ux = [{ t5: 6 }, {}, {}, {}];
+const p0 = M.armyPower(t40o, 0), u0 = M.armyUpkeep(t40o);
+const swOk = M.swearRegimentOath(t40o, 0, 't5', 55, 'Спорт').ok;
+const p1 = M.armyPower(t40o, 0), u1 = M.armyUpkeep(t40o);
+M.onOathCardMiss(t40o, 55);
+gate('C41', swOk && p1 > p0 && u1 < u0 && M.regimentOath(t40o).miss === 1 && t40o.ap.every((v) => v === 0),
+  '3.10 Присяга полка: сила ' + p0 + '→' + p1 + ', жалование ' + u0 + '→' + u1 + ' 💰/д, срыв → miss=1 (0 ОД)');
+
+// C42 (3.10): Помодоро-залп + Кровавый контракт + полный сейв 3.10 ≤ 4096 Б (строго 0 ОД)
+const t40p = M.newState('2026-10-05');
+const pm = M.applyPomodoro(t40p, 'body');
+const gb = t40p.gar[7];
+const brOk = M.usePomodoroBarrage(t40p, 7).ok && t40p.gar[7] < gb;
+const kcOk = M.signBloodContract(t40p, 0).ok;
+t40p.wn = [{ id: 'concuss', d: 2, need: 1 }, null, null, null];
+t40p.sp = ['a', 'b', 'a', 'b']; t40p.sc2 = ['bane', null, null, null];
+t40p.nem = { '7': { f: 0, mut: 'iron', lvl: 2, gold: 60 } };
+t40p.crs = { id: 'black_winter', left: 2 }; t40p.crsd = 1;
+t40p.po = { h: 0, tier: 't5', cid: 55, cname: 'Спорт', miss: 0 };
+const s40Bytes = JSON.stringify(t40p).length;
+gate('C42', pm.barrage && brOk && kcOk && t40p.ap.every((v) => v === 0) && s40Bytes <= 4096,
+  '3.10 Помодоро-залп + Кровавый контракт + сейв 3.10 = ' + s40Bytes + ' Б (≤ 4096, 0 ОД)');
+
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

@@ -248,7 +248,7 @@
     function seasonOf(s) {
         return (typeof M.currentSeason === 'function') ? M.currentSeason(s) : { id: 'spring', icon: '🌱', name: 'Весна', desc: '' };
     }
-    function calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving) {
+    function calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraShift) {
         var m = (b && b.countered ? 15 : 0) + (hStance === 'camp' ? 15 : 0) + (hStance === 'raid' ? -10 : 0) + ((ug.bnr || 0) * (D.C.UPG_BNR_MORALE || 8));
         if (traits.indexOf('oathkeeper') >= 0) m += 10; // 3.7 Т10 Хранитель обета
         if (motivated) m += (D.C.MOTIV_MORALE || 5); // 3.7 Т14 Боевой настрой дня
@@ -256,6 +256,7 @@
         if (isDefense) m += 10; // 3.7 Т9 Перехват: защитник на своей земле
         if (inDebt > 0) m += (D.C.UPKEEP_DEBT_MORALE || -15); // 3.8 Хардкор: долг по жалованию армии
         if (starving) m -= (D.C.STARVE_MORALE_PEN || 10); // 3.9: голод в отрыве от линий снабжения
+        if (extraShift) m += extraShift; // 3.10: ранения, шрамы, ветка Капеллан
         return m;
     }
 
@@ -324,8 +325,24 @@
         }
 
         var inDebt = (s && s.deb > 0) ? s.deb : 0;
-        var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving);
+        var wound = (typeof M.heroWound === 'function') ? M.heroWound(s, h) : null;
+        var scar = (typeof M.heroScar === 'function') ? M.heroScar(s, h) : null;
+        var spec = (typeof M.heroSpec === 'function') ? M.heroSpec(s, h) : null;
+        var heroSk = (s && s.heroes && s.heroes[h]) ? (s.heroes[h].sk || 0) : 0;
+        var nem = (!isDefense && typeof M.nemesisAt === 'function') ? M.nemesisAt(s, nodeId) : null;
+        var nemExp = !!(nem && typeof M.nemesisExposed === 'function' && M.nemesisExposed(s, nodeId));
+        var po = (typeof M.regimentOath === 'function') ? M.regimentOath(s) : null;
+        var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0);
+        var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraMor);
         var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride);
+        if (po && po.h === h) {
+            pRegs.forEach(function(r) {
+                if (r.tier === po.tier) {
+                    r.oathBroken = po.miss > 0;
+                    if (po.miss > 0) { r.morale = clamp(r.morale - 20, 20, 100); r.baseMorale = r.morale; }
+                }
+            });
+        }
         var en = buildEnemyRegiments(s, nodeId, defEffective, facIdx, hasRam, siegeEngine);
         smartInitialPlacement(pRegs, en.regs, terrains);
 
@@ -336,6 +353,13 @@
             mode: isDefense ? 'defense' : 'assault',
             playerWalls: !!isWallDef,
             starving: starving,
+            wound: wound,
+            scar: scar,
+            spec: spec,
+            heroSk: heroSk,
+            nemesis: nem,
+            nemesisExposed: nemExp,
+            oathBroken: !!(po && po.h === h && po.miss > 0),
             suppliesAvail: suppliesAvail,
             supplyPick: null,
             reserve: null,
@@ -961,6 +985,15 @@
         var motivPhase1 = (bt.motivated && ph === 1) ? (1 + (D.C.MOTIV_ATK || 0.05)) : 1;
         var trainUnstarve = (bt.starving && bt.supplyPick === 'train') ? (1 / (D.C.STARVE_P1_MULT || 0.92)) : 1;
         var boltsMult = (bt.supplyPick === 'bolts' && ph === 1) ? 1.25 : 1; // 3.9 Закалённые болты
+        var ambSpecMult = (bt.hero === 1 && bt.spec === 'a' && bt.heroSk > 0) ? (1 + 0.08 * bt.heroSk) : 1; // 3.10 Мастер засад
+        var stormWallMult = (bt.hero === 0 && bt.spec === 'a' && bt.heroSk > 0 && (bt.terrains[1] === 'walls' || bt.terrains[1] === 'breach')) ? (1 + 0.05 * bt.heroSk) : 1; // 3.10 Штурмовик против стен
+        var nemIronMult = (bt.nemesis && bt.nemesis.mut === 'iron') ? (bt.nemesisExposed ? 0.85 : 0.65) : 1; // 3.10 Немезида: Броня от стрел
+        if (ph === 1 && bt.nemesis && bt.nemesis.mut === 'dread') {
+            var drPen = bt.nemesisExposed ? 7 : 14;
+            bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, drPen, false, events, phLog, pNoRout); });
+            events.push({ flank: 1, kind: 'boss', side: 'e', text: '💀 Ужас −' + drPen });
+            phLog.push('💀 ' + bt.nemesis.name + ' нагнал ужас (−' + drPen + ' морали твоим полкам)!');
+        }
         if (towerActive && ph === 1) phLog.push('🗼 Осадная башня прикрывает штурм (−30% входящего урона в Фазах 1–2).');
         if (sapBreach) phLog.push('⛏ Подкоп обрушил центр врага — прорыв во фланг в Фазе 1!');
         if (boltsMult > 1) phLog.push('⚒ Закалённые болты: залп стрелков усилен (+25%)!');
@@ -982,7 +1015,7 @@
                 var tm = terrainMod(bt.terrains[f], 'arch', bt.mode === 'defense' ? isPlayer : !isPlayer);
                 var cm = counterMult('arch', tgt.role);
                 var ordMult = isPlayer ? (orderId === 'volley' ? 1.35 : 1) : (eOrd.id === 'e_volley' ? 1.30 : 1);
-                var upgMult = isPlayer ? (pWpnMult * pRngMult * motivPhase1 * boltsMult * trainUnstarve * (bt.playerWalls ? 1.20 : 1) * (r.banner === 'fury' ? 1.20 : 1) * (hasSiegeMaster ? 1.10 : 1)) : ((1 / (pArmDef * (tgt.banner === 'aegis' ? 1.25 : 1))) * (towerActive ? 0.70 : 1) * (bt.trappedFlank === f ? 0.80 : 1));
+                var upgMult = isPlayer ? (pWpnMult * pRngMult * motivPhase1 * boltsMult * trainUnstarve * ambSpecMult * nemIronMult * (bt.playerWalls ? 1.20 : 1) * (r.banner === 'fury' ? 1.20 : 1) * (hasSiegeMaster ? 1.10 : 1)) : ((1 / (pArmDef * (tgt.banner === 'aegis' ? 1.25 : 1))) * (towerActive ? 0.70 : 1) * (bt.trappedFlank === f ? 0.80 : 1));
                 var summerMult = isSummer ? 1.10 : 1; // 3.7 Т12 Лето: стрелки +10%
                 var dmg = Math.max(1, Math.round(r.hp * 0.28 * tm.atk * cm * ordMult * upgMult * summerMult * moraleState(r.morale, r.routed).atkMult));
                 tgt.hp = Math.max(0, tgt.hp - dmg);
@@ -1034,7 +1067,9 @@
                     var rawShare = a.hp * BASE_LETHALITY * tmA.atk * msA;
                     if (isSummer && (a.role === 'arch' || a.role === 'cav')) rawShare *= 1.10; // 3.7 Т12 Лето
                     if (isPlayer) {
-                        rawShare *= pAtk[f] * pWpnMult * motivPhase1 * bossPAtkPen * trainUnstarve;
+                        rawShare *= pAtk[f] * pWpnMult * motivPhase1 * bossPAtkPen * trainUnstarve * stormWallMult;
+                        if (a.role === 'arch' || ambushBonus) rawShare *= ambSpecMult; // 3.10 Мастер засад
+                        if (a.role === 'arch') rawShare *= nemIronMult; // 3.10 Немезида: Броня от стрел
                         if (a.freshPhase === ph) rawShare *= 1.15; // 3.9 Свежий Резерв в Фазе 2: +15% урона
                         if (a.banner === 'fury') rawShare *= 1.20; // 3.7 Т14 Знамя Ярости
                         if (hasSiegeMaster) rawShare *= 1.10; // 3.7 Т10 Гроза осад

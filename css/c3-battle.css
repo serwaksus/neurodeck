@@ -175,6 +175,9 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-garrow .c3-mini { min-height: 44px; padding: 4px 8px; }
 .c3-supgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .c3-supgrid .c3-mini { min-height: 44px; text-align: left; }
+/* 3.10: Кризисы, Немезиды, Ветки специализации и Присяга полка */
+.c3-crisisbar, .c3-nembox { margin: var(--sp-1) 0; padding: 6px var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); border: 1px solid var(--ac-threat); font-size: var(--t-xs); color: var(--tx-1); }
+.c3-specbox, .c3-oathbox { display: grid; gap: 4px; margin-top: var(--sp-1); padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--gold); background: var(--s2); }
 
 @media (prefers-reduced-motion: reduce) {
     .c3tw-fx, .c3tw-field.is-clash { animation: none; }

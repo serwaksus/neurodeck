@@ -750,6 +750,67 @@
             }
             if (wsAny) out.ws = wsOut;
         }
+        // 3.10: Ранения (wn), Шрамы (sc2), Ветки (sp), Немезиды (nem), Кризисы (crs/crsd), Присяга полка (po), Залпы Помодоро (pb), Кровавый контракт (kcon) — строго ленивые
+        if (Array.isArray(src.wn)) {
+            var WN_OK = { concuss: 1, shaken: 1, lame: 1 }, wnOut = [null, null, null, null], wnAny = false;
+            for (var wni = 0; wni < 4; wni++) {
+                var wObj = src.wn[wni];
+                if (wObj && typeof wObj === 'object' && WN_OK[wObj.id]) {
+                    var wd = int(wObj.d, 1, 5, 1), wneed = int(wObj.need, 1, 3, 2);
+                    wnOut[wni] = { id: wObj.id, d: wd, need: wneed }; wnAny = true;
+                }
+            }
+            if (wnAny) out.wn = wnOut;
+        }
+        if (Array.isArray(src.sc2)) {
+            var SC_OK = { fearless: 1, bane: 1 }, sc2Out = [null, null, null, null], sc2Any = false;
+            for (var sci = 0; sci < 4; sci++) if (typeof src.sc2[sci] === 'string' && SC_OK[src.sc2[sci]]) { sc2Out[sci] = src.sc2[sci]; sc2Any = true; }
+            if (sc2Any) out.sc2 = sc2Out;
+        }
+        if (Array.isArray(src.sp)) {
+            var spOut = [null, null, null, null], spAny = false;
+            for (var spi = 0; spi < 4; spi++) if (src.sp[spi] === 'a' || src.sp[spi] === 'b') { spOut[spi] = src.sp[spi]; spAny = true; }
+            if (spAny) out.sp = spOut;
+        }
+        if (src.nem && typeof src.nem === 'object' && !Array.isArray(src.nem)) {
+            var MUT_OK = { iron: 1, dread: 1, reaver: 1 }, nemOut = {}, nemCnt = 0;
+            Object.keys(src.nem).forEach(function(nk) {
+                if (nemCnt >= 4) return;
+                var nid = parseInt(nk, 10), nv = src.nem[nk];
+                if (!(nid >= 0 && nid < N) || !nv || typeof nv !== 'object') return;
+                var nf = int(nv.f, 0, 3, -1);
+                if (nf < 0 || !MUT_OK[nv.mut]) return;
+                nemOut[String(nid)] = { f: nf, mut: nv.mut, lvl: int(nv.lvl, 1, 3, 1), gold: int(nv.gold, 15, 150, 35) };
+                nemCnt++;
+            });
+            if (nemCnt > 0) out.nem = nemOut;
+        }
+        if (src.crs && typeof src.crs === 'object' && !Array.isArray(src.crs)) {
+            var CRS_OK = { black_winter: 1, shadow_tide: 1, famine_year: 1 };
+            if (CRS_OK[src.crs.id]) {
+                var cl = int(src.crs.left, 1, 3, 1);
+                out.crs = { id: src.crs.id, left: cl };
+            }
+        }
+        if (src.crsd) out.crsd = 1;
+        if (src.po && typeof src.po === 'object' && !Array.isArray(src.po)) {
+            var poh = int(src.po.h, 0, 3, -1), pot = src.po.tier, pocid = int(src.po.cid, 1, 1e9, 0);
+            var PO_TIERS = { t1: 1, t2: 1, t3: 1, t4: 1, t5: 1, t6: 1, t7: 1 };
+            if (poh >= 0 && PO_TIERS[pot] && pocid > 0) {
+                out.po = { h: poh, tier: pot, cid: pocid, cname: safeString(src.po.cname, 'Дело', 42), miss: int(src.po.miss, 0, 3, 0) };
+                if (typeof src.po.okDay === 'string' && DAY_KEY_RE.test(src.po.okDay)) out.po.okDay = src.po.okDay;
+            }
+        }
+        var pb = int(src.pb, 0, 2, 0);
+        if (pb > 0) out.pb = pb;
+        if (src.kcon && typeof src.kcon === 'object' && !Array.isArray(src.kcon)) {
+            var kcf = int(src.kcon.f, 0, 3, -1), kcw = int(src.kcon.wk, 0, 999, 0);
+            if (kcf >= 0) {
+                var kc = { f: kcf, done: int(src.kcon.done, 0, 3, 0), wk: kcw };
+                if (src.kcon.fin) kc.fin = 1;
+                out.kcon = kc;
+            }
+        }
         return out;
     }
 
