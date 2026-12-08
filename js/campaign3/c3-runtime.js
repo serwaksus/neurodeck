@@ -258,6 +258,24 @@
             onCardMiss: function(cardId) { if (!ensure() || typeof M.onOathCardMiss !== 'function') return null; var r = M.onOathCardMiss(state, cardId); if (r) { env.save(); env.render(); } return r; },
             onCardDelete: function(cardId) { if (!ensure()) return; if (state.po && state.po.cid === cardId) { M.clearRegimentOath(state); env.save(); env.render(); } },
             forgedCards: function() { return (env && typeof env.forgedCards === 'function') ? env.forgedCards() : []; },
+            cardWarBadge: function(cardId, stat) { // 3.11: живой военный бейдж прямо на карточке в «Колоде» (null на старте)
+                if (!state) return null;
+                var po = M.regimentOath ? M.regimentOath(state) : null;
+                if (po && po.cid === cardId) {
+                    var u = D.UNITS[po.tier];
+                    return po.miss > 0
+                        ? { cls: 'is-bad', text: '💔 Присяга: ' + (u ? u.name : po.tier) + ' (−20 духа)', tip: 'Выполни дело, чтобы вернуть верность полка' }
+                        : { cls: 'is-good', text: '⚔ Присяга: ' + (u ? u.name : po.tier), tip: '+10% силы, −50% жалования, +1 XP/день' };
+                }
+                var sp = D.SPHERE_OF_STAT[stat], h = sp ? D.SPHERES.indexOf(sp) : -1;
+                if (h >= 0) {
+                    var w = M.heroWound ? M.heroWound(state, h) : null;
+                    if (w) return { cls: 'is-heal', text: '💚 Лечит: ' + w.name + ' (' + w.need + ')', tip: 'Закрой ' + w.need + ' дела сферы, чтобы исцелить героя «' + D.HERO_NAME[sp] + '»' };
+                    var kc = M.bloodContract ? M.bloodContract(state) : null;
+                    if (kc && kc.f === h) return { cls: 'is-bad', text: '🩸 Контракт ' + kc.done + '/' + (D.C.BLOOD_CONTRACT_DAYS || 3), tip: 'Чистый день без срывов приближает удар −25% по оплоту' };
+                }
+                return null;
+            },
             onUndoSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i] = Math.max(0, state.pend.h[i] - 1); },
             onSilentMisses: function(by) { if (ensure()) addPend(state.pend.s, by); },
             onTaskOverdue: function(by) { if (ensure()) addPend(state.pend.o, by); },

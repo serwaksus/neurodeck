@@ -142,6 +142,49 @@
         } catch (e) {}
     }
 
+    // 3.11: многоголосый WebAudio-синтезатор звуков Total War (строго под правилом 20 и микшером P21)
+    function battleSfx(kind) {
+        if (!_unlocked) return false;
+        var at = function(ms, cat, f, d, tp, v, sl) {
+            if (ms <= 0) tone(cat, f, d, tp, v, sl);
+            else setTimeout(function() { tone(cat, f, d, tp, v, sl); }, ms);
+        };
+        if (kind === 'horn') {
+            at(0, 'siege', 196, 0.22, 'sawtooth', 0.10, 220);
+            at(100, 'siege', 294, 0.30, 'triangle', 0.14, 330);
+            at(210, 'siege', 392, 0.28, 'triangle', 0.12);
+        } else if (kind === 'volley') {
+            at(0, 'siege', 780, 0.08, 'triangle', 0.09, 340);
+            at(45, 'siege', 690, 0.08, 'triangle', 0.08, 300);
+            at(95, 'siege', 610, 0.09, 'triangle', 0.08, 250);
+        } else if (kind === 'clash') {
+            at(0, 'siege', 150, 0.11, 'sawtooth', 0.12, 72);
+            at(30, 'ui', 520, 0.07, 'square', 0.07, 290);
+            at(85, 'siege', 210, 0.10, 'sawtooth', 0.10, 110);
+        } else if (kind === 'rally') {
+            at(0, 'reward', 330, 0.12, 'triangle', 0.12);
+            at(85, 'reward', 440, 0.14, 'triangle', 0.13);
+            at(170, 'reward', 523, 0.24, 'triangle', 0.14);
+        } else if (kind === 'rout') {
+            at(0, 'siege', 220, 0.16, 'sawtooth', 0.12, 118);
+            at(100, 'siege', 165, 0.24, 'sawtooth', 0.11, 88);
+        } else if (kind === 'siege') {
+            at(0, 'siege', 98, 0.24, 'sawtooth', 0.15, 42);
+            at(140, 'siege', 82, 0.20, 'triangle', 0.12, 38);
+        } else if (kind === 'win') {
+            at(0, 'reward', 262, 0.12, 'triangle', 0.12);
+            at(80, 'reward', 330, 0.12, 'triangle', 0.13);
+            at(160, 'reward', 392, 0.15, 'triangle', 0.14);
+            at(250, 'reward', 523, 0.30, 'triangle', 0.15);
+        } else if (kind === 'lose') {
+            at(0, 'siege', 185, 0.22, 'sawtooth', 0.12, 120);
+            at(130, 'siege', 138, 0.28, 'triangle', 0.13, 82);
+        } else {
+            at(0, 'ui', 300, 0.09, 'triangle', 0.10, 190);
+        }
+        return true;
+    }
+
     attachUnlock();
     load();
 
@@ -154,6 +197,7 @@
         unlocked: function() { return _unlocked; },
         mix: mix,
         load: load,
+        battleSfx: battleSfx,
         setVol: function(cat, v) {
             if (!state[cat] || !isFinite(+v)) return false;
             state[cat].vol = quant(+v);

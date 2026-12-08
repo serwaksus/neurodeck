@@ -441,6 +441,8 @@ var _nameHtml = schedBadge
     ? '<div class="card-head"><div class="card-name">' + esc(card.name) + '</div>' + schedBadge + '</div>'
     : '<div class="card-name">' + esc(card.name) + '</div>';
 var _completeLabel = isPlanned ? 'Выполнить' : (schedObj.type === 'weekly' ? 'Сверх плана' : 'Вне плана');
+var _warBadge = (window.NDC3 && typeof NDC3.cardWarBadge === 'function') ? NDC3.cardWarBadge(card.id, card.stat) : null;
+var _warBadgeHtml = _warBadge ? '<span class="card-war-tag ' + _warBadge.cls + '" title="' + esc(_warBadge.tip) + '">' + esc(_warBadge.text) + '</span>' : '';
 el.innerHTML =
 dayBadge +
 oathBadge +
@@ -453,6 +455,7 @@ oathBadge +
       (artIconHtml(STAT_ART[card.stat]) || '<span>' + st.icon + '</span>') + ' ' + st.name +
     '</span>' +
     '<span class="card-adaptation-tag ' + streakInfo.cls + '" title="Бонус стрика">' + streakInfo.label + '</span>' +
+    _warBadgeHtml +
     '<span class="card-streak" title="Стрик, выполнений по расписанию">' + ndIcon('flame') + '<b>' + (card.streak || 0) + '</b></span>' +
   '</div>' +
   '<div class="card-track" title="Мастерство: ' + card.mastery + '/' + card.masteryThreshold + ' до ранга ' + nextRankText + ' · выполнено всего: ' + (card.totalCompletions || 0) + '">' +

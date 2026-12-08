@@ -320,3 +320,93 @@ test('Королевство 3.10: кризис, ранение + лекарь, 
     const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(ov).toBeLessThanOrEqual(0);
 });
+
+test('Королевство 3.11: живая карта (Немезида/ранение/торговый путь/зима), сводка штаба, 3 вкладки города, бейдж на Колоде и «Разбор боя» на 390×844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+    const s = seedSave();
+    s.forged = [
+        { id: 101, name: 'Утренний бег', rank: 'AA', stat: 'str', mastery: 0, masteryThreshold: 7, streak: 2, totalCompletions: 10, daysActive: 5 },
+        { id: 102, name: 'Чтение 30 мин', rank: 'A', stat: 'int', mastery: 0, masteryThreshold: 7, streak: 1, totalCompletions: 6, daysActive: 4 }
+    ];
+    await page.addInitScript(initStorage, JSON.stringify(s));
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && window.NDC3.getState() && window.NDC3BattleUI && window.NeuroDeckC3Battle, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.seen = '1'.repeat(st.seen.length);
+        st.nw = 0;
+        st.wk = 6; // зима
+        st.heroes[0].node = 0;
+        st.heroes[0].army = { t1: 14, t5: 3 };
+        st.ap[0] = 3;
+        st.wn = [{ id: 'concuss', d: 3, need: 2 }, null, null, null];
+        st.sup = [0, 3, 3, 3];
+        st.nem = { '7': { f: 0, mut: 'iron', lvl: 2, gold: 60 } };
+        st.po = { h: 0, tier: 't5', cid: 101, cname: 'Утренний бег', miss: 0 };
+        st.kcon = { f: 1, done: 1, wk: st.wk };
+        // Открываем торговый путь 0-1 (между городами Тела и Разума)
+        const own = st.own.split('');
+        for (let id = 0; id <= 15; id++) { if (id !== 7) { own[id] = '1'; st.gar[id] = 0; } }
+        st.own = own.join('');
+        st.trd = ['0-1'];
+        renderCampaign3();
+    });
+
+    // 1. Живая карта: зима, торговая линия, бейдж Немезиды ☠, бейдж ранения 🩸, умная сводка
+    await expect(page.locator('.c3-map[data-season="winter"]')).toBeVisible();
+    await expect(page.locator('.c3-trdline[data-rt="0-1"]')).toBeVisible();
+    await expect(page.locator('.c3-node[data-n="7"] .c3-nembadge')).toBeVisible();
+    await expect(page.locator('.c3-node[data-n="0"] .c3-wbadge')).toBeVisible();
+    await expect(page.locator('.c3-brief')).toBeVisible();
+
+    // 2. 3-вкладочный штаб города: inline + полноэкранный #c3Town
+    await page.locator('.c3-node[data-n="0"]').click();
+    await expect(page.locator('.c3-detail .c3-ttabs')).toBeVisible();
+    await page.locator('.c3-detail [data-c3="town-tab"][data-tab="armory"]').click();
+    await expect(page.locator('.c3-detail .c3-armgrid')).toBeVisible();
+    await expect(page.locator('.c3-detail .c3-garbox')).toHaveCount(0);
+
+    await page.locator('[data-c3="town-open"][data-town="0"]').click();
+    await expect(page.locator('#c3Town .c3-ttabs .c3-ttab')).toHaveCount(3);
+    await expect(page.locator('#c3Town .c3-garbox')).toBeVisible();
+    await page.locator('#c3Town [data-c3="town-tab"][data-tab="power"]').click();
+    await expect(page.locator('#c3Town .c3-trdlist')).toBeVisible();
+    await page.locator('#c3Town [data-c3="town-close"]').click();
+
+    // 3. Живые военные бейджи на карточках в «Колоде» (Присяга + Контракт)
+    await page.locator('.bnav-btn[data-view="deck"]').click();
+    await expect(page.locator('.card-war-tag')).toHaveCount(2);
+    await expect(page.locator('.card-war-tag').first()).toContainText('Присяга');
+    await expect(page.locator('.card-war-tag').nth(1)).toContainText('Контракт');
+
+    // 4. «Разбор боя» в Фазе 4 боя Total War + 0px переполнения
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.heroes[0].node = 5;
+        st.heroes[0].army = { t1: 40, t5: 8 };
+        st.ap[0] = 3;
+        renderCampaign3();
+    });
+    await page.locator('.c3-node[data-n="7"]').click();
+    await page.locator('[data-c3="tw-open"][data-n="7"]').click();
+    await page.locator('#c3TwBattle [data-tw="start"]').click();
+    for (let step = 0; step < 4; step++) {
+        if (await page.locator('#c3TwBattle .c3tw-break').count()) break;
+        await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    }
+    await expect(page.locator('#c3TwBattle .c3tw-break')).toBeVisible();
+    await page.locator('#c3TwBattle .c3tw-break > summary').click();
+    await expect(page.locator('#c3TwBattle .c3tw-break-list li').first()).toBeVisible();
+    const ov = await page.evaluate(() => {
+        const c = document.querySelector('#c3TwBattle .c3tw-card');
+        return Math.max(c.scrollWidth - c.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    });
+    expect(ov).toBeLessThanOrEqual(0);
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
+});

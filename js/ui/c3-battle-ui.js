@@ -35,29 +35,9 @@
 
     function sfx(kind) {
         try {
-            var A = window.NDAudio; if (!A || typeof A.tone !== 'function') return;
-            if (kind === 'horn') {
-                A.tone('siege', 220, 0.18, 'sawtooth', 0.11, 240);
-                setTimeout(function() { A.tone('siege', 330, 0.28, 'triangle', 0.14); }, 110);
-            } else if (kind === 'volley') {
-                A.tone('ui', 620, 0.08, 'triangle', 0.10, 320);
-                setTimeout(function() { A.tone('ui', 540, 0.08, 'triangle', 0.09, 280); }, 60);
-            } else if (kind === 'rally') {
-                A.tone('reward', 392, 0.14, 'triangle', 0.13);
-                setTimeout(function() { A.tone('reward', 523, 0.22, 'triangle', 0.14); }, 95);
-            } else if (kind === 'rout') {
-                A.tone('siege', 190, 0.14, 'sawtooth', 0.12, 110);
-                setTimeout(function() { A.tone('reward', 440, 0.18, 'triangle', 0.12); }, 90);
-            } else if (kind === 'win') {
-                A.tone('siege', 262, 0.14, 'triangle', 0.13);
-                setTimeout(function() { A.tone('reward', 392, 0.16, 'triangle', 0.14); }, 80);
-                setTimeout(function() { A.tone('reward', 523, 0.26, 'triangle', 0.15); }, 165);
-            } else if (kind === 'lose') {
-                A.tone('siege', 165, 0.22, 'sawtooth', 0.12, 95);
-                setTimeout(function() { A.tone('siege', 110, 0.28, 'triangle', 0.13, 75); }, 130);
-            } else {
-                A.tone('ui', 300, 0.09, 'triangle', 0.10, 190);
-            }
+            var A = window.NDAudio; if (!A) return;
+            if (typeof A.battleSfx === 'function') { A.battleSfx(kind); return; }
+            if (typeof A.tone === 'function') A.tone('ui', 300, 0.09, 'triangle', 0.10, 190);
         } catch (err) {}
     }
 
@@ -78,9 +58,13 @@
         var morPct = Math.max(0, Math.min(100, Math.round(r.morale)));
         var morCls = morPct < 25 ? ' is-crit' : (morPct < 50 ? ' is-low' : '');
         var ico = r.side === 'p' && r.tier ? unitIcon(r.tier) : ('<span>' + e(r.icon) + '</span>');
+        var wasHit = clashFx && (bt.lastEvents || []).some(function(ev) {
+            return ev.flank === r.flank && (ev.kind === 'hit' || ev.kind === 'flank' || ev.kind === 'volley' || ev.kind === 'boss') && ev.side !== r.side;
+        });
         var cls = 'c3tw-reg ' + (r.side === 'p' ? 'is-player' : 'is-enemy') +
             (r.routed ? ' is-rout' : '') + (r.hp <= 0 ? ' is-dead' : '') +
             (r.isReinforce ? ' is-reinf' : '') +
+            (wasHit ? ' is-hit' : '') +
             (isDeploy && pickedReg === r.id ? ' is-picked' : '');
         var vetTag = (r.side === 'p' && r.vetRank > 0) ? '<span class="c3-vet v-' + r.vetRank + '">' + e(r.vetStars) + '</span>' : '';
         var bnrObj = r.banner ? (D.REGIMENT_BANNERS || []).filter(function(x) { return x.id === r.banner; })[0] : null;
@@ -219,9 +203,26 @@
         }
         if (cr.effects && cr.effects.length) extra += '<ul class="c3-beff">' + cr.effects.map(function(x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul>';
 
+        var factors = [];
+        factors.push('Силы: <b>' + bt.pStartPower + '</b> vs враг <b>' + bt.eStartPower + '</b> (×' + (isFinite(out.ratio) ? out.ratio.toFixed(2) : '∞') + ')');
+        if (bt.countered) factors.push('Тактика ×2 сняла стойку врага');
+        if (bt.playerWalls) factors.push('🏰 Оборона стен (+25% защиты, +20% залпа)');
+        if (bt.siegeEngine && D.SIEGE_ENGINES && D.SIEGE_ENGINES[bt.siegeEngine]) factors.push(D.SIEGE_ENGINES[bt.siegeEngine].icon + ' ' + D.SIEGE_ENGINES[bt.siegeEngine].name);
+        if (out.flankCount > 0) factors.push('↪ Фланговых ударов: ' + out.flankCount);
+        if (out.reserveDeployed) factors.push('⚡ Выведен Резерв (+15% урона Ф2)');
+        else if (out.maneuverUsed) factors.push('↪ Переброска полка в Ф2');
+        if (out.usedSupply && D.WAR_SUPPLIES && D.WAR_SUPPLIES[out.usedSupply]) factors.push(D.WAR_SUPPLIES[out.usedSupply].icon + ' ' + D.WAR_SUPPLIES[out.usedSupply].name);
+        if (out.abilityUsed && bt.ability) factors.push(bt.ability.icon + ' ' + bt.ability.name);
+        if (out.reinforceArrived && bt.reinforce) factors.push('📯 Подкрепление: ' + bt.reinforce.name);
+        if (bt.inDebt > 0) factors.push('💸 Долг (−15 духа)');
+        if (bt.starving && out.usedSupply !== 'train') factors.push('🍞 Голод (−10 духа)');
+        var breakHtml = '<details class="c3tw-break"><summary>📊 Разбор боя (' + factors.length + ')</summary><ul class="c3tw-break-list">' +
+            factors.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>';
+
         return '<div class="c3tw-grade ' + gm.cls + '">' + gm.title + '</div>' +
             bonusBadge +
             '<div class="c3-bline"><b>Потери:</b> ' + lossLine + (out.routCount > 0 ? ' · <span class="c3-ok">обращено в бегство полков врага: ' + out.routCount + '</span>' : '') + '</div>' +
+            breakHtml +
             extra +
             '<div class="c3tw-foot"><button type="button" class="demo-btn primary" data-tw="close">🗺 На карту</button></div>';
     }
