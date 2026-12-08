@@ -362,7 +362,8 @@
         var ordDone = onOrderDeed(s, h), promDone = onPromiseDeed(s, h); // 3.5 Э4: приказ дня и ждущее обещание
         var woundHealed = onWoundDeed(s, h); // 3.10: 2 реальных дела сферы исцеляют ранение досрочно
         var oathBonus = (deed.cardId && onOathCardDone(s, deed.cardId)) || null; // 3.10: присяга ветеранского полка к карточке
-        return { gained: amount, hero: h, sphere: sphere, comeback: comeback, orderDone: ordDone, promiseDone: promDone, woundHealed: woundHealed, oathBonus: oathBonus };
+        var mirrorBonus = onMirrorDeed(s, h); // 3.13: Зеркало Порока — контрзасада в слабый день / срыв Охоты на домино (0 ОД)
+        return { gained: amount, hero: h, sphere: sphere, comeback: comeback, orderDone: ordDone, promiseDone: promDone, woundHealed: woundHealed, oathBonus: oathBonus, mirrorBonus: mirrorBonus };
     }
     // ---------- единая казна («Королевство», 3.5 Э1) ----------
     // Золото из дел и квестов идёт в казну кампании, но не больше DEED_GOLD_CAP_DAY в сутки (gd — зачислено сегодня, обнуляется в dayEnd).
@@ -688,6 +689,7 @@
         });
         var n = NODES[id], lootOut = { g: 0, r: 0, rKey: null }, effects = [];
         var nemBefore = nemesisAt(s, id);
+        if (s.fsb === id) delete s.fsb; // 3.13: одноразовый «Прорыв Фокус-осады» на узле расходуется в бою
         if (out.win) {
             var sgBefore = siegeAt(s, id);
             var hadSiegeEngine = !!(sgBefore && sgBefore.ram);
@@ -1043,6 +1045,7 @@
         tickSupply(s); // 3.9: линии снабжения героев (3/3 припасов; в отрыве от своих дорог — голод и зимнее истощение)
         tickWounds(s); // 3.10: суточный счётчик ранений героев
         tickBloodContract(s, shadows, protectedDay); // 3.10: суточная проверка Кровавого контракта
+        recordMirrorDayEnd(s, nextDay, shadows, protectedDay); // 3.13: Зеркало Порока — учёт слабого дня недели и засада/домино на завтра (0 ОД)
         var mineYield = C.MINE_DAY + (activePact(s) === 'tithe' ? C.PACT_TITHE_MINE : 0);
         for (var m = 0; m < 4; m++) if (s.own.charAt(D.MINES[m]) === '1') {
             var extraSteel = (m === 0 && activeBiome(s) === 'iron_bastion') ? 1 : 0; // 3.12 Осадный рубеж: +1 ⚒/д со стальной шахты
@@ -1121,7 +1124,7 @@
         }
         return lg;
     }
-    function newMap(s, pactId) {
+    function newMap(s, pactId, pillarName) {
         var nextCyc = s.done ? (s.cyc || 0) + 1 : (s.cyc || 0), nextMp = (s.mp || 1) + 1;
         var opts = { cyc: nextCyc, mp: nextMp };
         if (typeof pactId === 'string' && D.PACTS && D.PACTS[pactId]) opts.pact = pactId;
@@ -1131,6 +1134,14 @@
         var n = newState(s.day, carryLegacy(s), opts);
         n.bk = s.bk || 0; n.gd = s.gd || 0; // ключи вызова переносятся; дневной потолок золота из дел новой картой не сбрасывается
         if (s.nemk > 0) n.nemk = s.nemk; // 3.12: счётчик поверженных Немезид переходит в Летопись
+        // 3.13: перенос памяти Зеркала Порока (слабые дни недели) и Призрака Прошлого Себя на Карты 2+
+        if (Array.isArray(s.mw)) n.mw = s.mw.map(function(row) { return row.slice(); });
+        if (s.mww > 0) n.mww = s.mww;
+        if (s.ghw > 0) n.ghw = s.ghw;
+        var candGh = (s.done || (s.wk || 0) >= 4) ? buildGhostSnapshot(s, pillarName) : null;
+        var prevGh = (s.gh && typeof s.gh === 'object') ? Object.assign({}, s.gh, { beaten: 0 }) : null;
+        if (candGh && (!prevGh || s.done || candGh.pow > prevGh.pow)) n.gh = candGh;
+        else if (prevGh) n.gh = prevGh;
         var hof = Array.isArray(s.hof) ? s.hof.slice(-8) : []; // Ф15: Зал Славы пройденных карт (≤ 8 записей)
         if (s.done) {
             var rec = { mp: s.mp || 1, wk: (s.wk || 0) + 1, cyc: s.cyc || 0, d: s.day };
@@ -1484,6 +1495,9 @@
     function weekEnd(s) {
         var ev = [];
         var seasonGrow = currentSeason(s).id === 'spring' ? 1.08 : 1; // 3.7 Т12 Весна: прирост рекрутов +8%
+        // 3.13 Призрак Прошлого Себя: снимок темпа взятых логов за закрытую неделю
+        if (!Array.isArray(s.lw)) s.lw = [];
+        if (s.lw.length < C.SEASON_WEEKS) s.lw.push(5 - lairsLeft(s));
         s.wk++;
         var grow = (1 + C.HALL_GROW * hall(s, 'mind')) * seasonGrow;
         var apWk = s.apWeek.slice(0); // дела недели по сферам — до обнуления: Рассеянность бьёт по самой запущенной сфере
@@ -2933,6 +2947,213 @@
         }
     }
 
+    // ---------- 3.13 Пиллар 1: «Зеркало Порока» — враг учится на твоих реальных слабых днях и домино-срывах (строго 0 ОД) ----------
+    function weekdayOf(dayKey) {
+        if (!DAY_RE.test(String(dayKey || ''))) return 0;
+        return new Date(Date.parse(String(dayKey) + 'T00:00:00Z')).getUTCDay();
+    }
+    function weakestWeekdayOf(s, f) {
+        if (!s || !Array.isArray(s.mw) || !Array.isArray(s.mw[f])) return null;
+        var minV = C.MIRROR_WEAK_MIN || 2, bestWd = -1, bestV = 0;
+        for (var wd = 0; wd < 7; wd++) {
+            var v = Number(s.mw[f][wd]) || 0;
+            if (v >= minV && v > bestV) { bestV = v; bestWd = wd; }
+        }
+        return bestWd >= 0 ? { wd: bestWd, val: bestV } : null;
+    }
+    function activeMirror(s) {
+        if (!s) return { amb: null, dom: null, mww: 0 };
+        return { amb: s.amb || null, dom: s.dom || null, mww: s.mww || 0 };
+    }
+    function recordMirrorDayEnd(s, nextDay, shadows, protectedDay) {
+        if (!s || s.done) return;
+        var wdn = D.WD_NAMES || ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+        // 1. Разбор вчерашней Засады Порока / Охоты на домино (если игрок снова сорвался — наказание)
+        if (!protectedDay) {
+            if (s.amb && !s.amb.brk && (shadows[s.amb.f] || 0) > 0 && !s.fac[s.amb.f].dead) {
+                var extraA = Math.round(shadows[s.amb.f] * ((C.MIRROR_AMBUSH_PEN || 1.5) - 1) * 10) / 10;
+                if (extraA > 0) {
+                    s.fac[s.amb.f].sh[s.fac[s.amb.f].sh.length - 1] += extraA;
+                    pushLog(s, '🪞 Засада «' + FAC[s.amb.f].name + '» сработала в слабый день (' + wdn[s.amb.wd] + '): +' + extraA + ' тени!');
+                }
+            } else if (s.dom && !s.dom.ok && (shadows[s.dom.f] || 0) > 0 && !s.fac[s.dom.f].dead) {
+                s.fac[s.dom.f].sh[s.fac[s.dom.f].sh.length - 1] += 0.5;
+                pushLog(s, '🩸 Домино-срыв на «' + FAC[s.dom.f].name + '»: +0.5 тени!');
+            }
+            // 2. Учёт реальных срывов по дням недели в ленивую матрицу s.mw[4][7]
+            var curWd = weekdayOf(s.day), anySlip = false;
+            for (var f = 0; f < 4; f++) if ((shadows[f] || 0) > 0) anySlip = true;
+            if (anySlip) {
+                if (!Array.isArray(s.mw) || s.mw.length !== 4) s.mw = [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]];
+                for (var fi = 0; fi < 4; fi++) {
+                    if ((shadows[fi] || 0) > 0) s.mw[fi][curWd] = Math.min(99, Math.round((s.mw[fi][curWd] + shadows[fi]) * 10) / 10);
+                }
+            }
+        }
+        delete s.amb; delete s.dom;
+        // 3. Планируем Засаду Порока на завтра (если завтра — слабый день недели живой фракции) или Охоту на домино
+        var nextWd = weekdayOf(nextDay), bestF = -1, bestVal = 0;
+        for (var cf = 0; cf < 4; cf++) {
+            if (s.fac[cf].dead) continue;
+            var wkInfo = weakestWeekdayOf(s, cf);
+            if (wkInfo && wkInfo.wd === nextWd && wkInfo.val > bestVal) { bestVal = wkInfo.val; bestF = cf; }
+        }
+        if (bestF >= 0) {
+            s.amb = { f: bestF, wd: nextWd, brk: 0 };
+            pushLog(s, '🪞 Засада «' + FAC[bestF].name + '» (' + wdn[nextWd] + ' — твой слабый день): закрой дело сферы ради контрзасады!');
+        } else if (!protectedDay) {
+            var slipF = -1;
+            for (var sf = 0; sf < 4; sf++) if ((shadows[sf] || 0) >= 1) { slipF = sf; break; }
+            if (slipF >= 0) {
+                for (var step = 1; step <= 4; step++) {
+                    var cand = (slipF + step) % 4;
+                    if (!s.fac[cand].dead) { s.dom = { f: cand, ok: 0 }; break; }
+                }
+            }
+        }
+    }
+    function onMirrorDeed(s, h) {
+        if (!s || s.done || !(h >= 0 && h < 4)) return null;
+        var wdn = D.WD_NAMES || ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+        if (s.amb && !s.amb.brk && s.amb.f === h) {
+            s.amb.brk = 1;
+            var shCut = reduceShadow(s, h, C.MIRROR_AMBUSH_SHADOW || 2);
+            var gAdd = C.MIRROR_AMBUSH_GOLD || 35, xpAdd = C.MIRROR_AMBUSH_XP || 2;
+            s.res.g += gAdd;
+            grantUnitXp(s, h, xpAdd);
+            s.mww = (s.mww || 0) | (1 << s.amb.wd);
+            pushLog(s, '🪞 Слом Проклятия (' + wdn[s.amb.wd] + ')! Контрзасада по «' + FAC[h].name + '»: −' + (shCut || C.MIRROR_AMBUSH_SHADOW) + ' тени, +' + gAdd + ' 💰, +' + xpAdd + ' XP!');
+            return { kind: 'ambush', wd: s.amb.wd, gold: gAdd, shadow: shCut };
+        }
+        if (s.dom && !s.dom.ok && s.dom.f === h) {
+            s.dom.ok = 1;
+            var dCut = reduceShadow(s, h, C.MIRROR_DOMINO_SHADOW || 1);
+            var dGold = C.MIRROR_DOMINO_GOLD || 15;
+            s.res.g += dGold;
+            pushLog(s, '🛡 Охота на домино сорвана («' + FAC[h].name + '»): −' + (dCut || 1) + ' тень, +' + dGold + ' 💰!');
+            return { kind: 'domino', gold: dGold, shadow: dCut };
+        }
+        return null;
+    }
+
+    // ---------- 3.13 Пиллар 2: «Живая Осада в реальном времени» (Focus Siege, 25 мин → прорыв узла, бегство → тень, 0 ОД) ----------
+    function focusSiege(s) { return (s && s.fs && typeof s.fs === 'object') ? s.fs : null; }
+    function startFocusSiege(s, h, nodeId, cardInfo, nowMs, durSecs) {
+        if (!s || s.done || !(h >= 0 && h < 4) || !(nodeId >= 0 && nodeId < N)) return { ok: false, reason: 'arg' };
+        if (!isHostile(s, nodeId)) return { ok: false, reason: 'peace' };
+        if (s.fs) return { ok: false, reason: 'active' };
+        var dur = Math.max(60, Math.min(7200, Math.round(Number(durSecs) || C.FOCUS_SIEGE_SECS || 1500)));
+        var now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+        s.fs = {
+            n: nodeId, h: h,
+            cid: (cardInfo && cardInfo.id > 0) ? Math.floor(cardInfo.id) : 0,
+            cname: String((cardInfo && cardInfo.name) || NODES[nodeId].name).slice(0, 28),
+            end: Math.round(now + dur * 1000), dur: dur, brk: 0
+        };
+        pushLog(s, '🔥 Живая Фокус-осада «' + NODES[nodeId].name + '» (' + Math.round(dur / 60) + ' мин)!');
+        return { ok: true, siege: s.fs };
+    }
+    function tickFocusSiege(s, nowMs) {
+        var fs = focusSiege(s);
+        if (!fs) return { active: false };
+        if (!isHostile(s, fs.n) || s.done) { delete s.fs; return { active: false }; }
+        var now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+        var leftMs = Math.max(0, fs.end - now);
+        var pct = Math.max(0, Math.min(1, 1 - leftMs / (fs.dur * 1000)));
+        var milestone = 0;
+        if (pct >= 0.20 && fs.brk < 1) {
+            fs.brk = 1; milestone = 1;
+            if (!Array.isArray(s.sc)) s.sc = [];
+            if (s.sc.indexOf(fs.n) < 0) { s.sc.push(fs.n); s.sc.sort(function(a, b) { return a - b; }); }
+            if (s.seen.charAt(fs.n) !== '1') s.seen = strSet(s.seen, fs.n, '1');
+        }
+        if (pct >= 0.60 && fs.brk < 2) {
+            fs.brk = 2; milestone = 2;
+            var orig2 = NODES[fs.n].type === 'town' ? C.FAC_TOWN_GAR : NODES[fs.n].gar;
+            var fl2 = Math.round(orig2 * C.WEAKEN_GAR_FLOOR);
+            s.gar[fs.n] = Math.max(fl2, Math.round(s.gar[fs.n] * 0.92));
+        }
+        if (leftMs <= 0) {
+            var comp = completeFocusSiege(s);
+            return Object.assign({ active: false, done: true, pct: 1, leftSecs: 0, milestone: 3 }, comp);
+        }
+        return { active: true, done: false, pct: pct, leftSecs: Math.ceil(leftMs / 1000), brk: fs.brk, milestone: milestone, siege: fs };
+    }
+    function completeFocusSiege(s) {
+        var fs = focusSiege(s);
+        if (!fs) return { ok: false, reason: 'none' };
+        var id = fs.n, h = fs.h;
+        delete s.fs;
+        var orig = NODES[id].type === 'town' ? C.FAC_TOWN_GAR : NODES[id].gar;
+        var fl = Math.round(orig * C.WEAKEN_GAR_FLOOR), was = s.gar[id];
+        var remDrop = fs.brk >= 2 ? 0.13 : (C.FOCUS_SIEGE_DROP || 0.20);
+        var nowG = Math.max(fl, Math.round(was * (1 - remDrop)));
+        if (isHostile(s, id)) {
+            s.gar[id] = nowG;
+            s.fsb = id; // «Боевой прорыв»: следующий бой Total War на узле стартует с +15 духа и проломленными стенами!
+        }
+        var rk = D.RES_KEY[SPHERES[h]];
+        s.res[rk] = (s.res[rk] || 0) + 1;
+        addXp(s, h, 2);
+        var pbMax = C.POMO_BARRAGE_MAX || 2;
+        if ((s.pb || 0) < pbMax) s.pb = (s.pb || 0) + 1;
+        pushLog(s, '⚡ Прорыв Фокус-осады на «' + NODES[id].name + '»: гарнизон −' + Math.max(0, was - nowG) + ', стены пробиты, +15 духа в штурме!');
+        return { ok: true, node: id, hero: h, drop: Math.max(0, was - nowG), resKey: rk, breach: true };
+    }
+    function abortFocusSiege(s) {
+        var fs = focusSiege(s);
+        if (!fs) return { ok: false, reason: 'none' };
+        var id = fs.n, h = fs.h, pf = facOf(s.own.charAt(id));
+        var tgtF = (pf >= 0 && !s.fac[pf].dead) ? pf : h;
+        delete s.fs;
+        var pen = C.FOCUS_SIEGE_ABORT_SH || 0.5;
+        if (!s.fac[tgtF].dead) s.fac[tgtF].sh[s.fac[tgtF].sh.length - 1] += pen;
+        pushLog(s, '💢 Бегство с Фокус-осады «' + NODES[id].name + '»: полк дрогнул, +' + pen + ' тени «' + FAC[tgtF].name + '»!');
+        return { ok: true, node: id, faction: tgtF, shadow: pen };
+    }
+
+    // ---------- 3.13 Пиллар 3: «Призрак Прошлого Себя» (Mirror Rival с Карты 2+: гонка темпа + 3-фланговая Дуэль Чести, 0 ОД) ----------
+    function buildGhostSnapshot(s, pillarName) {
+        var bestH = 0, bestP = -1;
+        for (var i = 0; i < 4; i++) { var p = armyPower(s, i); if (p > bestP) { bestP = p; bestH = i; } }
+        var rawArmy = (s.heroes[bestH] && s.heroes[bestH].army) || {};
+        var tiers = D.UNIT_KEYS.filter(function(k) { return (rawArmy[k] || 0) > 0; })
+            .sort(function(a, b) { return (rawArmy[b] * D.UNITS[b].power) - (rawArmy[a] * D.UNITS[a].power); })
+            .slice(0, 4);
+        var army = {};
+        tiers.forEach(function(k) { army[k] = rawArmy[k]; });
+        if (!Object.keys(army).length) army.t1 = 10;
+        var lw = Array.isArray(s.lw) ? s.lw.slice(0, C.SEASON_WEEKS) : [];
+        if (s.done && (!lw.length || lw[lw.length - 1] < 5)) lw.push(5);
+        return {
+            mp: s.mp || 1, wk: Math.max(1, Math.min(C.SEASON_WEEKS, (s.wk || 0) + 1)),
+            h: bestH, army: army, pow: Math.max(60, Math.round(bestP)),
+            lw: lw, pillar: String(pillarName || '').slice(0, 24), beaten: 0
+        };
+    }
+    function ghostPace(s) {
+        if (!s || !s.gh || (s.mp || 1) < 2) return null;
+        var cur = 5 - lairsLeft(s), lw = Array.isArray(s.gh.lw) ? s.gh.lw : [];
+        var idx = Math.min(Math.max(0, s.wk || 0), Math.max(0, lw.length - 1));
+        var gVal = lw.length ? lw[idx] : Math.min(5, Math.floor(((s.wk || 0) + 1) * 5 / Math.max(1, s.gh.wk || 12)));
+        return { cur: cur, ghost: gVal, diff: cur - gVal, mp: s.gh.mp, wk: s.gh.wk, pow: s.gh.pow, h: s.gh.h, pillar: s.gh.pillar || '', beaten: !!s.gh.beaten };
+    }
+    function resolveGhostDuel(s, h, manualOut) { // Дуэль Чести с Призраком (0 ОД, 0 гибели полков, престиж +40 💰 +3 XP при победе)
+        if (!s || s.done || !s.gh || s.gh.beaten || !(h >= 0 && h < 4)) return { ok: false, reason: 'none' };
+        var win = !!(manualOut && manualOut.win);
+        if (win) {
+            s.gh.beaten = 1;
+            s.ghw = Math.min(999, (s.ghw || 0) + 1);
+            var gRew = C.GHOST_DUEL_GOLD || 40, xpRew = C.GHOST_DUEL_XP || 3;
+            s.res.g += gRew;
+            grantUnitXp(s, h, xpRew);
+            pushLog(s, '👑 Призрак Прошлого Себя (Карта ' + s.gh.mp + ') повержен! +' + gRew + ' 💰, +' + xpRew + ' XP полкам!');
+            return { ok: true, win: true, loot: { g: gRew }, effects: ['👑 Титул «Превзошёл Себя» · +' + xpRew + ' XP полкам'] };
+        }
+        pushLog(s, '👤 Призрак Прошлого Себя выстоял — вернись в Дуэль Чести, когда армия окрепнет!');
+        return { ok: true, win: false, loot: { g: 0 }, effects: [] };
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -2965,6 +3186,9 @@
         nemesisAt: nemesisAt, nemesisExposed: nemesisExposed, spawnOrRankNemesis: spawnOrRankNemesis, activeCrisis: activeCrisis,
         regimentOath: regimentOath, swearRegimentOath: swearRegimentOath, clearRegimentOath: clearRegimentOath, onOathCardDone: onOathCardDone, onOathCardMiss: onOathCardMiss,
         pomodoroBarrages: pomodoroBarrages, usePomodoroBarrage: usePomodoroBarrage, bloodContract: bloodContract, signBloodContract: signBloodContract,
+        weekdayOf: weekdayOf, weakestWeekdayOf: weakestWeekdayOf, activeMirror: activeMirror,
+        focusSiege: focusSiege, startFocusSiege: startFocusSiege, tickFocusSiege: tickFocusSiege, completeFocusSiege: completeFocusSiege, abortFocusSiege: abortFocusSiege,
+        buildGhostSnapshot: buildGhostSnapshot, ghostPace: ghostPace, resolveGhostDuel: resolveGhostDuel,
         townAt: townAt, hire: hire, hireAll: hireAll, hireGold: hireGold, resNeed: resNeed, townHallCost: townHallCost, buildTownHall: buildTownHall, dwellingCost: dwellingCost, dwellingPrereq: dwellingPrereq, buildDwelling: buildDwelling, buildDwellingAt: buildDwellingAt, hallCost: hallCost, buyHall: buyHall, buyHallAt: buyHallAt,
         transfer: transfer, transferAll: transferAll,
         dayEnd: dayEnd, weekEnd: weekEnd, lazaretStart: lazaretStart, lazaretEnd: lazaretEnd, declareTruce: declareTruce, revokeTruce: revokeTruce,

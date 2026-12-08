@@ -277,33 +277,63 @@
         3: { id: 'despair', icon: '💀', name: 'Отчаяние Владыки', desc: 'Враг +20% атаки, но −10% защиты в Фазе 3', eDef: 0.90, eAtk: 1.20 }
     };
 
+    function buildGhostRegiments(gh, defTotal) { // 3.13: армия Призрака Прошлого Себя из твоих реальных полков прошлой карты
+        var army = (gh && gh.army) || { t1: 10 };
+        var keys = D.UNIT_KEYS.filter(function(k) { return (army[k] || 0) > 0; });
+        if (!keys.length) keys = ['t1'];
+        var rawSum = keys.reduce(function(a, k) { return a + (army[k] || 1) * D.UNITS[k].power; }, 0) || 1;
+        var regs = [], flanks = [1, 0, 2];
+        keys.slice(0, 4).forEach(function(k, idx) {
+            var u = D.UNITS[k], cnt = army[k] || 1, share = (cnt * u.power) / rawSum;
+            var hp = Math.max(8, Math.round(defTotal * share));
+            var ri = roleInfo(u.role || 'inf');
+            regs.push({
+                id: 'eg' + idx, side: 'e', tier: k, role: u.role || 'inf', name: 'Призрак: ' + u.name, icon: '👤',
+                count: cnt, maxHp: hp, hp: hp, maxMorale: 100, morale: clamp(ri.morale + 10, 60, 95), baseMorale: clamp(ri.morale + 10, 60, 95),
+                routed: false, flank: flanks[idx % 3]
+            });
+        });
+        return {
+            regs: regs,
+            profileName: 'Призрак Карты ' + ((gh && gh.mp) || 1),
+            intent: 'Твоя собственная армия из Карты ' + ((gh && gh.mp) || 1) + (gh && gh.pillar ? (' · опора «' + gh.pillar + '»') : '')
+        };
+    }
+
     function createBattle(s, h, nodeId, tactic, offerList, opts) {
         opts = opts || {};
-        var isDefense = opts.mode === 'defense' && opts.defenseFac >= 0 && opts.defenseFac < 4;
-        var facIdx = isDefense ? opts.defenseFac : M.facOf(s.own.charAt(nodeId));
-        var sg = isDefense ? null : siegeInfoOf(s, nodeId);
+        var isGhost = !!(opts.mode === 'ghost' && s && s.gh);
+        var isDefense = !isGhost && opts.mode === 'defense' && opts.defenseFac >= 0 && opts.defenseFac < 4;
+        var facIdx = isGhost ? -1 : (isDefense ? opts.defenseFac : M.facOf(s.own.charAt(nodeId)));
+        var sg = (isDefense || isGhost) ? null : siegeInfoOf(s, nodeId);
+        var focusBreach = !isDefense && !isGhost && s && s.fsb === nodeId; // 3.13: Прорыв Живой Фокус-осады
         var siegeEngine = (sg && sg.ram) ? (sg.eq || 'ram') : null;
-        var hasRam = siegeEngine === 'ram';
+        var hasRam = siegeEngine === 'ram' || focusBreach;
         var hStance = heroStanceOf(s, h);
         var ug = upgradesOf(s);
         var traits = traitsOf(s, h);
         var season = seasonOf(s);
         var motivated = (typeof M.heroMotivated === 'function') ? M.heroMotivated(s, h) : false;
-        var reinfList = (typeof M.alliedReinforcements === 'function')
+        var reinfList = isGhost ? [] : ((typeof M.alliedReinforcements === 'function')
             ? M.alliedReinforcements(s, h, nodeId)
-            : ((typeof M.alliedReinforcement === 'function' && M.alliedReinforcement(s, h, nodeId)) ? [M.alliedReinforcement(s, h, nodeId)] : []);
+            : ((typeof M.alliedReinforcement === 'function' && M.alliedReinforcement(s, h, nodeId)) ? [M.alliedReinforcement(s, h, nodeId)] : []));
         var reinfRaw = reinfList[0] || null, reinf2Raw = reinfList[1] || null;
         var bossCount = Math.max(0, Math.floor(Number(opts.bossCount) || 0));
         var bannersUnlocked = (D.REGIMENT_BANNERS || []).filter(function(bn) { return bossCount >= bn.needBosses; });
 
-        var terrains = genTerrains(s, nodeId, hasRam);
+        var terrains = isGhost ? ['plain', 'hill', 'woods'] : genTerrains(s, nodeId, hasRam);
         var isWallDef = isDefense && (typeof M.isWallDefenseTarget === 'function') && M.isWallDefenseTarget(s, nodeId);
         if (isWallDef) terrains[1] = 'walls';
-        var starving = (typeof M.heroSupply === 'function') ? M.heroSupply(s, h) === 0 : false;
-        var suppliesAvail = (typeof M.heroSupplies === 'function') ? M.heroSupplies(s, h).slice() : [];
+        var starving = isGhost ? false : ((typeof M.heroSupply === 'function') ? M.heroSupply(s, h) === 0 : false);
+        var suppliesAvail = isGhost ? [] : ((typeof M.heroSupplies === 'function') ? M.heroSupplies(s, h).slice() : []);
         var defArmyOverride = null;
         var autoBase, b, atkEffective, defEffective;
-        if (isDefense) {
+        if (isGhost) {
+            atkEffective = Math.max(4, M.armyPower(s, h));
+            defEffective = Math.max(30, s.gh.pow || 60);
+            b = { atk: atkEffective, def: defEffective, baseAtk: atkEffective, baseDef: defEffective, attrMult: 0, tactic: null, effP: 0, stance: 'onslaught', countered: false };
+            autoBase = { win: atkEffective >= defEffective, ratio: atkEffective / defEffective, attritionPct: 0, atk: atkEffective, def: defEffective };
+        } else if (isDefense) {
             var vPower = Math.max(12, Math.round(M.facPower(s, facIdx) * 0.85));
             var defBoost = isWallDef ? 1.30 : (hStance === 'camp' ? 1.25 : 1.15);
             var ti = D.TOWNS.indexOf(nodeId);
@@ -338,12 +368,12 @@
         var scar = (typeof M.heroScar === 'function') ? M.heroScar(s, h) : null;
         var spec = (typeof M.heroSpec === 'function') ? M.heroSpec(s, h) : null;
         var heroSk = (s && s.heroes && s.heroes[h]) ? (s.heroes[h].sk || 0) : 0;
-        var nem = (!isDefense && typeof M.nemesisAt === 'function') ? M.nemesisAt(s, nodeId) : null;
+        var nem = (!isDefense && !isGhost && typeof M.nemesisAt === 'function') ? M.nemesisAt(s, nodeId) : null;
         var nemExp = !!(nem && typeof M.nemesisExposed === 'function' && M.nemesisExposed(s, nodeId));
         var po = (typeof M.regimentOath === 'function') ? M.regimentOath(s) : null;
         var relMor = (typeof M.getRelics === 'function' && M.getRelics().moraleBonus) ? M.getRelics().moraleBonus : 0; // 3.12 Сет Полководца
         var frostCampMor = (typeof M.activeBiome === 'function' && M.activeBiome(s) === 'frost_march' && hStance === 'camp') ? 20 : 0; // 3.12 Ледяной рубеж: Лагерь +20 духа
-        var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor;
+        var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor + (focusBreach ? 15 : 0);
         var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraMor);
         var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride);
         if (po && po.h === h) {
@@ -354,15 +384,16 @@
                 }
             });
         }
-        var en = buildEnemyRegiments(s, nodeId, defEffective, facIdx, hasRam, siegeEngine);
+        var en = isGhost ? buildGhostRegiments(s.gh, defEffective) : buildEnemyRegiments(s, nodeId, defEffective, facIdx, hasRam, siegeEngine);
         smartInitialPlacement(pRegs, en.regs, terrains);
 
         var ab = (D.HERO_ABILITIES && D.HERO_ABILITIES[D.SPHERES[h]]) || null;
-        var bossAbKey = !isDefense ? (nodeId === D.LAIR ? 'lair' : (D.NODES[nodeId] && D.NODES[nodeId].type === 'bastion' && facIdx >= 0 && D.FACTIONS[facIdx] ? D.FACTIONS[facIdx].id : null)) : null;
+        var bossAbKey = (!isDefense && !isGhost) ? (nodeId === D.LAIR ? 'lair' : (D.NODES[nodeId] && D.NODES[nodeId].type === 'bastion' && facIdx >= 0 && D.FACTIONS[facIdx] ? D.FACTIONS[facIdx].id : null)) : null;
         var bossAb = bossAbKey ? ENEMY_BOSS_ABILITIES[bossAbKey] : null;
         return {
-            mode: isDefense ? 'defense' : 'assault',
-            isCitadel: !isDefense && nodeId === D.LAIR,
+            mode: isGhost ? 'ghost' : (isDefense ? 'defense' : 'assault'),
+            isCitadel: !isDefense && !isGhost && nodeId === D.LAIR,
+            focusBreach: !!focusBreach,
             playerWalls: !!isWallDef,
             starving: starving,
             wound: wound,

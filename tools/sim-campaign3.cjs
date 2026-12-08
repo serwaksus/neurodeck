@@ -645,5 +645,53 @@ const s46Bytes = JSON.stringify(t40p).length;
 gate('C46', s46Bytes <= 4096,
   '3.12 Полный сейв с биомом и счётчиком Немезид = ' + s46Bytes + ' Б (≤ 4096)');
 
+// C47 (3.13): Зеркало Порока — учёт слабого дня недели → Засада Порока → Слом Проклятия (−2 тени, +35💰, +2 XP) + Домино (0 ОД)
+const t47 = M.newState('2026-10-08'); // 2026-10-08 = четверг (wd=4)
+M.dayEnd(t47, '2026-10-09', { silent: [2, 0, 0, 0] }); // четверг Тела получил 2 тени → завтра Домино Разума
+const hasDom = !!(t47.dom && t47.dom.f === 1);
+t47.day = '2026-10-14'; // среда, закрываем в четверг 2026-10-15 → срабатывает Засада в слабый день (Чт)!
+M.dayEnd(t47, '2026-10-15', {});
+const hasAmb = !!(t47.amb && t47.amb.f === 0 && t47.amb.wd === 4);
+const gPreA = t47.res.g;
+const deedA = M.applyDeed(t47, { kind: 'habit', sphere: 'body', rank: 'A' });
+gate('C47', hasDom && hasAmb && deedA.mirrorBonus && deedA.mirrorBonus.kind === 'ambush' && t47.res.g === gPreA + 35 && !!(t47.mww & (1 << 4)),
+  '3.13 Зеркало Порока: Домино + Засада слабого дня (Чт) → Слом Проклятия (+35💰, −2 тени, отвоёван Чт)');
+
+// C48 (3.13): Живая Фокус-осада 25 мин — этапы 5/15/25 мин, прорыв узла (s.fsb, +15 духа в бою) и штраф бегства (строго 0 ОД)
+const t48 = M.newState('2026-10-05');
+const t0 = 1760000000000;
+const gStart48 = t48.gar[7];
+M.startFocusSiege(t48, 0, 7, { id: 101, name: 'Фокус' }, t0, 1500);
+const m1 = M.tickFocusSiege(t48, t0 + 360 * 1000); // 6 мин → разведка
+const m2 = M.tickFocusSiege(t48, t0 + 960 * 1000); // 16 мин → пролом
+const m3 = M.tickFocusSiege(t48, t0 + 1501 * 1000); // 25 мин → прорыв!
+const btFs = B.createBattle(t48, 0, 7, null, []);
+M.startFocusSiege(t48, 0, 15, { id: 102, name: 'Срыв' }, t0, 1500);
+const ab48 = M.abortFocusSiege(t48);
+gate('C48', m1.milestone === 1 && m2.milestone === 2 && m3.done && t48.gar[7] < gStart48 && t48.fsb === 7 && btFs.focusBreach && ab48.ok && ab48.shadow === 0.5 && t48.ap.every((v) => v === 0),
+  '3.13 Живая Фокус-осада: 5/15/25 мин → прорыв (' + gStart48 + '→' + t48.gar[7] + ', +15 духа), бегство → +0.5 тени (0 ОД)');
+
+// C49 (3.13): Призрак Прошлого Себя — снимок прошлой кампании, гонка темпа на Карте 2 и 3-фланговая Дуэль Чести (0 ОД)
+const t49a = M.newState('2026-10-05');
+t49a.heroes[0].army = { t1: 20, t5: 3 }; t49a.done = true; M.weekEnd(t49a);
+const t49b = M.newMap(t49a, undefined, 'Утренний бег');
+const gp49 = M.ghostPace(t49b);
+t49b.heroes[0].army = { t1: 80, t5: 8 };
+const btGh = B.createBattle(t49b, 0, 0, null, [], { mode: 'ghost' });
+B.startBattle(btGh);
+while (btGh.phase >= 1 && btGh.phase <= 3) B.stepPhase(btGh, B.ORDERS[btGh.phase][0].id);
+const resGh = M.resolveGhostDuel(t49b, 0, btGh.outcome);
+gate('C49', !!t49b.gh && !!gp49 && btGh.mode === 'ghost' && resGh.ok && resGh.win && t49b.gh.beaten === 1 && t49b.ghw === 1 && t49b.ap.every((v) => v === 0),
+  '3.13 Призрак Прошлого Себя: снимок К1 (сила ' + (t49b.gh ? t49b.gh.pow : 0) + ') → 3-фланговая Дуэль Чести выиграна (0 ОД)');
+
+// C50 (3.13): Полный сейв 3.13 (с mw, amb, mww, fs, fsb, lw, gh, ghw + все поля 3.12) ≤ 4096 Б
+t40p.mw = [[2, 0, 1, 0, 3, 0, 0], [0, 1, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 0, 0, 0]];
+t40p.amb = { f: 0, wd: 4, brk: 0 }; t40p.mww = 16; t40p.fsb = 7;
+t40p.fs = { n: 7, h: 0, cid: 101, cname: 'Утренний бег', end: 1760001500000, dur: 1500, brk: 1 };
+t40p.lw = [0, 1, 1, 2, 3, 4]; t40p.gh = t49b.gh; t40p.ghw = 1;
+const s50Bytes = JSON.stringify(t40p).length;
+gate('C50', s50Bytes <= 4096,
+  '3.13 Полный сейв со всеми 3 фишками (Зеркало + Фокус-осада + Призрак) = ' + s50Bytes + ' Б (≤ 4096)');
+
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

@@ -229,6 +229,22 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-chron-line { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.4; margin-top: 3px; }
 .c3-chron-line b { color: var(--tx-1); }
 
+/* 3.13: Зеркало Порока, Живая Фокус-осада и Призрак Прошлого Себя */
+.c3-mirrorbar { margin: var(--sp-1) 0; padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--ac-threat); background: color-mix(in srgb, var(--ac-threat) 14%, var(--s2)); font-size: var(--t-xs); color: var(--tx-1); line-height: 1.35; }
+.c3-mirrorbar.is-won { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 14%, var(--s2)); }
+.c3-ghostbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: var(--sp-1) 0; padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, var(--s2)); font-size: var(--t-xs); color: var(--tx-1); line-height: 1.35; }
+.c3-ghostbar .c3-mini { min-height: 44px; padding: 4px 10px; }
+.c3-fsbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: var(--sp-1) 0; padding: 6px var(--sp-2); border-radius: var(--r-md); border: 1px solid var(--gold-bright); background: color-mix(in srgb, var(--gold) 14%, var(--s2)); font-size: var(--t-xs); color: var(--tx-1); }
+.c3-fsbar-acts { display: flex; gap: 4px; }
+.c3-fsbar .c3-mini { min-height: 44px; padding: 4px 8px; }
+.c3-fscard { max-width: 520px; width: 100%; display: grid; gap: var(--sp-2); }
+.c3-fstimer { text-align: center; font-family: var(--font-display); font-size: var(--t-xl); color: var(--gold-bright); font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+.c3-fswall { height: 12px; border-radius: var(--r-pill); background: var(--s0); border: 1px solid var(--border-hi); overflow: hidden; }
+.c3-fswall-fill { height: 100%; background: linear-gradient(90deg, var(--gold), var(--ac-threat)); transition: width 0.4s ease; }
+.c3-fsmiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.c3-fsm { padding: 5px 4px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s1); font-size: var(--t-xs); color: var(--tx-2); text-align: center; }
+.c3-fsm.is-done { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 16%, var(--s2)); color: var(--ac-success); font-weight: bold; }
+
 @media (prefers-reduced-motion: reduce) {
     .c3tw-fx, .c3tw-field.is-clash, .c3tw-reg.is-hit { animation: none; }
     .c3tw-bop-p, .c3tw-bar-hp, .c3tw-bar-mor { transition: none; }

@@ -816,6 +816,57 @@
         if (out.mp >= 2 && typeof src.bio === 'string' && BIO_OK[src.bio]) out.bio = src.bio;
         var nemk = int(src.nemk, 0, 999, 0);
         if (nemk > 0) out.nemk = nemk;
+        // 3.13: ленивые поля Зеркала Порока (mw, amb, dom, mww), Живой Фокус-осады (fs, fsb) и Призрака Прошлого Себя (lw, gh, ghw)
+        if (Array.isArray(src.mw) && src.mw.length === 4) {
+            var mwOut = [], anyMw = false;
+            for (var mwf = 0; mwf < 4; mwf++) {
+                var rowM = Array.isArray(src.mw[mwf]) ? src.mw[mwf] : [];
+                var cleanRow = [];
+                for (var mwd = 0; mwd < 7; mwd++) {
+                    var mv = Math.round(clampNumber(rowM[mwd], 0, 99, 0) * 10) / 10;
+                    if (mv > 0) anyMw = true;
+                    cleanRow.push(mv);
+                }
+                mwOut.push(cleanRow);
+            }
+            if (anyMw) out.mw = mwOut;
+        }
+        if (src.amb && typeof src.amb === 'object' && !Array.isArray(src.amb)) {
+            var ambf = int(src.amb.f, 0, 3, -1), ambw = int(src.amb.wd, 0, 6, -1);
+            if (ambf >= 0 && ambw >= 0) out.amb = { f: ambf, wd: ambw, brk: src.amb.brk ? 1 : 0 };
+        }
+        if (src.dom && typeof src.dom === 'object' && !Array.isArray(src.dom)) {
+            var domf = int(src.dom.f, 0, 3, -1);
+            if (domf >= 0) out.dom = { f: domf, ok: src.dom.ok ? 1 : 0 };
+        }
+        var mww = int(src.mww, 0, 127, 0);
+        if (mww > 0) out.mww = mww;
+        if (src.fs && typeof src.fs === 'object' && !Array.isArray(src.fs)) {
+            var fsn = int(src.fs.n, 0, N - 1, -1), fsh = int(src.fs.h, 0, 3, -1);
+            var fsend = Number(src.fs.end), fsdur = int(src.fs.dur, 60, 7200, 1500);
+            if (fsn >= 0 && fsh >= 0 && Number.isFinite(fsend) && fsend > 0) {
+                out.fs = { n: fsn, h: fsh, cid: int(src.fs.cid, 0, 1e9, 0), cname: safeString(src.fs.cname, 'Осада', 32), end: Math.round(fsend), dur: fsdur, brk: int(src.fs.brk, 0, 3, 0) };
+            }
+        }
+        var fsb = int(src.fsb, 0, N - 1, -1);
+        if (src.fsb !== undefined && src.fsb !== null && fsb >= 0) out.fsb = fsb;
+        if (Array.isArray(src.lw) && src.lw.length) {
+            out.lw = src.lw.slice(0, 12).map(function(v) { return int(v, 0, 5, 0); });
+        }
+        if (src.gh && typeof src.gh === 'object' && !Array.isArray(src.gh)) {
+            var gmp = int(src.gh.mp, 1, 999, 1), gwk = int(src.gh.wk, 1, 52, 12), ghH = int(src.gh.h, 0, 3, 0);
+            var gpow = int(src.gh.pow, 20, 50000, 60);
+            var gArmy = {}, gaSrc = (src.gh.army && typeof src.gh.army === 'object') ? src.gh.army : {};
+            ['t1', 't2', 't3', 't4', 't5', 't6', 't7'].forEach(function(tk) {
+                var cnt = int(gaSrc[tk], 0, 999, 0);
+                if (cnt > 0) gArmy[tk] = cnt;
+            });
+            if (!Object.keys(gArmy).length) gArmy.t1 = 10;
+            var glw = Array.isArray(src.gh.lw) ? src.gh.lw.slice(0, 12).map(function(v) { return int(v, 0, 5, 0); }) : [];
+            out.gh = { mp: gmp, wk: gwk, h: ghH, army: gArmy, pow: gpow, lw: glw, pillar: safeString(src.gh.pillar, '', 28), beaten: src.gh.beaten ? 1 : 0 };
+        }
+        var ghw = int(src.ghw, 0, 999, 0);
+        if (ghw > 0) out.ghw = ghw;
         return out;
     }
 

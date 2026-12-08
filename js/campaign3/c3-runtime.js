@@ -271,6 +271,12 @@
                 if (h >= 0) {
                     var w = M.heroWound ? M.heroWound(state, h) : null;
                     if (w) return { cls: 'is-heal', text: '💚 Лечит: ' + w.name + ' (' + w.need + ')', tip: 'Закрой ' + w.need + ' дела сферы, чтобы исцелить героя «' + D.HERO_NAME[sp] + '»' };
+                    if (state.amb && !state.amb.brk && state.amb.f === h) {
+                        return { cls: 'is-good', text: '🪞 Слом проклятия (−2 тени, +35💰)', tip: 'Твой слабый день недели! Закрой дело сферы и устрой контрзасаду Пороку' };
+                    }
+                    if (state.dom && !state.dom.ok && state.dom.f === h) {
+                        return { cls: 'is-heal', text: '🛡 Удержи строй (Домино)', tip: 'Закрой дело сегодня, чтобы вчерашний срыв не пошёл цепочкой (−1 тень, +15💰)' };
+                    }
                     var kc = M.bloodContract ? M.bloodContract(state) : null;
                     if (kc && kc.f === h) return { cls: 'is-bad', text: '🩸 Контракт ' + kc.done + '/' + (D.C.BLOOD_CONTRACT_DAYS || 3), tip: 'Чистый день без срывов приближает удар −25% по оплоту' };
                 }
@@ -305,6 +311,15 @@
                 var extra = '';
                 if (specs.length) extra += '<div class="c3-chron-line"><b>Путь полководцев:</b> ' + specs.join(' · ') + '</div>';
                 if (scars.length) extra += '<div class="c3-chron-line"><b>Боевые шрамы:</b> ' + scars.join(' · ') + '</div>';
+                if (state.mww > 0 && D.WD_NAMES) {
+                    var wonDays = D.WD_NAMES.filter(function(_, wi) { return !!(state.mww & (1 << wi)); });
+                    if (wonDays.length) extra += '<div class="c3-chron-line"><b>Отвоёванные дни (Зеркало):</b> ' + wonDays.join(', ') + '</div>';
+                }
+                var gp = M.ghostPace ? M.ghostPace(state) : null;
+                if (gp) {
+                    var paceTxt = gp.diff > 0 ? ('опережаешь на +' + gp.diff) : (gp.diff < 0 ? ('отстаёшь на ' + Math.abs(gp.diff)) : 'идёте вровень');
+                    extra += '<div class="c3-chron-line"><b>👤 Призрак Карты ' + gp.mp + ':</b> ' + paceTxt + (state.ghw > 0 ? (' · побед в дуэлях: ' + state.ghw) : '') + '</div>';
+                }
                 if (topCards.length) {
                     extra += '<div class="c3-chron-line"><b>Опора войны:</b> ' + topCards.map(function(c) { return '«' + escH(c.name) + '» (' + c.totalCompletions + ')'; }).join(' · ') + '</div>';
                 }
@@ -335,7 +350,7 @@
                 var cap = D.C.AP_CAP_DAY;
                 if (r.gained > 0) {
                     var sp = D.SPHERES[r.hero], k = D.RES_KEY[sp];
-                    return HERO_ICON[sp] + ' ' + D.HERO_NAME[sp] + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '');
+                    return HERO_ICON[sp] + ' ' + D.HERO_NAME[sp] + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '') + (r.mirrorBonus ? (r.mirrorBonus.kind === 'ambush' ? ' · 🪞 Слом Проклятия!' : ' · 🛡 Домино сорвано!') : '');
                 }
                 if (r.reason !== 'cap') return '';
                 if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': ходы дня собраны (' + cap + '/' + cap + ') · дело растит ранг и серию';
@@ -647,7 +662,9 @@
                 },
                 newMap: function(pactId) {
                     if (!ensure() || !M.seasonOver(state)) return null;
-                    state = M.newMap(state, pactId); env.save(); env.render();
+                    var fCards = (env && typeof env.forgedCards === 'function') ? env.forgedCards() : [];
+                    var topC = fCards.slice().sort(function(a, b) { return (b.totalCompletions || 0) - (a.totalCompletions || 0); })[0];
+                    state = M.newMap(state, pactId, topC ? topC.name : ''); env.save(); env.render();
                     env.toast('🗺 Карта ' + state.mp, state.cyc > 0 ? 'Пороки сильнее на ' + Math.round(D.C.CYC_K * 100 * state.cyc) + '%: перенесено наследие прошлой карты' : 'Новый сезон: перенесено наследие прошлой карты');
                     return { ok: true };
                 },
@@ -723,6 +740,43 @@
                     if (!ensure() || typeof M.signBloodContract !== 'function') return null;
                     var r = M.signBloodContract(state, f);
                     if (r && r.ok) { env.save(); env.render(); env.toast('🩸 Кровавый контракт', '3 дня без срывов против «' + D.FACTIONS[f].name + '»', 'crit'); }
+                    return r;
+                },
+                // 3.13: Живая Фокус-осада в реальном времени и Дуэль Чести с Призраком Прошлого Себя (0 ОД)
+                startFocusSiege: function(h, nodeId, cardInfo, durSecs) {
+                    if (!ensure() || typeof M.startFocusSiege !== 'function') return null;
+                    var r = M.startFocusSiege(state, h, nodeId, cardInfo, Date.now(), durSecs);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('🔥 Фокус-осада началась', '«' + D.NODES[nodeId].name + '»: выдержи ' + Math.round(r.siege.dur / 60) + ' мин до прорыва!', 'save'); }
+                    return r;
+                },
+                tickFocusSiege: function(nowMs) {
+                    if (!ensure() || typeof M.tickFocusSiege !== 'function') return { active: false };
+                    var r = M.tickFocusSiege(state, nowMs);
+                    if (r && (r.done || r.milestone > 0)) {
+                        env.save(); env.render();
+                        if (r.done) env.toast('⚡ Боевой прорыв Фокус-осады!', '«' + D.NODES[r.node].name + '»: гарнизон −' + r.drop + ', стены пробиты, +15 духа в штурме!', 'crit');
+                        else if (r.milestone === 1) env.toast('👁 Этап 1/3 пройден', 'Разведка узла выполнена — продолжай фокус!', 'save');
+                        else if (r.milestone === 2) env.toast('💥 Этап 2/3 пройден', 'Таран проломил стены! До прорыва осталось чуть-чуть!', 'save');
+                    }
+                    return r;
+                },
+                abortFocusSiege: function() {
+                    if (!ensure() || typeof M.abortFocusSiege !== 'function') return null;
+                    var r = M.abortFocusSiege(state);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('💢 Бегство с осады', 'Полк дрогнул: +' + r.shadow + ' тени «' + D.FACTIONS[r.faction].name + '»', 'blood'); }
+                    return r;
+                },
+                abortFocusSiegeIfCard: function(cardId) {
+                    if (!ensure() || !state.fs || !cardId || state.fs.cid !== cardId) return null;
+                    return api.act.abortFocusSiege();
+                },
+                resolveGhostDuel: function(h, manualOut) {
+                    if (!ensure() || typeof M.resolveGhostDuel !== 'function') return null;
+                    var r = M.resolveGhostDuel(state, h, manualOut);
+                    if (r && r.ok) {
+                        env.save(); env.render();
+                        if (r.win) env.toast('👑 Призрак повержен!', 'Ты превзошёл самого себя: +' + r.loot.g + ' 💰 и +3 XP полкам!', 'crit');
+                    }
                     return r;
                 }
             }

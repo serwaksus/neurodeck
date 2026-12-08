@@ -298,7 +298,20 @@
         BLOOD_CONTRACT_PEN_GOLD: 30,  // −30 💰 при срыве контракта
         // 3.12: Кузница Реликвий (3→1, 0 ОД), Сеты экипировки и Биомы Карт 2–4
         REFORGE_GOLD: 30,          // цена перековки 3→1 реликвий в золоте (0 ОД)
-        REFORGE_STEEL: 3           // цена перековки 3→1 реликвий в стали ⚒ (0 ОД)
+        REFORGE_STEEL: 3,          // цена перековки 3→1 реликвий в стали ⚒ (0 ОД)
+        // 3.13: Зеркало Порока, Живая Фокус-осада и Призрак Прошлого Себя (строго 0 ОД)
+        MIRROR_WEAK_MIN: 2,        // мин. накопленных теней в день недели для срабатывания Засады Порока
+        MIRROR_AMBUSH_GOLD: 35,    // награда за Слом Проклятия (контрзасада в слабый день)
+        MIRROR_AMBUSH_SHADOW: 2,   // снятие теней за Слом Проклятия
+        MIRROR_AMBUSH_XP: 2,       // бонус XP полкам героя за Слом Проклятия
+        MIRROR_AMBUSH_PEN: 1.5,    // множитель теней, если снова сорвался в слабый день
+        MIRROR_DOMINO_GOLD: 15,    // награда за срыв «Охоты на домино»
+        MIRROR_DOMINO_SHADOW: 1,   // снятие теней за удержание строя после вчерашнего срыва
+        FOCUS_SIEGE_SECS: 1500,    // длительность Живой Фокус-осады (25 мин)
+        FOCUS_SIEGE_DROP: 0.20,    // ослабление гарнизона узла при завершении Фокус-осады
+        FOCUS_SIEGE_ABORT_SH: 0.5, // тень при досрочном бегстве с Фокус-осады
+        GHOST_DUEL_GOLD: 40,       // награда за победу в Дуэли с Призраком Прошлого Себя
+        GHOST_DUEL_XP: 3           // бонус XP полкам за победу над Призраком
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -498,6 +511,7 @@
         warden: { id: 'warden', icon: '🏰', name: 'Сет Стража',     slots: ['chest', 'head'],             desc: '−15% жалования армии и +4% обороны узлов',            effect: { def: 0.04, upkeepCut: 0.15 } },
         lord:   { id: 'lord',   icon: '👑', name: 'Сет Полководца', slots: ['amulet', 'cape', 'boots'],   desc: '+6 боевого духа полкам и +2% бонуса тактик',          effect: { tactic: 0.02, moraleBonus: 6 } }
     };
+    var WD_NAMES = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     var BIOME_KEYS = ['frost_march', 'shattered', 'iron_bastion'];
     var BIOMES = {
         frost_march:  { id: 'frost_march',  icon: '❄',  name: 'Ледяной рубеж',         desc: 'Зима длится 6 нед. (нед. 4–9); осады −15%/д; «Лагерь» даёт +20 духа' },
@@ -509,7 +523,7 @@
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
         UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, UNIT_CLASSES: UNIT_CLASSES, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
         RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
-        RELIC_SET_KEYS: RELIC_SET_KEYS, RELIC_SETS: RELIC_SETS, BIOME_KEYS: BIOME_KEYS, BIOMES: BIOMES,
+        RELIC_SET_KEYS: RELIC_SET_KEYS, RELIC_SETS: RELIC_SETS, BIOME_KEYS: BIOME_KEYS, BIOMES: BIOMES, WD_NAMES: WD_NAMES,
         PACT_KEYS: PACT_KEYS, PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS, HERO_STANCE_KEYS: HERO_STANCE_KEYS, HERO_STANCES: HERO_STANCES, EDICT_KEYS: EDICT_KEYS, EDICTS: EDICTS,
         ARMY_UPGRADE_KEYS: ARMY_UPGRADE_KEYS, ARMY_UPGRADES: ARMY_UPGRADES, UNIT_VET_RANKS: UNIT_VET_RANKS,
         HERO_ABILITIES: HERO_ABILITIES, HERO_TRAITS: HERO_TRAITS, HERO_TRAIT_KEYS: HERO_TRAIT_KEYS,
