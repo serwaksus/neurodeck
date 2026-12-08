@@ -399,5 +399,15 @@ const twUpgBytes = JSON.stringify(twUpg).length;
 gate('C25', twUpg.ap.every((v) => v === 0) && pU1 > pU0 && bpU1.attrMult < bpU0.attrMult && twUpgBytes <= 4096,
   'Арсенал войск (wpn/arm/rng/bnr): 0 ОД, сила ' + pU0 + '→' + pU1 + ', потери ×' + bpU1.attrMult.toFixed(2) + ', сейв ' + twUpgBytes + ' Б');
 
+// C26 (3.6 Т7): Ветераны и опыт войск (★/★★/★★★) + Муштра — строго 0 ОД, честный прирост силы и сейв ≤ 4096 Б
+const twVet = M.newState('2026-10-05');
+twVet.res.g = 400;
+const pV0 = M.armyPower(twVet, 0);
+M.drillArmy(twVet, 0); M.dayEnd(twVet, '2026-10-06'); M.drillArmy(twVet, 0); // 4 XP → ★
+const pV1 = M.armyPower(twVet, 0), vet1 = M.unitVet(twVet, 0, 't1');
+const twVetBytes = JSON.stringify(twVet).length;
+gate('C26', twVet.ap.every((v) => v === 0) && vet1.rank === 1 && pV1 > pV0 && twVetBytes <= 4096,
+  'Ветераны войск (★): 0 ОД, сила ' + pV0 + '→' + pV1 + ' (' + vet1.name + ' ' + vet1.stars + '), сейв ' + twVetBytes + ' Б');
+
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

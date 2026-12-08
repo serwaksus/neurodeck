@@ -125,6 +125,11 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-chev.lv-2 { border-color: var(--ac-info); color: var(--ac-info); }
 .c3-chev.lv-3 { border-color: var(--gold-bright); color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 18%, var(--s2)); }
 .c3tw-chevs { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; margin-left: 4px; }
+/* Т7 Звёзды ветеранства полков (★ бронза / ★★ сталь / ★★★ золото) */
+.c3-vet { font-weight: bold; letter-spacing: -1px; flex-shrink: 0; font-size: var(--t-xs); }
+.c3-vet.v-1 { color: var(--gold); }
+.c3-vet.v-2 { color: var(--ac-info); }
+.c3-vet.v-3 { color: var(--gold-bright); text-shadow: 0 0 6px color-mix(in srgb, var(--gold-bright) 55%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {
     .c3tw-fx, .c3tw-field.is-clash { animation: none; }

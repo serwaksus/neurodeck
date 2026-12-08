@@ -96,8 +96,17 @@ test('Total War Т1–Т4: стойки, осада, 3-фланговый фаз
     await page.locator('#c3TwBattle [data-tw="close"]').click();
     await expect(page.locator('#c3TwBattle')).toHaveCount(0);
 
-    // 5. Т4 Указ провинции и Т6 Арсенал войск (апгрейд Оружия и Щитов за 💰) в городе Тела (0)
+    // 5. Т4 Указ провинции, Т6 Арсенал войск и Т7 Муштра ветеранов в городе Тела (0)
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.heroes[0].node = 0; // возвращаем героя в город для проверки Муштры
+        st.ux = [{ t1: 2, t2: 2 }, {}, {}, {}]; // после Муштры (+2 XP) достигнут 4 XP → ★
+        renderCampaign3();
+    });
     await page.locator('.c3-node[data-n="0"]').click();
+    await expect(page.locator('[data-c3="drill"]')).toBeVisible();
+    await page.locator('[data-c3="drill"]').click();
+    await expect(page.locator('.c3-hline')).toContainText('★');
     await expect(page.locator('[data-c3="upgrade"][data-ug="wpn"]')).toBeVisible();
     await page.locator('[data-c3="upgrade"][data-ug="wpn"]').click();
     await page.locator('[data-c3="upgrade"][data-ug="arm"]').click();

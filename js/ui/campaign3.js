@@ -40,9 +40,14 @@
     }
     function unitIcon(k) { return artImg('unit-' + k, 'c3-uimg') || D.UNITS[k].icon; }
     function bossPad(num) { return (num < 10 ? '0' : '') + num; }
-    function armyLine(a) {
+    function armyLine(a, s, h) {
         var ks = D.UNIT_KEYS.filter(function(k) { return k === 't1' || (a[k] || 0) > 0; });
-        return ks.map(function(k) { return '<span class="c3-upill" title="' + e(D.UNITS[k].name) + '">' + unitIcon(k) + ' ' + (a[k] || 0) + '</span>'; }).join(' · ');
+        return ks.map(function(k) {
+            var vet = (s && h >= 0 && M.unitVet) ? M.unitVet(s, h, k) : null;
+            var star = (vet && vet.rank > 0) ? ' <span class="c3-vet v-' + vet.rank + '">' + vet.stars + '</span>' : '';
+            var tip = D.UNITS[k].name + (vet && vet.xp > 0 ? (' · ' + vet.name + (vet.stars ? ' ' + vet.stars : '') + ' (' + vet.xp + ' XP)') : '');
+            return '<span class="c3-upill" title="' + e(tip) + '">' + unitIcon(k) + ' ' + (a[k] || 0) + star + '</span>';
+        }).join(' · ');
     }
     function resChips(s) {
         return '<span class="c3-chip" title="Золото">💰 <b>' + s.res.g + '</b></span>' + SPH.map(function(sp) {
@@ -255,6 +260,10 @@
         if (here) {
             var ha = check(s, function(c) { return M.hireAll(c, h); });
             acts += btn('⚔ Нанять всех' + (ha.ok ? ' (+' + ha.total + ', ' + ha.cost + '💰)' : ''), { primary: ha.ok, data: 'data-c3="hire-all"' }, ha.ok, 'Нет доступных существ для найма');
+            if (M.drillArmy && M.drillCost) {
+                var dr = check(s, function(c) { return M.drillArmy(c, h); }), dc = M.drillCost(s), drDone = M.drilledToday(s, h);
+                acts += btn(drDone ? '🎖 Муштра ✓' : ('🎖 Муштра (+' + D.C.VET_DRILL_XP + ' XP · ' + dc + '💰)'), { data: 'data-c3="drill"' }, dr.ok, drDone ? 'Муштра уже проведена сегодня' : (REASON[dr.reason] || 'Нужно ' + dc + ' 💰'));
+            }
             visU.forEach(function(k) {
                 if (k !== 't1' && !town.dw[k]) return;
                 var u = D.UNITS[k], n = k === 't1' ? Math.max(1, Math.min(5, town.pool.t1 || 0)) : 1;
@@ -287,6 +296,10 @@
         if (here) {
             var ha = check(s, function(c) { return M.hireAll(c, h); });
             acts += btn('⚔ Нанять всех' + (ha.ok ? ' (+' + ha.total + ', ' + ha.cost + '💰)' : ''), { primary: ha.ok, data: 'data-c3="hire-all"' }, ha.ok, 'Нет доступных существ для найма');
+            if (M.drillArmy && M.drillCost) {
+                var dr2 = check(s, function(c) { return M.drillArmy(c, h); }), dc2 = M.drillCost(s), drDone2 = M.drilledToday(s, h);
+                acts += btn(drDone2 ? '🎖 Муштра ✓' : ('🎖 Муштра (+' + D.C.VET_DRILL_XP + ' XP · ' + dc2 + '💰)'), { data: 'data-c3="drill"' }, dr2.ok, drDone2 ? 'Муштра уже проведена сегодня' : (REASON[dr2.reason] || 'Нужно ' + dc2 + ' 💰'));
+            }
         } else {
             var rt = M.route(s, h, D.TOWNS[t]);
             if (rt && rt.steps.length) acts += btn('➜ Привести героя (' + rt.cost + ' ОД)', { primary: s.ap[h] >= 1, data: 'data-c3="go" data-n="' + D.TOWNS[t] + '"' }, s.ap[h] >= 1, 'Нет очков движения');
@@ -449,7 +462,7 @@
             }
             if (tt >= 0 && M.townOwned(s, tt)) html += townHtml(s, h, tt, false);
         }
-        if (hero.node === selN && hereOthers.length) hereOthers.forEach(function(o) { acts += btn('🤝 Принять армию: ' + e(D.HERO_NAME[SPH[o]]) + ' (' + armyLine(s.heroes[o].army) + ')', { data: 'data-c3="gather" data-from="' + o + '"' }, true, ''); });
+        if (hero.node === selN && hereOthers.length) hereOthers.forEach(function(o) { acts += btn('🤝 Принять армию: ' + e(D.HERO_NAME[SPH[o]]) + ' (' + armyLine(s.heroes[o].army, s, o) + ')', { data: 'data-c3="gather" data-from="' + o + '"' }, true, ''); });
         return html + (acts ? '<div class="c3-acts">' + acts + '</div>' : '') + '</div>';
     }
 
@@ -1115,7 +1128,7 @@
             '<div class="c3-mapwrap"><div class="c3-map">' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
             detailHtml(s) +
             '<div class="c3-stats">' + resChips(s) + '</div>' +
-            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + ' · ' + armyLine(hero.army) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
+            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
             bossHtml(s) +
             questsHtml() +
             eotPanel(s) +
@@ -1215,6 +1228,7 @@
         if (act === 'sabotage') { var sbr = NDC3.act.sabotage(parseInt(el.dataset.f, 10)); if (sbr && sbr.ok) tapHaptic('medium'); return; }
         if (act === 'provoke') { var pvr = NDC3.act.provoke(parseInt(el.dataset.f, 10)); if (pvr && pvr.ok) tapHaptic('medium'); return; }
         if (act === 'upgrade') { var ugr = NDC3.act.upgrade(el.dataset.ug); if (ugr && ugr.ok) { tapHaptic('success'); townSfx('build'); } return; }
+        if (act === 'drill') { var drr = NDC3.act.drill(selH); if (drr && drr.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
         if (act === 'hire') { var hr = NDC3.act.hire(selH, el.dataset.t, parseInt(el.dataset.k, 10) || 1); if (hr && hr.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
         if (act === 'hire-all') { var ha = NDC3.act.hireAll(selH); if (ha && ha.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
         if (act === 'town-open') { openTown(parseInt(el.dataset.town, 10)); return; }

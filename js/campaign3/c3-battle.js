@@ -121,12 +121,13 @@
         D.UNIT_KEYS.forEach(function(k) {
             var cnt = Math.max(0, Math.floor(army[k] || 0));
             if (cnt > 0) {
-                var u = D.UNITS[k], pw = cnt * u.power;
-                raw.push({ tier: k, role: u.role || 'inf', name: u.name, icon: u.icon, count: cnt, rawPower: pw });
+                var u = D.UNITS[k], vet = (typeof M.unitVet === 'function') ? M.unitVet(s, h, k) : { rank: 0, name: 'Новобранцы', stars: '', xp: 0, atk: 0, def: 0, morale: 0 };
+                var pw = cnt * u.power * (1 + vet.atk);
+                raw.push({ tier: k, role: u.role || 'inf', name: u.name, icon: u.icon, count: cnt, rawPower: pw, vet: vet });
                 rawSum += pw;
             }
         });
-        if (!raw.length) raw.push({ tier: 't1', role: 'inf', name: D.UNITS.t1.name, icon: D.UNITS.t1.icon, count: 1, rawPower: 2 }), rawSum = 2;
+        if (!raw.length) raw.push({ tier: 't1', role: 'inf', name: D.UNITS.t1.name, icon: D.UNITS.t1.icon, count: 1, rawPower: 2, vet: { rank: 0, name: 'Новобранцы', stars: '', xp: 0, atk: 0, def: 0, morale: 0 } }), rawSum = 2;
 
         // Если у игрока 1–2 тира (ранняя неделя), делим крупнейший стек до 3 полков, чтобы работали все 3 фланга Total War
         while (raw.length < 3) {
@@ -134,9 +135,9 @@
             for (var i = 0; i < raw.length; i++) if (raw[i].count > bestCnt) { bestCnt = raw[i].count; bestIdx = i; }
             if (bestIdx < 0) break;
             var it = raw[bestIdx], half = Math.floor(it.count / 2), rest = it.count - half;
-            var uDef = D.UNITS[it.tier];
-            it.count = rest; it.rawPower = rest * uDef.power;
-            raw.push({ tier: it.tier, role: it.role, name: it.name, icon: it.icon, count: half, rawPower: half * uDef.power });
+            var uDef = D.UNITS[it.tier], vMult = 1 + ((it.vet && it.vet.atk) || 0);
+            it.count = rest; it.rawPower = rest * uDef.power * vMult;
+            raw.push({ tier: it.tier, role: it.role, name: it.name, icon: it.icon, count: half, rawPower: half * uDef.power * vMult, vet: it.vet });
         }
         // Не более 6 полков для чистоты экрана 390×844 (если все 7 тиров — самый слабый t1 сливается с t2)
         if (raw.length > 6) {
@@ -150,11 +151,12 @@
         var scale = rawSum > 0 ? (atkTotal / rawSum) : 1;
         var out = raw.map(function(r, idx) {
             var hp = Math.max(4, Math.round(r.rawPower * scale));
-            var rc = roleInfo(r.role);
-            var mor = clamp(rc.morale + (baseMoraleShift || 0), 25, 100);
+            var rc = roleInfo(r.role), vt = r.vet || { rank: 0, name: 'Новобранцы', stars: '', xp: 0, atk: 0, def: 0, morale: 0 };
+            var mor = clamp(rc.morale + (baseMoraleShift || 0) + (vt.morale || 0), 25, 100);
             return {
                 id: 'p' + idx, side: 'p', tier: r.tier, role: r.role, name: r.name, icon: r.icon,
-                count: r.count, maxHp: hp, hp: hp, maxMorale: 100, morale: mor, routed: false, flank: idx % 3
+                count: r.count, maxHp: hp, hp: hp, maxMorale: 100, morale: mor, routed: false, flank: idx % 3,
+                vetRank: vt.rank || 0, vetStars: vt.stars || '', vetName: vt.name || 'Новобранцы', vetXp: vt.xp || 0, vetDef: vt.def || 0
             };
         });
         return out;
@@ -604,7 +606,8 @@
                         var tmD = terrainMod(bt.terrains[tgtFlank], d.role, isPlayer);
                         var cm = counterMult(a.role, d.role);
                         if (isPlayer && cm > 1 && ug.rng > 0) cm = 1 + (cm - 1) * pRngMult;
-                        var defFactor = tmD.def * (isPlayer ? 1 : (pDef[tgtFlank] * pArmDef)) * (wallAmbushPen && !isPlayer ? 0.90 : 1);
+                        var vetDefMult = (!isPlayer && d.vetDef > 0) ? (1 + d.vetDef) : 1;
+                        var defFactor = tmD.def * (isPlayer ? 1 : (pDef[tgtFlank] * pArmDef * vetDefMult)) * (wallAmbushPen && !isPlayer ? 0.90 : 1);
                         var dmg = Math.max(1, Math.round(perTarget * cm / Math.max(0.5, defFactor)));
                         var morDmg = (dmg / Math.max(1, d.maxHp)) * 78 * tmD.morLoss;
                         if (chargeBonus) morDmg += 18;

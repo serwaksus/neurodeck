@@ -451,6 +451,16 @@
                     }
                     return r;
                 },
+                drill: function(h) {
+                    if (!ensure()) return null;
+                    var r = M.drillArmy(state, h);
+                    if (r && r.ok) {
+                        env.save(); env.render();
+                        var pTxt = r.promotions && r.promotions.length ? (' · ' + r.promotions.map(function(p) { return p.unitName + ' ' + p.stars; }).join(', ')) : '';
+                        env.toast('🎖 Муштра завершена', '+' + r.xp + ' XP всем полкам' + pTxt, 'save');
+                    }
+                    return r;
+                },
                 hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); if (r.ok && env.quest) env.quest('hire', n); env.save(); env.render(); return r; },
                 hireAll: function(h) { if (!ensure()) return null; var r = M.hireAll(state, h); if (r.ok && env.quest) env.quest('hire', r.total); env.save(); env.render(); return r; },
                 order: function(idx) {

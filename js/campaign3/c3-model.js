@@ -227,7 +227,10 @@
     function facPower(s, f, truceBroken) { return powerAt(s, f, facSum(s, f), truceBroken); }
     function armyPower(s, h) {
         var hero = s.heroes[h], p = 0;
-        D.UNIT_KEYS.forEach(function(k) { p += (hero.army[k] || 0) * D.UNITS[k].power; });
+        D.UNIT_KEYS.forEach(function(k) {
+            var cnt = hero.army[k] || 0;
+            if (cnt > 0) p += cnt * D.UNITS[k].power * (1 + unitVet(s, h, k).atk); // 3.6 Т7: опыт ветеранства тира
+        });
         var wpnMult = 1 + C.UPG_WPN_ATK * upgradeLvl(s, 'wpn'); // 3.6 Т6 «Оружие»: +6% силы армий за уровень
         var raw = p * (1 + C.HALL_ATK * hall(s, 'body')) * (1 + C.LVL_ATK * (hero.lvl - 1)) * wpnMult;
         return Math.round(_rb.atk > 0 ? raw * (1 + _rb.atk) : raw);
@@ -633,13 +636,21 @@
         } else {
             pushLog(s, D.HERO_NAME[SPHERES[h]] + (meta.retreated ? ': отход от «' + n.name + '»' : ': штурм «' + n.name + '» отбит') + ' (потери ' + Math.round(out.attritionPct * 100) + '%)');
         }
+        // 3.6 Т7: опыт ветеранства выжившим полкам (ручной бой Total War +2/+3 при победе, +1 при отходе; автобой +1 в серьёзном бою при ratio ≤ 2.2)
+        var xpGain = meta.manual
+            ? (out.win ? (meta.grade === 'heroic' ? C.VET_XP_HEROIC : C.VET_XP_MANUAL_WIN) : C.VET_XP_LOSS)
+            : (out.win && out.ratio <= 2.2 ? C.VET_XP_AUTO : 0);
+        var promos = xpGain > 0 ? grantUnitXp(s, h, xpGain) : [];
+        promos.forEach(function(pr) {
+            effects.push('⭐ ' + pr.unitName + ' → ' + pr.rankName + ' ' + pr.stars + ' (+' + Math.round(pr.atk * 100) + '% силы, +' + pr.morale + ' духа)');
+        });
         return {
             ok: true, win: out.win, ratio: out.ratio, attritionPct: out.attritionPct,
             node: id, hero: h, faction: pf, manual: !!meta.manual, grade: meta.grade || null, retreated: !!meta.retreated, savedPct: meta.savedPct || 0,
             stance: b.stance, countered: b.countered, tactic: b.tactic, effP: b.effP, raidUsed: hadRaid, pact: b.pact,
             relicAtk: b.relicAtk, relicAttr: b.relicAttr, relicTactic: b.relicTactic,
             baseAtk: b.baseAtk, atk: b.atk, baseDef: b.baseDef, def: b.def,
-            losses: losses, loot: lootOut, effects: effects
+            losses: losses, loot: lootOut, effects: effects, promotions: promos
         };
     }
     function engage(s, h, id, tactic) { // бой героя h с соседним враждебным узлом (авторасчёт); {ok, win?, reason?}
@@ -707,7 +718,9 @@
         var gold = hireGold(s, tier, n, t), need = resNeed(u, n, t), lack = canPay(s, gold, need);
         if (lack) return { ok: false, reason: lack === 'gold' ? 'gold' : 'res', res: lack };
         pay(s, gold, need);
-        town.pool[tier] = (town.pool[tier] || 0) - n; s.heroes[h].army[tier] = (s.heroes[h].army[tier] || 0) + n;
+        var prevN = s.heroes[h].army[tier] || 0;
+        town.pool[tier] = (town.pool[tier] || 0) - n; s.heroes[h].army[tier] = prevN + n;
+        blendUnitXp(s, h, tier, prevN, n, 0); // 3.6 Т7: свежие новобранцы честно усредняют опыт стека
         return { ok: true, cost: gold };
     }
     function hireAll(s, h) { // 3.5 Э4/Э6: «Нанять всех» — одним действием нанимает максимум доступных t7 → ... → t1
@@ -846,12 +859,23 @@
         if (s.heroes[from].node !== s.heroes[to].node) return { ok: false, reason: 'apart' };
         var have = s.heroes[from].army[tier] || 0;
         if (n > have) return { ok: false, reason: 'army' };
-        s.heroes[from].army[tier] = have - n; s.heroes[to].army[tier] = (s.heroes[to].army[tier] || 0) + n;
+        var fromXp = unitXp(s, from, tier), toHave = s.heroes[to].army[tier] || 0;
+        s.heroes[from].army[tier] = have - n; s.heroes[to].army[tier] = toHave + n;
+        blendUnitXp(s, to, tier, toHave, n, fromXp);
+        if (have - n <= 0) setUnitXp(s, from, tier, 0);
         return { ok: true };
     }
     function transferAll(s, from, to) {
         if (from === to || s.heroes[from].node !== s.heroes[to].node) return { ok: false, reason: 'apart' };
-        D.UNIT_KEYS.forEach(function(k) { var n = s.heroes[from].army[k] || 0; if (n > 0) { s.heroes[from].army[k] = 0; s.heroes[to].army[k] = (s.heroes[to].army[k] || 0) + n; } });
+        D.UNIT_KEYS.forEach(function(k) {
+            var n = s.heroes[from].army[k] || 0;
+            if (n > 0) {
+                var fromXp = unitXp(s, from, k), toHave = s.heroes[to].army[k] || 0;
+                s.heroes[from].army[k] = 0; s.heroes[to].army[k] = toHave + n;
+                blendUnitXp(s, to, k, toHave, n, fromXp);
+                setUnitXp(s, from, k, 0);
+            }
+        });
         return { ok: true };
     }
 
@@ -884,6 +908,7 @@
         delete s.eot; // «Закончить ход» живёт до смены суток; новый день — новый ход
         delete s.ord; // 3.5 Э4: приказ дня сбрасывается на смене суток
         delete s.evp; // 3.5 Э4: невыполненное обещание события сгорает в полночь без штрафа
+        delete s.ud; // 3.6 Т7: дневной лимит муштры армии сбрасывается на смене суток
         for (var bti = 0; bti < 4; bti++) delete s.towns[bti].bd; // 3.5 Э6: 1 стройка в день на город
         var curWeek = DAY_RE.test(String(nextDay)) ? weekKey(String(nextDay)) : String(nextDay); // аудит 2026-12-07: прошедшие дни отдыха текущей недели храним до понедельника, чтобы лимит REST_PER_WEEK (2/нед) не обнулялся каждый день
         if (restArr(s).some(function(k) { return k < curWeek; })) s.rest = restArr(s).filter(function(k) { return k >= curWeek; });
@@ -1874,6 +1899,86 @@
         return out;
     }
 
+    // ---------- 3.6 Т7: Ветераны и опыт войск (★ / ★★ / ★★★, усреднение при найме/передаче, Муштра за 💰, 0 ОД) ----------
+    function vetByXp(xp) {
+        var list = D.UNIT_VET_RANKS || [{ rank: 0, name: 'Новобранцы', stars: '', xp: 0, atk: 0, def: 0, morale: 0 }];
+        var cur = list[0];
+        for (var i = 1; i < list.length; i++) if (xp >= list[i].xp) cur = list[i];
+        return cur;
+    }
+    function unitXp(s, h, tier) {
+        if (!s || !Array.isArray(s.ux) || !(h >= 0 && h < 4) || !s.ux[h]) return 0;
+        var v = Math.floor(Number(s.ux[h][tier]) || 0);
+        return Math.max(0, Math.min(C.VET_XP_MAX, v));
+    }
+    function unitVet(s, h, tier) {
+        var xp = unitXp(s, h, tier), r = vetByXp(xp);
+        return { rank: r.rank, name: r.name, stars: r.stars, xp: xp, atk: r.atk, def: r.def, morale: r.morale };
+    }
+    function setUnitXp(s, h, tier, xp) {
+        if (!s || !(h >= 0 && h < 4) || !D.UNITS[tier]) return;
+        var val = Math.max(0, Math.min(C.VET_XP_MAX, Math.round(Number(xp) || 0)));
+        if (val <= 0) {
+            if (Array.isArray(s.ux) && s.ux[h]) {
+                delete s.ux[h][tier];
+                if (s.ux.every(function(o) { return !o || !Object.keys(o).length; })) delete s.ux;
+            }
+            return;
+        }
+        if (!Array.isArray(s.ux)) s.ux = [{}, {}, {}, {}];
+        while (s.ux.length < 4) s.ux.push({});
+        if (!s.ux[h] || typeof s.ux[h] !== 'object') s.ux[h] = {};
+        s.ux[h][tier] = val;
+    }
+    function blendUnitXp(s, h, tier, oldCount, addCount, addXp) {
+        var tot = oldCount + addCount;
+        if (tot <= 0) { setUnitXp(s, h, tier, 0); return; }
+        var oldXp = oldCount > 0 ? unitXp(s, h, tier) : 0;
+        if (oldXp <= 0 && addXp <= 0) return;
+        var blended = Math.round((oldXp * oldCount + addXp * addCount) / tot);
+        setUnitXp(s, h, tier, blended);
+    }
+    function grantUnitXp(s, h, delta) {
+        var promos = [], d = Math.floor(Number(delta) || 0);
+        if (!s || !(h >= 0 && h < 4) || d <= 0) return promos;
+        var army = s.heroes[h].army || {};
+        D.UNIT_KEYS.forEach(function(k) {
+            if ((army[k] || 0) <= 0) return;
+            var prev = unitVet(s, h, k);
+            var nextXp = Math.min(C.VET_XP_MAX, prev.xp + d);
+            setUnitXp(s, h, k, nextXp);
+            var now = unitVet(s, h, k);
+            if (now.rank > prev.rank) {
+                promos.push({ tier: k, unitName: D.UNITS[k].name, prevRank: prev.rank, rank: now.rank, rankName: now.name, stars: now.stars, atk: now.atk, morale: now.morale });
+                pushLog(s, '⭐ ' + D.UNITS[k].name + ' (' + D.HERO_NAME[SPHERES[h]] + ') → ' + now.name + ' ' + now.stars);
+            }
+        });
+        return promos;
+    }
+    function drillCost(s) {
+        var disc = 1 - C.UPG_HALL_DISC * hall(s, 'body');
+        return Math.max(15, Math.ceil(C.VET_DRILL_COST * Math.max(0.6, disc)));
+    }
+    function drilledToday(s, h) {
+        return !!(s && Array.isArray(s.ud) && s.ud[h] === s.day);
+    }
+    function drillArmy(s, h) { // 0 ОД: Муштра армии героя в городе (+2 XP всем тирам за 💰, 1 раз/день на героя)
+        if (!s || s.done) return { ok: false, reason: 'done' };
+        if (!(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        if (townAt(s, h) < 0) return { ok: false, reason: 'away' };
+        if (drilledToday(s, h)) return { ok: false, reason: 'day' };
+        var hasUnits = D.UNIT_KEYS.some(function(k) { return (s.heroes[h].army[k] || 0) > 0; });
+        if (!hasUnits) return { ok: false, reason: 'army' };
+        var cost = drillCost(s);
+        if (s.res.g < cost) return { ok: false, reason: 'gold', cost: cost };
+        s.res.g -= cost;
+        if (!Array.isArray(s.ud)) s.ud = [0, 0, 0, 0];
+        s.ud[h] = s.day;
+        var promos = grantUnitXp(s, h, C.VET_DRILL_XP);
+        pushLog(s, '🎖 Муштра ' + D.HERO_NAME[SPHERES[h]] + ': +' + C.VET_DRILL_XP + ' XP всем полкам (−' + cost + ' 💰)');
+        return { ok: true, cost: cost, xp: C.VET_DRILL_XP, promotions: promos };
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -1891,6 +1996,7 @@
         edictUnlocked: edictUnlocked, regionEdict: regionEdict, setEdict: setEdict,
         diploState: diploState, diploCost: diploCost, diploSabotage: diploSabotage, diploProvoke: diploProvoke,
         upgradeLvl: upgradeLvl, upgradeCost: upgradeCost, buyUpgrade: buyUpgrade, upgradesSummary: upgradesSummary,
+        unitXp: unitXp, unitVet: unitVet, grantUnitXp: grantUnitXp, drillCost: drillCost, drilledToday: drilledToday, drillArmy: drillArmy,
         townAt: townAt, hire: hire, hireAll: hireAll, hireGold: hireGold, resNeed: resNeed, townHallCost: townHallCost, buildTownHall: buildTownHall, dwellingCost: dwellingCost, dwellingPrereq: dwellingPrereq, buildDwelling: buildDwelling, buildDwellingAt: buildDwellingAt, hallCost: hallCost, buyHall: buyHall, buyHallAt: buyHallAt,
         transfer: transfer, transferAll: transferAll,
         dayEnd: dayEnd, weekEnd: weekEnd, lazaretStart: lazaretStart, lazaretEnd: lazaretEnd, declareTruce: declareTruce, revokeTruce: revokeTruce,
