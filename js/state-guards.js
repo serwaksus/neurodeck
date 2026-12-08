@@ -559,6 +559,11 @@
         if (src.lg && typeof src.lg === 'object') {
             out.lg = { g: int(src.lg.g, 0, 2000, 0), hall: arr(src.lg.hall, 4, 0, 1, 0), sk: arr(src.lg.sk, 4, 0, 1, 0), a: int(src.lg.a, 0, 1000, 0), l: arr(src.lg.l, 4, 1, 4, 1) }; // наследие 2.0 — для экрана «Наследие»
             if (Array.isArray(src.lg.th)) out.lg.th = arr(src.lg.th, 4, 0, 1, 0); // 3.5 Э6: Ратуша ≥ 2 → 1 на новую карту
+            if (src.lg.ug && typeof src.lg.ug === 'object' && !Array.isArray(src.lg.ug)) { // 3.6 Т6: перенос снаряжения ≥ 2 → 1
+                var lgUg = {}, anyLgUg = false;
+                ['wpn', 'arm', 'rng', 'bnr'].forEach(function(k) { var v = int(src.lg.ug[k], 0, 1, 0); if (v > 0) { lgUg[k] = v; anyLgUg = true; } });
+                if (anyLgUg) out.lg.ug = lgUg;
+            }
         }
         if (src.nw === 1) out.nw = 1; // карточка «Новая кампания» не закрыта
         if (src.rest !== undefined) { // объявленный отдых: дни без повторов, ≤ 14
@@ -630,6 +635,14 @@
                 if (v === 'sabotage' || v === 'provoke') { dpOut[fi] = v; dpN++; }
             });
             if (dpN > 0) out.dp = dpOut;
+        }
+        if (src.ug && typeof src.ug === 'object' && !Array.isArray(src.ug)) { // 3.6 Т6: Арсенал войск (wpn/arm/rng/bnr 0..3)
+            var ugOut = {}, ugN = 0;
+            ['wpn', 'arm', 'rng', 'bnr'].forEach(function(k) {
+                var v = int(src.ug[k], 0, 3, 0);
+                if (v > 0) { ugOut[k] = v; ugN++; }
+            });
+            if (ugN > 0) out.ug = ugOut;
         }
         return out;
     }

@@ -80,6 +80,11 @@
         if (legacy && typeof legacy === 'object') { // Ф5: наследие 2.0 / перенос с прошлой карты — один раз при создании карты
             s.lg = { g: legacy.g | 0, hall: legacy.hall.slice(0, 4), sk: legacy.sk.slice(0, 4), a: legacy.a | 0, l: legacy.l.slice(0, 4) };
             if (Array.isArray(legacy.th)) s.lg.th = legacy.th.slice(0, 4);
+            if (legacy.ug && typeof legacy.ug === 'object') {
+                var ugCopy = {}, hasUg = false;
+                (D.ARMY_UPGRADE_KEYS || []).forEach(function(uk) { if (legacy.ug[uk] > 0) { ugCopy[uk] = 1; hasUg = true; } });
+                if (hasUg) { s.lg.ug = ugCopy; s.ug = Object.assign({}, ugCopy); }
+            }
             s.res.g += s.lg.g;
             s.heroes.forEach(function(h, i) { h.lvl = s.lg.l[i]; h.sk = s.lg.sk[i]; h.army.t1 += s.lg.a; s.towns[i].hall = s.lg.hall[i]; if (s.lg.th && s.lg.th[i]) s.towns[i].th = s.lg.th[i]; });
         }
@@ -223,7 +228,8 @@
     function armyPower(s, h) {
         var hero = s.heroes[h], p = 0;
         D.UNIT_KEYS.forEach(function(k) { p += (hero.army[k] || 0) * D.UNITS[k].power; });
-        var raw = p * (1 + C.HALL_ATK * hall(s, 'body')) * (1 + C.LVL_ATK * (hero.lvl - 1));
+        var wpnMult = 1 + C.UPG_WPN_ATK * upgradeLvl(s, 'wpn'); // 3.6 Т6 «Оружие»: +6% силы армий за уровень
+        var raw = p * (1 + C.HALL_ATK * hall(s, 'body')) * (1 + C.LVL_ATK * (hero.lvl - 1)) * wpnMult;
         return Math.round(_rb.atk > 0 ? raw * (1 + _rb.atk) : raw);
     }
     function townGar(s, t) { // собственный гарнизон города (ленивое поле towns[t].gar; старые сейвы без него — константа)
@@ -423,8 +429,10 @@
         var atk = Math.round(baseAtk * (!countered && stance === 'ambush' ? sAtk : 1) * (t && t.kind === 'rush' ? (1 + effP) : 1));
         var def = baseDef > 0 ? Math.max(1, Math.round(baseDef * (!countered && stance === 'wall' ? sDef : 1) * (t && t.kind === 'cunning' ? Math.max(0.1, 1 - effP) : 1))) : 0;
         var attrMult = (!countered && stance === 'onslaught' ? sAttr : 1) * (t && t.kind === 'formation' ? Math.max(0.1, 1 - 1.5 * effP) : 1) * (raidActive(s) ? C.ORD_RAID_MULT : 1);
+        var armLvl = upgradeLvl(s, 'arm'); // 3.6 Т6 «Щиты и латы»: −8% потерь за уровень
+        if (armLvl > 0) attrMult = Math.max(0.1, attrMult * (1 - C.UPG_ARM_ATTR * armLvl));
         if (_rb.attr > 0) attrMult = Math.max(0.1, attrMult * (1 - _rb.attr));
-        return { atk: atk, def: def, baseAtk: baseAtk, baseDef: baseDef, attrMult: attrMult, tactic: t, effP: effP, stance: stance, countered: countered, pact: activePact(s), relicAtk: _rb.atk, relicAttr: _rb.attr, relicTactic: t ? _rb.tactic : 0 };
+        return { atk: atk, def: def, baseAtk: baseAtk, baseDef: baseDef, attrMult: attrMult, tactic: t, effP: effP, stance: stance, countered: countered, pact: activePact(s), relicAtk: _rb.atk, relicAttr: _rb.attr, relicTactic: t ? _rb.tactic : 0, upgWpn: upgradeLvl(s, 'wpn'), upgArm: armLvl };
     }
     // Боевая формула (инлайн из удалённого stronghold-model.js в Ф4): победа при ratio > 1; потери с учётом attritionMult.
     function assaultOutcome(armyPowerVal, defensePowerVal, opts) {
@@ -930,6 +938,11 @@
             l: s.heroes.map(function(hh) { return Math.min(D.LEGACY.LVL_MAX, hh.lvl); })
         };
         if (thArr.some(function(v) { return v > 0; })) lg.th = thArr; // 3.5 Э6: Ратуша ≥ 2 → 1 на новую карту
+        if (s.ug && typeof s.ug === 'object') { // 3.6 Т6: снаряжение ≥ 2 переносится на ур. 1
+            var ugCarry = {}, anyUg = false;
+            (D.ARMY_UPGRADE_KEYS || []).forEach(function(uk) { if ((s.ug[uk] || 0) >= 2) { ugCarry[uk] = 1; anyUg = true; } });
+            if (anyUg) lg.ug = ugCarry;
+        }
         return lg;
     }
     function newMap(s, pactId) {
@@ -1824,6 +1837,43 @@
         return { ok: true, plan: s.fac[f].pl };
     }
 
+    // ---------- 3.6 Т6: Арсенал войск — улучшения снаряжения за 💰 (0 ОД, скидка Кузни −10%/ур.) ----------
+    function upgradeLvl(s, kind) {
+        if (!s || !s.ug || typeof s.ug !== 'object') return 0;
+        var v = Math.floor(Number(s.ug[kind]) || 0);
+        return Math.max(0, Math.min(C.UPG_MAX, v));
+    }
+    function upgradeCost(s, kind) {
+        var meta = D.ARMY_UPGRADES && D.ARMY_UPGRADES[kind];
+        if (!meta) return null;
+        var lv = upgradeLvl(s, kind);
+        if (lv >= C.UPG_MAX) return null;
+        var base = meta.costs[lv];
+        var disc = 1 - C.UPG_HALL_DISC * hall(s, 'body'); // скидка от уровня Кузни (Тело)
+        return Math.max(10, Math.ceil(base * Math.max(0.6, disc)));
+    }
+    function buyUpgrade(s, kind) { // 0 ОД: покупка улучшения снаряжения армии за 💰 (доступно при наличии хотя бы 1 своего города)
+        if (!s || s.done) return { ok: false, reason: 'done' };
+        var meta = D.ARMY_UPGRADES && D.ARMY_UPGRADES[kind];
+        if (!meta) return { ok: false, reason: 'arg' };
+        if (townsOwned(s) <= 0) return { ok: false, reason: 'lost' };
+        var lv = upgradeLvl(s, kind);
+        if (lv >= C.UPG_MAX) return { ok: false, reason: 'max' };
+        var cost = upgradeCost(s, kind);
+        if (s.res.g < cost) return { ok: false, reason: 'gold', cost: cost };
+        s.res.g -= cost;
+        if (!s.ug) s.ug = {};
+        s.ug[kind] = lv + 1;
+        var tierName = meta.tiers[lv] || ('ур. ' + (lv + 1));
+        pushLog(s, '⚒ Арсенал: ' + meta.name + ' → ' + tierName + ' (' + (lv + 1) + '/' + C.UPG_MAX + ', −' + cost + ' 💰)');
+        return { ok: true, kind: kind, lvl: lv + 1, cost: cost, tierName: tierName };
+    }
+    function upgradesSummary(s) {
+        var out = {};
+        (D.ARMY_UPGRADE_KEYS || []).forEach(function(k) { out[k] = upgradeLvl(s, k); });
+        return out;
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -1840,6 +1890,7 @@
         canSiege: canSiege, siegeAt: siegeAt, startSiege: startSiege, cancelSiege: cancelSiege,
         edictUnlocked: edictUnlocked, regionEdict: regionEdict, setEdict: setEdict,
         diploState: diploState, diploCost: diploCost, diploSabotage: diploSabotage, diploProvoke: diploProvoke,
+        upgradeLvl: upgradeLvl, upgradeCost: upgradeCost, buyUpgrade: buyUpgrade, upgradesSummary: upgradesSummary,
         townAt: townAt, hire: hire, hireAll: hireAll, hireGold: hireGold, resNeed: resNeed, townHallCost: townHallCost, buildTownHall: buildTownHall, dwellingCost: dwellingCost, dwellingPrereq: dwellingPrereq, buildDwelling: buildDwelling, buildDwellingAt: buildDwellingAt, hallCost: hallCost, buyHall: buyHall, buyHallAt: buyHallAt,
         transfer: transfer, transferAll: transferAll,
         dayEnd: dayEnd, weekEnd: weekEnd, lazaretStart: lazaretStart, lazaretEnd: lazaretEnd, declareTruce: declareTruce, revokeTruce: revokeTruce,

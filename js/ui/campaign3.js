@@ -266,6 +266,7 @@
         } else {
             html += '<div class="c3-dline c3-bmuted">🏗 Нажми на площадку в городе или в дереве ниже (1 стройка/день); для найма приведи героя.</div>';
         }
+        html += armoryHtml(s);
         html += edictHtml(s, t);
         html += bTreeHtml(s, t);
         return html;
@@ -298,6 +299,7 @@
             townStageHtml(s, h, t, here, true) +
             '<div class="c3-tvroster" role="group" aria-label="Гарнизон города (7 существ)">' + roster + '</div>' +
             '<div class="c3-acts">' + acts + '</div>' +
+            armoryHtml(s) +
             edictHtml(s, t) +
             (townTreeOpen ? bTreeHtml(s, t) : '') + '</div>';
     }
@@ -349,6 +351,31 @@
                 '<span>' + st.icon + ' <b>' + e(st.name) + '</b></span><span class="c3-stsub">' + e(st.plus) + '</span></button>';
         }).join('');
         return '<div class="c3-twbox"><div class="c3-twbox-h"><span>⚑ Стойка армии (0 ОД)</span><span class="c3-bmuted">' + e(D.HERO_STANCES[cur].minus) + '</span></div><div class="c3-stgrid" role="group" aria-label="Стойка армии">' + btns + '</div></div>';
+    }
+    var ROMAN = ['', 'I', 'II', 'III'];
+    function armoryChips(s) {
+        if (!D.ARMY_UPGRADES || !M.upgradeLvl) return '';
+        var out = [];
+        (D.ARMY_UPGRADE_KEYS || []).forEach(function(k) {
+            var lv = M.upgradeLvl(s, k);
+            if (lv > 0) out.push('<span class="c3-chev lv-' + lv + '" title="' + e(D.ARMY_UPGRADES[k].name + ' ' + ROMAN[lv]) + '">' + D.ARMY_UPGRADES[k].icon + ROMAN[lv] + '</span>');
+        });
+        return out.length ? ' · ' + out.join(' ') : '';
+    }
+    function armoryHtml(s) { // 3.6 Т6: Арсенал войск — 4 улучшения снаряжения за 💰 (0 ОД, скидка Кузни)
+        if (!D.ARMY_UPGRADES || !M.upgradeLvl || !M.upgradeCost) return '';
+        var discPct = Math.round(D.C.UPG_HALL_DISC * 100 * M.hall(s, 'body'));
+        var btns = (D.ARMY_UPGRADE_KEYS || []).map(function(k) {
+            var m = D.ARMY_UPGRADES[k], lv = M.upgradeLvl(s, k), cost = M.upgradeCost(s, k);
+            var isMax = lv >= D.C.UPG_MAX, can = !isMax && !s.done && cost !== null && s.res.g >= cost;
+            var tierLbl = lv > 0 ? (m.tiers[lv - 1] + ' ' + ROMAN[lv]) : '0/3';
+            var nextLbl = isMax ? '✓ макс.' : ('→ ' + m.tiers[lv] + ' · ' + cost + ' 💰');
+            return '<button type="button" class="c3-armbtn' + (isMax ? ' is-max' : (can ? ' is-can' : '')) + '" data-c3="upgrade" data-ug="' + k + '"' + (can ? '' : ' disabled') + (isMax ? ' title="Максимальный уровень"' : (!can ? ' title="Нужно ' + cost + ' 💰"' : '')) + '>' +
+                '<span class="c3-armtop"><span>' + m.icon + ' <b>' + e(m.name) + '</b></span><span class="c3-chev' + (lv > 0 ? ' lv-' + lv : '') + '">' + e(tierLbl) + '</span></span>' +
+                '<span class="c3-stsub">' + e(m.desc) + '</span>' +
+                '<span class="c3-armcost">' + e(nextLbl) + '</span></button>';
+        }).join('');
+        return '<div class="c3-twbox"><div class="c3-twbox-h"><span>⚒ Арсенал войск (за 💰 · 0 ОД)</span><span class="c3-bmuted">' + (discPct > 0 ? 'скидка Кузни −' + discPct + '%' : 'на всю армию') + '</span></div><div class="c3-armgrid" role="group" aria-label="Улучшения снаряжения войск">' + btns + '</div></div>';
     }
     function edictHtml(s, regIdx) { // 3.6 Т4: указы провинции Total War (0 ОД)
         if (!D.EDICTS || !M.edictUnlocked) return '';
@@ -738,6 +765,16 @@
         if (res.relicAttr > 0) relParts.push('−' + Math.round(res.relicAttr * 100) + '% потерь');
         if (res.relicTactic > 0) relParts.push('+' + Math.round(res.relicTactic * 100) + '% тактика');
         if (relParts.length) tacNote += ' · 🏺 Реликвии (' + relParts.join(', ') + ')';
+        if (M.upgradeLvl) {
+            var sNow = NDC3.getState();
+            var uw = sNow ? M.upgradeLvl(sNow, 'wpn') : 0, ua = sNow ? M.upgradeLvl(sNow, 'arm') : 0;
+            if (uw > 0 || ua > 0) {
+                var up = [];
+                if (uw > 0) up.push('+' + (uw * 6) + '% сила');
+                if (ua > 0) up.push('−' + (ua * 8) + '% потерь');
+                tacNote += ' · ⚒ Арсенал (' + up.join(', ') + ')';
+            }
+        }
         var mathLine = atkStr + ' против ' + defStr + stNote + tacNote;
 
         var lossParts = D.UNIT_KEYS.filter(function(k) { return res.losses && res.losses[k] > 0; }).map(function(k) {
@@ -1078,7 +1115,7 @@
             '<div class="c3-mapwrap"><div class="c3-map">' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
             detailHtml(s) +
             '<div class="c3-stats">' + resChips(s) + '</div>' +
-            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b> · ' + armyLine(hero.army) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
+            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + ' · ' + armyLine(hero.army) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
             bossHtml(s) +
             questsHtml() +
             eotPanel(s) +
@@ -1177,6 +1214,7 @@
         }
         if (act === 'sabotage') { var sbr = NDC3.act.sabotage(parseInt(el.dataset.f, 10)); if (sbr && sbr.ok) tapHaptic('medium'); return; }
         if (act === 'provoke') { var pvr = NDC3.act.provoke(parseInt(el.dataset.f, 10)); if (pvr && pvr.ok) tapHaptic('medium'); return; }
+        if (act === 'upgrade') { var ugr = NDC3.act.upgrade(el.dataset.ug); if (ugr && ugr.ok) { tapHaptic('success'); townSfx('build'); } return; }
         if (act === 'hire') { var hr = NDC3.act.hire(selH, el.dataset.t, parseInt(el.dataset.k, 10) || 1); if (hr && hr.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
         if (act === 'hire-all') { var ha = NDC3.act.hireAll(selH); if (ha && ha.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
         if (act === 'town-open') { openTown(parseInt(el.dataset.town, 10)); return; }

@@ -441,6 +441,16 @@
                     }
                     return r;
                 },
+                upgrade: function(kind) {
+                    if (!ensure()) return null;
+                    var r = M.buyUpgrade(state, kind);
+                    if (r && r.ok) {
+                        var meta = D.ARMY_UPGRADES[kind];
+                        env.save(); env.render();
+                        env.toast('⚒ ' + meta.name + ' → ' + r.tierName, meta.desc, 'save');
+                    }
+                    return r;
+                },
                 hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); if (r.ok && env.quest) env.quest('hire', n); env.save(); env.render(); return r; },
                 hireAll: function(h) { if (!ensure()) return null; var r = M.hireAll(state, h); if (r.ok && env.quest) env.quest('hire', r.total); env.save(); env.render(); return r; },
                 order: function(idx) {

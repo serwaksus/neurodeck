@@ -389,5 +389,15 @@ M.startSiege(twFull, 0, 7); M.setEdict(twFull, 0, 'guard'); M.diploSabotage(twFu
 const twBytes = JSON.stringify(twFull).length;
 gate('C24', twBytes <= 4096, 'сейв с активными Total War полями (st/bs/ed/dp) ≤ 4096 Б (' + twBytes + ' Б)');
 
+// C25 (3.6 Т6): Арсенал войск за 💰 — строго 0 ОД, реально усиливает армию и снижает потери, сейв ≤ 4096 Б
+const twUpg = M.newState('2026-10-05');
+twUpg.res.g = 2000;
+const pU0 = M.armyPower(twUpg, 0), bpU0 = M.battleParams(twUpg, 0, 2, null);
+M.buyUpgrade(twUpg, 'wpn'); M.buyUpgrade(twUpg, 'arm'); M.buyUpgrade(twUpg, 'rng'); M.buyUpgrade(twUpg, 'bnr');
+const pU1 = M.armyPower(twUpg, 0), bpU1 = M.battleParams(twUpg, 0, 2, null);
+const twUpgBytes = JSON.stringify(twUpg).length;
+gate('C25', twUpg.ap.every((v) => v === 0) && pU1 > pU0 && bpU1.attrMult < bpU0.attrMult && twUpgBytes <= 4096,
+  'Арсенал войск (wpn/arm/rng/bnr): 0 ОД, сила ' + pU0 + '→' + pU1 + ', потери ×' + bpU1.attrMult.toFixed(2) + ', сейв ' + twUpgBytes + ' Б');
+
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

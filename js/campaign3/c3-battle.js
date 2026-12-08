@@ -215,16 +215,20 @@
     function siegeInfoOf(s, nodeId) {
         return (typeof M.siegeAt === 'function') ? M.siegeAt(s, nodeId) : null;
     }
+    function upgradesOf(s) {
+        return (typeof M.upgradesSummary === 'function') ? M.upgradesSummary(s) : { wpn: 0, arm: 0, rng: 0, bnr: 0 };
+    }
 
     function createBattle(s, h, nodeId, tactic, offerList) {
         var facIdx = M.facOf(s.own.charAt(nodeId));
         var sg = siegeInfoOf(s, nodeId);
         var hasRam = !!(sg && sg.ram);
         var hStance = heroStanceOf(s, h);
+        var ug = upgradesOf(s);
         var terrains = genTerrains(s, nodeId, hasRam);
         var autoBase = M.forecast(s, h, nodeId, tactic);
         var b = M.battleParams(s, h, nodeId, tactic);
-        var morShift = (b.countered ? 15 : 0) + (hStance === 'camp' ? 15 : 0) + (hStance === 'raid' ? -10 : 0);
+        var morShift = (b.countered ? 15 : 0) + (hStance === 'camp' ? 15 : 0) + (hStance === 'raid' ? -10 : 0) + (ug.bnr * (D.C.UPG_BNR_MORALE || 8));
         var atkEffective = Math.max(4, Math.round(b.atk * (hStance === 'raid' ? D.C.STANCE_RAID_ATK : 1)));
         var defEffective = Math.max(4, b.def);
         var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift);
@@ -240,6 +244,7 @@
             stance: b.stance,
             countered: b.countered,
             heroStance: hStance,
+            upgrades: ug,
             hasRam: hasRam,
             terrains: terrains,
             enemyProfile: en.profileName,
@@ -266,7 +271,8 @@
             var autoBase = M.forecast(s, bt.hero, bt.node, bt.tactic);
             var oldFlanks = {};
             bt.pRegs.forEach(function(r) { oldFlanks[r.id] = r.flank; });
-            var morShift = (b.countered ? 15 : 0) + (bt.heroStance === 'camp' ? 15 : 0) + (bt.heroStance === 'raid' ? -10 : 0);
+            var ug = bt.upgrades || { wpn: 0, arm: 0, rng: 0, bnr: 0 };
+            var morShift = (b.countered ? 15 : 0) + (bt.heroStance === 'camp' ? 15 : 0) + (bt.heroStance === 'raid' ? -10 : 0) + (ug.bnr * (D.C.UPG_BNR_MORALE || 8));
             var atkEff = Math.max(4, Math.round(b.atk * (bt.heroStance === 'raid' ? D.C.STANCE_RAID_ATK : 1)));
             var defEff = Math.max(4, b.def);
             var pNew = buildPlayerRegiments(s, bt.hero, atkEff, morShift);
@@ -514,6 +520,12 @@
             phLog.push('🌲 Засада сработала! Первый удар нанесён врасплох (+20% урона).');
         }
 
+        var ug = bt.upgrades || { wpn: 0, arm: 0, rng: 0, bnr: 0 };
+        var pWpnMult = 1 + (D.C.UPG_WPN_PIERCE || 0.04) * (ug.wpn || 0);
+        var pArmDef = 1 + (D.C.UPG_ARM_DEF || 0.08) * (ug.arm || 0);
+        var pRngMult = 1 + (D.C.UPG_RNG_BONUS || 0.10) * (ug.rng || 0);
+        var pBnrRes = Math.max(0.55, 1 - (D.C.UPG_BNR_RESIST || 0.12) * (ug.bnr || 0));
+
         // 3. Фаза 1 — приоритетный залп стрелков (arch) ДО рукопашной
         function doArchVolley(attackers, defenders, isPlayer) {
             attackers.forEach(function(r) {
@@ -529,9 +541,10 @@
                 var tm = terrainMod(bt.terrains[f], 'arch', !isPlayer);
                 var cm = counterMult('arch', tgt.role);
                 var ordMult = (isPlayer && orderId === 'volley') ? 1.35 : 1;
-                var dmg = Math.max(1, Math.round(r.hp * 0.28 * tm.atk * cm * ordMult * moraleState(r.morale, r.routed).atkMult));
+                var upgMult = isPlayer ? (pWpnMult * pRngMult) : (1 / pArmDef);
+                var dmg = Math.max(1, Math.round(r.hp * 0.28 * tm.atk * cm * ordMult * upgMult * moraleState(r.morale, r.routed).atkMult));
                 tgt.hp = Math.max(0, tgt.hp - dmg);
-                var mHit = (dmg / Math.max(1, tgt.maxHp)) * 45 + (isPlayer && orderId === 'volley' ? 12 : 4);
+                var mHit = ((dmg / Math.max(1, tgt.maxHp)) * 45 + (isPlayer && orderId === 'volley' ? 12 : 4)) * (isPlayer ? 1 : pBnrRes);
                 applyMoraleHit(tgt, mHit, false, events, phLog);
                 events.push({ flank: tgt.flank, kind: 'volley', side: isPlayer ? 'p' : 'e', dmg: dmg, text: '🏹 −' + dmg });
             });
@@ -575,11 +588,11 @@
                     var tmA = terrainMod(bt.terrains[f], a.role, !isPlayer);
                     var msA = moraleState(a.morale, a.routed).atkMult;
                     var rawShare = a.hp * BASE_LETHALITY * tmA.atk * msA;
-                    if (isPlayer) rawShare *= pAtk[f];
+                    if (isPlayer) rawShare *= pAtk[f] * pWpnMult;
                     var chargeBonus = (ph === 1 && a.role === 'cav' && !enemyHasSpear);
                     if (chargeBonus) rawShare *= 1.30;
                     if (ph === 1 && a.role === 'cav' && enemyHasSpear) {
-                        rawShare *= 0.65;
+                        rawShare *= (!isPlayer && ug.rng > 0) ? Math.max(0.45, 0.65 - 0.05 * ug.rng) : 0.65;
                         events.push({ flank: tgtFlank, kind: 'spearwall', side: isPlayer ? 'e' : 'p', text: '🔱 Стена копий!' });
                     }
                     if (isFlankStrike) {
@@ -590,12 +603,14 @@
                     defs.forEach(function(d) {
                         var tmD = terrainMod(bt.terrains[tgtFlank], d.role, isPlayer);
                         var cm = counterMult(a.role, d.role);
-                        var defFactor = tmD.def * (isPlayer ? 1 : pDef[tgtFlank]) * (wallAmbushPen && !isPlayer ? 0.90 : 1);
+                        if (isPlayer && cm > 1 && ug.rng > 0) cm = 1 + (cm - 1) * pRngMult;
+                        var defFactor = tmD.def * (isPlayer ? 1 : (pDef[tgtFlank] * pArmDef)) * (wallAmbushPen && !isPlayer ? 0.90 : 1);
                         var dmg = Math.max(1, Math.round(perTarget * cm / Math.max(0.5, defFactor)));
                         var morDmg = (dmg / Math.max(1, d.maxHp)) * 78 * tmD.morLoss;
                         if (chargeBonus) morDmg += 18;
                         if (isFlankStrike) morDmg += 20;
                         if (isPlayer) morDmg *= pMorHit[f];
+                        else morDmg *= pBnrRes;
                         if (isPlayer) { acc(pDmgToE, d.id, dmg); acc(pMorToE, d.id, morDmg); if (isFlankStrike) flankedE[d.id] = true; }
                         else { acc(eDmgToP, d.id, dmg); acc(eMorToP, d.id, morDmg); if (isFlankStrike) flankedP[d.id] = true; }
                     });

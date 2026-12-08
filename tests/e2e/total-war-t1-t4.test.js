@@ -96,8 +96,14 @@ test('Total War Т1–Т4: стойки, осада, 3-фланговый фаз
     await page.locator('#c3TwBattle [data-tw="close"]').click();
     await expect(page.locator('#c3TwBattle')).toHaveCount(0);
 
-    // 5. Т4 Указ провинции в городе Тела (0)
+    // 5. Т4 Указ провинции и Т6 Арсенал войск (апгрейд Оружия и Щитов за 💰) в городе Тела (0)
     await page.locator('.c3-node[data-n="0"]').click();
+    await expect(page.locator('[data-c3="upgrade"][data-ug="wpn"]')).toBeVisible();
+    await page.locator('[data-c3="upgrade"][data-ug="wpn"]').click();
+    await page.locator('[data-c3="upgrade"][data-ug="arm"]').click();
+    await expect(page.locator('.c3-hline')).toContainText('⚔I');
+    await expect(page.locator('.c3-hline')).toContainText('🛡I');
+
     await expect(page.locator('[data-c3="edict"][data-ed="tax"]')).toBeVisible();
     await page.locator('[data-c3="edict"][data-ed="tax"]').click();
     await expect(page.locator('[data-c3="edict"][data-ed="none"]')).toHaveAttribute('aria-pressed', 'true');
