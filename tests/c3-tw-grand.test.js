@@ -162,13 +162,13 @@ test('Т11 3 осадных проекта (Таран / Башня / Подко
 test('Т12 4 сезона года (Лето → Осень → Зима → Весна): честные эффекты по 3 недели', () => {
     const s = M.newState('2026-10-05');
     assert.equal(M.currentSeason(s).id, 'summer', 'недели 0–2 — Лето');
-    const incSummer = M.townIncome(s, 0);
+    const hireSummer = M.hireGold(s, 't3', 2, 0);
     const swampSummer = M.nodeCost(s, 5);
     assert.equal(swampSummer, 2);
 
     s.wk = 3;
     assert.equal(M.currentSeason(s).id, 'autumn', 'недели 3–5 — Осень');
-    assert.ok(M.townIncome(s, 0) > incSummer, 'Осень даёт +15% дохода городов');
+    assert.ok(M.hireGold(s, 't3', 2, 0) < hireSummer, 'Осень снижает цену найма воинов на 12%');
 
     s.wk = 6;
     assert.equal(M.currentSeason(s).id, 'winter', 'недели 6–8 — Зима');

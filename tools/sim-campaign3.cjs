@@ -438,12 +438,12 @@ const twSeas = M.newState('2026-10-05');
 twSeas.res.g = 200; twSeas.heroes[0].node = 5; twSeas.ap[0] = 2;
 const scOk = M.scoutNode(twSeas, 7).ok && M.isScouted(twSeas, 7);
 const sgOk = M.startSiege(twSeas, 0, 7, 'sap').ok && M.siegeAt(twSeas, 7).eq === 'sap';
-const sSum = M.townIncome(twSeas, 0);
-twSeas.wk = 3; const sAut = M.townIncome(twSeas, 0);
+const sSum = M.hireGold(twSeas, 't3', 2, 0);
+twSeas.wk = 3; const sAut = M.hireGold(twSeas, 't3', 2, 0);
 twSeas.wk = 6; const sWinCost = M.nodeCost(twSeas, 5);
 twSeas.wk = 9; const sSprId = M.currentSeason(twSeas).id;
-gate('C29', scOk && sgOk && sAut > sSum && sWinCost === 1 && sSprId === 'spring',
-  'Т11+Т12 (разведка/подкоп/сезоны): Осень ' + sSum + '→' + sAut + ' 💰/д, Зима топь=' + sWinCost + ' ОД, Весна OK');
+gate('C29', scOk && sgOk && sAut < sSum && sWinCost === 1 && sSprId === 'spring',
+  'Т11+Т12 (разведка/подкоп/сезоны): Осень найм ' + sSum + '→' + sAut + ' 💰, Зима топь=' + sWinCost + ' ОД, Весна OK');
 
 // C30 (3.7 Т13+C4+C6): Торговые пути, полевые наёмники и полный сейв 3.7 ≤ 4096 Б при строго 0 ОД без дел
 const twEco = M.newState('2026-10-05');

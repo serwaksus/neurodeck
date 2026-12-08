@@ -206,7 +206,6 @@
         if (ed === 'tax') base += C.EDICT_TAX_GOLD;
         else if (ed === 'levy') base = Math.max(1, base - C.EDICT_LEVY_GOLD);
         else if (ed === 'guard') base = Math.max(1, base - C.EDICT_GUARD_GOLD);
-        if (currentSeason(s).id === 'autumn') base = Math.round(base * 1.15); // 3.7 Т12 Осень: урожай +15% дохода городов
         return _rb.income > 0 ? Math.round(base * (1 + _rb.income)) : base;
     }
     function hall(s, sphere) { var t = SPHERES.indexOf(sphere); return townOwned(s, t) ? s.towns[t].hall : 0; } // потерянный город не даёт эффекта зала
@@ -722,7 +721,8 @@
     function pay(s, gold, need) { s.res.g -= gold; for (var k in need) s.res[k] -= need[k]; }
     function hireDiscount(s, townIdx) {
         var edDisc = (townIdx >= 0 && regionEdict(s, townIdx) === 'levy') ? C.EDICT_LEVY_DISC : 0;
-        var d = 1 - C.HALL_DISC * hall(s, 'ties') - edDisc + (bastionTraitActive(s, 3) ? C.TRAIT_ESTRANGE_HIRE : 0);
+        var seasDisc = currentSeason(s).id === 'autumn' ? 0.12 : 0; // 3.7 Т12 Осень: найм дешевле на 12%
+        var d = 1 - C.HALL_DISC * hall(s, 'ties') - edDisc - seasDisc + (bastionTraitActive(s, 3) ? C.TRAIT_ESTRANGE_HIRE : 0);
         return Math.max(0.55, _rb.hire > 0 ? d - _rb.hire : d);
     }
     function hireGold(s, tier, n, townIdx) { return Math.ceil(n * D.UNITS[tier].cost * hireDiscount(s, townIdx)); }
