@@ -896,6 +896,15 @@
         if (typeof pactId === 'string' && D.PACTS && D.PACTS[pactId]) opts.pact = pactId;
         var n = newState(s.day, carryLegacy(s), opts);
         n.bk = s.bk || 0; n.gd = s.gd || 0; // ключи вызова переносятся; дневной потолок золота из дел новой картой не сбрасывается
+        var hof = Array.isArray(s.hof) ? s.hof.slice(-8) : []; // Ф15: Зал Славы пройденных карт (≤ 8 записей)
+        if (s.done) {
+            var rec = { mp: s.mp || 1, wk: (s.wk || 0) + 1, cyc: s.cyc || 0, d: s.day };
+            var ap = activePact(s);
+            if (ap) rec.p = ap;
+            hof.push(rec);
+            if (hof.length > 8) hof = hof.slice(-8);
+        }
+        if (hof.length) n.hof = hof;
         var pTxt = n.pact ? ' · пакт «' + D.PACTS[n.pact].name + '»' : '';
         pushLog(n, 'Карта ' + n.mp + (n.cyc > (s.cyc || 0) ? ': пороки сильнее на ' + Math.round(C.CYC_K * 100 * n.cyc) + '%' : ': новый сезон') + pTxt);
         return n;

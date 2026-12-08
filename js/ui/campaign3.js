@@ -617,7 +617,17 @@
         try { gold = Math.max(0, Math.floor(HERO.gold || 0)); } catch (err) {}
         try { D.UNIT_KEYS.forEach(function(k) { var n = (army && army.units && army.units[k]) || 0; if (n > 0) units.push(D.UNITS[k].icon + ' ' + e(D.UNITS[k].name) + ' ' + n); }); } catch (err) {}
         var lg = legacyRows(s);
+        var hofHtml = '';
+        if (Array.isArray(s.hof) && s.hof.length) {
+            var hRows = s.hof.slice().reverse().map(function(r) {
+                var pObj = (r.p && D.PACTS && D.PACTS[r.p]) ? D.PACTS[r.p] : null;
+                var meta = '<b>' + r.wk + '</b> нед.' + (r.cyc > 0 ? ' · +' + Math.round(D.C.CYC_K * 100 * r.cyc) + '%' : '') + (pObj ? ' · ' + pObj.icon + ' ' + e(pObj.name) : '');
+                return row('Карта ' + r.mp + ' (' + e(String(r.d || '').slice(5)) + ')', meta);
+            }).join('');
+            hofHtml = '<div class="c3-sheet-h2">🏆 Зал Славы Королевства (' + s.hof.length + ')</div><ul class="c3-flist">' + hRows + '</ul>';
+        }
         return '<div class="c3-sheet-card" role="document"><div class="c3-sheet-h">📜 Летопись Твердынь</div>' +
+            hofHtml +
             '<div class="c3-sheet-sub">Прежняя игра завершена и хранится здесь. Только просмотр: твердыни, осады и налоги больше не идут.</div>' +
             '<ul class="c3-flist">' + row('Взято твердынь', '<b>' + cap + '</b>/' + total) + row('Сезон', String(sn)) + row('Трон', thr > 0 ? 'ступень ' + thr : 'не занят') +
             row('Поверенные Тьмы', bi ? (bi.defeated.length ? bi.defeated.length + '/' + bi.total + ': ' + e(bi.defeated.join(', ')) : 'не повержены (0/' + bi.total + ')') : '—') +
