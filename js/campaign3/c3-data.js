@@ -273,7 +273,15 @@
         UNIT_UPKEEP: { t1: 0, t2: 0, t3: 0.5, t4: 1, t5: 2.5, t6: 6, t7: 12 },
         UPKEEP_DEBT_MORALE: -15,   // при невыплаченном жаловании −15 духа полкам в бою
         UPKEEP_DESERT_DAYS: 2,     // 2+ дня банкротства подряд → дезертирует 1 элитный боец (t7→t3)
-        SOLO_DEATH_PCT: 0.25       // одиночная элита (1× t2..t7) погибает при потерях боя ≥ 25% (или при гибели полка в ручном бою)
+        SOLO_DEATH_PCT: 0.25,      // одиночная элита (1× t2..t7) погибает при потерях боя ≥ 25% (или при гибели полка в ручном бою)
+        // 3.9 Тактика, Обоз, Гарнизоны и Полевые припасы (строго 0 ОД без дел)
+        SUPPLY_MAX: 3,             // дней автономного похода в отрыве от своих дорог
+        SUPPLY_RESUPPLY_GOLD: 15,  // экстренное пополнение обоза в стойке Лагерь (0 ОД)
+        STARVE_MORALE_PEN: 10,     // штраф морали в бою при 0/3 припасов
+        STARVE_P1_MULT: 0.92,      // −8% силы при 0/3 припасов
+        GARRISON_UPKEEP_MULT: 0.50, // войска в гарнизоне города стоят на 50% дешевле по жалованию
+        GARRISON_DEF_MULT: 0.60,   // вклад гарнизона города в оборону стен от пороков
+        SUPPLY_CARRY_MAX: 2        // макс. полевых припасов с собой на героя
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -411,6 +419,14 @@
         { id: 'fury',   icon: '🔥', name: 'Знамя Ярости',    needBosses: 2, desc: 'Выбранный полк: +20% урона в бою' },
         { id: 'aegis',  icon: '🛡', name: 'Знамя Эгиды',     needBosses: 4, desc: 'Выбранный полк: +25% защиты от всех ударов' }
     ];
+    // 3.9: 4 одноразовых полевых припаса за ресурсы сфер (0 ОД, до 2 на героя, 1 на бой)
+    var WAR_SUPPLY_KEYS = ['bolts', 'counter', 'aegis', 'train'];
+    var WAR_SUPPLIES = {
+        bolts:   { id: 'bolts',   icon: '⚒', short: 'Болты',          name: 'Закалённые болты',       gold: 20, res: 'st', rCost: 4, desc: 'Фаза 1: +25% урона стрелков и осадного залпа' },
+        counter: { id: 'counter', icon: '📘', short: 'Контрразведка',  name: 'Свиток контрразведки',   gold: 20, res: 'kn', rCost: 4, desc: 'Срывает способность командира Оплота/Цитадели в Фазе 2 и ослабляет его приказ (−15%)' },
+        aegis:   { id: 'aegis',   icon: '🕯', short: 'Знамя рубежа',   name: 'Знамя последнего рубежа', gold: 20, res: 'wl', rCost: 4, desc: '+12 духа и иммунитет твоих полков к бегству в Фазах 1–2' },
+        train:   { id: 'train',   icon: '🤝', short: 'Полевой обоз',   name: 'Полевой обоз',           gold: 20, res: 'in', rCost: 4, desc: '−20% потерь в бою и снятие штрафа голода в этом бою' }
+    };
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
@@ -421,5 +437,6 @@
         HERO_ABILITIES: HERO_ABILITIES, HERO_TRAITS: HERO_TRAITS, HERO_TRAIT_KEYS: HERO_TRAIT_KEYS,
         SIEGE_ENGINES: SIEGE_ENGINES, SIEGE_ENGINE_KEYS: SIEGE_ENGINE_KEYS, SEASONS: SEASONS,
         TRADE_ROUTES: TRADE_ROUTES, MERC_POOL: MERC_POOL, REGIMENT_BANNERS: REGIMENT_BANNERS,
+        WAR_SUPPLY_KEYS: WAR_SUPPLY_KEYS, WAR_SUPPLIES: WAR_SUPPLIES,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

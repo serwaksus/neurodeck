@@ -713,6 +713,43 @@
         }
         var deb = int(src.deb, 0, 7, 0); // 3.8 Хардкор: дней невыплаченного жалования армии (ленивое)
         if (deb > 0) out.deb = deb;
+        // 3.9: припасы героев (sup: [0..3]*4, ленивое), гарнизоны городов (tg: [army|null]*4, ленивое), полевые припасы (ws: [ids]*4, ленивое)
+        if (Array.isArray(src.sup)) {
+            var supOut = [3, 3, 3, 3], supAny = false;
+            for (var si = 0; si < 4; si++) {
+                var sv = int(src.sup[si], 0, 3, 3);
+                supOut[si] = sv;
+                if (sv < 3) supAny = true;
+            }
+            if (supAny) out.sup = supOut;
+        }
+        if (Array.isArray(src.tg)) {
+            var tgOut = [null, null, null, null], tgAny = false;
+            var TG_KEYS = ['t1', 't2', 't3', 't4', 't5', 't6', 't7'];
+            for (var gi = 0; gi < 4; gi++) {
+                var gsrc = src.tg[gi];
+                if (gsrc && typeof gsrc === 'object' && !Array.isArray(gsrc)) {
+                    var gobj = {}, gHas = false;
+                    TG_KEYS.forEach(function(tk) {
+                        var v = int(gsrc[tk], 0, 99999, 0);
+                        if (v > 0) { gobj[tk] = v; gHas = true; }
+                    });
+                    if (gHas) { tgOut[gi] = gobj; tgAny = true; }
+                }
+            }
+            if (tgAny) out.tg = tgOut;
+        }
+        if (Array.isArray(src.ws)) {
+            var WS_OK = { bolts: 1, counter: 1, aegis: 1, train: 1 };
+            var wsOut = [[], [], [], []], wsAny = false;
+            for (var wi = 0; wi < 4; wi++) {
+                var wsrc = Array.isArray(src.ws[wi]) ? src.ws[wi] : [];
+                for (var wj = 0; wj < wsrc.length && wsOut[wi].length < 2; wj++) {
+                    if (typeof wsrc[wj] === 'string' && WS_OK[wsrc[wj]]) { wsOut[wi].push(wsrc[wj]); wsAny = true; }
+                }
+            }
+            if (wsAny) out.ws = wsOut;
+        }
         return out;
     }
 

@@ -94,7 +94,8 @@
             '<span class="c3tw-rstat' + (r.routed ? ' is-rout' : '') + '">' + (r.hp <= 0 ? '✕ Разбит' : e(ms.label)) + '</span>';
         if (r.side === 'p') {
             var vetTip = r.vetRank > 0 ? (' · ' + r.vetName + ' ' + r.vetStars + ' (' + r.vetXp + ' XP)') : (r.vetXp > 0 ? (' · опыт ' + r.vetXp + ' XP') : '');
-            return '<button type="button" class="' + cls + '" data-tw="pick" data-id="' + e(r.id) + '"' + (isDeploy ? '' : ' disabled') + ' title="' + e(B.roleInfo(r.role).name + vetTip + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</button>';
+            var canTap = isDeploy && r.hp > 0 && !r.routed;
+            return '<button type="button" class="' + cls + '" data-tw="pick" data-id="' + e(r.id) + '"' + (canTap ? '' : ' disabled') + ' title="' + e(B.roleInfo(r.role).name + vetTip + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</button>';
         }
         return '<div class="' + cls + '" title="' + e(B.roleInfo(r.role).name + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</div>';
     }
@@ -125,17 +126,60 @@
         return '<div class="c3tw-bstrip" role="group" aria-label="Полковые знамёна"><span class="c3tw-blbl">🚩 Знамя' + (tgtReg ? ' (' + e(tgtReg.name) + ')' : '') + ':</span>' + btns + '</div>';
     }
 
+    function supplyStripHtml() {
+        var avail = bt.suppliesAvail || [];
+        if (!avail.length || !D.WAR_SUPPLIES) return '';
+        var uniq = [];
+        avail.forEach(function(id) { if (uniq.indexOf(id) < 0 && D.WAR_SUPPLIES[id]) uniq.push(id); });
+        if (!uniq.length) return '';
+        var btns = uniq.map(function(id) {
+            var sp = D.WAR_SUPPLIES[id], on = bt.supplyPick === id;
+            var cnt = avail.filter(function(x) { return x === id; }).length;
+            return '<button type="button" class="c3tw-bbtn' + (on ? ' is-on' : '') + '" data-tw="supply" data-sp="' + id + '" title="' + e(sp.desc) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+                sp.icon + ' <b>' + e(sp.short || sp.name) + (cnt > 1 ? ' ×' + cnt : '') + '</b></button>';
+        }).join('');
+        return '<div class="c3tw-bstrip" role="group" aria-label="Полевой припас"><span class="c3tw-blbl">🎒 Припас (1×):</span>' + btns + '</div>';
+    }
+
+    function reserveBoxHtml() {
+        if (bt.phase === 0) {
+            if (bt.reserve) {
+                return '<div class="c3tw-resbox is-filled"><span>🛡 В резерве (скрыт в Фазе 1): <b>' + e(bt.reserve.name) + '</b> (⚔ ' + bt.reserve.hp + ')</span>' +
+                    '<button type="button" class="c3tw-pbtn" data-tw="clear-res">↩ На поле</button></div>';
+            }
+            if (pickedReg && bt.pRegs.length >= 2) {
+                return '<div class="c3tw-resbox"><span>Скрыть выбранный полк от ИИ Фазы 1 (+15% урона при выходе в Фазе 2)</span>' +
+                    '<button type="button" class="c3tw-pbtn" data-tw="to-res">📥 В резерв</button></div>';
+            }
+            return '';
+        }
+        if (bt.phase === 2 && bt.maneuverLeft > 0) {
+            if (bt.reserve) {
+                return '<div class="c3tw-resbox is-ready"><span>⚡ Вывести резерв <b>' + e(bt.reserve.name) + '</b> (+15% урона, +15 духа):</span>' +
+                    '<div class="c3tw-resacts">' +
+                    '<button type="button" class="c3tw-pbtn" data-tw="deploy-res" data-f="0">⬅ Лев</button>' +
+                    '<button type="button" class="c3tw-pbtn" data-tw="deploy-res" data-f="1">⬆ Центр</button>' +
+                    '<button type="button" class="c3tw-pbtn" data-tw="deploy-res" data-f="2">➡ Прав</button>' +
+                    '</div></div>';
+            }
+            return '<div class="c3tw-resbox"><span>↪ Манёвр Фазы 2 (1×): ' + (pickedReg ? 'выбери фланг ↪ сверху для переброски полка' : 'коснись своего полка, чтобы перебросить его на другой фланг') + '</span></div>';
+        }
+        return '';
+    }
+
     function controlsHtml(s) {
         if (bt.phase === 0) {
             var presets = B.PRESETS.map(function(p) {
                 return '<button type="button" class="c3tw-pbtn" data-tw="preset" data-p="' + p.id + '" title="' + e(p.desc) + '">' + p.icon + ' ' + e(p.name) + '</button>';
             }).join('');
             var apCost = bt.mode === 'defense' ? D.C.DEFEND_AP_COST : M.nodeCost(s, bt.node);
+            var startLbl = bt.playerWalls ? '🏰 Держать стены! (' : (bt.mode === 'defense' ? '🛡 Перехватить! (' : '⚔ В бой! (');
             return '<div class="c3tw-presets" role="group" aria-label="Построение армии">' + presets + '</div>' +
                 bannerStripHtml() +
+                supplyStripHtml() +
                 (bt.mode === 'defense' ? '' : tacticStripHtml(s)) +
                 '<div class="c3tw-foot">' +
-                    '<button type="button" class="demo-btn primary" data-tw="start">' + (bt.mode === 'defense' ? '🛡 Перехватить! (' : '⚔ В бой! (') + apCost + ' ОД)</button>' +
+                    '<button type="button" class="demo-btn primary" data-tw="start">' + startLbl + apCost + ' ОД)</button>' +
                     '<button type="button" class="demo-btn" data-tw="auto">⚡ Авторасчёт</button>' +
                 '</div>';
         }
@@ -186,21 +230,24 @@
         if (!el || !bt) return;
         var s = NDC3.getState(); if (!s) { close(); return; }
         var n = D.NODES[bt.node], sp = SPH[bt.hero], isDeploy = bt.phase === 0;
+        var canManeuver = (bt.phase === 2 && !bt.reserve && bt.maneuverLeft > 0);
+        var canPickRegs = isDeploy || canManeuver;
         var bgId = bt.node === D.LAIR ? 'battle-lair' : ('battle-' + (n.sphere || sp));
         var bgImg = artImg(bgId, 'c3tw-bg');
         var bop = B.balancePct(bt), assess = B.flankAssess(bt), ph = B.PHASE_INFO[bt.phase] || { title: 'Итог боя', sub: '' };
-        var pSum = bt.pRegs.reduce(function(a, r) { return a + (r.routed ? 0 : r.hp); }, 0);
+        var pSum = bt.pRegs.reduce(function(a, r) { return a + (r.routed ? 0 : r.hp); }, 0) + (bt.reserve ? bt.reserve.hp : 0);
         var eSum = bt.eRegs.reduce(function(a, r) { return a + (r.routed ? 0 : r.hp); }, 0);
 
         var cols = [0, 1, 2].map(function(f) {
             var ter = B.TERRAIN[bt.terrains[f]] || B.TERRAIN.plain;
+            var terName = (bt.playerWalls && bt.terrains[f] === 'walls') ? 'Твои стены' : ter.name;
             var fa = assess[f];
             var vMap = { win: '▲ Перевес', even: '≈ Равный', risk: '▼ Риск', empty: '⚠ Пусто' };
             var vLbl = isDeploy ? ('<span class="c3tw-verd is-' + fa.verdict + '">' + (fa.good ? '▲ Контра' : vMap[fa.verdict]) + '</span>') : '';
-            var canDrop = isDeploy && pickedReg !== null;
-            var headInner = '<b>' + e(B.FLANKS[f].short) + (canDrop ? ' ↪' : '') + '</b><span class="c3tw-ter" title="' + e(ter.desc) + '">' + ter.icon + ' ' + e(ter.name) + '</span>' + vLbl;
-            var head = isDeploy
-                ? '<button type="button" class="c3tw-fhead' + (canDrop ? ' is-target' : '') + '" data-tw="drop" data-f="' + f + '">' + headInner + '</button>'
+            var canDrop = canPickRegs && pickedReg !== null;
+            var headInner = '<b>' + e(B.FLANKS[f].short) + (canDrop ? ' ↪' : '') + '</b><span class="c3tw-ter" title="' + e(ter.desc) + '">' + ter.icon + ' ' + e(terName) + '</span>' + vLbl;
+            var head = canPickRegs
+                ? '<button type="button" class="c3tw-fhead' + (canDrop ? ' is-target' : '') + '" data-tw="' + (isDeploy ? 'drop' : 'maneuver') + '" data-f="' + f + '">' + headInner + '</button>'
                 : '<div class="c3tw-fhead">' + headInner + '</div>';
             var eList = bt.eRegs.filter(function(r) { return r.flank === f; });
             var pList = bt.pRegs.filter(function(r) { return r.flank === f; });
@@ -212,7 +259,7 @@
                 head +
                 '<div class="c3tw-stack">' + (eList.length ? eList.map(function(r) { return regHtml(r, false); }).join('') : '<div class="c3tw-empty">Пусто</div>') + '</div>' +
                 '<div class="c3tw-mid">' + mid + '</div>' +
-                '<div class="c3tw-stack">' + (pList.length ? pList.map(function(r) { return regHtml(r, isDeploy); }).join('') : '<div class="c3tw-empty">Фланг пуст</div>') + '</div>' +
+                '<div class="c3tw-stack">' + (pList.length ? pList.map(function(r) { return regHtml(r, canPickRegs); }).join('') : '<div class="c3tw-empty">Фланг пуст</div>') + '</div>' +
             '</div>';
         }).join('');
 
@@ -223,16 +270,18 @@
         var seasonBadge = bt.season ? (' · ' + bt.season.icon + ' ' + e(bt.season.name)) : '';
         var motivBadge = bt.motivated ? ' · 🔥 Настрой' : '';
         var debtBadge = bt.inDebt > 0 ? ' · <span class="c3-bad">💸 Долг −15 духа</span>' : '';
+        var starvBadge = (bt.starving && bt.supplyPick !== 'train') ? ' · <span class="c3-bad">🍞 Голод −10 духа</span>' : '';
         var ugBadges = chevronsHtml(bt.upgrades);
         var reinfHtml = bt.reinforce ? ('<div class="c3tw-reinf' + (bt.reinforce.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce.arrived ? ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> уже в бою!') : ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> прибудет в Фазе 2 (+' + bt.reinforce.power + ' силы)')) + '</div>') : '';
         var bossAbHtml = (bt.bossAbility && !bt.bossAbilityUsed && bt.phase <= 2) ? ('<div class="c3tw-bossab">⚠ Фаза 2 · Командир врага: <b>' + bt.bossAbility.icon + ' ' + e(bt.bossAbility.name) + '</b> (' + e(bt.bossAbility.desc) + ')</div>') : '';
         var eOrdHtml = (bt.lastEnemyOrder && bt.phase > 1 && bt.phase < 4) ? ('<div class="c3tw-bossab">🩸 Приказ врага: <b>' + bt.lastEnemyOrder.icon + ' ' + e(bt.lastEnemyOrder.name) + '</b> — ' + e(bt.lastEnemyOrder.desc) + '</div>') : '';
         var logHtml = bt.log.length ? ('<ul class="c3tw-log">' + bt.log.slice(-4).map(function(line) { return '<li>' + e(line) + '</li>'; }).join('') + '</ul>') : '';
         var confHtml = confirmExit ? ('<div class="c3tw-confirm">Бой уже идёт! Досрочный выход засчитается как <b>Организованный отход</b> (потери 12–18%, ход спишется).<div class="c3-acts"><button type="button" class="demo-btn" data-tw="force-retreat">🏳 Отступить</button><button type="button" class="demo-btn primary" data-tw="stay">⚔ Продолжить</button></div></div>') : '';
+        var titlePrefix = bt.playerWalls ? '🏰 Оборона стен: ' : (bt.mode === 'defense' ? '🛡 Перехват: ' : '⚔ ');
 
         el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
             '<div class="c3tw-top">' +
-                '<div><div class="c3tw-title">' + (bt.mode === 'defense' ? '🛡 Перехват: ' : '⚔ ') + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
+                '<div><div class="c3tw-title">' + titlePrefix + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + starvBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
                 '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>' +
             '</div>' +
             '<div class="c3tw-bop-wrap">' +
@@ -246,6 +295,7 @@
             '<div class="c3tw-phase"><b>' + e(ph.title) + '</b><span>' + e(pickedReg ? 'Выбери фланг ↪ куда перенести полк' : ph.sub) + '</span></div>' +
             (isDeploy ? '<div class="c3tw-intent">👁 Разведка: ' + e(bt.enemyIntent) + '</div>' : '') +
             '<div class="c3tw-field' + (clashFx ? ' is-clash' : '') + '">' + bgImg + '<div class="c3tw-cols">' + cols + '</div></div>' +
+            reserveBoxHtml() +
             logHtml +
             controlsHtml(s) +
         '</div>';
@@ -286,7 +336,7 @@
             finishAndCommit();
             render(); return;
         }
-        if (act === 'pick' && bt.phase === 0) {
+        if (act === 'pick' && (bt.phase === 0 || (bt.phase === 2 && !bt.reserve && bt.maneuverLeft > 0))) {
             var id = b.dataset.id;
             pickedReg = (pickedReg === id) ? null : id;
             tapHaptic('light'); render(); return;
@@ -295,6 +345,30 @@
             var fl = parseInt(b.dataset.f, 10);
             if (B.moveRegiment(bt, pickedReg, fl)) { pickedReg = null; tapHaptic('light'); sfx('move'); render(); }
             return;
+        }
+        if (act === 'maneuver' && bt.phase === 2 && pickedReg) {
+            var mfl = parseInt(b.dataset.f, 10);
+            var mRes = B.maneuverFlank(bt, pickedReg, mfl);
+            if (mRes && mRes.ok) { pickedReg = null; tapHaptic('medium'); sfx('move'); render(); }
+            return;
+        }
+        if (act === 'to-res' && bt.phase === 0 && pickedReg) {
+            if (B.setReserve(bt, pickedReg)) { pickedReg = null; tapHaptic('light'); sfx('move'); render(); }
+            return;
+        }
+        if (act === 'clear-res' && bt.phase === 0) {
+            if (B.clearReserve(bt, 1)) { tapHaptic('light'); sfx('move'); render(); }
+            return;
+        }
+        if (act === 'deploy-res' && bt.phase === 2) {
+            var dfl = parseInt(b.dataset.f, 10);
+            var dRes = B.deployReserve(bt, dfl);
+            if (dRes && dRes.ok) { pickedReg = null; triggerClash(); tapHaptic('heavy'); sfx('horn'); render(); }
+            return;
+        }
+        if (act === 'supply' && bt.phase === 0) {
+            B.pickSupply(bt, b.dataset.sp);
+            tapHaptic('light'); sfx('move'); render(); return;
         }
         if (act === 'preset' && bt.phase === 0) {
             pickedReg = null;

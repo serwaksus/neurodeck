@@ -190,3 +190,74 @@ test('Total War Т1–Т4: стойки, осада, 3-фланговый фаз
     await expect(page.locator('#c3TwBattle .c3tw-grade')).toBeVisible();
     await page.locator('#c3TwBattle [data-tw="close"]').click();
 });
+
+test('Королевство 3.9: гарнизон города, крафт припасов, резерв + вывод в Фазе 2 и Оборона стен без переполнения на 390×844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+    const s = seedSave();
+    s.forged = [{ id: 1, name: 'Бег', rank: 'AA', stat: 'str', mastery: 0, masteryThreshold: 7, streak: 2, totalCompletions: 10, daysActive: 5 }];
+    await page.addInitScript(initStorage, JSON.stringify(s));
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && window.NDC3.getState() && window.NDC3BattleUI && window.NeuroDeckC3Battle, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.seen = '1'.repeat(st.seen.length);
+        st.nw = 0;
+        st.heroes[0].node = 0;
+        st.heroes[0].army = { t1: 12, t2: 6, t3: 4, t5: 2 };
+        st.res.g = 200; st.res.kn = 8; st.res.wl = 8;
+        st.ap[0] = 3;
+        renderCampaign3();
+    });
+
+    // 1. Гарнизон города (−50% жалования) + Крафт полевого припаса (0 ОД)
+    await page.locator('.c3-node[data-n="0"]').click();
+    await expect(page.locator('.c3-garbox')).toBeVisible();
+    await expect(page.locator('.c3-supcraft')).toBeVisible();
+    await page.locator('[data-c3="gar-in"][data-tier="t5"]').click();
+    expect(await page.evaluate(() => NDC3.getState().tg[0].t5)).toBe(1);
+    await page.locator('[data-c3="craft-sup"][data-sp="counter"]').click();
+    expect(await page.evaluate(() => NDC3.getState().ws[0])).toEqual(['counter']);
+
+    // 2. Оборона стен + Тактический Резерв + Припас в бою на 390×844
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.fac[0].pl = [NeuroDeckC3Model.PLAN.ATK, 0];
+        st.fac[0].sh = [0, 0, 0, 0, 0, 1, 2];
+        st.ap[0] = 2;
+        renderCampaign3();
+    });
+    await expect(page.locator('.c3-detail [data-c3="defend"][data-f="0"]')).toContainText('Оборона стен');
+    await page.locator('.c3-detail [data-c3="defend"][data-f="0"]').click();
+    await expect(page.locator('#c3TwBattle .c3tw-title')).toContainText('Оборона стен');
+    await expect(page.locator('#c3TwBattle [data-tw="supply"][data-sp="counter"]')).toBeVisible();
+    await page.locator('#c3TwBattle [data-tw="supply"][data-sp="counter"]').click();
+
+    // Убираем 1 полк в резерв
+    await page.locator('#c3TwBattle [data-tw="pick"]').first().click();
+    await expect(page.locator('#c3TwBattle [data-tw="to-res"]')).toBeVisible();
+    await page.locator('#c3TwBattle [data-tw="to-res"]').click();
+    await expect(page.locator('#c3TwBattle .c3tw-resbox.is-filled')).toBeVisible();
+
+    const ov = await page.evaluate(() => {
+        const c = document.querySelector('#c3TwBattle .c3tw-card');
+        return c.scrollWidth - c.clientWidth;
+    });
+    expect(ov).toBeLessThanOrEqual(0);
+
+    await page.locator('#c3TwBattle [data-tw="start"]').click();
+    await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    if (await page.locator('#c3TwBattle [data-tw="deploy-res"]').count()) {
+        await page.locator('#c3TwBattle [data-tw="deploy-res"][data-f="0"]').click();
+    }
+    for (let step = 0; step < 3; step++) {
+        if (await page.locator('#c3TwBattle [data-tw="close"]').count()) break;
+        await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    }
+    await expect(page.locator('#c3TwBattle .c3tw-grade')).toBeVisible();
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
+});

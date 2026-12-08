@@ -592,6 +592,25 @@
                     var r = M.fortifyNode(state, node); env.save(); env.render();
                     if (r.ok) env.toast('🛡 Узел укреплён', '«' + D.NODES[node].name + '»: оборона ' + r.def + ' до понедельника', 'save');
                     return r;
+                },
+                // 3.9: Обоз (пополнение припасов), Гарнизоны городов (−50% жалования), Полевые припасы (строго 0 ОД)
+                resupply: function(h) {
+                    if (!ensure() || typeof M.resupplyHero !== 'function') return null;
+                    var r = M.resupplyHero(state, h);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('🍞 Обоз пополнен', 'Припасы ' + r.supply + '/' + D.C.SUPPLY_MAX + ' (−' + r.cost + ' 💰)', 'save'); }
+                    return r;
+                },
+                garrison: function(h, ti, dir, tier, qty) {
+                    if (!ensure() || typeof M.transferGarrison !== 'function') return null;
+                    var r = M.transferGarrison(state, h, ti, dir, tier, qty);
+                    if (r && r.ok) { env.save(); env.render(); }
+                    return r;
+                },
+                craftSupply: function(h, spId) {
+                    if (!ensure() || typeof M.craftSupply !== 'function') return null;
+                    var r = M.craftSupply(state, h, spId);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('🎒 Припас получен', r.sp.icon + ' ' + r.sp.name, 'save'); }
+                    return r;
                 }
             }
         };

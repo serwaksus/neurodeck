@@ -162,6 +162,19 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-upk { border-color: color-mix(in srgb, var(--gold) 55%, var(--hairline)); }
 .c3-upk.is-debt { border-color: var(--ac-threat); color: var(--blood-bright); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); }
 .c3-debtbar { margin: var(--sp-1) 0; padding: 6px var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); border: 1px solid var(--ac-threat); font-size: var(--t-xs); color: var(--tx-1); }
+/* 3.9: Тактический резерв, переброска, линии снабжения, гарнизоны и полевые припасы */
+.c3tw-resbox { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1); margin-bottom: 5px; padding: 5px var(--sp-2); border-radius: var(--r-sm); border: 1px dashed var(--hairline-strong); background: var(--s2); font-size: var(--t-xs); color: var(--tx-1); }
+.c3tw-resbox.is-filled { border-style: solid; border-color: var(--gold); }
+.c3tw-resbox.is-ready { border-style: solid; border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 14%, var(--s2)); }
+.c3tw-resacts { display: flex; gap: 4px; width: 100%; }
+.c3tw-resacts .c3tw-pbtn { flex: 1; }
+.c3-sup-warn { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: var(--r-sm); border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--s2)); font-size: var(--t-xs); color: var(--tx-1); }
+.c3-sup-warn.is-zero { border-color: var(--ac-threat); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); color: var(--blood-bright); }
+.c3-garbox, .c3-supcraft { display: grid; gap: 4px; margin-top: var(--sp-1); padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s2); }
+.c3-garrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; font-size: var(--t-xs); }
+.c3-garrow .c3-mini { min-height: 44px; padding: 4px 8px; }
+.c3-supgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.c3-supgrid .c3-mini { min-height: 44px; text-align: left; }
 
 @media (prefers-reduced-motion: reduce) {
     .c3tw-fx, .c3tw-field.is-clash { animation: none; }

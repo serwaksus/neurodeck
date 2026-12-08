@@ -262,7 +262,7 @@
                 var nd = Math.round((C.NODE_DEF + C.HALL_DEF * hall(s, 'spirit') + (fxOn(s, id) ? planFxDef(s) : 0) + wd + edDef + guardDef) * campMult); // 3.5 Э2 + Ф7 + 3.6 Т3/Т4 + 3.7 Т10
                 return _rb.def > 0 ? Math.round(nd * (1 + _rb.def)) : nd;
             }
-            var t = SPHERES.indexOf(NODES[id].sphere), def = C.TOWN_DEF + C.TOWN_HALL_DEF * townHall(s, t) + C.HALL_DEF * hall(s, 'spirit') + townGar(s, t) + wd + edDef + guardDef;
+            var t = SPHERES.indexOf(NODES[id].sphere), def = C.TOWN_DEF + C.TOWN_HALL_DEF * townHall(s, t) + C.HALL_DEF * hall(s, 'spirit') + townGar(s, t) + Math.round(townGarrisonPower(s, t) * (C.GARRISON_DEF_MULT || 0.6)) + wd + edDef + guardDef;
             for (var hh = 0; hh < 4; hh++) if (s.heroes[hh].node === id) def += heroDefPower(s, hh); // герой в городе складывается с гарнизоном, а не заменяет его
             if (campMult > 1) def = Math.round(def * campMult);
             if (freedLeft(s, t, atDay) > 0) def = Math.round(def * C.FREE_DEF); // «освобождение»: первые FREE_DAYS дней оборона −30%
@@ -435,7 +435,7 @@
         var sAtk = duel ? C.PACT_DUEL_ATK : C.STANCE_ATK;
         var sDef = duel ? C.PACT_DUEL_DEF : C.STANCE_DEF;
         var sAttr = duel ? C.PACT_DUEL_ATTR : C.STANCE_ATTR;
-        var atk = Math.round(baseAtk * (!countered && stance === 'ambush' ? sAtk : 1) * (t && t.kind === 'rush' ? (1 + effP) : 1));
+        var atk = Math.round(baseAtk * (!countered && stance === 'ambush' ? sAtk : 1) * (t && t.kind === 'rush' ? (1 + effP) : 1) * (heroSupply(s, h) === 0 ? (C.STARVE_P1_MULT || 0.92) : 1));
         var def = baseDef > 0 ? Math.max(1, Math.round(baseDef * (!countered && stance === 'wall' ? sDef : 1) * (t && t.kind === 'cunning' ? Math.max(0.1, 1 - effP) : 1))) : 0;
         var attrMult = (!countered && stance === 'onslaught' ? sAttr : 1) * (t && t.kind === 'formation' ? Math.max(0.1, 1 - 1.5 * effP) : 1) * (raidActive(s) ? C.ORD_RAID_MULT : 1);
         var armLvl = upgradeLvl(s, 'arm'); // 3.6 Т6 «Щиты и латы»: −8% потерь за уровень
@@ -492,7 +492,7 @@
             lost[k] = d;
             totalLeft += army[k];
         });
-        if (totalLeft <= 0) {
+        if (totalLeft <= 0 && !opts.noMinOne) {
             army.t1 = 1;
             if (lost.t1 > 0) lost.t1--;
         }
@@ -721,7 +721,10 @@
         if (!isFinite(pct)) pct = manualOut.win ? 0.14 : 0.30;
         pct = Math.max(0.04, Math.min(0.55, pct));
         var out = { win: !!manualOut.win, ratio: isFinite(Number(manualOut.ratio)) ? Number(manualOut.ratio) : (b.def > 0 ? b.atk / b.def : Infinity), attritionPct: pct };
-        return commitBattle(s, h, id, b, out, { manual: true, grade: manualOut.grade || null, retreated: !!manualOut.retreated, savedPct: manualOut.savedPct || 0, flankCount: manualOut.flankCount || 0, regLoss: manualOut.regLoss || null, wipedTiers: manualOut.wipedTiers || null });
+        if (manualOut.usedSupply) consumeSupply(s, h, manualOut.usedSupply);
+        var resM = commitBattle(s, h, id, b, out, { manual: true, grade: manualOut.grade || null, retreated: !!manualOut.retreated, savedPct: manualOut.savedPct || 0, flankCount: manualOut.flankCount || 0, regLoss: manualOut.regLoss || null, wipedTiers: manualOut.wipedTiers || null });
+        if (resM.ok && resM.win && isNodeSupplied(s, s.heroes[h].node)) setHeroSupply(s, h, C.SUPPLY_MAX);
+        return resM;
     }
 
     // ---------- города: найм, жилища, залы, передача армий ----------
@@ -943,6 +946,7 @@
         inc += tickTradeRoutes(s); // 3.7 Т13: доход активных торговых путей (+4 💰/д пока дорога твоя)
         s.res.g += Math.round(inc);
         tickUpkeep(s); // 3.8 Хардкор: ежедневное жалование элите t3–t7 (при пустой казне — долг, упадок духа и дезертирство)
+        tickSupply(s); // 3.9: линии снабжения героев (3/3 припасов; в отрыве от своих дорог — голод и зимнее истощение)
         var mineYield = C.MINE_DAY + (activePact(s) === 'tithe' ? C.PACT_TITHE_MINE : 0);
         for (var m = 0; m < 4; m++) if (s.own.charAt(D.MINES[m]) === '1') s.res[D.RES_KEY[SPHERES[m]]] += mineYield;
         for (var q = 0; q < 4; q++) s.stk[q] = s.apDay[q] > 0 ? Math.min(99, s.stk[q] + 1) : (protectedDay ? s.stk[q] : 0); // Ф5: в отдых/лазарет серия сферы заморожена
@@ -1180,6 +1184,7 @@
             s.sg[t]++;
             if (s.sg[t] >= C.SIEGE_WEEKS && townsOwned(s) > 1) {
                 s.sg[t] = 0; s.own = strSet(s.own, id, facCode(f)); s.gar[id] = C.FAC_TOWN_GAR;
+                if (Array.isArray(s.tg) && s.tg[t]) { s.tg[t] = null; if (s.tg.every(function(x) { return !x; })) delete s.tg; }
                 ev.push({ f: f, kind: 'fall', node: id, text: '«' + FAC[f].name + '» взяла город «' + n.name + '»! Освободи его' });
             } else ev.push({ f: f, kind: 'siege', node: id, text: 'Осада «' + n.name + '»: «' + FAC[f].name + '» (' + s.sg[t] + '/' + C.SIEGE_WEEKS + ', доход и прирост −' + Math.round((1 - C.SIEGE_TOLL) * 100) + '%)' + (townsOwned(s) <= 1 ? ' — последний город не падёт' : '') });
             return;
@@ -1776,6 +1781,7 @@
                 if (s.st.every(function(v) { return v === 'normal'; })) delete s.st;
             }
         }
+        if (isNodeSupplied(s, node)) setHeroSupply(s, h, C.SUPPLY_MAX);
     }
     function canSiege(s, h, id) {
         if (!s || s.done || !(h >= 0 && h < 4)) return false;
@@ -2241,7 +2247,12 @@
         return !!((s.dc && s.dc[h] > 0) || (s.apDay && s.apDay[h] > 0));
     }
 
-    // Т9: Перехват авангарда порока по плану недели (1 ОД; при победе −2 тени, +35 💰, срыв плана, черта «Страж рубежа»)
+    // Т9 + 3.9: Перехват авангарда / Оборона стен по плану недели (1 ОД; при победе −2 тени, +25 💰, срыв плана, черта «Страж рубежа»)
+    function isWallDefenseTarget(s, nodeId) {
+        if (!s || !(nodeId >= 0 && nodeId < N) || s.own.charAt(nodeId) !== '1') return false;
+        var nt = NODES[nodeId] && NODES[nodeId].type;
+        return nt === 'town' || nt === 'bastion' || nt === 'camp' || fxOn(s, nodeId);
+    }
     function canDefendPlan(s, h, f) {
         if (!s || s.done || !(h >= 0 && h < 4) || !(f >= 0 && f < 4)) return false;
         if (s.fac[f].dead || s.fac[f].truce || s.lz.on) return false;
@@ -2251,6 +2262,9 @@
         var hn = s.heroes[h].node, tgt = pl[1], from = planFrom(s, f, tgt);
         if (hn === tgt || ADJ[hn].indexOf(tgt) >= 0) return true;
         if (from >= 0 && ADJ[hn].indexOf(from) >= 0) return true;
+        // 3.9 Оборона стен: если враг идёт на свой город с гарнизоном s.tg[ti], герой этой сферы может командовать обороной стен за 1 ОД
+        var ti = D.TOWNS.indexOf(tgt);
+        if (ti >= 0 && ti === h && s.own.charAt(tgt) === '1' && townGarrisonPower(s, ti) > 0) return true;
         return false;
     }
     function defendTargetOf(s, h) {
@@ -2258,7 +2272,7 @@
         for (var f = 0; f < 4; f++) {
             if (canDefendPlan(s, h, f)) {
                 var pl = planOf(s, f);
-                return { f: f, node: pl[1], power: Math.max(12, Math.round(facPower(s, f) * 0.85)) };
+                return { f: f, node: pl[1], wallDefense: isWallDefenseTarget(s, pl[1]), power: Math.max(12, Math.round(facPower(s, f) * 0.85)) };
             }
         }
         return null;
@@ -2279,21 +2293,35 @@
         if (s.ap[h] < C.DEFEND_AP_COST) return { ok: false, reason: 'ap' };
         s.ap[h] -= C.DEFEND_AP_COST;
         var pl = planOf(s, f), tgt = pl[1], vPower = Math.max(12, Math.round(facPower(s, f) * 0.85));
+        var isWall = isWallDefenseTarget(s, tgt), ti = D.TOWNS.indexOf(tgt);
+        var hn = s.heroes[h].node, from = planFrom(s, f, tgt);
+        var heroPresent = (hn === tgt || ADJ[hn].indexOf(tgt) >= 0 || (from >= 0 && ADJ[hn].indexOf(from) >= 0));
+        var hasGar = (ti >= 0 && s.own.charAt(tgt) === '1' && townGarrisonPower(s, ti) > 0);
+        if (manualOut && manualOut.usedSupply) consumeSupply(s, h, manualOut.usedSupply);
         var win, pct;
         if (manualOut && typeof manualOut === 'object') {
             win = !!manualOut.win;
             pct = Number(manualOut.attritionPct);
-            if (!isFinite(pct)) pct = win ? 0.10 : 0.18;
-            pct = Math.max(0.03, Math.min(0.35, pct));
+            if (!isFinite(pct)) pct = win ? 0.10 : 0.24;
+            pct = Math.max(0.03, Math.min(0.50, pct));
         } else {
-            var defBonus = heroStance(s, h) === 'camp' ? 1.25 : 1.15;
+            var defBonus = isWall ? 1.30 : (heroStance(s, h) === 'camp' ? 1.25 : 1.15);
             var am = hasTrait(s, h, 'frugal') ? 0.90 : 1;
-            var out = assaultOutcome(Math.round(armyPower(s, h) * defBonus), vPower, { rand: mulberry32(hashStr(s.day + '|' + s.bc + '|def')), attritionMult: am });
+            var pPow = (heroPresent ? armyPower(s, h) : 0) + (hasGar ? townGarrisonPower(s, ti) : 0);
+            var out = assaultOutcome(Math.round(pPow * defBonus), vPower, { rand: mulberry32(hashStr(s.day + '|' + s.bc + '|def')), attritionMult: am });
             win = out.win; pct = out.attritionPct;
         }
         s.bc++;
-        var losses = applyLoss(s.heroes[h].army, pct);
+        var losses = heroPresent ? applyLoss(s.heroes[h].army, pct, manualOut && manualOut.regLoss ? { regLoss: manualOut.regLoss, wipedTiers: manualOut.wipedTiers } : null) : {};
+        if (hasGar && Array.isArray(s.tg) && s.tg[ti]) {
+            var gLoss = applyLoss(s.tg[ti], pct * (heroPresent ? 0.75 : 1), { noMinOne: true });
+            var gLeft = 0;
+            D.UNIT_KEYS.forEach(function(k) { if (s.tg[ti][k] <= 0) delete s.tg[ti][k]; else gLeft += s.tg[ti][k]; });
+            if (gLeft <= 0) { s.tg[ti] = null; if (s.tg.every(function(x) { return !x; })) delete s.tg; }
+            Object.keys(gLoss).forEach(function(k) { losses[k] = (losses[k] || 0) + gLoss[k]; });
+        }
         var removed = 0, gold = 0, promos = [], traitAdded = false, effects = [];
+        var label = isWall ? '🏰 Оборона стен «' + NODES[tgt].name + '»' : '🛡 Перехват авангарда «' + FAC[f].name + '»';
         if (win) {
             removed = reduceShadow(s, f, C.DEFEND_SHADOW_DROP);
             gold = C.DEFEND_GOLD;
@@ -2304,13 +2332,13 @@
             if (traitAdded) effects.push('🎖 Черта «' + D.HERO_TRAITS.guardian.name + '»: ' + D.HERO_TRAITS.guardian.desc);
             if (removed > 0) effects.push('🛡 Снято теней у «' + FAC[f].name + '»: −' + removed);
             effects.push('💰 Захвачен обоз авангарда: +' + gold + ' 💰');
-            promos = grantUnitXp(s, h, manualOut ? C.VET_XP_MANUAL_WIN : C.VET_XP_AUTO);
-            pushLog(s, '🛡 ' + D.HERO_NAME[SPHERES[h]] + ' перехватил авангард «' + FAC[f].name + '»: план сорван, −' + removed + ' теней, +' + gold + ' 💰');
+            if (heroPresent) promos = grantUnitXp(s, h, manualOut ? C.VET_XP_MANUAL_WIN : C.VET_XP_AUTO);
+            pushLog(s, label + ' — победа! План «' + FAC[f].name + '» сорван, −' + removed + ' теней, +' + gold + ' 💰');
         } else {
-            if (manualOut) promos = grantUnitXp(s, h, C.VET_XP_LOSS);
-            pushLog(s, '🛡 Перехват авангарда «' + FAC[f].name + '» у «' + NODES[tgt].name + '» отбит (потери ' + Math.round(pct * 100) + '%)');
+            if (manualOut && heroPresent && pct < 0.25) promos = grantUnitXp(s, h, C.VET_XP_LOSS);
+            pushLog(s, label + ' у «' + NODES[tgt].name + '» прорвана (потери ' + Math.round(pct * 100) + '%)');
         }
-        return { ok: true, win: win, hero: h, faction: f, node: tgt, removed: removed, gold: gold, losses: losses, attritionPct: pct, promotions: promos, traitAdded: traitAdded, effects: effects };
+        return { ok: true, win: win, wallDefense: isWall, hero: h, faction: f, node: tgt, removed: removed, gold: gold, losses: losses, attritionPct: pct, promotions: promos, traitAdded: traitAdded, effects: effects };
     }
 
     // ---------- 3.8 Хардкор: ежедневное жалование армии (Upkeep) и риск дезертирства ----------
@@ -2320,10 +2348,16 @@
         D.UNIT_KEYS.forEach(function(k) { sum += (army[k] || 0) * (C.UNIT_UPKEEP[k] || 0); });
         return sum;
     }
+    function garrisonUpkeep(s, ti) { // 3.9: войска в гарнизоне города обходятся вдвое дешевле (−50% жалования)
+        if (!s || !(ti >= 0 && ti < 4) || !C.UNIT_UPKEEP || !Array.isArray(s.tg) || !s.tg[ti]) return 0;
+        var gar = s.tg[ti], sum = 0;
+        D.UNIT_KEYS.forEach(function(k) { sum += (gar[k] || 0) * (C.UNIT_UPKEEP[k] || 0); });
+        return sum * (C.GARRISON_UPKEEP_MULT || 0.5);
+    }
     function armyUpkeep(s) {
         if (!s || !C.UNIT_UPKEEP) return 0;
         var sum = 0;
-        for (var h = 0; h < 4; h++) sum += heroUpkeep(s, h);
+        for (var h = 0; h < 4; h++) sum += heroUpkeep(s, h) + garrisonUpkeep(s, h);
         var disc = Math.max(0.70, 1 - 0.10 * hall(s, 'ties')); // Ярмарка снижает жалование до −30%
         return Math.floor(sum * disc);
     }
@@ -2360,6 +2394,169 @@
         return { paid: paid, debt: s.deb, deserted: deserted };
     }
 
+    // ---------- 3.9: Линии снабжения и Обоз (s.sup, ленивое), Гарнизоны городов (s.tg), Полевые припасы (s.ws) ----------
+    function isNodeSupplied(s, nodeId) { // 3.9: узел на линии снабжения, если до своего города есть чистый путь (без врагов и топей)
+        if (!s || !(nodeId >= 0 && nodeId < N)) return false;
+        function passable(id) {
+            var ch = s.own.charAt(id);
+            if (ch === '1') return true;
+            return ch === '0' && s.gar[id] === 0 && NODES[id] && NODES[id].type !== 'swamp';
+        }
+        if (!passable(nodeId)) return false;
+        if (D.TOWNS.indexOf(nodeId) >= 0 && s.own.charAt(nodeId) === '1') return true;
+        var seen = {}, q = [nodeId];
+        seen[nodeId] = 1;
+        while (q.length) {
+            var cur = q.shift();
+            if (D.TOWNS.indexOf(cur) >= 0 && s.own.charAt(cur) === '1') return true;
+            var adj = ADJ[cur] || [];
+            for (var i = 0; i < adj.length; i++) {
+                var nx = adj[i];
+                if (!seen[nx] && passable(nx)) { seen[nx] = 1; q.push(nx); }
+            }
+        }
+        return false;
+    }
+    function heroSupply(s, h) {
+        var max = C.SUPPLY_MAX || 3;
+        if (!s || !(h >= 0 && h < 4) || !Array.isArray(s.sup)) return max;
+        return typeof s.sup[h] === 'number' ? Math.max(0, Math.min(max, s.sup[h])) : max;
+    }
+    function setHeroSupply(s, h, val) {
+        var max = C.SUPPLY_MAX || 3;
+        val = Math.max(0, Math.min(max, Math.floor(val)));
+        if (!Array.isArray(s.sup)) {
+            if (val >= max) return;
+            s.sup = [max, max, max, max];
+        }
+        s.sup[h] = val;
+        if (s.sup.every(function(v) { return v >= max; })) delete s.sup;
+    }
+    function tickSupply(s) {
+        if (!s || s.done) return;
+        var max = C.SUPPLY_MAX || 3, winter = currentSeason(s).id === 'winter';
+        for (var h = 0; h < 4; h++) {
+            var node = s.heroes[h].node;
+            if (isNodeSupplied(s, node)) {
+                setHeroSupply(s, h, max);
+                continue;
+            }
+            if (armyPower(s, h) <= 0) continue;
+            var cur = heroSupply(s, h), st = heroStance(s, h);
+            if (st === 'camp') {
+                setHeroSupply(s, h, Math.max(1, cur - 1));
+                continue;
+            }
+            if (cur > 0) {
+                var nv = cur - 1;
+                setHeroSupply(s, h, nv);
+                if (nv === 0) pushLog(s, '🍞 ' + D.HERO_NAME[SPHERES[h]] + ' отрезан от дорог: голод в походе (−10 духа, −8% силы)!');
+            } else if (winter) {
+                var army = s.heroes[h].army, total = 0;
+                D.UNIT_KEYS.forEach(function(k) { total += (army[k] || 0); });
+                if (total > 1) {
+                    for (var ki = 0; ki < D.UNIT_KEYS.length; ki++) {
+                        var tk = D.UNIT_KEYS[ki];
+                        if ((army[tk] || 0) > (tk === 't1' && total === (army.t1 || 0) ? 1 : 0)) {
+                            army[tk]--;
+                            pushLog(s, '❄ Зима и голод: «' + D.HERO_NAME[SPHERES[h]] + '» потерял 1 ' + D.UNITS[tk].name);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    function resupplyHero(s, h) { // экстренное пополнение обоза в лагере или рядом со своей дорогой (15 💰, 0 ОД)
+        if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        var max = C.SUPPLY_MAX || 3;
+        if (heroSupply(s, h) >= max) return { ok: false, reason: 'full' };
+        var node = s.heroes[h].node;
+        var nearSup = isNodeSupplied(s, node) || (ADJ[node] || []).some(function(a) { return isNodeSupplied(s, a); });
+        if (heroStance(s, h) !== 'camp' && !nearSup) return { ok: false, reason: 'camp' };
+        var cost = C.SUPPLY_RESUPPLY_GOLD || 15;
+        if (s.res.g < cost) return { ok: false, reason: 'gold', cost: cost };
+        s.res.g -= cost;
+        setHeroSupply(s, h, max);
+        pushLog(s, '🍞 Обоз «' + D.HERO_NAME[SPHERES[h]] + '» пополнен (' + max + '/' + max + ' припасов, −' + cost + ' 💰)');
+        return { ok: true, cost: cost, supply: max };
+    }
+
+    function townGarrison(s, ti) {
+        if (!s || !(ti >= 0 && ti < 4) || !Array.isArray(s.tg) || !s.tg[ti]) return {};
+        return s.tg[ti];
+    }
+    function townGarrisonPower(s, ti) {
+        var g = townGarrison(s, ti), p = 0;
+        D.UNIT_KEYS.forEach(function(k) { p += (g[k] || 0) * D.UNITS[k].power; });
+        return p;
+    }
+    function transferGarrison(s, h, ti, dir, tier, qty) { // dir: 'toTown' | 'toHero', строго 0 ОД
+        if (!s || s.done || !(h >= 0 && h < 4) || !(ti >= 0 && ti < 4)) return { ok: false, reason: 'arg' };
+        if (s.heroes[h].node !== D.TOWNS[ti] || !townOwned(s, ti)) return { ok: false, reason: 'town' };
+        if (!D.UNITS[tier]) return { ok: false, reason: 'tier' };
+        qty = Math.max(1, Math.floor(Number(qty) || 1));
+        var army = s.heroes[h].army;
+        if (dir === 'toTown') {
+            var have = army[tier] || 0;
+            if (have <= 0) return { ok: false, reason: 'empty' };
+            var tot = 0; D.UNIT_KEYS.forEach(function(k) { tot += (army[k] || 0); });
+            var maxMove = Math.min(have, Math.max(0, tot - 1));
+            if (maxMove <= 0) return { ok: false, reason: 'last' };
+            var mv = Math.min(qty, maxMove);
+            army[tier] = have - mv;
+            if (!Array.isArray(s.tg)) s.tg = [null, null, null, null];
+            if (!s.tg[ti]) s.tg[ti] = {};
+            s.tg[ti][tier] = (s.tg[ti][tier] || 0) + mv;
+            return { ok: true, moved: mv };
+        }
+        if (dir === 'toHero') {
+            if (!Array.isArray(s.tg) || !s.tg[ti] || !(s.tg[ti][tier] > 0)) return { ok: false, reason: 'empty' };
+            var mv2 = Math.min(qty, s.tg[ti][tier]);
+            s.tg[ti][tier] -= mv2;
+            if (s.tg[ti][tier] <= 0) delete s.tg[ti][tier];
+            var gLeft = 0; D.UNIT_KEYS.forEach(function(k) { gLeft += (s.tg[ti][k] || 0); });
+            if (gLeft <= 0) { s.tg[ti] = null; if (s.tg.every(function(x) { return !x; })) delete s.tg; }
+            army[tier] = (army[tier] || 0) + mv2;
+            return { ok: true, moved: mv2 };
+        }
+        return { ok: false, reason: 'dir' };
+    }
+
+    function heroSupplies(s, h) {
+        if (!s || !(h >= 0 && h < 4) || !Array.isArray(s.ws) || !Array.isArray(s.ws[h])) return [];
+        return s.ws[h];
+    }
+    function canCraftSupply(s, h, spId) {
+        if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        var sp = D.WAR_SUPPLIES && D.WAR_SUPPLIES[spId];
+        if (!sp) return { ok: false, reason: 'id' };
+        if (!isNodeSupplied(s, s.heroes[h].node)) return { ok: false, reason: 'supply' };
+        if (heroSupplies(s, h).length >= (C.SUPPLY_CARRY_MAX || 2)) return { ok: false, reason: 'full' };
+        if (s.res.g < sp.gold) return { ok: false, reason: 'gold' };
+        if ((s.res[sp.res] || 0) < sp.rCost) return { ok: false, reason: 'res' };
+        return { ok: true, sp: sp };
+    }
+    function craftSupply(s, h, spId) { // 3.9: крафт полевого припаса за ресурсы сферы (0 ОД)
+        var chk = canCraftSupply(s, h, spId);
+        if (!chk.ok) return chk;
+        var sp = chk.sp;
+        s.res.g -= sp.gold;
+        s.res[sp.res] -= sp.rCost;
+        if (!Array.isArray(s.ws)) s.ws = [[], [], [], []];
+        s.ws[h].push(spId);
+        pushLog(s, '🎒 ' + D.HERO_NAME[SPHERES[h]] + ' получил припас «' + sp.name + '» (−' + sp.gold + ' 💰, −' + sp.rCost + ' ' + D.RES_ICON[sp.res] + ')');
+        return { ok: true, sp: sp, list: s.ws[h].slice() };
+    }
+    function consumeSupply(s, h, spId) {
+        if (!s || !(h >= 0 && h < 4) || !Array.isArray(s.ws) || !Array.isArray(s.ws[h])) return false;
+        var idx = s.ws[h].indexOf(spId);
+        if (idx < 0) return false;
+        s.ws[h].splice(idx, 1);
+        if (s.ws.every(function(a) { return !a || !a.length; })) delete s.ws;
+        return true;
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -2383,8 +2580,11 @@
         tradeConnected: tradeConnected, tradeRouteOpen: tradeRouteOpen, openTradeRoute: openTradeRoute, tradeIncome: tradeIncome,
         mercAt: mercAt, spawnMercs: spawnMercs, hireMerc: hireMerc,
         alliedReinforcement: alliedReinforcement, heroMotivated: heroMotivated,
-        canDefendPlan: canDefendPlan, defendTargetOf: defendTargetOf, defendHeroFor: defendHeroFor, engageDefense: engageDefense,
-        heroUpkeep: heroUpkeep, armyUpkeep: armyUpkeep,
+        canDefendPlan: canDefendPlan, defendTargetOf: defendTargetOf, defendHeroFor: defendHeroFor, isWallDefenseTarget: isWallDefenseTarget, engageDefense: engageDefense,
+        heroUpkeep: heroUpkeep, garrisonUpkeep: garrisonUpkeep, armyUpkeep: armyUpkeep,
+        isNodeSupplied: isNodeSupplied, heroSupply: heroSupply, setHeroSupply: setHeroSupply, resupplyHero: resupplyHero,
+        townGarrison: townGarrison, townGarrisonPower: townGarrisonPower, transferGarrison: transferGarrison,
+        heroSupplies: heroSupplies, canCraftSupply: canCraftSupply, craftSupply: craftSupply, consumeSupply: consumeSupply,
         townAt: townAt, hire: hire, hireAll: hireAll, hireGold: hireGold, resNeed: resNeed, townHallCost: townHallCost, buildTownHall: buildTownHall, dwellingCost: dwellingCost, dwellingPrereq: dwellingPrereq, buildDwelling: buildDwelling, buildDwellingAt: buildDwellingAt, hallCost: hallCost, buyHall: buyHall, buyHallAt: buyHallAt,
         transfer: transfer, transferAll: transferAll,
         dayEnd: dayEnd, weekEnd: weekEnd, lazaretStart: lazaretStart, lazaretEnd: lazaretEnd, declareTruce: declareTruce, revokeTruce: revokeTruce,
