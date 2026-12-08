@@ -81,7 +81,8 @@
         var cls = 'c3tw-reg ' + (r.side === 'p' ? 'is-player' : 'is-enemy') +
             (r.routed ? ' is-rout' : '') + (r.hp <= 0 ? ' is-dead' : '') +
             (isDeploy && pickedReg === r.id ? ' is-picked' : '');
-        var inner = '<span class="c3tw-rtop">' + ico + '<span class="c3tw-rname">' + e(r.name) + '</span></span>' +
+        var vetTag = (r.side === 'p' && r.vetRank > 0) ? '<span class="c3-vet v-' + r.vetRank + '">' + e(r.vetStars) + '</span>' : '';
+        var inner = '<span class="c3tw-rtop">' + ico + '<span class="c3tw-rname">' + e(r.name) + '</span>' + vetTag + '</span>' +
             '<span class="c3tw-rmeta"><span>⚔ ' + r.hp + '</span><span>🚩 ' + morPct + '</span></span>' +
             '<span class="c3tw-bars">' +
                 '<span class="c3tw-bar"><span class="c3tw-bar-hp" style="width:' + hpPct + '%"></span></span>' +
@@ -89,7 +90,8 @@
             '</span>' +
             '<span class="c3tw-rstat' + (r.routed ? ' is-rout' : '') + '">' + (r.hp <= 0 ? '✕ Разбит' : e(ms.label)) + '</span>';
         if (r.side === 'p') {
-            return '<button type="button" class="' + cls + '" data-tw="pick" data-id="' + e(r.id) + '"' + (isDeploy ? '' : ' disabled') + ' title="' + e(B.roleInfo(r.role).name + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</button>';
+            var vetTip = r.vetRank > 0 ? (' · ' + r.vetName + ' ' + r.vetStars + ' (' + r.vetXp + ' XP)') : (r.vetXp > 0 ? (' · опыт ' + r.vetXp + ' XP') : '');
+            return '<button type="button" class="' + cls + '" data-tw="pick" data-id="' + e(r.id) + '"' + (isDeploy ? '' : ' disabled') + ' title="' + e(B.roleInfo(r.role).name + vetTip + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</button>';
         }
         return '<div class="' + cls + '" title="' + e(B.roleInfo(r.role).name + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</div>';
     }

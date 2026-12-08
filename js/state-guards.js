@@ -644,6 +644,29 @@
             });
             if (ugN > 0) out.ug = ugOut;
         }
+        if (Array.isArray(src.ux)) { // 3.6 Т7: опыт ветеранства полков по героям и тирам (t1..t7: 0..24)
+            var uxAny = false;
+            var uxOut = [0, 1, 2, 3].map(function(i) {
+                var obj = {}, srcH = src.ux[i];
+                if (srcH && typeof srcH === 'object' && !Array.isArray(srcH)) {
+                    ['t1', 't2', 't3', 't4', 't5', 't6', 't7'].forEach(function(tk) {
+                        var v = int(srcH[tk], 0, 24, 0);
+                        if (v > 0) { obj[tk] = v; uxAny = true; }
+                    });
+                }
+                return obj;
+            });
+            if (uxAny) out.ux = uxOut;
+        }
+        if (Array.isArray(src.ud)) { // 3.6 Т7: муштра дня по героям (только текущий день)
+            var udAny = false;
+            var udOut = [0, 1, 2, 3].map(function(i) {
+                var v = src.ud[i];
+                if (typeof v === 'string' && DATE.test(v) && v === src.day) { udAny = true; return v; }
+                return 0;
+            });
+            if (udAny) out.ud = udOut;
+        }
         return out;
     }
 

@@ -250,7 +250,15 @@
         UPG_ARM_DEF: 0.08,         // +8% защиты полков в фазовом бою за уровень Щитов и лат
         UPG_RNG_BONUS: 0.10,       // +10% залпа стрелков, стены копий и контр-ударов за уровень Тетив и пик
         UPG_BNR_MORALE: 8,         // +8 стартовой морали полкам за уровень Знамён и выучки
-        UPG_BNR_RESIST: 0.12       // −12% потерь боевого духа за уровень Знамён и выучки
+        UPG_BNR_RESIST: 0.12,      // −12% потерь боевого духа за уровень Знамён и выучки
+        // 3.6 Т7 «Ветераны и опыт войск» (0 ОД; усреднение при найме/передаче; Муштра в городе за 💰)
+        VET_XP_MAX: 24,
+        VET_XP_AUTO: 1,            // автобой при победе
+        VET_XP_MANUAL_WIN: 2,      // ручной бой Total War при победе
+        VET_XP_HEROIC: 3,          // Героическая победа в ручном бою
+        VET_XP_LOSS: 1,            // отход/поражение в ручном бою (выжившие закаляются)
+        VET_DRILL_COST: 45,        // цена Муштры армии в городе (скидка Кузни −10%/ур., 0 ОД, 1 раз/день на героя)
+        VET_DRILL_XP: 2
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -332,12 +340,18 @@
         rng: { id: 'rng', icon: '🏹', name: 'Тетивы и пики', short: 'Пики',    tiers: ['Бронза', 'Сталь', 'Золото'], costs: [70, 190, 420], desc: '+10% залпа стрелков, стены копий и контр-ударов за ур.' },
         bnr: { id: 'bnr', icon: '🚩', name: 'Знамёна',       short: 'Знамёна', tiers: ['Бронза', 'Сталь', 'Золото'], costs: [70, 190, 420], desc: '+8 боевого духа и −12% урона морали за ур.' }
     };
+    var UNIT_VET_RANKS = [ // 3.6 Т7: 4 ступени ветеранства полков Total War (0 → ★ → ★★ → ★★★)
+        { rank: 0, name: 'Новобранцы', stars: '',    xp: 0,  atk: 0,    def: 0,    morale: 0 },
+        { rank: 1, name: 'Закалённые', stars: '★',   xp: 4,  atk: 0.05, def: 0.05, morale: 6 },
+        { rank: 2, name: 'Ветераны',   stars: '★★',  xp: 10, atk: 0.10, def: 0.10, morale: 12 },
+        { rank: 3, name: 'Гвардия',    stars: '★★★', xp: 18, atk: 0.16, def: 0.16, morale: 18 }
+    ];
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
         UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, UNIT_CLASSES: UNIT_CLASSES, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
         RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
         PACT_KEYS: PACT_KEYS, PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS, HERO_STANCE_KEYS: HERO_STANCE_KEYS, HERO_STANCES: HERO_STANCES, EDICT_KEYS: EDICT_KEYS, EDICTS: EDICTS,
-        ARMY_UPGRADE_KEYS: ARMY_UPGRADE_KEYS, ARMY_UPGRADES: ARMY_UPGRADES,
+        ARMY_UPGRADE_KEYS: ARMY_UPGRADE_KEYS, ARMY_UPGRADES: ARMY_UPGRADES, UNIT_VET_RANKS: UNIT_VET_RANKS,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });
