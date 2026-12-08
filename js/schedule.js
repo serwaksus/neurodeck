@@ -334,6 +334,41 @@
         return total;
     }
 
+    // Ф11: баланс 4 сфер жизни за период dayKeys с учётом расписаний Ф2
+    var SPHERE_BY_STAT = { str: 'body', end: 'body', agi: 'body', int: 'mind', wil: 'spirit', cha: 'ties' };
+    var SPHERE_ORDER = ['body', 'mind', 'spirit', 'ties'];
+    function sphereBalance(cards, cardHistory, dayKeys) {
+        var spheres = {};
+        SPHERE_ORDER.forEach(function(sp) { spheres[sp] = { pct: null, done: 0, expected: 0, cards: 0 }; });
+        var keys = Array.isArray(dayKeys) ? dayKeys : [];
+        (Array.isArray(cards) ? cards : []).forEach(function(card) {
+            if (!card) return;
+            var sp = SPHERE_BY_STAT[card.stat] || 'body';
+            var b = spheres[sp];
+            b.cards++;
+            var exp = expectedInDays(card, keys);
+            b.expected += exp;
+            if (cardHistory && typeof cardHistory === 'object') {
+                for (var i = 0; i < keys.length; i++) {
+                    var dk = keys[i];
+                    if (cardHistory[dk] && cardHistory[dk][card.id]) b.done++;
+                }
+            }
+        });
+        var strongest = null, weakest = null, active = 0;
+        SPHERE_ORDER.forEach(function(sp) {
+            var b = spheres[sp];
+            if (b.expected > 0) {
+                b.pct = Math.min(100, Math.round(b.done / b.expected * 100));
+                active++;
+                if (!strongest || b.pct > spheres[strongest].pct) strongest = sp;
+                if (!weakest || b.pct < spheres[weakest].pct) weakest = sp;
+            }
+        });
+        if (active < 2 && weakest === strongest) weakest = null;
+        return { spheres: spheres, strongest: strongest, weakest: weakest, active: active };
+    }
+
     return {
         DAY_LABELS: DAY_LABELS,
         dayToUtcMs: dayToUtcMs,
@@ -363,6 +398,7 @@
         syncWeeklyFromHistory: syncWeeklyFromHistory,
         formatLabel: formatLabel,
         expectedInDays: expectedInDays,
+        sphereBalance: sphereBalance,
         createPicker: function(onWarn) {
             var state = {
                 forge: { mode: 'daily', days: [1, 3, 5], target: 3 },

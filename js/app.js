@@ -2549,6 +2549,7 @@ return '<div class="st-rank-chip" style="--rc-bg:' + rc.bg + '; --rc-border:' + 
 (FORGED.length === 0 ? '<div style="color: var(--text-dim); font-size: 12px;">Пока нет карточек</div>' : '') +
 '</div></div>' +
 renderCardHeatmap() +
+renderSphereRadar() +
 renderInsights();
 }
 function stAreaChart(days, maxXp) { // DS2.0 (волна V2): SVG-столбчатый график XP с сеткой и рамкой
@@ -3169,6 +3170,57 @@ function renderCardHeatmap() {
     return html;
 }
 
+function renderSphereRadar() { // Ф11: Роза 4 сфер за 28 дней + причинная связь с фракциями Королевства
+    var S = ndSched();
+    if (!S || typeof S.sphereBalance !== 'function' || !FORGED.length) return '';
+    var history = HERO.cardHistory || {};
+    var keys = Object.keys(history).sort().slice(-28);
+    if (keys.length < 3) return '';
+    var bal = S.sphereBalance(FORGED, history, keys);
+    if (!bal || bal.active === 0) return '';
+    var meta = [
+        { k: 'body',   name: 'Тело',  fac: 'Лень',         dx: 0,  dy: -1, lx: 110, ly: 16,  anc: 'middle' },
+        { k: 'mind',   name: 'Разум', fac: 'Рассеянность', dx: 1,  dy: 0,  lx: 186, ly: 92,  anc: 'start'  },
+        { k: 'spirit', name: 'Дух',   fac: 'Уныние',       dx: 0,  dy: 1,  lx: 110, ly: 168, anc: 'middle' },
+        { k: 'ties',   name: 'Связи', fac: 'Отчуждение',   dx: -1, dy: 0,  lx: 34,  ly: 92,  anc: 'end'    }
+    ];
+    var cx = 110, cy = 88, R = 56;
+    var ring = function(f) {
+        var r = (R * f).toFixed(1);
+        return '<polygon class="radar-grid" points="' + cx + ',' + (cy - r) + ' ' + (cx + Number(r)) + ',' + cy + ' ' + cx + ',' + (cy + Number(r)) + ' ' + (cx - Number(r)) + ',' + cy + '"/>';
+    };
+    var pts = meta.map(function(m) {
+        var v = bal.spheres[m.k].pct;
+        var rad = R * Math.max(0.08, (v === null ? 0 : v) / 100);
+        return (cx + m.dx * rad).toFixed(1) + ',' + (cy + m.dy * rad).toFixed(1);
+    }).join(' ');
+    var dots = meta.map(function(m) {
+        var v = bal.spheres[m.k].pct;
+        var rad = R * Math.max(0.08, (v === null ? 0 : v) / 100);
+        return '<circle class="radar-dot" cx="' + (cx + m.dx * rad).toFixed(1) + '" cy="' + (cy + m.dy * rad).toFixed(1) + '" r="3.2"/>';
+    }).join('');
+    var labels = meta.map(function(m) {
+        var v = bal.spheres[m.k].pct;
+        return '<text class="radar-lbl" x="' + m.lx + '" y="' + m.ly + '" text-anchor="' + m.anc + '">' + m.name + (v === null ? ' —' : ' ' + v + '%') + '</text>';
+    }).join('');
+    var note = '';
+    if (bal.weakest && bal.spheres[bal.weakest].pct < 75) {
+        var wm = meta.filter(function(x) { return x.k === bal.weakest; })[0];
+        note = '<div class="radar-note is-warn">⚑ Проседает сфера <b>«' + wm.name + '»</b> (' + bal.spheres[wm.k].pct + '% за ' + keys.length + ' дн.) — именно «' + wm.fac + '» чаще копит тени в Королевстве</div>';
+    } else if (bal.strongest) {
+        var sm = meta.filter(function(x) { return x.k === bal.strongest; })[0];
+        note = '<div class="radar-note is-ok">✦ Ровный баланс сфер · лидер «' + sm.name + '» (' + bal.spheres[sm.k].pct + '%) держит рубежи Королевства</div>';
+    }
+    return '<div class="radar-card" role="region" aria-label="Баланс 4 сфер жизни">' +
+        '<div class="radar-head">🧭 Баланс 4 сфер (' + keys.length + ' дн.)</div>' +
+        '<div class="radar-wrap"><svg class="radar-svg" viewBox="0 0 220 176" aria-hidden="true">' +
+        ring(1) + ring(0.66) + ring(0.33) +
+        '<line class="radar-axis" x1="110" y1="32" x2="110" y2="144"/>' +
+        '<line class="radar-axis" x1="54" y1="88" x2="166" y2="88"/>' +
+        '<polygon class="radar-poly" points="' + pts + '"/>' + dots + labels +
+        '</svg></div>' + note + '</div>';
+}
+
 function renderInsights() {
     var history = HERO.cardHistory || {};
     var keys = Object.keys(history).sort().slice(-28);
@@ -3190,8 +3242,8 @@ function renderInsights() {
         if (rate < worstCardRate) { worstCardRate = rate; worstCard = card; }
     });
     var insights = [];
-    if (bestCard) insights.push('🔥 Лучше всего идёт <b style="color:var(--green)">' + esc(bestCard.name) + '</b> — ' + Math.round(bestCardRate * 100) + '% выполнения');
-    if (worstCard && worstCard !== bestCard) insights.push('⚠ Хуже всего <b style="color:var(--blood-bright)">' + esc(worstCard.name) + '</b> — ' + Math.round(worstCardRate * 100) + '% выполнения');
+    if (bestCard) insights.push('🔥 Лучше всего идёт <b class="ins-good">' + esc(bestCard.name) + '</b> — ' + Math.round(bestCardRate * 100) + '% выполнения');
+    if (worstCard && worstCard !== bestCard) insights.push('⚠ Хуже всего <b class="ins-bad">' + esc(worstCard.name) + '</b> — ' + Math.round(worstCardRate * 100) + '% выполнения');
     var dayRates = [0,0,0,0,0,0,0];
     var dayCounts = [0,0,0,0,0,0,0];
     keys.forEach(function(k) {
@@ -3218,11 +3270,10 @@ function renderInsights() {
     if (bestStreak >= 7) insights.push('🔥 Текущий рекорд стрика: <b>' + bestStreak + ' дней</b>');
     if (insights.length === 0) return '';
     var _challenge = '';
-    if (bestCard && !activePomodoro()) _challenge = '<button class="demo-btn" data-action="pomodoro-toggle" data-id="' + bestCard.id + '" style="width:100%; margin-top:10px;">🍅 Вызов: 25 минут на «' + esc(bestCard.name) + '» (+5 XP)</button>'; // G1: инсайт → действие
-    var html = '<div style="background:rgba(0,0,0,0.3); border:1px solid var(--border); padding:12px; margin-bottom:16px;">' +
-        '<div style="font-size:11px; letter-spacing:2px; color:var(--text-dim); text-transform:uppercase; margin-bottom:10px;">🧠 Инсайты (анализ паттернов)</div>';
+    if (bestCard && !activePomodoro()) _challenge = '<button class="demo-btn ins-cta" data-action="pomodoro-toggle" data-id="' + bestCard.id + '">🍅 Вызов: 25 минут на «' + esc(bestCard.name) + '» (+5 XP)</button>'; // G1: инсайт → действие
+    var html = '<div class="ins-card"><div class="ins-head">🧠 Инсайты (анализ паттернов)</div>';
     insights.forEach(function(ins) {
-        html += '<div style="font-size:11px; color:var(--text-bright); padding:4px 0; border-bottom:1px dashed var(--border);">• ' + ins + '</div>';
+        html += '<div class="ins-row">• ' + ins + '</div>';
     });
     html += '</div>' + _challenge; // G1: инсайт → действие
     return html;

@@ -2241,3 +2241,21 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .total-bonus-c3-list { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .total-bonus-c3-pill { font-size: var(--t-xs); padding: 2px var(--sp-2); border-radius: var(--r-pill); background: var(--s3); border: 1px solid color-mix(in srgb, var(--ac-reward) 35%, transparent); color: var(--tx-1); font-variant-numeric: tabular-nums; }
 .total-bonus-c3-empty { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.35; }
+
+/* Ф11: Роза 4 сфер в Дневнике и токенизация инсайтов */
+.radar-card, .ins-card { background: color-mix(in srgb, var(--s0) 65%, transparent); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-3); margin-bottom: var(--sp-4); }
+.radar-head, .ins-head { font-size: var(--t-xs); letter-spacing: 2px; color: var(--tx-2); text-transform: uppercase; margin-bottom: var(--sp-2); }
+.radar-wrap { display: flex; justify-content: center; }
+.radar-svg { width: 100%; max-width: 260px; height: auto; overflow: visible; }
+.radar-grid { fill: none; stroke: var(--hairline); stroke-width: 1; }
+.radar-axis { stroke: var(--hairline); stroke-width: 1; stroke-dasharray: 2 3; }
+.radar-poly { fill: color-mix(in srgb, var(--gold) 26%, transparent); stroke: var(--gold-bright); stroke-width: 1.8; stroke-linejoin: round; }
+.radar-dot { fill: var(--gold-bright); stroke: var(--s0); stroke-width: 1; }
+.radar-lbl { font-size: var(--t-xs); fill: var(--tx-1); font-family: inherit; }
+.radar-note { margin-top: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); font-size: var(--t-xs); line-height: 1.4; color: var(--tx-1); }
+.radar-note.is-warn { background: color-mix(in srgb, var(--ac-threat) 11%, var(--s1)); border-left: 2px solid var(--ac-threat); }
+.radar-note.is-ok { background: color-mix(in srgb, var(--ac-success) 10%, var(--s1)); border-left: 2px solid var(--ac-success); color: var(--ac-success); }
+.ins-row { font-size: var(--t-xs); color: var(--tx-1); padding: 4px 0; border-bottom: 1px dashed var(--border); }
+.ins-good { color: var(--ac-success); }
+.ins-bad { color: var(--blood-bright); }
+.ins-cta { width: 100%; margin-top: var(--sp-2); }
