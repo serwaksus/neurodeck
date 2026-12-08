@@ -165,10 +165,18 @@
     }
     function getRelics() { return Object.assign({}, _rb); }
 
-    // ---------- Ф7: Сезонные Пакты Карт 2–4 и масштабирование укрепления ----------
+    // ---------- Ф7/Ф12: Сезонные Пакты и черты 4 оплотов Карт 2–4 ----------
     function activePact(s) { return (s && (s.mp || 1) >= 2 && typeof s.pact === 'string' && D.PACTS && D.PACTS[s.pact]) ? s.pact : null; }
+    function bastionTraitActive(s, f) { return !!(s && (s.mp || 1) >= 2 && f >= 0 && f < 4 && s.fac && s.fac[f] && !s.fac[f].dead && s.own.charAt(FAC[f].bastion) === facCode(f)); }
     function pactPowerMult(s) { return activePact(s) === 'frost' ? C.PACT_FROST_MULT : 1; }
-    function nodeCost(s, id) { var n = NODES[id]; return !n ? 1 : ((activePact(s) === 'frost' && n.type === 'swamp') ? 1 : n.cost); }
+    function nodeCost(s, id) {
+        var n = NODES[id];
+        if (!n) return 1;
+        if (activePact(s) === 'frost' && n.type === 'swamp') return 1; // Холодный фронт замораживает все топи до 1 ОД
+        var base = n.cost;
+        if (id === 5 && bastionTraitActive(s, 0)) base += 1; // Ф12 «Вязкие топи» (Оплот Лени на Карте 2+)
+        return base;
+    }
     function planFxDef(s) { return Math.round((C.NODE_DEF + C.PLAN_FX_DEF) * cycMult(s) - C.NODE_DEF); } // на Карте 1 = 20, на Картах 2–4 сохраняет порог 1 тени
     function choosePact(s, pactId) {
         if (!s || s.done) return { ok: false, reason: 'done' };
@@ -202,7 +210,7 @@
     function rubber(s) { return playerShare(s) < C.RUBBER_SHARE ? C.RUBBER_MULT : 1; }
     function cycMult(s) { return 1 + C.CYC_K * (s.cyc || 0); } // сложность следующих карт
     function streakWeak(s, f) { return s.stk[f] >= C.WEAKEN_STREAK ? 1 - C.WEAKEN_STREAK_PCT : 1; } // серия дел сферы ≥7 дней держит натиск фракции ниже, обрыв — возвращает силу
-    function powerAt(s, f, T, truceBroken, stk) { return Math.round(C.FAC_BASE * Math.min(C.SHADOW_CAP, 1 + shadowK(s) * T) * (stk === undefined ? streakWeak(s, f) : (stk >= C.WEAKEN_STREAK ? 1 - C.WEAKEN_STREAK_PCT : 1)) * rubber(s) * cycMult(s) * pactPowerMult(s) * (truceBroken ? C.TRUCE_BREAK_MULT : 1)); } // сила натиска при T тенях сферы (3.5 Э2: прогноз плана; stk — серия на момент хода)
+    function powerAt(s, f, T, truceBroken, stk) { return Math.round(C.FAC_BASE * Math.min(C.SHADOW_CAP, 1 + shadowK(s) * T) * (stk === undefined ? streakWeak(s, f) : (stk >= C.WEAKEN_STREAK ? 1 - C.WEAKEN_STREAK_PCT : 1)) * rubber(s) * cycMult(s) * pactPowerMult(s) * ((f === 2 && bastionTraitActive(s, 2)) ? C.TRAIT_GLOOM_MULT : 1) * (truceBroken ? C.TRUCE_BREAK_MULT : 1)); } // сила натиска при T тенях сферы (3.5 Э2: прогноз плана; stk — серия на момент хода)
     function facPower(s, f, truceBroken) { return powerAt(s, f, facSum(s, f), truceBroken); }
     function armyPower(s, h) {
         var hero = s.heroes[h], p = 0;
@@ -626,7 +634,7 @@
         return null;
     }
     function pay(s, gold, need) { s.res.g -= gold; for (var k in need) s.res[k] -= need[k]; }
-    function hireDiscount(s) { var d = 1 - C.HALL_DISC * hall(s, 'ties'); return _rb.hire > 0 ? Math.max(0.6, d - _rb.hire) : d; }
+    function hireDiscount(s) { var d = 1 - C.HALL_DISC * hall(s, 'ties') + (bastionTraitActive(s, 3) ? C.TRAIT_ESTRANGE_HIRE : 0); return _rb.hire > 0 ? Math.max(0.6, d - _rb.hire) : d; }
     function hireGold(s, tier, n) { return Math.ceil(n * D.UNITS[tier].cost * hireDiscount(s)); }
     function hire(s, h, tier, n) {
         n = Math.floor(Number(n));
@@ -1233,6 +1241,13 @@
         if (s.done) return { events: ev, summary: summary };
         if (!s.lz.on) {
             for (var f = 0; f < 4; f++) { if (s.fac[f].dead) summary[f] = { f: f, kind: 'dead' }; else factionTurn(s, f, ev, apWk, summary); }
+            if (bastionTraitActive(s, 1)) { // Ф12 «Завеса тумана» (Оплот Рассеянности на Карте 2+): гасит самый дальний видимый нейтральный узел Разума
+                var fogId = -1;
+                for (var mi = 14; mi >= 9; mi--) {
+                    if (s.own.charAt(mi) === '0' && s.seen.charAt(mi) === '1' && !playerSees(s, mi)) { fogId = mi; break; }
+                }
+                if (fogId >= 0) s.seen = strSet(s.seen, fogId, '0');
+            }
         } else for (var f2 = 0; f2 < 4; f2++) { s.fac[f2].truce = 0; summary[f2] = { f: f2, kind: s.fac[f2].dead ? 'dead' : 'lazaret' }; }
         for (var tt = 0; tt < 4; tt++) { // осада снимается, если рядом с городом нет узлов фракции
             if (!ADJ[D.TOWNS[tt]].some(function(a) { return facOf(s.own.charAt(a)) >= 0; })) s.sg[tt] = 0;
@@ -1549,7 +1564,7 @@
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
-        activePact: activePact, choosePact: choosePact, nodeCost: nodeCost, planFxDef: planFxDef,
+        activePact: activePact, bastionTraitActive: bastionTraitActive, choosePact: choosePact, nodeCost: nodeCost, planFxDef: planFxDef,
         obeliskAt: obeliskAt, obeliskLeft: obeliskLeft, obeliskActivate: obeliskActivate, obeliskClaim: obeliskClaim, pushLog: pushLog, markSeen: markSeen,
         hall: hall, townHall: townHall, townIncome: townIncome, townOwned: townOwned, townsOwned: townsOwned, townBuiltToday: townBuiltToday, townFullyBuilt: townFullyBuilt, recommendBuild: recommendBuild,
         calcRelicBonuses: calcRelicBonuses, setRelics: setRelics, getRelics: getRelics, assaultOutcome: assaultOutcome,

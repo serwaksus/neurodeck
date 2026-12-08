@@ -2259,3 +2259,19 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .ins-good { color: var(--ac-success); }
 .ins-bad { color: var(--blood-bright); }
 .ins-cta { width: 100%; margin-top: var(--sp-2); }
+/* Ф12: токенизация тепловой карты Дневника и дельт недельной сводки */
+.hm-card { background: color-mix(in srgb, var(--s0) 65%, transparent); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-3); margin-bottom: var(--sp-4); }
+.hm-head { font-size: var(--t-xs); letter-spacing: 2px; color: var(--tx-2); text-transform: uppercase; margin-bottom: var(--sp-2); }
+.hm-wrap { overflow-x: auto; }
+.hm-tbl { font-size: var(--t-xs); border-collapse: collapse; width: 100%; }
+.hm-name { padding: 2px 4px; white-space: nowrap; color: var(--tx-1); max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+.hm-day { padding: 1px; text-align: center; color: var(--tx-2); }
+.hm-day.is-we { color: var(--blood-bright); }
+.hm-cell { padding: 1px; text-align: center; background: color-mix(in srgb, var(--tx-1) 5%, transparent); color: var(--tx-1); border-radius: 2px; min-width: 18px; }
+.hm-cell.is-done { background: var(--ac-success); color: var(--s0); font-weight: 700; }
+.wk-delta-h { margin-top: var(--sp-2); }
+.wk-delta-list { display: flex; flex-direction: column; gap: 2px; align-items: center; }
+.wk-delta { font-size: var(--t-xs); }
+.wk-delta.is-flat { color: var(--tx-2); }
+.wk-delta.is-up { color: var(--ac-success); }
+.wk-delta.is-dn { color: var(--blood-bright); }

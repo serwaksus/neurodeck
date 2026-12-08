@@ -3146,23 +3146,21 @@ function renderCardHeatmap() {
         keys.push(key);
         dayNames.push(['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d.getUTCDay()]);
     }
-    var html = '<div style="background:rgba(0,0,0,0.3); border:1px solid var(--border); padding:12px; margin-bottom:16px;">' +
-        '<div style="font-size:11px; letter-spacing:2px; color:var(--text-dim); text-transform:uppercase; margin-bottom:10px;">📊 Карточки × Дни (4 недели)</div>' +
-        '<div style="overflow-x:auto;"><table style="font-size:10px; border-collapse:collapse; width:100%;">';
-    html += '<tr><td style="padding:2px 4px;"></td>';
+    var html = '<div class="hm-card">' +
+        '<div class="hm-head">📊 Карточки × Дни (4 недели)</div>' +
+        '<div class="hm-wrap"><table class="hm-tbl">';
+    html += '<tr><td class="hm-name"></td>';
     keys.forEach(function(k, i) {
         var isWeekend = i % 7 >= 5;
-        html += '<td style="padding:1px; text-align:center; color:' + (isWeekend ? 'var(--blood-bright)' : 'var(--text-dim)') + ';">' + dayNames[i] + '</td>';
+        html += '<td class="hm-day' + (isWeekend ? ' is-we' : '') + '">' + dayNames[i] + '</td>';
     });
     html += '</tr>';
     FORGED.forEach(function(card) {
-        html += '<tr><td style="padding:2px 4px; white-space:nowrap; color:var(--text-bright); max-width:80px; overflow:hidden; text-overflow:ellipsis;">' + esc(card.name.substring(0, 12)) + '</td>';
+        html += '<tr><td class="hm-name">' + esc(card.name.substring(0, 12)) + '</td>';
         keys.forEach(function(k) {
             var dayData = HERO.cardHistory && HERO.cardHistory[k];
             var done = dayData && dayData[card.id];
-            var bg = done ? 'var(--green)' : 'rgba(255,255,255,0.05)';
-            var symbol = done ? '✓' : '';
-            html += '<td style="padding:1px; text-align:center; background:' + bg + '; color:#fff; border-radius:1px; min-width:18px;">' + symbol + '</td>';
+            html += '<td class="hm-cell' + (done ? ' is-done' : '') + '">' + (done ? '✓' : '') + '</td>';
         });
         html += '</tr>';
     });
@@ -3353,14 +3351,14 @@ function weeklyDeltaHtml(week) { // #42: блок «vs прошлая недел
     if (!prev || prev.week === week) return '';
     function deltaRow(label, curV, prevV) {
         var d = curV - prevV;
-        if (d === 0) return '<div style="font-size:12px; color:var(--text-dim);">' + label + ': ' + curV.toLocaleString('ru') + ' (без изменений)</div>';
+        if (d === 0) return '<div class="wk-delta is-flat">' + label + ': ' + curV.toLocaleString('ru') + ' (без изменений)</div>';
         var up = d > 0;
-        return '<div style="font-size:12px; color:' + (up ? '#34d399' : 'var(--blood-bright)') + ';">' + label + ': ' + curV.toLocaleString('ru') + ' <b>' + (up ? '↑' : '↓') + ' ' + Math.abs(d).toLocaleString('ru') + '</b> vs прошлой недели</div>';
+        return '<div class="wk-delta ' + (up ? 'is-up' : 'is-dn') + '">' + label + ': ' + curV.toLocaleString('ru') + ' <b>' + (up ? '↑' : '↓') + ' ' + Math.abs(d).toLocaleString('ru') + '</b> vs прошлой недели</div>';
     }
     var _g = (typeof ndGoldNow === 'function') ? ndGoldNow() : (HERO.gold || 0);
     var completions = FORGED.reduce(function(a, c) { return a + (c.totalCompletions || 0); }, 0);
-    return '<div class="digest-head" style="margin-top:10px;">📈 vs прошлая неделя</div>' +
-        '<div style="display:flex; flex-direction:column; gap:2px; align-items:center;">' +
+    return '<div class="digest-head wk-delta-h">📈 vs прошлая неделя</div>' +
+        '<div class="wk-delta-list">' +
         deltaRow('💰 Казна', _g, prev.gold) +
         deltaRow('✨ Всего XP', HERO.totalXp || 0, prev.xp) +
         deltaRow('✅ Выполнений', completions, prev.completions) +

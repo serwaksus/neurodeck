@@ -349,6 +349,9 @@
             if (selN === D.LAIR) {
                 var lordPic = artImg('c3-vice-lord', 'c3-lordimg');
                 html += (lordPic ? '<div class="c3-lairbox">' + lordPic + '<div class="c3-dline">' : '<div class="c3-dline">') + 'Сила цитадели растёт от срывов всех сфер: ×' + M.lairMult(s).toFixed(2) + '. Соберите армии героев в одном узле — штурм ведёт один герой. Победа — когда падут все 5 логов: 4 оплота фракций и цитадель.' + (lordPic ? '</div></div>' : '</div>');
+            } else if (n.type === 'bastion' && fo2 >= 0 && M.bastionTraitActive && M.bastionTraitActive(s, fo2) && D.BASTION_TRAITS) {
+                var bt = D.BASTION_TRAITS[D.FACTIONS[fo2].id];
+                if (bt) html += '<div class="c3-dline c3-bad">⚡ Черта оплота (Карта ' + s.mp + '): <b>«' + e(bt.name) + '»</b> — ' + e(bt.desc) + '.</div>';
             }
             if (f.adjacent) {
                 acts += btn(tacOpen === selN ? '✕ Отмена' : '⚔ Штурм (' + f.ap + ' ОД)', { primary: tacOpen !== selN, data: 'data-c3="atk" data-n="' + selN + '"' }, s.ap[h] >= f.ap, 'Не хватает очков движения');
@@ -943,7 +946,7 @@
             '<div class="c3-ftue-list">' +
             step(d1, 'Закрой дело в Колоде → ход герою', '<button type="button" class="c3-mini" data-action="switch-view" data-view="deck">К Колоде</button>') +
             step(d2, 'Кликни узел на карте → сходи героем', '') +
-            step(d3, 'Прими Приказ дня выше', '') +
+            step(d3, 'Прими Приказ дня ниже', '') +
             '</div></div>';
     }
     function pactHtml(s) { // Ф7: Сезонные Пакты Карты 2+ (0px на Карте 1; добровольный выбор на неделе 1)

@@ -204,7 +204,9 @@
         PACT_DUEL_GOLD: 15,   // Ф7 «Клятва реванша»: +15 💰 за победу с ответной тактикой ×2
         PACT_DUEL_DEF: 1.25,  // ...но неснятые стойки врагов опаснее
         PACT_DUEL_ATK: 0.85,
-        PACT_DUEL_ATTR: 1.45
+        PACT_DUEL_ATTR: 1.45,
+        TRAIT_GLOOM_MULT: 1.05,    // Ф12 Карты 2+: черта Оплота Уныния (+5% натиска, пока оплот стоит)
+        TRAIT_ESTRANGE_HIRE: 0.05  // Ф12 Карты 2+: черта Оплота Отчуждения (+5% цены найма, пока оплот стоит)
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -260,11 +262,17 @@
         tithe: { id: 'tithe', icon: '⚒',  name: 'Железная десятина', plus: 'Шахты +1 ресурса/день', minus: 'города −2 💰/день' },
         duel:  { id: 'duel',  icon: '⚔',  name: 'Клятва реванша', plus: 'Ответ ×2 даёт +15 💰 за победу', minus: 'неснятые стойки опаснее' }
     };
+    var BASTION_TRAITS = { // Ф12: уникальные черты 4 оплотов на Картах 2+ (снимаются взятием оплота, 0 ОД)
+        sloth:    { name: 'Вязкие топи',    desc: 'топь Тела стоит +1 ход, пока оплот стоит' },
+        distract: { name: 'Завеса тумана',  desc: 'в понедельник укрывает туманом дальний нейтральный узел Разума' },
+        gloom:    { name: 'Тяжёлый гнёт',   desc: 'натиск Уныния +5%, пока оплот стоит' },
+        estrange: { name: 'Холодный рынок', desc: 'цена найма воинов +5%, пока оплот стоит' }
+    };
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
         UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
         RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
-        PACT_KEYS: PACT_KEYS, PACTS: PACTS,
+        PACT_KEYS: PACT_KEYS, PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

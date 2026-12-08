@@ -57,8 +57,9 @@ test('Ф7.3 Сезонные Пакты работают механически 
     // 1. Холодный фронт: топи стоят 1 ход вместо 2, пороки и логова +10%
     const plain = map2();
     const frost = map2('frost');
-    assert.equal(M.nodeCost(plain, 5), 2, 'без пакта топь стоит 2 хода');
-    assert.equal(M.nodeCost(frost, 5), 1, 'с Холодным фронтом топь стоит 1 ход');
+    assert.equal(M.nodeCost(plain, 13), 2, 'без пакта топь стоит 2 хода');
+    assert.equal(M.nodeCost(frost, 13), 1, 'с Холодным фронтом топь стоит 1 ход');
+    assert.equal(M.nodeCost(frost, 5), 1, 'Холодный фронт также снимает Вязкие топи Лени');
     assert.ok(M.nodeDefense(frost, D.LAIR) > M.nodeDefense(plain, D.LAIR), 'Цитадель +10%');
     assert.ok(M.powerAt(frost, 0, 2, false, 0) > M.powerAt(plain, 0, 2, false, 0), 'натиск +10%');
     assert.deepEqual(frost.ap, [0, 0, 0, 0], 'Холодный фронт: 0 ОД');
