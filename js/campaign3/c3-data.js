@@ -240,7 +240,17 @@
         DIPLO_SAB_MULT: 0.80,
         DIPLO_SAB_WEAK: 0.05,
         DIPLO_PROV_GOLD: 20,       // Т4 «Вызов»: 20 💰 (скидка Посла) → цель фракции на ближайший узел героя + стойка Натиск
-        DIPLO_SKILL_DISC: 0.20
+        DIPLO_SKILL_DISC: 0.20,
+        // 3.6 Т6 «Арсенал войск» (улучшения снаряжения за 💰, 0 ОД, скидка Кузни −10%/ур.)
+        UPG_MAX: 3,
+        UPG_HALL_DISC: 0.10,       // скидка цены ковки за уровень Кузни (Тело hall)
+        UPG_WPN_ATK: 0.06,         // +6% силы атаки армии за уровень Оружия
+        UPG_WPN_PIERCE: 0.04,      // +4% урона полков в фазовом бою за уровень Оружия
+        UPG_ARM_ATTR: 0.08,        // −8% потерь армии за уровень Щитов и лат
+        UPG_ARM_DEF: 0.08,         // +8% защиты полков в фазовом бою за уровень Щитов и лат
+        UPG_RNG_BONUS: 0.10,       // +10% залпа стрелков, стены копий и контр-ударов за уровень Тетив и пик
+        UPG_BNR_MORALE: 8,         // +8 стартовой морали полкам за уровень Знамён и выучки
+        UPG_BNR_RESIST: 0.12       // −12% потерь боевого духа за уровень Знамён и выучки
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -315,11 +325,19 @@
         levy:  { id: 'levy',  icon: '⚔',  name: 'Всеобщий призыв',   plus: '+25% прироста и −10% цены найма', minus: '−3 💰/д дохода города' },
         guard: { id: 'guard', icon: '🛡', name: 'Осадное положение', plus: '+20 обороны узлам и −10% натиска фракции', minus: '−2 💰/д дохода города' }
     };
+    var ARMY_UPGRADE_KEYS = ['wpn', 'arm', 'rng', 'bnr'];
+    var ARMY_UPGRADES = { // 3.6 Т6: 4 ветки улучшений снаряжения армии за 💰 (3 уровня: Бронза I → Сталь II → Золото III, 0 ОД)
+        wpn: { id: 'wpn', icon: '⚔',  name: 'Оружие',        short: 'Оружие',  tiers: ['Бронза', 'Сталь', 'Золото'], costs: [80, 220, 480], desc: '+6% силы армий и +4% урона полков за ур.' },
+        arm: { id: 'arm', icon: '🛡', name: 'Щиты и латы',   short: 'Щиты',    tiers: ['Бронза', 'Сталь', 'Золото'], costs: [80, 220, 480], desc: '−8% потерь в бою и +8% защиты полков за ур.' },
+        rng: { id: 'rng', icon: '🏹', name: 'Тетивы и пики', short: 'Пики',    tiers: ['Бронза', 'Сталь', 'Золото'], costs: [70, 190, 420], desc: '+10% залпа стрелков, стены копий и контр-ударов за ур.' },
+        bnr: { id: 'bnr', icon: '🚩', name: 'Знамёна',       short: 'Знамёна', tiers: ['Бронза', 'Сталь', 'Золото'], costs: [70, 190, 420], desc: '+8 боевого духа и −12% урона морали за ур.' }
+    };
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
         UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, UNIT_CLASSES: UNIT_CLASSES, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
         RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
         PACT_KEYS: PACT_KEYS, PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS, HERO_STANCE_KEYS: HERO_STANCE_KEYS, HERO_STANCES: HERO_STANCES, EDICT_KEYS: EDICT_KEYS, EDICTS: EDICTS,
+        ARMY_UPGRADE_KEYS: ARMY_UPGRADE_KEYS, ARMY_UPGRADES: ARMY_UPGRADES,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

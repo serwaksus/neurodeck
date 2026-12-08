@@ -14,6 +14,16 @@
         defeat:   { title: '💢 Поражение',            cls: 'is-lose' }
     };
 
+    var ROMAN = ['', 'I', 'II', 'III'];
+    function chevronsHtml(ug) {
+        if (!ug || !D.ARMY_UPGRADES) return '';
+        var parts = [];
+        (D.ARMY_UPGRADE_KEYS || []).forEach(function(k) {
+            var lv = ug[k] || 0;
+            if (lv > 0) parts.push('<span class="c3-chev lv-' + lv + '" title="' + e(D.ARMY_UPGRADES[k].name + ' ' + ROMAN[lv]) + '">' + D.ARMY_UPGRADES[k].icon + ROMAN[lv] + '</span>');
+        });
+        return parts.length ? '<span class="c3tw-chevs">' + parts.join('') + '</span>' : '';
+    }
     function e(t) { return (typeof esc === 'function') ? esc(String(t)) : String(t).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function artImg(id, cls) { return (typeof window.art === 'function' && window.art.img) ? window.art.img(id, cls) : ''; }
     function unitIcon(k) { return artImg('unit-' + k, 'c3-uimg') || (D.UNITS[k] ? D.UNITS[k].icon : '⚔'); }
@@ -184,12 +194,13 @@
         var stanceBadge = bt.heroStance && bt.heroStance !== 'normal' && D.HERO_STANCES[bt.heroStance]
             ? ' · ' + D.HERO_STANCES[bt.heroStance].icon + ' ' + e(D.HERO_STANCES[bt.heroStance].name) : '';
         var ramBadge = bt.hasRam ? ' · 💥 Таран' : '';
+        var ugBadges = chevronsHtml(bt.upgrades);
         var logHtml = bt.log.length ? ('<ul class="c3tw-log">' + bt.log.slice(-3).map(function(line) { return '<li>' + e(line) + '</li>'; }).join('') + '</ul>') : '';
         var confHtml = confirmExit ? ('<div class="c3tw-confirm">Бой уже идёт! Досрочный выход засчитается как <b>Организованный отход</b> (потери ~10%, ход спишется).<div class="c3-acts"><button type="button" class="demo-btn" data-tw="force-retreat">🏳 Отступить</button><button type="button" class="demo-btn primary" data-tw="stay">⚔ Продолжить</button></div></div>') : '';
 
         el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
             '<div class="c3tw-top">' +
-                '<div><div class="c3tw-title">⚔ ' + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + ramBadge + ' vs ' + e(bt.enemyProfile) + '</div></div>' +
+                '<div><div class="c3tw-title">⚔ ' + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + ramBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
                 '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>' +
             '</div>' +
             '<div class="c3tw-bop-wrap">' +
