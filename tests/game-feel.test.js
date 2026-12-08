@@ -10,7 +10,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
-const ui = fs.readFileSync(path.join(root, 'js', 'ui', 'strongholds.js'), 'utf8');
+const ui = fs.readFileSync(path.join(root, 'js', 'ui', 'campaign3.js'), 'utf8');
 const storage = fs.readFileSync(path.join(root, 'js', 'storage.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
 
@@ -177,15 +177,6 @@ test('P22 пины: reveal-секвенция в showBossRewardChoice ограж
     assert.ok(fn.includes("hapticFor('boss.reward.reveal')"), 'тактильный отклик из матрицы');
 });
 
-test('P22 пины: подход/отмена/склад — siegePrepAnimate за typeof-гвардом, haptic-фоллбек сохранён', () => {
-    ['requestApproach', 'requestApproachCancel', 'buySiegeStore'].forEach((n) => {
-        const fn = extractFn(n);
-        assert.ok(fn.includes("typeof siegePrepAnimate === 'function'"), n + ': гвард анимации');
-        assert.ok(fn.includes("hapticFor('siege."), n + ': haptic через матрицу');
-        assert.ok(fn.includes("haptic('light')"), n + ': фоллбек haptic для харнессов');
-    });
-});
-
 test('P22 пины: chooseBossReward — haptic через матрицу с фоллбеком', () => {
     const fn = extractFn('chooseBossReward');
     assert.ok(fn.includes("hapticFor('boss.reward.claim')"), 'матрица: boss.reward.claim');
@@ -195,10 +186,6 @@ test('P22 пины: chooseBossReward — haptic через матрицу с ф�
 test('P22 CSS: секвенция reveal ≤ 2с, вспышка подготовки без сдвига лэйаута', () => {
     assert.ok(/#bossRewardModal\.reveal \.boss-reward-opt \.boss-reward-emoji/.test(css), 'reveal-правила для детей кнопки');
     assert.ok(/@keyframes ndRevealFade/.test(css), 'keyframes ndRevealFade');
-    assert.ok(/\.siege-prep\.sh-prep-flash\s*\{\s*animation: ndPrepPulse/.test(css), 'вспышка панели подготовки');
-    const pulse = (css.match(/@keyframes ndPrepPulse[\s\S]*?\}/) || [''])[0];
-    assert.ok(pulse, 'keyframes ndPrepPulse');
-    assert.ok(pulse.includes('box-shadow') && !pulse.includes('transform'), 'пульс только box-shadow — без геометрии');
     const delays = [...css.matchAll(/--nd-rv: ([\d.]+)s;/g)].map((m) => parseFloat(m[1])).sort((a, b) => a - b);
     assert.deepEqual(delays, [0.45, 0.85, 1.25, 1.6], 'четыре ступени секвенции');
     const dur = parseFloat((css.match(/animation: ndRevealFade ([\d.]+)s/) || [])[1]);
@@ -208,7 +195,7 @@ test('P22 CSS: секвенция reveal ≤ 2с, вспышка подгото�
 });
 
 test('P22 аудит call-sites: все сырые haptic(\'тип\') в продукте — валидные типы', () => {
-    const names = ['app.js', 'ui/strongholds.js', 'storage.js'];
+    const names = ['app.js', 'ui/campaign3.js', 'storage.js'];
     [app, ui, storage].forEach((src, i) => {
         [...src.matchAll(/haptic\('([a-z]+)'\)/g)].forEach((m) => {
             assert.ok(VALID_TYPES.includes(m[1]), names[i] + ': невалидный тип haptic(' + m[1] + ')');

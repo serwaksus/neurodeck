@@ -149,11 +149,11 @@ test('M5: точка отката старше 7 дней не предлага�
     expect(await page.evaluate(() => localStorage.getItem('neurodeck_pre_import')), 'устаревший снимок удалён').toBeNull();
 });
 
-test('M6: на загрузке реально запрашивается config/weekly-modifiers.v1.json и каталог применяется', async ({ page }) => {
+test('M6: на загрузке реально запрашивается config/c3-events.v1.json и каталог событий Королевства применяется', async ({ page }) => {
     const asked = [];
-    page.on('request', (r) => { if (r.url().includes('weekly-modifiers')) asked.push(r.url()); });
+    page.on('request', (r) => { if (r.url().includes('c3-events')) asked.push(r.url()); });
     await page.addInitScript(SEED_IN_PAGE, { save: JSON.stringify(seedSave()) });
     await page.goto('/');
-    await expect.poll(() => asked.length, { timeout: 5000 }).toBeGreaterThan(0);
-    await expect.poll(() => page.evaluate(() => !!(window.StrongholdData && window.StrongholdData.WEEKLY_MODS_REMOTE)), { timeout: 5000 }).toBe(true);
+    await expect.poll(() => asked.length, { timeout: 8000 }).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => !!(window.NeuroDeckC3Data && Array.isArray(window.NeuroDeckC3Data.EVENTS) && window.NeuroDeckC3Data.EVENTS.length > 0)), { timeout: 8000 }).toBe(true);
 });

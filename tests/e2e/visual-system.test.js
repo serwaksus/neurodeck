@@ -137,7 +137,7 @@ test('Фаза 1: шапка на телефоне ≤ 100 px, при прокр
 test('Фаза 1: подписи нижней навигации — слова, без обрезки и капса; цель нажатия ≥ 44 px', async ({ page }) => {
     await bootSeed(page, seedWithRanks());
     const r = await page.evaluate(() => [...document.querySelectorAll('.bottom-nav .bnav-btn')].map((b) => ({ t: b.textContent.trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height, sw: b.scrollWidth, cw: b.clientWidth, tt: getComputedStyle(b).textTransform })));
-    expect(r.map((x) => x.t)).toEqual(['Колода', 'Квесты', 'Герой', 'Реликвии', 'Твердыни', 'Дневник']);
+    expect(r.map((x) => x.t)).toEqual(['Колода', 'Квесты', 'Герой', 'Реликвии', 'Королевство', 'Дневник']);
     for (const x of r) { expect(x.h, x.t).toBeGreaterThanOrEqual(44); expect(x.sw, x.t + ' не обрезан').toBeLessThanOrEqual(x.cw + 1); expect(x.tt).toBe('none'); }
 });
 
@@ -167,10 +167,15 @@ test('Фаза 2: карточка компактна (≤ 160 px при пол�
     const m = await page.evaluate(() => {
         const c = document.querySelector('.cards .card').getBoundingClientRect();
         const nav = document.querySelector('.bottom-nav').getBoundingClientRect();
-        return { h: Math.round(c.height), top: Math.round(c.top), navTop: Math.round(nav.top) };
+        const ord = document.getElementById('c3OrderDeck');
+        const mv = document.getElementById('c3Moves');
+        const c3H = (ord ? Math.round(ord.getBoundingClientRect().height) : 0) + (mv ? Math.round(mv.getBoundingClientRect().height) : 0);
+        const mvTop = mv ? Math.round(mv.getBoundingClientRect().top) : 0;
+        return { h: Math.round(c.height), top: Math.round(c.top), navTop: Math.round(nav.top), c3H, mvTop };
     });
     expect(m.h).toBeLessThanOrEqual(160);
-    expect(m.top, 'первая карточка начинается не ниже ~12% высоты экрана до навигации').toBeLessThanOrEqual(m.navTop - 100);
+    expect(m.mvTop, 'строка ходов Королевства видна на первом экране').toBeLessThanOrEqual(m.navTop - 100);
+    expect(m.top - m.c3H, 'первая карточка (за вычетом виджетов Королевства) начинается на первом экране').toBeLessThanOrEqual(m.navTop - 100);
 });
 
 test('Фаза 2: на 320 px колода без горизонтального скролла и без перекрытия кнопок карточки', async ({ page }) => {
@@ -201,28 +206,24 @@ test('Фаза 1: «Приоритет дня» — героическая ка�
 });
 
 // ---------- Королевство v3 ----------
-test('Фаза 3: «Твердыни» — порядок: казна → карта → фронт → тактика; казна и якорь — чипы на токенах', async ({ page }) => {
+test('Фаза 3: «Королевство» — порядок: шапка → вкладки героев → карта → детали; без горизонтального переполнения', async ({ page }) => {
     const s = seedWithRanks();
     for (let i = 0; i < 7; i++) s.strongholds[i].captured = true;
     await bootSeed(page, s);
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
     await page.evaluate(() => document.querySelector('.bnav-btn[data-view="strongholds"]').click());
     await page.waitForTimeout(600);
     const r = await page.evaluate(() => {
-        const root = document.getElementById('strongholdsRoot');
+        const root = document.getElementById('c3Root');
         const q = (sel) => root.querySelector(sel);
-        const map = q('.km-node') && q('.km-node').closest('svg');
-        const els = { treasury: q('.sh-treasury'), map, front: q('.km-front-card'), stance: q('.km-stance-row') };
+        const els = { head: q('.c3-head'), tabs: q('.c3-tabs'), map: q('.c3-map'), detail: q('.c3-detail') };
         const order = Object.entries(els).filter(([, e]) => e).sort((a, b) => (a[1].compareDocumentPosition(b[1]) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).map(([k]) => k);
-        const tr = getComputedStyle(els.treasury);
-        const anchor = [...root.querySelectorAll('.sh-context-anchor .ctx')].map((c) => c.textContent.trim());
-        const btn = q('.sh-assault').getBoundingClientRect();
-        return { order, trDisplay: tr.display, anchor, assaultH: btn.height, over: root.scrollWidth - root.clientWidth };
+        const tabBtns = [...root.querySelectorAll('.c3-tab')].map((b) => b.getBoundingClientRect().height);
+        return { order, tabsCount: tabBtns.length, minTabH: Math.min(...tabBtns), over: root.scrollWidth - root.clientWidth };
     });
-    expect(r.order).toEqual(['treasury', 'map', 'front', 'stance']);
-    expect(r.trDisplay).toBe('grid');
-    expect(r.anchor.join('|')).toContain('Фронт:');
-    expect(r.anchor.join('|')).toContain('Гнев:');
-    expect(r.assaultH).toBeGreaterThanOrEqual(44);
+    expect(r.order).toEqual(['head', 'tabs', 'map', 'detail']);
+    expect(r.tabsCount).toBe(4);
+    expect(r.minTabH).toBeGreaterThanOrEqual(40);
     expect(r.over).toBeLessThanOrEqual(1);
 });
 

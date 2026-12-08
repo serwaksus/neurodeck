@@ -15,6 +15,7 @@ const server = http.createServer((req, res) => {
     const types = {
       '.html': 'text/html', '.js': 'application/javascript',
       '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png',
+      '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json',
       '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
     };
     res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream', 'Access-Control-Allow-Origin': '*' });

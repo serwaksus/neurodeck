@@ -37,12 +37,8 @@ jobs:
       - run: npm test
       # retries=1 только в CI (флаг поверх конфига; локально поведение не меняется)
       - run: npm run test:e2e -- --retries=1
-      - run: npm run test:playtest:strongholds
-      - run: npm run test:playtest:acceptance
       - run: npm run test:qa:data
       - run: npm run test:qa:chaos
-      - run: npm run test:qa:parity
-      - run: npm run test:sim:economy
       - run: npm run test:sim:c3
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -115,7 +111,7 @@ jobs:
       - name: Собрать публичный артефакт
         run: |
           mkdir _site
-          cp -r index.html sw.js manifest.json css js fonts img config _site/
+          cp -r index.html sw.js manifest.json css js fonts img config assets _site/
           find _site -type f | wc -l
           du -sh _site
       - uses: actions/configure-pages@v5

@@ -95,21 +95,16 @@ test('hero treasury screenshot matches baseline', async ({ page }) => {
   });
 });
 
-test('strongholds top screenshot matches baseline', async ({ page }) => {
-  // Шапка карты: доход/содержание, kingdom path (переполнение!), сезон-чип, квест-доска.
+test('kingdom top screenshot matches baseline', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(DETERMINISTIC_INIT);
   await page.clock.setFixedTime(new Date('2026-09-15T10:00:00Z'));
   await page.goto('/');
-  await page.waitForTimeout(3000);
+  await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
   await page.waitForSelector('.app-wrap', { timeout: 5000 });
   await page.evaluate(() => { document.querySelector('.bnav-btn[data-view="strongholds"]').click(); });
   await page.waitForTimeout(500);
-  await page.evaluate(() => {
-    const grid = document.querySelector('#strongholdsRoot .sh-grid');
-    if (grid) grid.style.display = 'none'; // QA-чит: скрываем список 20 твердынь, снимаем только шапку карты
-  });
-  const root = page.locator('#strongholdsRoot');
+  const root = page.locator('#c3Root .c3');
   await expect(root).toBeVisible();
   await expect(root).toHaveScreenshot('strongholds-top.png', {
     maxDiffPixels: 500,

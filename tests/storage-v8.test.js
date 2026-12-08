@@ -12,71 +12,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const SG = require('../js/state-guards.js');
-const M = require('../js/stronghold-model.js');
+const M = require('../js/campaign3/c3-model.js');
 
-// Каталоги — единый источник js/stronghold-data.js (app и sim читают тот же файл)
-const DATA = require('../js/stronghold-data.js');
-assert.equal(DATA.STRONGHOLDS.length, 20, 'каталог твердынь должен загрузиться из stronghold-data.js');
-
-globalThis.StrongholdData = DATA;
+const DATA = null;
+globalThis.StrongholdData = null;
 globalThis.STATE_GUARDS = SG;
 globalThis.window = globalThis;
 const S = require('../js/storage.js');
 const IV = S.__storageInternals;
 
 // ----------------------------------------------------------------
-// Каталоги против пинов BALANCE/SPEC
-// ----------------------------------------------------------------
-
-test('каталог: 20 твердынь, gar+def=total, монотонность, слоты', () => {
-    const sh = DATA.STRONGHOLDS;
-    assert.equal(sh.length, 20);
-    assert.equal(new Set(sh.map(s => s.id)).size, 20, 'id уникальны');
-    sh.forEach(s => assert.equal(s.gar + s.def, s.total, s.id + ': gar+def=total'));
-    for (let i = 1; i < 20; i++) assert.ok(sh[i - 1].total < sh[i].total, 'строгая монотонность Итого');
-    sh.forEach((s, i) => {
-        const want = i < 5 ? 6 : i < 15 ? 7 : 8;
-        assert.equal(s.slots, want, s.id + ': слоты 6/7/8');
-    });
-});
-
-test('каталог: налоги — пин BALANCE круг 3 (247 + 85 + 8020 = 8352)', () => {
-    const tax = DATA.STRONGHOLDS.map(s => s.tax);
-    const sum = a => a.reduce((x, y) => x + y, 0);
-    assert.equal(sum(tax.slice(0, 11)), 247, '#1–11 v1-паритет');
-    assert.equal(tax[11], 85, '#12 = 85 (BALANCE-пин; ячейка «90» в таблице SPEC §1 устарела)');
-    assert.deepEqual(tax.slice(12), [440, 560, 700, 860, 1040, 1240, 1460, 1720], '#13–20 = ×4.0');
-    assert.equal(sum(tax), 8352, 'Σ полного захвата');
-});
-
-test('каталог: 7 тиров — пин найма/силы/прироста (SPEC §3, BALANCE R1)', () => {
-    const want = {
-        t1: { cost: 1, power: 2, growth: 14 }, t2: { cost: 5, power: 6, growth: 12 },
-        t3: { cost: 15, power: 16, growth: 10 }, t4: { cost: 50, power: 45, growth: 8 },
-        t5: { cost: 160, power: 140, growth: 6 }, t6: { cost: 525, power: 450, growth: 6 }, // круг 10: 800→525 — монотонная эффективность (0.857 между Т5 0.875 и Т7 0.778)
-        t7: { cost: 1800, power: 1400, growth: 4 }
-    };
-    for (const t of Object.keys(want)) {
-        assert.equal(DATA.UNIT_TIERS[t].cost, want[t].cost, t + ' cost');
-        assert.equal(DATA.UNIT_TIERS[t].power, want[t].power, t + ' power');
-        assert.equal(DATA.UNIT_TIERS[t].growth, want[t].growth, t + ' growth');
-    }
-});
-
-test('каталог: 20 построек, стоимости круга 2 (−40%), категории 7/5/4/4', () => {
-    const b = DATA.BUILDINGS;
-    assert.equal(Object.keys(b).length, 20);
-    const costs = id => b[id].cost;
-    assert.deepEqual(['zh1', 'zh2', 'zh3', 'zh4', 'zh5', 'zh6', 'zh7'].map(costs), [60, 150, 360, 900, 2100, 4800, 10800]);
-    assert.deepEqual(['ec1', 'ec2', 'ec3', 'ec4', 'ec5'].map(costs), [120, 180, 360, 1500, 4200]);
-    assert.deepEqual(['df1', 'df2', 'df3', 'df4'].map(costs), [180, 480, 1200, 3300]);
-    assert.deepEqual(['sp1', 'sp2', 'sp3', 'sp4'].map(costs), [300, 2100, 3300, 6600]);
-    const byCat = c => Object.values(b).filter(x => x.cat === c).length;
-    assert.deepEqual([byCat('house'), byCat('econ'), byCat('defense'), byCat('special')], [7, 5, 4, 4]);
-});
-
-// ----------------------------------------------------------------
-// Миграция v7 → v8 (фикстура реального вида v7-сейва)
+// Миграция v7 → v8 (фикстура реального вида v7-сейва; чтение «Летописи» без stronghold-data.js)
 // ----------------------------------------------------------------
 
 function v7Fixture(regions) {
@@ -102,7 +48,7 @@ test('миграция v7→v8: regions=5 → 5 captured, золото/карт�
     assert.equal(d.v, 14, 'цепочка миграций доводит до текущей схемы (P11: v14)');
     assert.equal(d.strongholds.length, 20);
     d.strongholds.forEach((s, i) => {
-        assert.equal(s.id, DATA.STRONGHOLDS[i].id, 'порядок/ID соответствуют каталогу');
+        assert.equal(s.id, 'sh' + String(i + 1).padStart(2, '0'), 'порядок/ID sh01..sh20');
         assert.equal(s.captured, i < 5, 'idx ' + i + ': captured = первые N');
         assert.deepEqual(s.garrison, []);
         assert.deepEqual(s.buildings, {});
@@ -276,39 +222,10 @@ test('sanitizeSiege: week 1..520, lastResult — только плоские п�
 });
 
 // ----------------------------------------------------------------
-// Формулы (SPEC §4/§5/§6 — BALANCE-пин круг 3)
+// Боевая формула assaultOutcome (инлайн в c3-model.js в Ф4)
 // ----------------------------------------------------------------
 
-test('armyPower: Σ count×сила, обе формы входа, отрицательные игнорируются', () => {
-    assert.equal(M.armyPower({ t1: 10 }), 20);
-    assert.equal(M.armyPower({ t1: 10, t3: 5 }), 100);
-    assert.equal(M.armyPower({ units: { t2: 3, t7: 1 } }), 1418);
-    assert.equal(M.armyPower([{ tier: 't4', count: 2 }]), 90);
-    assert.equal(M.armyPower({ t1: -5, t2: 1 }), 6);
-    assert.equal(M.armyPower({}), 0);
-});
-
-test('defensePower: SPEC §4 — тренировочные нейтралы sh01 (gar 3, def 2, total 5)', () => {
-    // Г1-1 (осознанный ре-пин): mono-гарнизон ×1.15 — 5 + round(round(20×1.15)×1.5) = 40; {t1:10},end 0 → 5+23 = 28
-    assert.equal(M.defensePower(DATA.STRONGHOLDS[0], [{ tier: 't1', count: 10 }], 25, 0), 40);
-    assert.equal(M.defensePower(DATA.STRONGHOLDS[0], { t1: 10 }, undefined, 0), 28);
-    assert.equal(M.defensePower(DATA.STRONGHOLDS[0], [], 0, 60), 65, '+ оборонные постройки');
-    assert.equal(M.defensePower({ gar: 10, def: 5 }, [], 0, 0), 15, 'fallback gar+def');
-    assert.equal(M.defensePower(null, [], 0, 0), 0);
-    assert.equal(M.defensePower(DATA.STRONGHOLDS[0], 'junk', 'junk', 'junk'), 5, 'мусор → безопасные 0');
-});
-
-test('Г1-1 состав армии: ≥3 тиров ×1.08 атака, mono-гарнизон ×1.15 оборона, 2 тира нейтраль', () => {
-    assert.equal(M.armyPower({ t1: 1, t2: 1, t3: 1 }), 26, '24 × 1.08 — диверсификация');
-    assert.equal(M.armyPower({ t1: 10, t3: 5 }), 100, '2 тира — нейтраль');
-    assert.equal(M.armyPower({ t1: 10 }), 20, '1 тир — нейтраль');
-    assert.equal(M.armyPower({ units: { t2: 3, t7: 1 } }), 1418, '2 тира — пин не сдвинулся');
-    assert.equal(M.defensePower(DATA.STRONGHOLDS[2], [{ tier: 't2', count: 10 }], 0, 0), 109, 'mono-гарнизон: 40 + round(60×1.15)');
-    assert.equal(M.defensePower(DATA.STRONGHOLDS[2], [{ tier: 't2', count: 5 }, { tier: 't3', count: 2 }], 0, 0), 102, '2 тира в гарнизоне — нейтраль');
-    assert.equal(M.defensePower(DATA.STRONGHOLDS[2], [], 0, 0), 40, 'пустой гарнизон — без mono');
-});
-
-test('assaultOutcome: победа/attrition по SPEC §4 (пример 22 против 15 ≈ 20.4%)', () => {
+test('assaultOutcome: победа/attrition (пример 22 против 15 ≈ 20.4%)', () => {
     const o = M.assaultOutcome(22, 15);
     assert.equal(o.win, true);
     assert.ok(Math.abs(o.attritionPct - 0.204545) < 0.000001);
@@ -337,104 +254,4 @@ test('assaultOutcome: отступление 10–30% (rand), границы; de
     const open = M.assaultOutcome(10, 0);
     assert.equal(open.win, true);
     assert.equal(open.attritionPct, 0.08);
-});
-
-test('siegePower: пины SPEC §5 [C: 76/115/167/267/777], W_eff-кап по прогрессу (ADR П1-12)', () => {
-    assert.equal(M.siegePower(110, 1, 1, 0), 76);
-    assert.equal(M.siegePower(110, 10, 2, 0), 115, 'W_eff = min(10; max(4; 3)) = 4');
-    assert.equal(M.siegePower(110, 10, 20, 0), 267, 'W_eff = 10');
-    assert.equal(M.siegePower(110, 1, 1, 10), 167, 'wrath 10');
-    assert.equal(M.siegePower(110, 12, 20, 10), 777);
-    assert.equal(M.siegePower(110, 15, 20, 0), M.siegePower(110, 12, 20, 0), 'календарный кап W=12');
-    assert.equal(M.siegePower(110, 0, 20, 0), 66, 'W=0 → 1.15^0');
-    assert.equal(M.siegePower(110, 30, 1, 99), M.siegePower(110, 4, 1, 10), 'W_eff-пол 4 и wrath-кап 10');
-    for (let w = 0; w < 12; w++) {
-        assert.ok(M.siegePower(110, w, 20, 0) < M.siegePower(110, w + 1, 20, 0), 'рост по неделям W=' + w);
-    }
-});
-
-test('corruptionTick: upkeep первым, оплата → gold-upkeep, вход не мутируется', () => {
-    const b = { zh1: { built: true, corruptionStage: 'ok', debtDays: 0 } };
-    const c = M.corruptionTick(b, 100, 0);
-    assert.deepEqual(c, { gold: 97, upkeep: 3, paid: true, buildings: { zh1: { built: true, builtAt: null, corruptionStage: 'ok', debtDays: 0 } } });
-    assert.deepEqual(b, { zh1: { built: true, corruptionStage: 'ok', debtDays: 0 } }, 'вход чистый');
-});
-
-test('corruptionTick: grace (wil 0 → 2) не ест 1-й и 2-й день, деградация Целое→Обветшало→Руина', () => {
-    let st = { zh1: { built: true, corruptionStage: 'ok', debtDays: 0 } };
-    st = M.corruptionTick(st, 0, 0).buildings;
-    assert.deepEqual(st.zh1, { built: true, builtAt: null, corruptionStage: 'ok', debtDays: 1 }, 'день 1 — grace');
-    st = M.corruptionTick(st, 0, 0).buildings;
-    assert.equal(st.zh1.corruptionStage, 'ok', 'день 2 — ещё grace');
-    st = M.corruptionTick(st, 0, 0).buildings;
-    assert.equal(st.zh1.corruptionStage, 'worn', 'день 3 — Обветшало');
-    st = M.corruptionTick(st, 0, 0).buildings;
-    assert.equal(st.zh1.corruptionStage, 'worn', 'день 4 — step 2');
-    st = M.corruptionTick(st, 0, 0).buildings;
-    assert.equal(st.zh1.corruptionStage, 'ruin', 'день 5 — Руина');
-});
-
-test('corruptionTick: grace растёт от wil (2+floor(wil/20)), кап 7', () => {
-    let st = { zh1: { built: true, corruptionStage: 'ok', debtDays: 4 } };
-    st = M.corruptionTick(st, 0, 60).buildings;
-    assert.equal(st.zh1.corruptionStage, 'ok', 'grace 5: debt 5 ≤ 5 → ещё Целое');
-    st.zh1.debtDays = 5;
-    st = M.corruptionTick(st, 0, 60).buildings;
-    assert.equal(st.zh1.corruptionStage, 'worn', 'debt 6: 5 < 6 ≤ grace+step 7 → Обветшало');
-    st.zh1.debtDays = 7;
-    st = M.corruptionTick(st, 0, 60).buildings;
-    assert.equal(st.zh1.corruptionStage, 'ruin', 'debt 8 > 7 → Руина');
-    let cap = { zh1: { built: true, corruptionStage: 'ok', debtDays: 0 } };
-    for (let i = 0; i < 10; i++) cap = M.corruptionTick(cap, 0, 100).buildings;
-    assert.equal(cap.zh1.corruptionStage, 'ruin', 'wil 100 → grace 7, руина на debt 10');
-});
-
-test('corruptionTick: step 4 при Соборе Порядка (П3)', () => {
-    let st = { zh1: { built: true, corruptionStage: 'ok', debtDays: 0 } };
-    st = M.corruptionTick(st, 0, 0, { step: 4 }).buildings;
-    st = M.corruptionTick(st, 0, 0, { step: 4 }).buildings;
-    assert.equal(st.zh1.corruptionStage, 'ok', 'grace 2');
-    st.zh1.debtDays = 5;
-    st = M.corruptionTick(st, 0, 0, { step: 4 }).buildings;
-    assert.equal(st.zh1.corruptionStage, 'worn', 'debt 6: grace 2 < 6 ≤ 6');
-    st.zh1.debtDays = 6;
-    st = M.corruptionTick(st, 0, 0, { step: 4 }).buildings;
-    assert.equal(st.zh1.corruptionStage, 'ruin', 'debt 7 > 6');
-});
-
-test('corruptionTick: восстановление 1 ступень/день, debtDays → 0; руина не ест', () => {
-    let st = {
-        zh1: { built: true, corruptionStage: 'ruin', debtDays: 9 },
-        zh2: { built: true, corruptionStage: 'worn', debtDays: 3 }
-    };
-    let c = M.corruptionTick(st, 1000, 0);
-    assert.equal(c.upkeep, 8, 'руина не ест: upkeep только с zh2 (обветшалой)');
-    st = c.buildings;
-    assert.equal(st.zh1.corruptionStage, 'worn', 'Руина → Обветшало');
-    assert.equal(st.zh2.corruptionStage, 'ok', 'Обветшало → Целое');
-    assert.equal(st.zh1.debtDays, 0);
-    st = M.corruptionTick(st, 1000, 0).buildings;
-    assert.equal(st.zh1.corruptionStage, 'ok', 'Обветшало → Целое');
-    let ruinOnly = M.corruptionTick({ zh7: { built: true, corruptionStage: 'ruin', debtDays: 9 } }, 0, 0);
-    assert.equal(ruinOnly.upkeep, 0, 'одна руина содержание не ест');
-});
-
-test('corruptionTick: иммунитет нового — не деградирует и не копит долг, оплата сбрасывает', () => {
-    let st = { zh1: { built: true, corruptionStage: 'ok', debtDays: 0 } };
-    st = M.corruptionTick(st, 0, 0, { immune: { zh1: true } }).buildings;
-    st = M.corruptionTick(st, 0, 0, { immune: { zh1: true } }).buildings;
-    st = M.corruptionTick(st, 0, 0, { immune: { zh1: true } }).buildings;
-    st = M.corruptionTick(st, 0, 0, { immune: { zh1: true } }).buildings;
-    assert.equal(st.zh1.corruptionStage, 'ok', 'иммунная не деградирует при debt 4 > grace');
-    st = M.corruptionTick(st, 100, 0).buildings;
-    assert.equal(st.zh1.debtDays, 0, 'оплата сбрасывает debt и иммунной');
-});
-
-test('corruptionTick: built:false и чужие id игнорируются, дефицит обнуляет золото', () => {
-    const c = M.corruptionTick({ zh1: { built: false, corruptionStage: 'ok', debtDays: 0 }, junk: 'x' }, 2, 0);
-    assert.equal(c.upkeep, 0);
-    assert.equal(c.gold, 2, 'не built — не платит, золото не тронуто');
-    const deficit = M.corruptionTick({ zh1: { built: true, corruptionStage: 'ok', debtDays: 0 } }, 1, 0);
-    assert.equal(deficit.paid, false);
-    assert.equal(deficit.gold, 0, 'казна в 0 при дефиците (SPEC §6)');
 });

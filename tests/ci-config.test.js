@@ -11,7 +11,7 @@ const yml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), '
 
 test('M9: каждый шаг `npm run ci` (кроме визуального и e2e-обёртки) исполняется в GitHub CI', () => {
     const steps = pkg.scripts.ci.split('&&').map((x) => x.trim()).filter((x) => x.startsWith('npm run ') || x === 'npm test');
-    assert.ok(steps.length >= 10, 'цепочка ci распознана: ' + steps.length);
+    assert.ok(steps.length >= 7, 'цепочка ci распознана: ' + steps.length);
     for (const st of steps) {
         const cmd = st === 'npm test' ? 'npm test' : st;
         assert.ok(yml.includes(cmd), 'шаг `' + st + '` отсутствует в ci.yml');
@@ -57,7 +57,7 @@ test('M7: в Pages уходит whitelist, а не весь репозитори
     for (const forbidden of ['docs', '.opencode', 'bot', 'service', 'tools', 'tests', 'AGENTS.md', 'package.json']) {
         assert.ok(!items.includes(forbidden), forbidden + ' не должен публиковаться');
     }
-    for (const needed of ['index.html', 'sw.js', 'manifest.json', 'css', 'js', 'fonts', 'img', 'config']) {
+    for (const needed of ['index.html', 'sw.js', 'manifest.json', 'css', 'js', 'fonts', 'img', 'config', 'assets']) {
         assert.ok(items.includes(needed), needed + ' нужен приложению');
     }
     assert.match(yml, /github\.event_name == 'push'/);
@@ -66,7 +66,7 @@ test('M7: в Pages уходит whitelist, а не весь репозитори
 test('M7: всё, что приложение грузит по относительным путям, лежит в whitelist', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const refs = [...html.matchAll(/(?:src|href)="((?!https?:|#|data:)[^"]+)"/g)].map((m) => m[1].split('?')[0]);
-    const top = new Set(['index.html', 'sw.js', 'manifest.json', 'css', 'js', 'fonts', 'img', 'config']);
+    const top = new Set(['index.html', 'sw.js', 'manifest.json', 'css', 'js', 'fonts', 'img', 'config', 'assets']);
     for (const r of refs) assert.ok(top.has(r.split('/')[0]), r + ' вне whitelist публикации');
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     for (const m of sw.matchAll(/'((?:css|js|fonts|img|config)\/[^'?]+)/g)) assert.ok(fs.existsSync(path.join(ROOT, m[1])), 'прекэш SW ссылается на несуществующий ' + m[1]);

@@ -5,12 +5,14 @@
    При новом деплое: бампни ?v= в index.html И VERSION ниже — старый кэш удалится в activate. */
 'use strict';
 
-const VERSION = 'nd-shell-v157';
+const VERSION = 'nd-shell-v181';
 const SHELL = [
   './',
   'index.html',
-  'css/style.css?v=157',
-  'fonts/fonts.css?v=157',
+  'css/style.css?v=181',
+  'css/hero-figure.css?v=181',
+  'css/campaign3.css?v=181',
+  'fonts/fonts.css?v=181',
   'fonts/cinzel-var.woff2',
   'fonts/Philosopher-400-cyrillic.woff2',
   'fonts/Philosopher-400-latin.woff2',
@@ -20,21 +22,23 @@ const SHELL = [
   'fonts/Alegreya-latin.woff2',
   'fonts/Alegreya-italic-cyrillic.woff2',
   'fonts/Alegreya-italic-latin.woff2',
-  'js/perf.js?v=157',
-  'js/perf-compat.js?v=157',
-  'js/event-bus.js?v=157',
-  'js/audio.js?v=157',
-  'js/telemetry.js?v=157',
-  'js/stronghold-data.js?v=157',
-  'js/state-guards.js?v=157',
-  'js/storage.js?v=157',
-  'js/stronghold-model.js?v=157',
-  'js/state/store.js?v=157',
-  'js/remote-config.js?v=157',
-  'js/campaign3/c3-loader.js?v=157',
-  'js/ui/strongholds.js?v=157',
-  'config/weekly-modifiers.v1.json',
-  'js/app.js?v=157',
+  'js/perf.js?v=181',
+  'js/perf-compat.js?v=181',
+  'js/event-bus.js?v=181',
+  'js/audio.js?v=181',
+  'js/telemetry.js?v=181',
+  'js/bosses-data.js?v=181',
+  'js/schedule.js?v=181',
+  'js/state-guards.js?v=181',
+  'js/storage.js?v=181',
+  'js/art.js?v=181',
+  'js/campaign3/c3-loader.js?v=181',
+  'js/campaign3/c3-data.js?v=181',
+  'js/campaign3/c3-model.js?v=181',
+  'js/campaign3/c3-runtime.js?v=181',
+  'js/ui/campaign3.js?v=181',
+  'config/c3-events.v1.json',
+  'js/app.js?v=181',
   'manifest.json',
   'img/fog.webp',
   'img/icon-192.png',
@@ -43,13 +47,24 @@ const SHELL = [
 const TG_SDK = 'https://telegram.org/js/telegram-web-app.js';
 const NAV_TIMEOUT_MS = 4000;
 
+const isCriticalShell = (url) => url === './' || url === 'index.html' || /^(?:js|css)\//.test(url);
+
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const cache = await caches.open(VERSION);
-    // по одному, а не addAll: одна упавшая ссылка не должна хоронить весь shell
+    const criticalMisses = [];
+    // критический shell (HTML/CSS/JS) обязателен: без app.js или модулей нельзя активироваться и сносить рабочий старый кэш (аудит 2026-12-07 P1);
+    // шрифты/иконки/конфиги — best-effort (приложение работает офлайн и без них)
     await Promise.all(SHELL.map((url) =>
-      cache.add(new Request(url, { cache: 'reload' })).catch((err) => console.warn('[sw] precache miss:', url, String(err)))
+      cache.add(new Request(url, { cache: 'reload' })).catch((err) => {
+        console.warn('[sw] precache miss:', url, String(err));
+        if (isCriticalShell(url)) criticalMisses.push(url);
+      })
     ));
+    if (criticalMisses.length > 0) {
+      await caches.delete(VERSION).catch(() => {});
+      throw new Error('[sw] critical precache failed: ' + criticalMisses.join(', '));
+    }
     try { await cache.add(TG_SDK); } catch (err) {} // SDK Telegram — для офлайн-перезапуска в клиенте TG
     self.skipWaiting();
   })());
@@ -92,9 +107,9 @@ self.addEventListener('fetch', (e) => {
 
   if (url.origin !== location.origin && url.href !== TG_SDK) return; // прочие кросс-домены не трогаем
 
-  // удалённый конфиг (config/*.json) без ?v= — сеть первая, кэш как офлайн-фоллбэк (аудит R2 M6):
+  // удалённый конфиг (config/*.json) и манифест арта без ?v= — сеть первая, кэш как офлайн-фоллбэк (аудит R2 M6):
   // cache-first закрепил бы первую скачанную версию навсегда
-  if (url.origin === location.origin && /\/config\/[^/]+\.json$/.test(url.pathname)) {
+  if (url.origin === location.origin && /\/(?:config\/[^/]+|assets\/art\/manifest)\.json$/.test(url.pathname)) {
     e.respondWith(
       fetch(req).then((res) => {
         if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {}); }

@@ -71,7 +71,7 @@ test('ранг-ап при павшем оплоте бьёт по Цитаде�
     s.gar[7] = 0;
     const r = M.weakenLairOnRankUp(s, 'body');
     assert.equal(r.ok, true); assert.equal(r.node, D.LAIR);
-    assert.equal(s.gar[D.LAIR], 1330, 'round(1400 × 0.95)');
+    assert.equal(s.gar[D.LAIR], Math.round(D.NODES[D.LAIR].gar * (1 - D.C.WEAKEN_GAR_PCT)), 'round(LAIR.gar × 0.95)');
     s.own = s.own.slice(0, D.LAIR) + '1' + s.own.slice(D.LAIR + 1); // цитадель взята
     assert.equal(M.weakenLairOnRankUp(s, 'body').reason, 'fallen');
     assert.equal(s.log.length, 1, 'отказ лог не пишет');

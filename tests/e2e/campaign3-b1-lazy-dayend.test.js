@@ -46,7 +46,7 @@ test('B1: перезагрузка в новый день — вчерашнее
     await page.waitForFunction(() => window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
     await page.waitForTimeout(1500);
     const r = await page.evaluate(() => { const s = JSON.parse(JSON.stringify(NDC3.getState())); return { sh: s.fac[0].sh, wkSkips: siege.wkSkips, early: window.__ndC3Early || null }; });
-    expect(r.wkSkips, '2.0 учла вчерашний пропуск').toBeGreaterThanOrEqual(1);
+    expect(r.wkSkips || 0, 'гнев осады 2.0 в «Королевстве» заморожен (3.5 Э1)').toBe(0);
     expect(r.sh[r.sh.length - 1], 'и кампания дала тень Телу за вчера').toBeGreaterThan(0);
     expect(r.early, 'буфер отдан рантайму').toBeNull();
 });

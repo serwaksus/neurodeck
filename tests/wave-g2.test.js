@@ -10,13 +10,11 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
-const ui = fs.readFileSync(path.join(root, 'js', 'ui', 'strongholds.js'), 'utf8'); // P20: рендеры Твердынь — тут
 
-const SD = require('../js/stronghold-data.js');
+const BD = require('../js/bosses-data.js');
 const SG = require('../js/state-guards.js');
-const STRONGHOLDS = SD.STRONGHOLDS;
-const BOSSES = SD.BOSSES;
-const BOSS_ARTIFACTS = SD.BOSS_ARTIFACTS;
+const BOSSES = BD.BOSSES;
+const BOSS_ARTIFACTS = BD.BOSS_ARTIFACTS;
 
 function extractBlock(anchor) {
     const start = app.indexOf(anchor);
@@ -30,35 +28,23 @@ function extractBlock(anchor) {
     return app.slice(start, end + 1);
 }
 const extractFn = (name) => extractBlock('function ' + name + '(');
-const extractUiFn = (name) => { // P20: рендеры Твердынь вынесены в js/ui/strongholds.js
-    const start = ui.indexOf('function ' + name + '(');
-    assert.ok(start > -1, 'ui anchor not found: ' + name);
-    let depth = 0, end = -1;
-    for (let i = ui.indexOf('{', start); i < ui.length; i++) {
-        if (ui[i] === '{') depth++;
-        else if (ui[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
-    }
-    return ui.slice(start, end + 1);
-};
 
-const BOSS_FNS = ['ensureBossesState', 'bossEscalation', 'bossOf', 'provCaptured', 'provBossNum', 'bossNodeIdx', 'bossActiveFor', 'bossAttemptAvailable', 'requestBossChallenge', 'bossTodayStats', 'bossPhaseCheck', 'bossPhaseLabel', 'bossProgressTick', 'bossArtifactMult', 'bossCardHtml'];
+const BOSS_FNS = ['ensureBossesState', 'bossEscalation', 'bossOf', 'bossAttemptAvailable', 'requestBossChallenge', 'bossTodayStats', 'bossPhaseCheck', 'bossPhaseLabel', 'bossProgressTick', 'bossArtifactMult'];
 
-function bossEnv({ day = 'D1', capturedN = 20, hero = null, quests = null, goldGoal = 50 } = {}) {
+function bossEnv({ day = 'D1', hero = null, quests = null, goldGoal = 50 } = {}) {
     const calls = { toast: [], panel: [] };
-    const strongholds = STRONGHOLDS.map((d, i) => ({ captured: i < capturedN }));
     const H = hero || { bosses: null };
     const decls = BOSS_FNS.map(extractFn);
     const stubs = {
-        HERO: H, STRONGHOLDS: STRONGHOLDS, BOSSES: BOSSES, BOSS_ARTIFACTS: BOSS_ARTIFACTS,
-        strongholds: strongholds, ensureStrongholdState: () => {},
+        HERO: H, BOSSES: BOSSES, BOSS_ARTIFACTS: BOSS_ARTIFACTS,
         getMSKDayKey: () => day, dailyGoldGoal: () => goldGoal,
-        dailyQuests: quests, currentShIdx: null,
+        dailyQuests: quests,
         showToast: (t, b, k) => calls.toast.push({ t: t, b: b, k: k }),
         sfxError: () => {}, sfxGoalComplete: () => {}, haptic: () => {}, saveSoon: () => {},
-        renderStrongholdPanel: (i) => calls.panel.push(i)
+        renderStrongholds: () => calls.panel.push(1)
     };
     const keys = Object.keys(stubs);
-    const fns = new Function(...keys, decls.join('\n') + '\nreturn { ensureBossesState: ensureBossesState, bossEscalation: bossEscalation, bossOf: bossOf, provCaptured: provCaptured, provBossNum: provBossNum, bossNodeIdx: bossNodeIdx, bossActiveFor: bossActiveFor, bossAttemptAvailable: bossAttemptAvailable, requestBossChallenge: requestBossChallenge, bossTodayStats: bossTodayStats, bossPhaseCheck: bossPhaseCheck, bossPhaseLabel: bossPhaseLabel, bossProgressTick: bossProgressTick, bossArtifactMult: bossArtifactMult, bossCardHtml: bossCardHtml };')(...keys.map((k) => stubs[k]));
+    const fns = new Function(...keys, decls.join('\n') + '\nreturn { ensureBossesState: ensureBossesState, bossEscalation: bossEscalation, bossOf: bossOf, bossAttemptAvailable: bossAttemptAvailable, requestBossChallenge: requestBossChallenge, bossTodayStats: bossTodayStats, bossPhaseCheck: bossPhaseCheck, bossPhaseLabel: bossPhaseLabel, bossProgressTick: bossProgressTick, bossArtifactMult: bossArtifactMult };')(...keys.map((k) => stubs[k]));
     return { fns: fns, HERO: H, calls: calls };
 }
 
@@ -81,25 +67,6 @@ test('Г2-1: каталог 11 боссов — имена, 3 фазы вали�
     assert.deepEqual(BOSSES.map((b) => b.prov), [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4]);
     assert.equal(BOSSES[0].name, 'Гнилоух, Пастух Чумных Стад');
     assert.equal(BOSSES[10].name, 'Царь-Облупленный');
-});
-
-// ----------------------------------------------------------------
-// Доступность: провинция собрана → корона на первом узле провинции
-// ----------------------------------------------------------------
-test('Г2-1: доступность — босс доступен на первом узле собранной провинции, недобор/частичная очередь закрывают', () => {
-    const full = bossEnv({ capturedN: 20 });
-    assert.equal(full.fns.bossNodeIdx(1), 0);
-    assert.equal(full.fns.bossNodeIdx(4), 15, 'первый узел пров.4 = sh16 (idx 15)');
-    assert.equal(full.fns.bossActiveFor(0), 1, 'пров.1 собрана → босс I на узле 0');
-    assert.equal(full.fns.bossActiveFor(1), null, 'корона только на первом узле провинции');
-    assert.equal(full.fns.bossActiveFor(15), 10, 'пров.4 → босс X на узле 15');
-    const partial = bossEnv({ capturedN: 4 }); // sh05 (idx 4) не захвачена — пров.1 не собрана
-    assert.equal(partial.fns.bossActiveFor(0), null);
-    // босс I побеждён → очередь двигается к II, потом пусто
-    const queue = bossEnv({ capturedN: 20, hero: { bosses: { defeated: [1], activeNum: null, phase: 0, attemptDay: null, closedDay: null } } });
-    assert.equal(queue.fns.bossActiveFor(0), 2);
-    const done = bossEnv({ capturedN: 20, hero: { bosses: { defeated: [1, 2, 3], activeNum: null, phase: 0, attemptDay: null, closedDay: null } } });
-    assert.equal(done.fns.bossActiveFor(0), null, 'все боссы пров.1 повержены — короны нет');
 });
 
 // ----------------------------------------------------------------
@@ -199,24 +166,8 @@ test('Г2-1: пассивы артефактов — вкл/выкл, прови
 });
 
 // ----------------------------------------------------------------
-// Карточка босса в панели + whitelist sanitizeHero
+// Whitelist sanitizeHero + интеграции-контракты (Ф4: Поверенные Тьмы в Королевстве)
 // ----------------------------------------------------------------
-test('Г2-1: карточка босса рендерится сверху панели — вызов/фазы/артефакт', () => {
-    const e = bossEnv({ day: 'D1', capturedN: 20 });
-    const card = e.fns.bossCardHtml(0);
-    assert.ok(card.indexOf('boss-card') !== -1 && card.indexOf('Гнилоух') !== -1, 'карточка с боссом пров.1');
-    assert.ok(card.indexOf('⚔ Бросить вызов') !== -1, 'кнопка вызова');
-    assert.ok(card.indexOf('Фаза 1/3') !== -1 && card.indexOf('Фаза 3/3') !== -1, '3 фазы в карточке');
-    assert.ok(card.indexOf('Пастуший Посох') !== -1, 'артефакт в карточке');
-    e.fns.requestBossChallenge(1);
-    const active = e.fns.bossCardHtml(0);
-    assert.ok(active.indexOf('Вызов принят') !== -1 && active.indexOf('Бросить вызов') === -1, 'вызов принят — фаза активна, кнопки нет');
-    const burned = bossEnv({ day: 'D1', capturedN: 20, hero: { bosses: { defeated: [], activeNum: null, phase: 0, attemptDay: 'D1', closedDay: null } } }).fns.bossCardHtml(0);
-    assert.ok(burned.indexOf('Попытка сегодня использована') !== -1, 'попытка дня израсходована вне активного вызова');
-    const empty = bossEnv({ capturedN: 4 }).fns.bossCardHtml(0);
-    assert.equal(empty, '', 'провинция не собрана — карточки нет');
-});
-
 test('Г2-1: sanitizeHero whitelist bosses — мусор → безопасная форма', () => {
     const out = SG.sanitizeHero({ bosses: { defeated: [1, 'x', 11, 11, 99], activeNum: 5, phase: 7, attemptDay: '2026-09-19', closedDay: null } });
     assert.deepEqual(out.bosses.defeated, [1, 11], 'только валидные num, дедуп');
@@ -230,152 +181,12 @@ test('Г2-1: sanitizeHero whitelist bosses — мусор → безопасна
     assert.deepEqual(none.bosses.defeated, []);
 });
 
-// ----------------------------------------------------------------
-// Интеграции-контракты (source pins, паттерн wave2)
-// ----------------------------------------------------------------
-test('Г2-1: интеграции пассивов и хуков в app.js', () => {
+test('Г2-1: интеграции пассивов и хуков в app.js (Ф4)', () => {
     assert.ok(app.indexOf("bossArtifactMult('xp')") !== -1, 'XP completeCard');
-    assert.equal((app.match(/bossArtifactMult\('tax'/g) || []).length, 2, 'налог: тик + панель-превью');
-    assert.ok(app.indexOf("bossArtifactMult('attrition'") !== -1, 'штурм: attrition');
-    assert.ok(app.indexOf("bossArtifactMult('def'") !== -1, 'defBonusOf');
-    assert.ok(app.indexOf("bossArtifactMult('cost'") !== -1, 'buildCostOf');
     assert.equal((app.match(/bossProgressTick\(\)/g) || []).length, 3, 'хуки: completeCard/goldGain/completeDailyQuest');
-    assert.ok(extractFn('kingdomMapHtml').indexOf('km-boss') !== -1 && extractFn('kingdomMapHtml').indexOf('Босс доступен') !== -1, 'маркер короны на карте');
-    assert.ok(app.indexOf('bossCardHtml(idx)') !== -1, 'карточка сверху панели');
-    assert.ok(app.indexOf("case 'boss-challenge'") !== -1, 'кейс диспетчера');
     const sg = fs.readFileSync(path.join(root, 'js', 'state-guards.js'), 'utf8');
     assert.ok(sg.indexOf('bosses: (function(bs)') !== -1, 'whitelist в sanitizeHero');
 });
-
-// ===================== Г2-2 «Глазами ворона»: погода; Г2-3: лазутчик =====================
-
-const WEATHER_FNS = ['weatherOf', 'weatherNorth', 'weatherSouth', 'weatherUpkeepMult', 'weatherTaxMult', 'weatherFog'];
-const extractWeather = () => new Function(WEATHER_FNS.map(extractFn).join('\n') + '\nreturn { weatherOf: weatherOf, weatherNorth: weatherNorth, weatherSouth: weatherSouth, weatherUpkeepMult: weatherUpkeepMult, weatherTaxMult: weatherTaxMult, weatherFog: weatherFog };')();
-
-test('Г2-2: weatherOf детерминирован — типы ясно/туман/засуха/метель, чистая функция без сейва', () => {
-    const w = extractWeather();
-    assert.deepEqual(w.weatherOf(1, 1, 1), { id: 'clear', icon: '☀', name: 'Ясно' }, 'пров1 сезон1 нед1 ясно');
-    assert.equal(w.weatherOf(3, 1, 1).id, 'fog', 'пров3 сезон1 нед1 туман');
-    assert.equal(w.weatherOf(2, 1, 1).id, 'drought', 'пров2 сезон1 нед1 засуха');
-    assert.equal(w.weatherOf(1, 1, 13).id, 'blizzard', 'пров1 сезон1 нед13 метель');
-    assert.deepEqual(w.weatherOf(2, 2, 7), w.weatherOf(2, 2, 7), 'детерминизм: одинаковый вызов = одинаковый результат');
-});
-
-test('Г2-2: эффекты погоды вкл/выкл — гейт север/юг (метель ×2 upkeep только север 1-2, засуха ×0.75 налог только юг 3-4)', () => {
-    const w = extractWeather();
-    assert.equal(w.weatherUpkeepMult(1, 1, 13), 2, 'метель+север: содержание ×2');
-    assert.equal(w.weatherUpkeepMult(2, 1, 12), 2, 'метель+север (пров2): содержание ×2');
-    assert.equal(w.weatherUpkeepMult(4, 1, 3), 1, 'не метель: содержание ×1');
-    assert.equal(w.weatherTaxMult(4, 1, 3), 0.75, 'засуха+юг (пров4): налог ×0.75');
-    assert.equal(w.weatherTaxMult(3, 1, 4), 0.75, 'засуха+юг (пров3): налог ×0.75');
-    assert.equal(w.weatherTaxMult(2, 1, 1), 1, 'засуха на севере: налог без эффекта');
-    assert.equal(w.weatherFog(3, 1, 1), true, 'пров3 сезон1 нед1 — туман');
-    assert.equal(w.weatherFog(1, 1, 1), false, 'пров1 сезон1 нед1 — не туман');
-});
-
-test('Г2-2: пин-окна симов — сезон 1, недели 1-4: захваты пров 1-2 без метели, неделя 1 без эффектной засухи (контракт acceptance/parity/strongholds)', () => {
-    const w = extractWeather();
-    const hits = [];
-    for (let wk = 1; wk <= 4; wk++) for (let p = 1; p <= 2; p++) {
-        if (w.weatherOf(p, 1, wk).id === 'blizzard') hits.push('upkeep/sn1/wk' + wk + '/prov' + p); // фиксстуры симов держат captured prov 1-2 (sh01-sh06/sh10): метель севера сдвинула бы пины upkeep 21/28/31
-    }
-    for (let p = 1; p <= 4; p++) {
-        if (w.weatherOf(p, 1, 1).id === 'drought' && w.weatherSouth(p)) hits.push('tax/sn1/wk1/prov' + p); // parity 20/20 (11526) и кампания 50 дней сидированы на неделю 1: засуха юга сдвинула бы налог
-    }
-    assert.deepEqual(hits, [], 'в пин-окнах экономика не сдвигается — пороги фичи сжаты под симы (засухи wk3-4 на пров 3-4 безопасны: там не захвачено в эконом-пинах)');
-});
-
-test('Г2-2: frontPowerText — туман прячет силу фронта, свежая тень её прокалывает', () => {
-    const decls = WEATHER_FNS.concat(['weatherSeasonWeek', 'frontPowerText', 'scoutFresh', 'daysBetween']).map(extractFn);
-    const strongholds = STRONGHOLDS.map((d, i) => ({ captured: i < 11 }));
-    const H = { scouts: null };
-    const stubs = {
-        STRONGHOLDS: STRONGHOLDS, strongholds: strongholds, HERO: H,
-        ensureSeason: () => ({ num: 1, start: '2026-09-01' }), siege: { week: 1 },
-        getMSKDayKey: () => '2026-01-05'
-    };
-    const keys = Object.keys(stubs);
-    const fns = new Function(...keys, decls.join('\n') + '\nreturn { frontPowerText: frontPowerText };')(...keys.map((k) => stubs[k]));
-    assert.ok(fns.frontPowerText(10).indexOf('туман: сила скрыта') !== -1, 'туман: сила скрыта (sh11 пров3, сезон1 нед1)');
-    assert.ok(fns.frontPowerText(10).indexOf('отправь тень') !== -1, 'совет «отправь тень»');
-    H.scouts = { idx: 10, readyDayKey: '2026-01-05' }; // свежая тень (готова сегодня)
-    assert.ok(fns.frontPowerText(10).indexOf('Сила нейтралов: 1100') !== -1, 'тень проколола туман: точная сила');
-    assert.ok(fns.frontPowerText(11).indexOf('туман: сила скрыта') !== -1, 'тень другой твердыни не прокалывает');
-});
-
-function scoutEnv({ day = '2026-01-05', gold = 100, scouts = null, capturedN = 11 } = {}) {
-    const calls = { toast: [] };
-    const H = { gold: gold, scouts: scouts };
-    const decls = WEATHER_FNS.concat(['weatherSeasonWeek', 'scoutFresh', 'scoutAdvice', 'requestScout', 'daysBetween']).map(extractFn);
-    const stubs = {
-        STRONGHOLDS: STRONGHOLDS, HERO: H,
-        strongholds: STRONGHOLDS.map((d, i) => ({ captured: i < capturedN })),
-        ensureSeason: () => ({ num: 1, start: '2026-09-01' }), siege: { week: 1 },
-        getMSKDayKey: (ts) => (ts === undefined ? day : '2026-01-06'),
-        esc: (s) => s,
-        showToast: (t, b, k) => calls.toast.push({ t: t, b: b }),
-        sfxError: () => {}, haptic: () => {}, saveSoon: () => {}, renderStrongholds: () => {},
-        techScoutCost: () => 50, // Г5-Т3: стаб (Сеть Осведомителей не куплена — канон 50💰)
-        hasTech: () => false // Г5-Т3: технологий нет
-    };
-    const keys = Object.keys(stubs);
-    const fns = new Function(...keys, decls.join('\n') + '\nreturn { requestScout: requestScout, scoutFresh: scoutFresh, scoutAdvice: scoutAdvice };')(...keys.map((k) => stubs[k]));
-    return { fns: fns, HERO: H, calls: calls };
-}
-
-test('Г2-3: лазутчик — совет тактики по ratio (штурм/ложный отход/казармы)', () => {
-    const e = scoutEnv();
-    assert.ok(e.fns.scoutAdvice(1.5).indexOf('штурмуй') !== -1, 'ratio >1.2: штурм');
-    assert.ok(e.fns.scoutAdvice(1.0).indexOf('Ложный отход') !== -1, 'ratio 0.9-1.2: ложный отход');
-    assert.ok(e.fns.scoutAdvice(0.5).indexOf('казармы') !== -1, 'ratio <0.9: казармы');
-    assert.ok(e.fns.scoutAdvice(0).indexOf('Обороны нет') !== -1, 'ratio 0: без обороны');
-});
-
-test('Г2-3: гейт 50💰 + одна тень за раз + срок годности 3 дня', () => {
-    const poor = scoutEnv({ gold: 40, capturedN: 10 });
-    poor.fns.requestScout(10);
-    assert.equal(poor.HERO.gold, 40, 'без 50💰 тень не уходит');
-    assert.equal(poor.HERO.scouts, null, 'разведка не назначена');
-    assert.ok(poor.calls.toast.some((t) => t.t.indexOf('Казна пуста') !== -1), 'тост про казну');
-
-    const e = scoutEnv({ gold: 100, capturedN: 10 });
-    e.fns.requestScout(10);
-    assert.equal(e.HERO.gold, 50, 'списано ровно 50💰');
-    assert.deepEqual(e.HERO.scouts, { idx: 10, readyDayKey: '2026-01-06' }, 'тень: idx + завтра');
-    e.fns.requestScout(10); // вторая тень в тот же день (idx 10 не захвачен — доходит до гейта «одна тень за раз»)
-    assert.equal(e.HERO.gold, 50, 'вторая тень за день не списывает');
-    assert.equal(e.HERO.scouts.idx, 10, 'первая тень не перезаписана');
-    assert.ok(e.calls.toast.some((t) => t.t.indexOf('уже в деле') !== -1), 'тост «одна тень за раз»');
-
-    const cap = scoutEnv({ gold: 100, capturedN: 6 });
-    cap.fns.requestScout(5); // sh06 захвачена
-    assert.equal(cap.HERO.gold, 100, 'захваченную твердыню не разведывают');
-
-    const f = scoutEnv().fns;
-    assert.equal(f.scoutFresh({ idx: 1, readyDayKey: '2026-01-06' }, '2026-01-05'), 'pending', 'готова завтра');
-    assert.equal(f.scoutFresh({ idx: 1, readyDayKey: '2026-01-05' }, '2026-01-05'), 'fresh', 'готова сегодня');
-    assert.equal(f.scoutFresh({ idx: 1, readyDayKey: '2026-01-03' }, '2026-01-05'), 'fresh', 'день готовности +2 ещё свежа');
-    assert.equal(f.scoutFresh({ idx: 1, readyDayKey: '2026-01-02' }, '2026-01-05'), null, 'день готовности +3 — истекла');
-});
-
-test('Г2-2/Г2-3: интеграционные пины — экономика/тревога/карта/кейс/сброс тени/whitelist', () => {
-    assert.equal((app.match(/weatherTaxMult\(/g) || []).length, 3, 'налог: shIncomePerDay + тик + 1 внутри самой функции');
-    assert.equal((app.match(/weatherUpkeepMult\(/g) || []).length, 3, 'upkeep: определение + shUpkeepPerDay + тик');
-    assert.equal((app.match(/weatherTaxMult\(STRONGHOLDS\[i\]\.prov/g) || []).length, 2, 'налог-интеграции: панель + тик');
-    assert.equal((app.match(/weatherUpkeepMult\(STRONGHOLDS\[i\]\.prov/g) || []).length, 2, 'upkeep-интеграции: панель + тик');
-    assert.ok(extractFn('siegeAlarmPreview').indexOf('weatherFog') !== -1 && extractFn('siegeAlarmPreview').indexOf('🌫 ?') !== -1, 'туман прячет силу в осадной тревоге');
-    assert.ok(extractFn('kingdomMapHtml').indexOf('km-weather') !== -1 && extractFn('kingdomMapHtml').indexOf('km-wi') !== -1, 'полоса погоды на карте');
-    assert.ok(extractFn('frontPowerText').indexOf('туман: сила скрыта') !== -1, 'фронт-карточка прячет силу в тумане');
-    assert.ok(app.indexOf("case 'sh-scout'") !== -1, 'кейс диспетчера sh-scout');
-    assert.ok(app.indexOf('Тень (50💰)') !== -1, 'кнопка лазутчика в панели');
-    assert.ok(app.indexOf("scoutFresh(HERO.scouts, todayKey) === null") !== -1, 'сброс истёкшей тени в checkDailyReset');
-    const sg = fs.readFileSync(path.join(root, 'js', 'state-guards.js'), 'utf8');
-    assert.ok(sg.indexOf('scouts: (function(sc)') !== -1, 'whitelist scouts в sanitizeHero');
-    const SGA = require('../js/state-guards.js');
-    const hero = SGA.sanitizeHero ? SGA.sanitizeHero({ scouts: { idx: 7, readyDayKey: '2026-01-06' } }) : null;
-    if (hero) assert.deepEqual(hero.scouts, { idx: 7, readyDayKey: '2026-01-06' }, 'sanitizeHero пропускает валидную тень');
-});
-// Г2-2/Г2-3 конец стадии 2
 
 // ================================================================
 // Г2-4: Комбо-гримуар — 8 комбо статов за один день, whitelist, UI
@@ -386,18 +197,18 @@ assert.ok(COMBOS_SRC, 'COMBOS literal found');
 const COMBOS = new Function('return ' + COMBOS_SRC.replace(/^var COMBOS = /, ''))();
 
 function comboEnv({ counts = {}, found = [], day = 'D1', done = {}, gold = 0, shields = 0 } = {}) {
-    const calls = { toast: [], gold: [], xp: [], grimoire: [] };
+    const calls = { toast: [], combos: [], xp: [], grimoire: [] };
     const H = { dayStatCounts: JSON.parse(JSON.stringify(counts)), combosFound: found.slice(), combosToday: JSON.parse(JSON.stringify(done)), comboDayXp: null, gold: gold, streakShields: shields, xp: 0, totalXp: 0 };
-    const siege = { wkSkips: 0, wkTaskFails: 0 };
     const decls = ['comboCountsMet', 'checkCombos', 'comboApplyEffect', 'renderGrimoire', 'comboHint'].map(extractFn);
-    const stubs = { HERO: H, COMBOS: COMBOS, STATS: ST, siege: siege, getMSKDayKey: () => day,
+    const stubs = { HERO: H, COMBOS: COMBOS, STATS: ST, getMSKDayKey: () => day,
+        NDC3: { onCombo: (id) => calls.combos.push(id) },
         showToast: (t, b, k) => calls.toast.push({ t: t, b: b, k: k }),
-        goldGain: (n) => calls.gold.push(n), recordXpEvent: (n) => calls.xp.push(n),
-        document: { getElementById: (id) => { var box = { innerHTML: '' }; calls.grimoire.push(box); return box; } }, // реальный renderGrimoire: контейнер есть → рисует HTML
+        recordXpEvent: (n) => calls.xp.push(n),
+        document: { getElementById: (id) => { var box = { innerHTML: '' }; calls.grimoire.push(box); return box; } },
         sfxGoalComplete: () => {}, haptic: () => {} };
     const keys = Object.keys(stubs);
     const fns = new Function(...keys, decls.join('\n') + '\nreturn { comboCountsMet: comboCountsMet, checkCombos: checkCombos, comboApplyEffect: comboApplyEffect, renderGrimoire: renderGrimoire, comboHint: comboHint };')(...keys.map((k) => stubs[k]));
-    return { fns: fns, HERO: H, siege: siege, calls: calls };
+    return { fns: fns, HERO: H, calls: calls };
 }
 
 test('Г2-4: каталог COMBOS — 8 шт, id уникальны, need валиден (пара/тройка/3-разных/any)', () => {
@@ -452,21 +263,20 @@ test('Г2-4: checkCombos — срабатывание → эффект+тост+
     assert.deepEqual(e3.HERO.combosFound, ['fortress'], 'без дублей в гримуаре');
 });
 
-test('Г2-4: эффекты комбо — blades/triumvirate/dawn золото, axis гнев, focus щит, vortex dayXp', () => {
+test('Г2-4 (Ф6): эффекты комбо — blades/triumvirate/dawn/axis идут в NDC3.onCombo, focus щит, vortex dayXp', () => {
     const e1 = comboEnv({ counts: { agi: 1, str: 1 } });
     e1.fns.checkCombos(0);
-    assert.ok(e1.calls.gold.indexOf(4) !== -1, 'Танец клинков: +2💰 каждая (×2)');
+    assert.ok(e1.calls.combos.includes('blades'), 'Танец клинков → NDC3.onCombo');
     const e2 = comboEnv({ counts: { str: 3 } });
     e2.fns.checkCombos(0);
-    assert.ok(e2.calls.gold.indexOf(20) !== -1, 'Триумвират: +20💰');
-    const e3 = comboEnv({ counts: { end: 2 }, });
-    e3.siege.wkSkips = 2;
+    assert.ok(e2.calls.combos.includes('triumvirate'), 'Триумвират → NDC3.onCombo');
+    const e3 = comboEnv({ counts: { end: 2 } });
     e3.fns.checkCombos(0);
-    assert.equal(e3.siege.wkSkips, 1, 'Ось покоя: −1 гнев');
+    assert.ok(e3.calls.combos.includes('axis'), 'Ось покоя → NDC3.onCombo');
     const e4 = comboEnv({ counts: { wil: 1, end: 1 }, shields: 5 });
     e4.fns.checkCombos(0);
     assert.equal(e4.HERO.streakShields, 6, 'Фокус: +1 щит');
-    assert.ok(e4.calls.gold.indexOf(5) !== -1, 'Страж рассвета: +5💰');
+    assert.ok(e4.calls.combos.includes('dawn'), 'Страж рассвета → NDC3.onCombo');
     const e5 = comboEnv({ counts: { agi: 2 } });
     e5.fns.checkCombos(0);
     assert.equal(e5.HERO.comboDayXp, 1.1, 'Вихрь: +10% XP дня');
@@ -500,17 +310,14 @@ test('Г2-4: интеграционные пины — completeCard/checkDailyRe
     assert.ok(css.indexOf('.grimoire-box') !== -1 && css.indexOf('.grimoire-cell.found') !== -1, 'CSS гримуара');
 });
 
-// ===================== Г2-5: ВОЗНЕСЕНИЕ =====================
+// ===================== Г2-5: legacy-совместимость ascension (масштаб фаз/цели + whitelist) =====================
 const ascEnv = (N, captured = 10) => new Function('HERO', 'DAILY_GOLD_BASE', 'capturedCount',
-    extractFn('ascEnemyMult') + '\n' + extractFn('bossEscalation') + '\n' + extractFn('dailyGoldGoal') + '\n' + extractFn('ascensionPalClass') +
-    '\nreturn { ascEnemyMult: ascEnemyMult, bossEscalation: bossEscalation, dailyGoldGoal: dailyGoldGoal, ascensionPalClass: ascensionPalClass };'
+    extractFn('bossEscalation') + '\n' + extractFn('dailyGoldGoal') +
+    '\nreturn { bossEscalation: bossEscalation, dailyGoldGoal: dailyGoldGoal };'
 )({ ascension: N }, 50, () => captured);
 
-test('Г2-5: множители — ascEnemyMult ×(1+0.25N), bossEscalation ×1.2^N, dailyGoldGoal ×1.2^N (кап тоже ×1.2^N)', () => {
+test('Г2-5: множители — bossEscalation ×1.2^N, dailyGoldGoal ×1.2^N (кап тоже ×1.2^N)', () => {
     const e0 = ascEnv(0), e1 = ascEnv(1), e2 = ascEnv(2, 20);
-    assert.equal(e0.ascEnemyMult(), 1, 'N=0 → ×1');
-    assert.ok(Math.abs(e1.ascEnemyMult() - 1.25) < 1e-9, 'N=1 → ×1.25');
-    assert.ok(Math.abs(e2.ascEnemyMult() - 1.5) < 1e-9, 'N=2 → ×1.5');
     assert.ok(Math.abs(e0.bossEscalation(11) - 1.5) < 1e-9, 'N=0: XI ×1.5');
     assert.ok(Math.abs(e1.bossEscalation(11) - 1.8) < 1e-9, 'N=1: XI ×1.8');
     assert.equal(e1.dailyGoldGoal(), 180, 'цель (50+10×10)=150 ×1.2 = 180');
@@ -518,43 +325,15 @@ test('Г2-5: множители — ascEnemyMult ×(1+0.25N), bossEscalation ×1
 });
 
 test('Г2-5: артефакты ×0.5 (bossArtifactMult Half-режим)', () => {
-    const xpNum = SD.BOSS_ARTIFACTS.filter(function(a) { return a.kind === 'xp'; })[0].num;
-    const mk = (N, nums) => bossEnv({ hero: { bosses: { defeated: nums, activeNum: null, phase: 0, attemptDay: null, closedDay: null }, ascension: N }, capturedN: 4 });
+    const xpNum = BD.BOSS_ARTIFACTS.filter(function(a) { return a.kind === 'xp'; })[0].num;
+    const mk = (N, nums) => bossEnv({ hero: { bosses: { defeated: nums, activeNum: null, phase: 0, attemptDay: null, closedDay: null }, ascension: N } });
     assert.ok(Math.abs(mk(0, [1]).fns.bossArtifactMult('tax', 1) - 1.05) < 1e-9, 'до вознесения +5%');
     assert.ok(Math.abs(mk(1, [1]).fns.bossArtifactMult('tax', 1) - 1.025) < 1e-9, 'после ×0.5: +2.5%');
     assert.ok(Math.abs(mk(1, [xpNum]).fns.bossArtifactMult('xp') - 1.05) < 1e-9, 'xp +10% → +5%');
 });
 
-test('Г2-5: палитра asc-N по N%3 (пепел/кровь/звёзды)', () => {
-    const e = ascEnv(0);
-    assert.equal(e.ascensionPalClass(0), '');
-    assert.equal(e.ascensionPalClass(1), 'asc-1');
-    assert.equal(e.ascensionPalClass(2), 'asc-2');
-    assert.equal(e.ascensionPalClass(3), 'asc-3');
-    assert.equal(e.ascensionPalClass(4), 'asc-1', 'цикл %3');
-    assert.ok(extractFn('applyAscensionPalette').indexOf('classList.add(cls)') !== -1, 'apply на буте');
-});
-
-test('Г2-5: инварианты вознесения — сохранено/сброшено (source-контракты)', () => {
-    const src = extractFn('performAscension');
-    assert.ok(src.indexOf('Math.floor((HERO.gold || 0) * 0.1)') !== -1, 'казна 10%');
-    assert.ok(src.indexOf('HERO.ascension = (HERO.ascension || 0) + 1') !== -1, 'N++');
-    assert.ok(src.indexOf('strongholds = null; ensureStrongholdState()') !== -1, 'твердыни/постройки заново');
-    assert.ok(src.indexOf('retriedThisWeek: false') !== -1, 'siege fresh');
-    assert.ok(src.indexOf('sanitizeSeason({ num: 1') !== -1, 'Сезон 1 нового круга');
-    assert.ok(src.indexOf('HERO.doctrines[keptTier] = keepId') !== -1, 'одна доктрина на выбор');
-    assert.ok(src.indexOf('throne = 0') !== -1, 'трон 5/5 → 0');
-    assert.ok(src.indexOf('tower.floor') === -1, 'башня сохраняется (не упоминается в сбросе)');
-    assert.ok(src.indexOf('combosFound') === -1, 'гримуар сохраняется (не тронут)');
-});
-
-test('Г2-5: интеграции — гейт throne 5/5, кнопка, кейс, ×3 call-site врага, бут-палитра, whitelist', () => {
-    assert.ok(extractFn('requestAscension').indexOf('throne < 5') !== -1, 'гейт трон 5/5');
-    assert.ok(extractUiFn('renderStrongholdPanel').indexOf('data-action="ascend"') !== -1, 'кнопка «✨ Вознестись» в трон-панели (P20: ui-модуль)');
-    assert.ok(app.indexOf("case 'ascend': requestAscension();") !== -1 && app.indexOf("case 'asc-doctrine': pickAscensionDoctrine(el.dataset.id);") !== -1, 'кейсы диспетчера');
-    assert.equal((app.match(/\* ascEnemyMult\(\)/g) || []).length, 3, '3 call-site SM.siegePower ×множитель');
+test('Г2-5: whitelist ascension в sanitizeHero сохраняет legacy-счётчик', () => {
     assert.ok(app.indexOf('Math.pow(1.2, HERO.ascension || 0)') !== -1, '×1.2^N в bossEscalation/dailyGoldGoal');
-    assert.ok(app.indexOf('applyAscensionPalette(); // Г2-5') !== -1, 'палитра на буте после loadGameState');
     const sg = fs.readFileSync(path.join(root, 'js', 'state-guards.js'), 'utf8');
     assert.ok(sg.indexOf('ascension: Math.max(0, Math.round(clampNumber') !== -1, 'whitelist в sanitizeHero');
     const out = SG.sanitizeHero({ ascension: 7 });

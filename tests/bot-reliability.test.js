@@ -122,13 +122,13 @@ test('Ф6: /beta3 on включает воскресную строку про �
     const SUNDAY = Date.UTC(2026, 9, 4, 18, 31, 0); // воскресенье 21:31 МСК
     await bot.schedulerTick(SUNDAY);
     const a = sent.find((x) => x.id === 'A'), b = sent.find((x) => x.id === 'B');
-    assert.ok(a && a.text.includes('Кампания 3.0'), 'у подписанного на бету — строка');
-    assert.ok(b && !b.text.includes('Кампания 3.0'), 'у остальных строки нет');
+    assert.ok(a && a.text.includes('Тени пороков'), 'у подписанного — строка-подсказка');
+    assert.ok(b && !b.text.includes('Тени пороков'), 'у остальных строки нет');
     // не воскресенье — строки нет и у беты
     write({ A: { mode: 'daily', hour: 21, minute: 30, lastFire: '', c3: true } });
     sent.length = 0;
     await bot.schedulerTick(NOW);
-    assert.ok(!sent[0].text.includes('Кампания 3.0'));
+    assert.ok(!sent[0].text.includes('Тени пороков'));
     await bot.handleMessage({ chat: { id: 'A' }, text: '/beta3 off' });
     assert.equal('c3' in read().A, false);
 });

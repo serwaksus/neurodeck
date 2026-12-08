@@ -158,8 +158,9 @@ function mskParts(ts) {
   return { key: `${g('year')}-${g('month')}-${g('day')}`, hour: g('hour'), minute: g('minute'), dow: wd };
 }
 
-const REMINDER_TEXT = '🏰 NeuroDeck\nТвои твердыни накопили налоги за день. Заходи забрать золото и закрыть день с достоинством.\nТвой фронт ждёт, Владыка.';
-const SIEGE_TEXT = '🛡 NeuroDeck: воскресная осада!\nНейтралы идут на твердыни. Проверь гарнизон и стойку недели — фронт держит тот, кто в строю.';
+// Геймплей 3.5 Э1: игра одна — «Королевство» (твердыни 2.0 ушли в «Летопись»), тексты напоминаний — про ходы героев и ход пороков в понедельник.
+const REMINDER_TEXT = '🗺 NeuroDeck\nГерои Королевства ждут ходов: каждое отмеченное дело даёт ход герою своей сферы. Заходи закрыть день с достоинством.\nКарта ждёт, Владыка.';
+const SIEGE_TEXT = '🌑 NeuroDeck: завтра ходят пороки!\nВ понедельник фракции пороков делают ход по карте Королевства. Закрой дела недели и проверь армии героев — фронт держит тот, кто в строю.';
 
 function webAppButton() {
   return { text: '⚔ Открыть NeuroDeck', web_app: { url: WEBAPP_URL } };
@@ -177,7 +178,7 @@ async function sendReminder(chatId, mode, c3Sunday) {
   await api('sendMessage', {
     chat_id: chatId,
     text: (siege ? SIEGE_TEXT : REMINDER_TEXT) + (c3Sunday ? C3_TEXT : ''),
-    reply_markup: keyboard(siege ? { label: '🏰 К твердыням', startapp: 'strongholds' } : null)
+    reply_markup: keyboard(siege ? { label: '🗺 В Королевство', startapp: 'strongholds' } : null)
   });
 }
 
@@ -234,14 +235,14 @@ async function schedulerTick(now = Date.now()) {
   } finally { tickRunning = false; }
 }
 
-const C3_TEXT = '\n\n🗺 Кампания 3.0: в понедельник фракции пороков делают ход. Тени растут от срывов — отметь дела сфер или честно пропусти (✕); лазарет и обет перемирия — в панели «Твердыни».';
+const C3_TEXT = '\n\n🕯 Тени пороков растут от срывов: отметь дела сфер или честно пропусти (✕) — удар в понедельник будет слабее. Лазарет и обет перемирия — на вкладке «Королевство».';
 const HELP_TEXT = [
-  '🏰 NeuroDeck — напоминания.',
+  '🗺 NeuroDeck — напоминания.',
   '/start — напоминание каждый день в 21:30 МСК',
-  '/start daily | sunday | off — режим: каждый день / только воскресные осады / выключить',
+  '/start daily | sunday | off — режим: каждый день / только по воскресеньям, перед ходом пороков / выключить',
   '/start ЧЧ:ММ — время напоминания в МСК, например /start 20:00',
   '/stop — выключить, /status — текущие настройки, /help — это меню',
-  '/beta3 on | off — воскресная строка про ход фракций кампании 3.0 (бета)'
+  '/beta3 on | off — воскресная строка-подсказка про тени пороков'
 ].join('\n');
 
 async function handleMessage(msg) {
@@ -259,7 +260,7 @@ async function handleMessage(msg) {
       saveChats(db);
       const says = {
         daily: '🔔 Напоминание каждый день в ' + hhmm(cur) + ' МСК включено.',
-        sunday: '🛡 Буду писать только по воскресеньям — к осаде, в ' + hhmm(cur) + ' МСК.',
+        sunday: '🌑 Буду писать только по воскресеньям — перед ходом пороков, в ' + hhmm(cur) + ' МСК.',
         off: '🔕 Напоминания выключены. /start — включить обратно.'
       };
       await api('sendMessage', { chat_id: chatId, text: says[arg], reply_markup: kb });
@@ -271,7 +272,7 @@ async function handleMessage(msg) {
       cur.lastFire = '';
       db[chatId] = cur;
       saveChats(db);
-      await api('sendMessage', { chat_id: chatId, text: '⏰ Время напоминания: ' + hhmm(cur) + ' МСК (режим: ' + (cur.mode === 'sunday' ? 'воскресные осады' : 'каждый день') + ').', reply_markup: kb });
+      await api('sendMessage', { chat_id: chatId, text: '⏰ Время напоминания: ' + hhmm(cur) + ' МСК (режим: ' + (cur.mode === 'sunday' ? 'по воскресеньям' : 'каждый день') + ').', reply_markup: kb });
     } else {
       cur.mode = 'daily';
       cur.lastFire = '';
@@ -289,7 +290,7 @@ async function handleMessage(msg) {
   } else if (text === '/status') {
     const db = loadChats();
     const cur = normEntry(db[chatId]);
-    const state = cur.mode === 'off' ? '🔕 ВЫКЛ' : '🔔 ВКЛ (' + (cur.mode === 'sunday' ? 'воскресные осады' : 'каждый день') + ', ' + hhmm(cur) + ' МСК)';
+    const state = cur.mode === 'off' ? '🔕 ВЫКЛ' : '🔔 ВКЛ (' + (cur.mode === 'sunday' ? 'по воскресеньям' : 'каждый день') + ', ' + hhmm(cur) + ' МСК)';
     await api('sendMessage', { chat_id: chatId, text: 'Напоминания: ' + state + '. /help — все команды.', reply_markup: kb });
   } else if (text === '/beta3 on' || text === '/beta3 off' || text === '/beta3') {
     const db = loadChats();
@@ -297,7 +298,7 @@ async function handleMessage(msg) {
     if (text === '/beta3 on') cur.c3 = true; else if (text === '/beta3 off') delete cur.c3;
     db[chatId] = cur;
     saveChats(db);
-    await api('sendMessage', { chat_id: chatId, text: 'Кампания 3.0 (бета): строка про ход фракций ' + (cur.c3 ? 'включена' : 'выключена') + '. /beta3 on | off.', reply_markup: kb });
+    await api('sendMessage', { chat_id: chatId, text: 'Воскресная строка про тени пороков ' + (cur.c3 ? 'включена' : 'выключена') + '. /beta3 on | off.', reply_markup: kb });
   } else if (text === '/help') {
     await api('sendMessage', { chat_id: chatId, text: HELP_TEXT, reply_markup: kb });
   }

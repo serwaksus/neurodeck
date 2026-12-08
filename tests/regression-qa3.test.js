@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
 
 const F = require('./fixtures/saves-factory.cjs');
 
-globalThis.StrongholdData = require('../js/stronghold-data.js');
+globalThis.StrongholdData = null;
 globalThis.STATE_GUARDS = require('../js/state-guards.js');
 globalThis.window = globalThis;
 globalThis.HERO = { name: 'Странник', level: 3, xp: 40, xpToNext: 200, totalXp: 340, gold: 100 };

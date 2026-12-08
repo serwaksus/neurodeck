@@ -91,7 +91,7 @@ test('schedulerTick: в окне 21:31 шлёт только подписанн�
     await bot.schedulerTick(Date.UTC(2026, 8, 17, 18, 31, 0));
     const sent = calls.filter(c => c.method === 'sendMessage');
     assert.deepEqual(sent.map(c => c.body.chat_id), ['111', '333']);
-    assert.ok(sent[0].body.text.includes('твердыни'), 'текст напоминания');
+    assert.ok(sent[0].body.text.includes('Королевства'), 'текст напоминания (3.5 Э1: «Королевство» вместо твердынь)');
     assert.ok(sent[0].body.reply_markup.inline_keyboard[0][0].web_app.url, 'кнопка WebApp');
     assert.equal(readChats()['222'], false, 'отписка не мутируется');
 });

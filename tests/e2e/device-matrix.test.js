@@ -34,6 +34,7 @@ const SW_NEXT_SUFFIX = '-update-probe';
 // прохождения прод-ветки регистрации включаем её override-ом.
 const ENABLE_SW = () => {
   Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: true });
+  try { localStorage.setItem('neurodeck_onboarding_done', '1'); localStorage.setItem('neurodeck_starter_done', '1'); } catch (e) {}
 };
 
 const BOOT_GATE_MS = 8000; // CI-гейт (целевой порог матрицы 3.5 c — см. док)
@@ -137,8 +138,11 @@ test.describe('service worker (S1/S12)', () => {
     await page.waitForSelector('.app-wrap', { timeout: BOOT_GATE_MS });
     const offlineMs = Date.now() - t0;
     console.log(`[device-matrix] S1 офлайн cold-boot → .app-wrap: ${offlineMs} ms (SW network-first → cache fallback)`);
-    // никаких сетевых ошибок не должно упасть в рендер: приложение живо и рисует
+    // никаких сетевых ошибок не должно упасть в рендер: приложение и режим по умолчанию («Королевство») живы офлайн
     await expect(page.locator('#particles')).toBeVisible();
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: BOOT_GATE_MS });
+    await page.click('.bnav-btn[data-view="strongholds"]');
+    await expect(page.locator('#c3Root .c3')).toBeVisible();
     await contextOffline(page, false);
   });
 
@@ -175,11 +179,52 @@ test.describe('service worker (S1/S12)', () => {
       navigator.serviceWorker.controller && navigator.serviceWorker.controller.scriptURL);
     expect(controllerUrl, 'после activate+claim страницей обязан управлять новый SW').toContain('sw-update-probe.js');
 
-    // Обновлённый shell целен: офлайн-бут работает и после обновления (нет смеси поколений)
+    // Обновлённый shell целен: офлайн-бут и «Королевство» работают и после обновления (нет смеси поколений)
     await contextOffline(page, true);
     await page.reload({ waitUntil: 'commit' });
     await page.waitForSelector('.app-wrap', { timeout: BOOT_GATE_MS });
-    console.log('[device-matrix] S12 офлайн-бут после обновления: интерактивен');
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: BOOT_GATE_MS });
+    console.log('[device-matrix] S12 офлайн-бут после обновления: интерактивен (включая Королевство)');
+    await contextOffline(page, false);
+  });
+
+  test('S12b (аудит 2026-12-07 P1): сбой загрузки app.js не активирует новый SW и сохраняет рабочий старый кэш', async ({ page }) => {
+    await page.goto('/');
+    const firstGen = await waitForShellCache(page);
+    expect(firstGen.length).toBe(1);
+    const currentVersion = firstGen[0];
+
+    const swSource = await fs.promises.readFile(path.join(REPO_ROOT, 'sw.js'), 'utf8');
+    const nextVersion = currentVersion + SW_NEXT_SUFFIX;
+    const brokenSource = swSource
+      .split(`'${currentVersion}'`).join(`'${nextVersion}'`)
+      .replace(/'js\/app\.js\?v=\d+'/, "'js/app-missing-404.js'");
+    expect(brokenSource).not.toBe(swSource);
+    const probePath = path.join(REPO_ROOT, 'sw-update-probe.js');
+    await fs.promises.writeFile(probePath, brokenSource);
+
+    // Регистрируем битый SW (несуществующий app.js → 404 при precache) — install обязан упасть,
+    // рабочий старый кэш не удаляется, а офлайн-перезагрузка остаётся живой
+    const regState = await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.register('sw-update-probe.js');
+      const w = reg.installing || reg.waiting || reg.active;
+      if (!w) return 'none';
+      if (w.state === 'redundant' || w.state === 'activated') return w.state;
+      return new Promise((resolve) => {
+        w.addEventListener('statechange', () => {
+          if (w.state === 'redundant' || w.state === 'activated') resolve(w.state);
+        });
+        setTimeout(() => resolve(w.state), 10000);
+      });
+    });
+    expect(regState, 'SW с нескачавшимся app.js обязан откатиться в redundant').toBe('redundant');
+    const gensAfter = await page.evaluate(() => caches.keys());
+    expect(gensAfter, 'старый рабочий кэш цел, битый новый удалён').toEqual([currentVersion]);
+
+    await contextOffline(page, true);
+    await page.reload({ waitUntil: 'commit' });
+    await page.waitForSelector('.app-wrap', { timeout: BOOT_GATE_MS });
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: BOOT_GATE_MS });
     await contextOffline(page, false);
   });
 

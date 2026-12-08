@@ -139,7 +139,7 @@ test('index.html loads perf-compat right after perf.js, both before state-guards
 
 test('index.html cache-bust is uniform across all JS files (single version, no literal)', () => {
     var versions = {};
-    ['js/state-guards.js', 'js/perf.js', 'js/storage.js', 'js/stronghold-model.js', 'js/app.js']
+    ['js/state-guards.js', 'js/perf.js', 'js/storage.js', 'js/bosses-data.js', 'js/app.js']
         .forEach(function(rel) {
             var re = new RegExp(rel.replace(/\./g, '\\.') + '\\?v=(\\d+)');
             var m = html.match(re);
@@ -278,8 +278,8 @@ test('perf.js file size is reasonable (<300 lines)', () => {
 // его загрузки. Бюджет — регрессионный гейт: превысил — режь/выноси, а не поднимай порог
 // молча (репин бюджета = осознанный коммит с комментарием, как у parity-эталонов).
 
-// Бюджет прекэша 945 КБ (осознанный репин аудита 2026-10-03: +<1 КБ санитайзера c3 в state-guards.js и хук ранг-апа в app.js; запас был <1 КБ). Модули кампании 3.0 (≈ 75 КБ) в прекэш НЕ входят: грузятся лениво лоадером js/campaign3/c3-loader.js только при бете (nd_c3).
-const P22_BUDGET_KB = { appJs: 520, styleCss: 200, precacheJsCss: 945 };
+// Бюджет прекэша 1050 КБ / app.js 320 КБ / модули Королевства 340 КБ (2026-12-08: Ф5–Ф12 — психология возврата, комбо/тотемы/цели, Пакты Карт 2–4, Понедельничный ритуал, Клятва/квесты, FTUE, Роза 4 сфер, черты оплотов; всё равно на ~270 КБ меньше до-Ф4 1303 КБ). Картинки assets/art/*.webp в прекэш не входят и грузятся лениво.
+const P22_BUDGET_KB = { appJs: 320, styleCss: 200, precacheJsCss: 1050, c3JsCss: 340 };
 
 function precacheLocalEntries() {
     const sw = read('sw.js');
@@ -310,6 +310,10 @@ test('P22 perf budget: суммарный JS+CSS из SW-прекэша в пр�
     });
     assert.ok(total <= P22_BUDGET_KB.precacheJsCss * 1024,
         'precache JS+CSS ' + Math.round(total / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.precacheJsCss + 'KB (' + perFile.join(', ') + ')');
+    const c3Entries = ['css/campaign3.css', 'js/campaign3/c3-loader.js', 'js/campaign3/c3-data.js', 'js/campaign3/c3-model.js', 'js/campaign3/c3-runtime.js', 'js/ui/campaign3.js'];
+    c3Entries.forEach((rel) => assert.ok(precacheLocalEntries().includes(rel), 'модуль «Королевства» обязан входить в SW-прекэш для офлайн-старта: ' + rel));
+    const c3Bytes = c3Entries.reduce((sum, rel) => sum + fs.statSync(path.join(root, rel)).size, 0);
+    assert.ok(c3Bytes <= P22_BUDGET_KB.c3JsCss * 1024, 'модули Королевства ' + Math.round(c3Bytes / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.c3JsCss + 'KB');
 });
 
 test('P22 perf budget: версии в SW-прекэше едины и совпадают с index.html', () => {

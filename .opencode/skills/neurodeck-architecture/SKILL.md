@@ -1,83 +1,33 @@
 ---
 name: neurodeck-architecture
-description: Master architecture guide for NeuroDeck. Use when editing ANY file, discussing any game system, or needing function locations. Updated to v39 with PixiJS combat renderer, AI sprites, combo, prestige, evolution. ALWAYS grep for line numbers.
+description: Master architecture guide for NeuroDeck (Gameplay 3.5 — Kingdom / Campaign 3.0). Use when editing ANY file, discussing any game system, or needing module boundaries. ALWAYS grep for line numbers.
 ---
 
-# NeuroDeck Architecture & Function Index
+# NeuroDeck Architecture & Module Map
 
-> **LAST UPDATED:** v39 (commit d5c63b2)
-> **ALWAYS grep for line number** — they shift after every edit
+> **LAST UPDATED:** v162 (2026-12-06, Геймплей 3.5 — Э1 «Королевство» + Э2 «Планы пороков»)
+> **ALWAYS grep for line numbers** — they shift after every edit. PixiJS (`combat-pixi.js`) was removed in Sept 2026.
 
-## Files
-```
-index.html      ~460 lines — HTML, modals, views, data-actions
-css/style.css   ~815 lines — styles, animations, room themes
-js/app.js       ~3380 lines — game logic (cards, stats, goals, boss state, storage)
-js/combat-pixi.js ~430 lines — PixiJS combat renderer (IIFE, window.* API)
-```
+## Active Shipped Files (load order in `index.html`)
+1. `css/style.css`, `css/hero-figure.css`, `fonts/fonts.css` (+ lazy `css/campaign3.css` loaded by `c3-loader.js`, all precached in `sw.js`)
+2. `js/perf.js` → `js/perf-compat.js` — eco/reduced-motion modes (`NeuroDeckPerf`)
+3. `js/event-bus.js`, `js/audio.js`, `js/telemetry.js`
+4. `js/stronghold-data.js`, `js/state-guards.js` (v14 + `sanitizeC3` v7), `js/storage.js`, `js/stronghold-model.js` (used by `c3-model.js` for `assaultOutcome`), `js/state/store.js`, `js/remote-config.js`
+5. `js/campaign3/c3-loader.js` — sets `nd-kingdom` class & early texts, loads lazy Kingdom bundle in order:
+   - `js/campaign3/c3-data.js` — map graph (33 nodes), units, dwellings, halls, factions, constants (`DEED_GOLD_CAP_DAY = 10`, `PLAN_FX_*`)
+   - `js/campaign3/c3-model.js` — pure deterministic model (`mulberry32`, no DOM/Date/Math.random; `C4` AP-only-from-deeds; E2 `choosePlan`/`planForecasts`/`planCounter`/`fortifyNode`)
+   - `js/campaign3/c3-runtime.js` — `NDC3` bridge (`boot`, hooks, `dayEnd`/`weekEnd`, `nd_c3_backup_v6`, `nd_c3_lastwk`)
+   - `js/ui/campaign3.js` — Kingdom UI, threat bar, faction cards, chronicle sheet, toast/digest hooks
+6. `js/ui/strongholds.js` — frozen 2.0 UI (only runs in legacy `nd_c3=0` / `?c3=0` mode)
+7. `js/app.js` — habits/cards, tasks, goals, stats, inventory, bosses (`HERO.bosses`), daily quests, weekly digest, `ndGold` / `ndGoldNow` / `ndDeedGoldLeft` / `ndGoldCredit`
 
-## THREE SCRIPT FILES (load order)
-1. `pixi.js@7` + `pixi-filters@5` via CDN
-2. `js/combat-pixi.js` — IIFE, exposes window.* combat API
-3. `js/app.js` — game logic, calls combat API
+## Art Assets (lazy, not in SW precache)
+- `assets/art/<id>.webp` + `assets/art/manifest.json` (112 WebP, generated from `art-inbox/` via `node tools/art/import-art.cjs`)
+- `sw.js` serves `config/*.json` and `assets/art/manifest.json` network-first; `assets/` is included in GitHub Pages deploy whitelist (`.github/workflows/ci.yml`, test `M7`).
 
-## Image Assets (AI-generated via Pollinations.ai)
-- `dd-bg-final.jpg` (74KB) — dungeon background
-- `dd-hero-cutout.png` (441KB) — hero sprite, black bg removed, 60% transparent
-- `dd-snake-cutout.png` (506KB) — boss sprite, black bg removed, 60% transparent
-- OLD: hero-cutout.png, snake-cutout.png, bg-optimized.jpg — UNUSED, can delete
+## Key Contracts & Gates
+- **Default mode = Kingdom (`nd_c3 !== '0'`)**: Strongholds 2.0 ticks/siege/events are frozen; `nd_c3=0` / `?c3=0` keeps 2.0 alive for legacy tests (`tests/e2e/legacy-mode.cjs`).
+- **Cache bump**: after ANY change to shipped JS/CSS run `node tools/bump-pin.cjs`.
+- **Budgets (`tests/perf.test.js`)**: `js/app.js ≤ 520 KB`, `css/style.css ≤ 200 KB`, SW precache JS+CSS `≤ 1200 KB` (includes `c3-*` for offline cold-boot), `c3` modules `≤ 220 KB`.
+- **Verification**: `npm run check:js && npm run check:ui && npm test && npm run test:sim:c3 && npm run test:sim:economy` + `npm run test:e2e`.
 
-## Combat Renderer (combat-pixi.js)
-- **PixiJS v7** — Application, Sprite, Graphics, Text, ColorMatrixFilter
-- Sprites: ColorMatrixFilter (brightness 0.35, saturate 0.3, contrast 1.3)
-- Lighting: Graphics with ADD blend (torch glow, hero light, boss aura)
-- Animations: custom tween system (windup → lunge → impact → return)
-- Effects: particles, slash arc, HP bars, damage numbers, fog, embers
-- Render ONLY when #view-boss active (visibility check)
-- **STATUS: user reports "still bad" — needs visual debugging**
-
-### Combat API (window.*)
-```
-startHeroAttack(dmg, isCrit)  — 3-phase tween animation
-startBossAttack(dmg)          — mirror animation
-updateHP(hp, maxHp, bHp, bMaxHp, name, stage, type)
-setBossDefeated(true/false)
-setBossType('normal'|'social'|'chimera')
-```
-
-## Systems Overview (app.js)
-- Cards: forge → complete (+AP, +stat, +combo) → rank-up (evolution) → SSS (prestige)
-- Boss: weekly phases (Mon-Thu accumulate / Fri-Sun battle), rage ×(8+stage×4)
-- Stats: Morrowind (use-based, threshold 5+floor(val×1.5))
-- Goals: text steps, toggle with ±XP (anti-farm)
-- Blood oath: weekly event (5 days or destroy)
-- Storage: 4 layers (localStorage×3 + IndexedDB + CloudStorage)
-- Analytics: card heatmap, insights, weekly report
-- UX: return screen, dashboard, combo bonus
-- Artifacts: reqRank-based (C=none, B=2×BBB+, A=2×AAA+, S=2×SSS+)
-- Streak bonus: 1.0 + min(1.0, streak×0.05), cap ×2.0
-
-## FUNCTION INDEX (grep for line numbers)
-Cards: completeCard, failCard, deleteCard, forgeCard, renderCards
-Stats: checkAttributePoolGrowth, getStatThreshold, calcMaxHp, onLevelUp
-Boss: getBattlePhase, getCurrentBoss, changeBossHp, triggerBossExecution, attackBoss, endBossTurn
-Boss integration: initCombatCanvas (stub), updateCombatHpBars (→window.updateHP)
-Goals: createGoal, renderGoals, toggleGoalStep, completeGoal
-Inventory: equipItem, getArtifactReqRank, countCardsAtRankOrHigher
-Blood Oath: checkBloodOath, assignBloodOath, failBloodOath, completeBloodOath
-Daily: checkDailyReset, checkGoalDeadlines
-Combo/Evolution/Prestige: getComboMultiplier, showEvolutionChoices, prestigeCard
-Analytics: renderCardHeatmap, renderInsights, showWeeklyReport
-UX: showReturnScreen, renderDashboard
-Storage: saveGameState, loadGameState, applySyncData, deepRecovery
-
-## CROSS-MODULE CONTRACTS
-| Change... | Must check... |
-|-----------|--------------|
-| attackBoss | calls window.startHeroAttack (NOT old triggerHeroAttack) |
-| endBossTurn | calls window.startBossAttack |
-| changeBossHp | calls updateCombatHpBars → window.updateHP |
-| triggerBossExecution | calls window.setBossDefeated(true) |
-| Boss respawn | calls window.setBossDefeated(false) + setBossType |
-| combat-pixi.js changes | node -c js/combat-pixi.js separately |
-| Cache bump | THREE ?v=N refs in index.html (css + combat-pixi.js + app.js) |

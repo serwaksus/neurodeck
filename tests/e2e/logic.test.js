@@ -140,45 +140,38 @@ test('perf UI: perfLowBtn click drives full chain (setMode, bridge, legacy liste
   expect(r.fired).toEqual([[true, 'low']]);
 });
 
-test('strongholds: assault model — win captures with bounded attrition, overpower retreats 10-30%', async ({ page }) => {
+test('kingdom: assault model — win captures with bounded attrition, overpower retreats 10-30%', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('neurodeck_onboarding_done', '1'); });
   await page.goto('/');
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => window.NeuroDeckC3Model && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
   const res = await page.evaluate(() => {
-    ensureStrongholdState();
+    const M = window.NeuroDeckC3Model;
     const rnd = function() { return 0.5; };
-    const win = SM.assaultOutcome(500, 15, { agi: 0, banner: false, rand: rnd });
-    const winAgi = SM.assaultOutcome(500, 15, { agi: 30, banner: false, rand: rnd });
-    const lose = SM.assaultOutcome(10, 500, { agi: 0, banner: false, rand: rnd });
-    const tax = strongholdTaxPerDay();
-    return { winWin: win.win, winAttr: win.attritionPct, agiAttr: winAgi.attritionPct, loseWin: lose.win, tax };
+    const win = M.assaultOutcome(500, 15, { agi: 0, banner: false, rand: rnd });
+    const winAgi = M.assaultOutcome(500, 15, { agi: 30, banner: false, rand: rnd });
+    const lose = M.assaultOutcome(10, 500, { agi: 0, banner: false, rand: rnd });
+    const inc = M.townIncome(NDC3.getState(), 0);
+    return { winWin: win.win, winAttr: win.attritionPct, agiAttr: winAgi.attritionPct, loseWin: lose.win, inc };
   });
   if (res.winWin !== true) throw new Error('500 vs 15 must win');
   if (res.winAttr < 0.08 || res.winAttr > 0.30) throw new Error('attrition out of bounds: ' + res.winAttr);
   if (res.loseWin !== false) throw new Error('10 vs 500 must not win');
-  if (res.tax !== 0) throw new Error('fresh kingdom must pay 0 taxes, got ' + res.tax);
-  const after = await page.evaluate(() => {
-    ensureStrongholdState();
-    strongholds[0].captured = true;
-    const t0 = strongholdTaxPerDay();
-    strongholds[0].captured = false;
-    return t0;
-  });
-  if (after !== 1) throw new Error('sh01 tax must be 1, got ' + after);
+  if (res.inc !== 8) throw new Error('base town income must be 8, got ' + res.inc);
   if (res.agiAttr > res.winAttr) throw new Error('agi must not increase attrition: ' + res.agiAttr + ' > ' + res.winAttr);
 });
 
 test('tasks: complete -> chest choice adds gold or xp; ghosts expire after ghostDays', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('neurodeck_onboarding_done', '1'); });
   await page.goto('/');
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
   const res = await page.evaluate(() => {
     TASKS.length = 0;
     TASKS.push({ id: 9001, name: 'test', tier: 'normal', deadline: Date.now() - 86400000, status: 'active', createdAt: Date.now(), doneAt: null, ghostSince: null });
-    const g0 = HERO.gold;
+    NDC3.getState().res.g = 100;
+    const g0 = ndGoldNow();
     expireGhostTasks(getMSKDayKey(Date.now() - 86400000));
     const ghosted = TASKS[0].status;
-    const g1 = HERO.gold;
+    const g1 = ndGoldNow();
     for (let i = 0; i < 3; i++) { expireGhostTasks(getMSKDayKey(Date.now() + (86400000 * (i + 1)))); }
     const goneAfter3 = TASKS.length === 0;
     return { ghosted, goldPenalty: g0 - g1, goneAfter3 };
@@ -191,13 +184,14 @@ test('tasks: complete -> chest choice adds gold or xp; ghosts expire after ghost
 test('ghosts: nightly penalty capped at 5/night', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('neurodeck_onboarding_done', '1'); });
   await page.goto('/');
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
   const res = await page.evaluate(() => {
     TASKS.length = 0;
     for (let i = 0; i < 7; i++) TASKS.push({ id: 9100 + i, name: 'gh' + i, tier: 'normal', deadline: Date.now() - 86400000, status: 'ghost', createdAt: Date.now() - 86400000, doneAt: null, ghostSince: Date.now() - 86400000 });
-    const g0 = HERO.gold;
+    NDC3.getState().res.g = 100;
+    const g0 = ndGoldNow();
     expireGhostTasks(getMSKDayKey(Date.now() - 86400000));
-    return { cappedNight: HERO.gold - g0 };
+    return { cappedNight: ndGoldNow() - g0 };
   });
   if (res.cappedNight !== -5) throw new Error('7 ghosts must cost capped 5/night, got ' + res.cappedNight);
 });
@@ -205,7 +199,7 @@ test('ghosts: nightly penalty capped at 5/night', async ({ page }) => {
 test('quest board: counters track progress; claim gated until goal met', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('neurodeck_onboarding_done', '1'); });
   await page.goto('/');
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
   const res = await page.evaluate(() => {
     ensureStrongholdState();
     if (!dailyQuests || dailyQuests.day !== getMSKDayKey() || !dailyQuests.quests || !dailyQuests.quests.length) {
@@ -214,16 +208,17 @@ test('quest board: counters track progress; claim gated until goal met', async (
     }
     dailyQuests.quests = [{ id: 'dq_build', icon: '🏗', text: 'Построй что-нибудь', goal: 1, reward: 20, counter: 'build' }];
     dailyQuests.done = {}; dailyQuests.progress = {};
-    const g0 = HERO.gold;
+    NDC3.getState().gd = 0;
+    const g0 = ndGoldNow();
     completeDailyQuest('dq_build', 20);
-    const denied = HERO.gold === g0 && !dailyQuests.done.dq_build;
+    const denied = ndGoldNow() === g0 && !dailyQuests.done.dq_build;
     dqProgress('build');
     const p = (dailyQuests.progress || {}).build;
     completeDailyQuest('dq_build', 20);
-    return { denied: denied, p: p, claimed: !!dailyQuests.done.dq_build, gold: HERO.gold - g0 };
+    return { denied: denied, p: p, claimed: !!dailyQuests.done.dq_build, gold: ndGoldNow() - g0 };
   });
   if (!res.denied) throw new Error('claim must be denied before goal is met');
   if (res.p !== 1) throw new Error('progress counter: ' + JSON.stringify(res));
   if (!res.claimed) throw new Error('claim must succeed after goal is met');
-  if (res.gold !== 20) throw new Error('reward gold: ' + res.gold);
+  if (res.gold !== 10) throw new Error('reward gold capped at DEED_GOLD_CAP_DAY=10: ' + res.gold);
 });

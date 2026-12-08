@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const D = require('../js/campaign3/c3-data.js');
 const M = require('../js/campaign3/c3-model.js');
-const SD = require('../js/stronghold-data.js');
+const turn = (s) => { M.planWeek(s); return M.weekEnd(s); }; // 3.5 Э2: цель хода — план, объявленный в начале недели; сценарий теста = карта на начало недели
+const LEGACY_UNIT_POWER = { t1: 2, t2: 6, t3: 16, t4: 45, t5: 140, t6: 450, t7: 1400 };
 
 const fresh = () => M.newState('2026-10-05');
 const clone = (s) => JSON.parse(JSON.stringify(s));
@@ -12,7 +13,7 @@ const deed = (sphere, rank) => ({ kind: 'habit', sphere: sphere, rank: rank || '
 const BODY = 0, MIND = 1, SPIRIT = 2, TIES = 3;
 
 test('данные: единицы совпадают по силе с UNIT_TIERS; 33 узла, граф связный и симметричный; города и шахты по сферам', () => {
-    D.UNIT_KEYS.forEach((k) => assert.equal(D.UNITS[k].power, SD.UNIT_TIERS[k].power, 'сила ' + k));
+    D.UNIT_KEYS.forEach((k) => assert.equal(D.UNITS[k].power, LEGACY_UNIT_POWER[k], 'сила ' + k));
     assert.equal(D.NODES.length, 33);
     D.NODES.forEach((n, i) => { assert.equal(n.id, i); assert.ok(M.shortestPath(0, i), 'узел ' + i + ' достижим'); });
     D.SPHERES.forEach((sp, k) => {
@@ -146,10 +147,11 @@ test('бой: нельзя бить далёкий или мирный узел,
 
 test('цитадель: победа завершает карту; оборона растёт с тенями ВСЕХ фракций до потолка; Монастырь смягчает рост', () => {
     const s = fresh();
-    assert.equal(M.nodeDefense(s, D.LAIR), 1400);
+    const lair0 = D.NODES[D.LAIR].gar;
+    assert.equal(M.nodeDefense(s, D.LAIR), lair0);
     s.fac.forEach((f) => { f.sh = [10, 10, 10, 10, 10, 10, 10]; });
     assert.equal(M.lairMult(s), D.C.SHADOW_CAP);
-    assert.equal(M.nodeDefense(s, D.LAIR), 3500);
+    assert.equal(M.nodeDefense(s, D.LAIR), Math.round(lair0 * D.C.SHADOW_CAP));
     const w = fresh(); w.fac.forEach((f) => { f.sh = [1, 1, 1, 1, 1, 1, 1]; });
     const m0 = M.lairMult(w); w.towns[SPIRIT].hall = 3;
     assert.ok(M.lairMult(w) < m0, 'зал Духа снижает множитель');
@@ -205,14 +207,16 @@ test('экономика суток: золото от 4 городов, рес�
     assert.equal(s.res.g, g1 + D.C.GOLD_TOWN_DAY * 4 + 2 * D.C.HALL_GOLD);
 });
 
-test('найм: только в городе; t3/t5 требуют жилище; ресурсы сферы города и соседней по кольцу; пул и золото', () => {
+test('найм: только в городе; t2..t7 требуют жилище; ресурсы сферы города, соседней и противоположной; пул и золото', () => {
     const s = fresh(); s.res = { g: 1000, st: 50, kn: 50, wl: 50, in: 50 };
     assert.equal(M.hire(s, BODY, 't1', 5).ok, true);
     assert.equal(s.heroes[BODY].army.t1, D.C.START_ARMY.t1 + 5); assert.equal(s.res.g, 990);
     assert.equal(M.hire(s, BODY, 't1', 99).reason, 'pool');
     assert.equal(M.hire(s, BODY, 't3', 1).reason, 'nodwelling');
+    s.towns[BODY].hall = 2; s.towns[BODY].th = 1; s.towns[BODY].dw.t2 = 1;
     assert.equal(M.buildDwelling(s, BODY, 't3').ok, true);
     assert.equal(M.buildDwelling(s, BODY, 't3').reason, 'built');
+    delete s.towns[BODY].bd; s.towns[BODY].dw.t4 = 1;
     assert.equal(M.buildDwelling(s, BODY, 't5').ok, true);
     s.towns[BODY].pool.t3 = 3; s.towns[BODY].pool.t5 = 2;
     const st0 = s.res.st, kn0 = s.res.kn;
@@ -227,23 +231,26 @@ test('найм: только в городе; t3/t5 требуют жилище;
     assert.equal(M.hire(broke, BODY, 't1', 1).reason, 'gold');
 });
 
-test('жилище t5 требует t3; герой любой сферы может купить в чужом городе, цена — ресурсы города', () => {
+test('жилище требует условия дерева; герой любой сферы может купить в чужом городе, цена — ресурсы города', () => {
     const s = fresh(); s.res = { g: 1000, st: 50, kn: 50, wl: 50, in: 50 };
     assert.equal(M.buildDwelling(s, BODY, 't5').reason, 'prereq');
     s.heroes[BODY].node = D.TOWNS[MIND];
+    s.towns[MIND].dw.t2 = 1;
     assert.equal(M.townAt(s, BODY), MIND);
     const kn0 = s.res.kn;
     assert.equal(M.buildDwelling(s, BODY, 't3').ok, true);
     assert.equal(s.towns[MIND].dw.t3, 1); assert.equal(s.res.kn, kn0 - D.DWELLING.t3.own, 'платит ресурсом сферы ГОРОДА (Знания)');
 });
 
-test('залы: цена растёт, потолок 3 уровня, эффекты (атака, оборона узлов, прирост, найм дешевле)', () => {
+test('залы: цена растёт, потолок 3 уровня, 1 стройка/день на город, эффекты (атака, оборона узлов, прирост, найм дешевле)', () => {
     const s = fresh(); s.res = { g: 0, st: 100, kn: 100, wl: 100, in: 100 };
     const p0 = M.armyPower(s, BODY), d0 = M.nodeDefense(s, 0), hg0 = M.hireGold(s, 't1', 10);
     assert.equal(M.hallCost(s, BODY), 5);
     assert.equal(M.buyHall(s, BODY).ok, true); assert.equal(M.hallCost(s, BODY), 10);
-    M.buyHall(s, BODY); M.buyHall(s, BODY);
-    assert.equal(M.buyHall(s, BODY).reason, 'max');
+    assert.equal(M.buyHall(s, BODY).reason, 'day', 'вторая стройка в тот же день отклоняется');
+    delete s.towns[BODY].bd; assert.equal(M.buyHall(s, BODY).ok, true);
+    delete s.towns[BODY].bd; assert.equal(M.buyHall(s, BODY).ok, true);
+    delete s.towns[BODY].bd; assert.equal(M.buyHall(s, BODY).reason, 'max');
     assert.ok(M.armyPower(s, BODY) > p0);
     s.heroes[SPIRIT].node = D.TOWNS[SPIRIT]; M.buyHall(s, SPIRIT);
     assert.equal(M.nodeDefense(s, 0), d0 + D.C.HALL_DEF);
@@ -326,7 +333,7 @@ test('фракция без теней не ходит и отступает; с
 test('приоритеты фракции: город игрока → узел игрока (в её регионе раньше) → нейтрал', () => {
     const s = fresh(); shadowsOf(s, FAC_SLOTH, 2); own(s, [5], M.facCode(FAC_SLOTH)); // Лень стоит на топи
     own(s, [3, 6]); s.gar[3] = 0; // узлы игрока 3 (соседний с топью) и 6 (тайник, сосед топи)
-    const ev = M.weekEnd(s).events;
+    const ev = turn(s).events;
     assert.equal(ev[0].kind, 'take');
     assert.ok([3, 6].includes(ev[0].node), 'берёт узел игрока, а не нейтральный оплот/цитадель');
     assert.equal(s.own.charAt(ev[0].node), M.facCode(FAC_SLOTH));
@@ -335,10 +342,10 @@ test('приоритеты фракции: город игрока → узел 
 test('натиск отбивается обороной (зал Духа) и узел с героем не трогают', () => {
     const s = fresh(); own(s, [5], M.facCode(FAC_SLOTH)); own(s, [3]); shadowsOf(s, FAC_SLOTH, 0.5); // 3.5 тени: сила ≈ 91
     s.towns[SPIRIT].hall = 3;
-    const w = M.weekEnd(s).events;
+    const w = turn(s).events;
     assert.equal(w[0].kind, 'repelled'); assert.equal(s.own.charAt(3), '1');
     const g = fresh(); own(g, [5], M.facCode(FAC_SLOTH)); own(g, [3]); shadowsOf(g, FAC_SLOTH, 1); g.heroes[BODY].node = 3;
-    const e2 = M.weekEnd(g).events;
+    const e2 = turn(g).events;
     assert.notEqual(e2[0].node, 3, 'герой защищает свой узел');
 });
 
@@ -347,9 +354,9 @@ test('город: осада два недельных хода, затем па
     own(s, [1], M.facCode(FAC_SLOTH)); own(s, [2, 3, 4, 5, 6], M.facCode(FAC_SLOTH)); // Лень стоит у города Тела (узлы вокруг заняты)
     s.heroes[BODY].node = 6; // герой ушёл из города (стоящий в городе герой не даёт его осадить)
     s.gar[1] = 40;
-    const e1 = M.weekEnd(s).events;
+    const e1 = turn(s).events;
     assert.equal(e1[0].kind, 'siege'); assert.equal(s.sg[BODY], 1); assert.equal(s.own.charAt(0), '1');
-    const e2 = M.weekEnd(s).events;
+    const e2 = turn(s).events;
     assert.equal(e2[0].kind, 'fall'); assert.equal(s.own.charAt(0), M.facCode(FAC_SLOTH)); assert.equal(s.gar[0], D.C.FAC_TOWN_GAR);
     assert.equal(M.townsOwned(s), 3);
     // потерянный город: нет найма, нет эффекта зала, нет дохода
@@ -383,7 +390,7 @@ test('резиновая лента: у игрока < 30% карты — сил
 test('Рассеянность наводит туман вокруг взятого узла', () => {
     const s = fresh(); shadowsOf(s, FAC_DISTRACT, 1); own(s, [13], M.facCode(FAC_DISTRACT));
     s.seen = '1'.repeat(33);
-    M.weekEnd(s);
+    turn(s);
     assert.ok(s.seen.includes('0'), 'часть карты скрылась из виду');
     assert.equal(s.seen.charAt(0), '1', 'город игрока остаётся видимым');
 });
@@ -403,12 +410,12 @@ test('перемирие: соблюдён обет — фракция проп�
     const kept = fresh(); own(kept, [5], M.facCode(FAC_SLOTH));
     assert.equal(M.declareTruce(kept, FAC_SLOTH).ok, true);
     assert.equal(M.declareTruce(kept, FAC_SLOTH).reason, 'already'); assert.equal(M.declareTruce(kept, FAC_GLOOM).reason, 'one');
-    const ev = M.weekEnd(kept).events;
+    const ev = turn(kept).events;
     assert.equal(ev[0].kind, 'retreat'); assert.equal(kept.own.charAt(5), '0'); assert.equal(kept.fac[FAC_SLOTH].truce, 0, 'обет снят в конце недели');
     const broken = fresh(); own(broken, [5], M.facCode(FAC_SLOTH)); shadowsOf(broken, FAC_SLOTH, 0.5);
     M.declareTruce(broken, FAC_SLOTH);
     assert.ok(M.facPower(broken, FAC_SLOTH, true) >= M.facPower(broken, FAC_SLOTH, false) * (D.C.TRUCE_BREAK_MULT - 0.02));
-    assert.equal(M.weekEnd(broken).events[0].kind, 'take', 'при нарушенном обете фракция ходит');
+    assert.equal(turn(broken).events[0].kind, 'take', 'при нарушенном обете фракция ходит');
     assert.equal(M.revokeTruce(kept, FAC_SLOTH).reason, 'none');
 });
 
@@ -541,20 +548,23 @@ const SIM_C11 = (() => {
         });
         return best;
     }
-    function record(s, h, id, out) { // точка решения боя: прогнозы без тактики и с лучшей из предложенных
+    function record(s, h, id, out) { // точка решения боя: прогнозы без тактики и с лучшей из предложенных (дедуп повторных дней ожидания)
         const f0 = M.forecast(s, h, id), f1 = M.forecast(s, h, id, bestTactic(s, h, id));
+        const key = h + '|' + id + '|' + f0.baseAtk + '|' + f0.baseDef + '|' + f0.stance;
+        if (out._s.has(key)) return;
+        out._s.add(key);
         out.push({ ratio: f0.ratio, flip: !f0.win && f1.win });
     }
     function econ(s, h) {
         let a = 0;
-        if (M.townAt(s, h) < 0) return 0;
-        const t = M.townAt(s, h);
-        while (M.buyHall(s, h).ok) a++;
-        for (const tier of ['t3', 't5']) if (M.buildDwelling(s, h, tier).ok) a++;
-        for (const tier of ['t5', 't3', 't1']) {
-            const pool = s.towns[t].pool[tier];
-            for (let n = pool; n >= 1; n = Math.floor(n / 2)) { if (M.hire(s, h, tier, n).ok) { a++; break; } }
+        if (M.townOwned(s, h) && !M.townBuiltToday(s, h)) {
+            const seq = ['hall', 't2', 't3', 'th', 't4', 'hall', 't5', 'th', 't6', 'hall', 'th', 't7'];
+            for (const id of seq) {
+                const r = id === 'hall' ? M.buyHallAt(s, h) : (id === 'th' ? M.buildTownHall(s, h) : M.buildDwellingAt(s, h, id));
+                if (r.ok) { a++; break; }
+            }
         }
+        if (M.townAt(s, h) >= 0 && M.hireAll(s, h).ok) a++;
         return a;
     }
     function goTo(s, h, target, out) {
@@ -563,12 +573,20 @@ const SIM_C11 = (() => {
             if (s.heroes[h].node === target) break;
             const r = M.route(s, h, target);
             if (!r) break;
-            if (r.battleNode === null) { const t = M.travel(s, h, target); if (t.moved.length) a++; break; }
-            if (r.steps.length) { const t = M.travel(s, h, target); if (t.moved.length) a++; }
-            const f = M.forecast(s, h, r.battleNode);
-            record(s, h, r.battleNode, out);
-            if (!f.adjacent || f.ratio < 1.3 || s.ap[h] < f.ap) break;
-            const e = M.engage(s, h, r.battleNode, bestTactic(s, h, r.battleNode)); a++;
+            if (r.battleNode === null) {
+                const t = M.travel(s, h, target); if (t.moved.length) a++;
+                if (t.stopped === 'event') { if (!M.resolveEvent(s, h, 'b').ok) M.resolveEvent(s, h, 'a'); a++; continue; }
+                break;
+            }
+            if (r.steps.length) {
+                const t = M.travel(s, h, target); if (t.moved.length) a++;
+                if (t.stopped === 'event') { if (!M.resolveEvent(s, h, 'b').ok) M.resolveEvent(s, h, 'a'); a++; continue; }
+            }
+            const tac = bestTactic(s, h, r.battleNode);
+            const f = M.forecast(s, h, r.battleNode, tac);
+            if (f.adjacent) record(s, h, r.battleNode, out);
+            if (!f.adjacent || f.ratio < 1.2 || s.ap[h] < f.ap) break;
+            const e = M.engage(s, h, r.battleNode, tac); a++;
             if (!e.ok || !e.win) break;
         }
         return a;
@@ -598,34 +616,38 @@ const SIM_C11 = (() => {
                 const stuck = [0, 1, 2, 3].filter((u) => !doneH.includes(u));
                 const lead = doneH.slice().sort((x, y) => M.armyPower(s, y) - M.armyPower(s, x) || x - y)[0];
                 const fort = stuck.map((u) => forts[u]).sort((x, y) => M.nodeDefense(s, x) - M.nodeDefense(s, y))[0];
-                if (h === lead && fort !== undefined && M.armyPower(s, h) >= M.nodeDefense(s, fort) * 1.3) { actions += goTo(s, h, fort, out); continue; }
+                if (h === lead && fort !== undefined && M.armyPower(s, h) >= M.nodeDefense(s, fort) * 1.2) { actions += goTo(s, h, fort, out); continue; }
                 if (M.townAt(s, h) < 0 && s.ap[h] > 0) actions += goTo(s, h, D.TOWNS[h], out); continue;
             }
             const rt = M.route(s, h, t);
             const hostile = rt && rt.battleNode !== null ? rt.battleNode : (rt && rt.steps.length === 0 ? t : null);
-            if (M.armyPower(s, h) >= M.nodeDefense(s, hostile !== null ? hostile : t) * 1.3) actions += goTo(s, h, t, out);
+            if (M.armyPower(s, h) >= M.nodeDefense(s, hostile !== null ? hostile : t) * 1.2) actions += goTo(s, h, t, out);
             else if (M.townAt(s, h) < 0 && s.ap[h] > 0) actions += goTo(s, h, D.TOWNS[h], out);
         }
         if (rally) {
             actions += goTo(s, 0, 7, out);
             if (s.heroes[0].node === 7) {
                 for (let h = 1; h < 4; h++) if (s.heroes[h].node === 7) M.transferAll(s, h, 0);
-                const f = M.forecast(s, 0, D.LAIR);
+                const tacL = bestTactic(s, 0, D.LAIR), f = M.forecast(s, 0, D.LAIR, tacL);
                 if (f.adjacent) record(s, 0, D.LAIR, out); // штурм Цитадели — порог ниже (1.15)
-                if (f.adjacent && f.ratio >= 1.15 && s.ap[0] >= f.ap) M.engage(s, 0, D.LAIR, bestTactic(s, 0, D.LAIR));
+                if (f.adjacent && f.ratio >= 1.15 && s.ap[0] >= f.ap) M.engage(s, 0, D.LAIR, tacL);
             }
         }
         return actions;
     }
     return { run(seed) {
         const rng = M.mulberry32(seed * 7919 + 70), s = M.newState(dayKey(0)), out = { samples: [], doneWeek: null };
+        out.samples._s = new Set();
         for (let i = 0; i < DAYS; i++) {
             const missedBy = [0, 0, 0, 0], overdue = [0, 0, 0, 0];
+            let deeds = 0;
+            if (!s.done) M.chooseOrder(s, 0);
             D.SPHERES.forEach((sp, k) => {
-                for (let c = 0; c < CARDS[sp]; c++) { if (rng() < 0.7) M.applyDeed(s, { kind: 'habit', sphere: sp, rank: 'B' }); else missedBy[k]++; }
+                for (let c = 0; c < CARDS[sp]; c++) { if (rng() < 0.7) { M.applyDeed(s, { kind: 'habit', sphere: sp, rank: 'B' }); M.addDeedGold(s, 1); deeds++; } else missedBy[k]++; }
             });
             const k = Math.floor(rng() * 4);
-            if (rng() < 0.7) M.applyDeed(s, { kind: 'task', sphere: D.SPHERES[k] }); else if (rng() < 0.3) overdue[k]++;
+            if (rng() < 0.7) { M.applyDeed(s, { kind: 'task', sphere: D.SPHERES[k] }); M.addDeedGold(s, 1); deeds++; } else if (rng() < 0.3) overdue[k]++;
+            if (deeds >= 3) M.addDeedGold(s, 10); // синхронизация с tools/sim-campaign3.cjs после Э1 (GOLD_TOWN_DAY 10→8 + золото дел ≤10/день)
             bot(s, out.samples);
             const honest = missedBy.map((m) => Math.round(m * 0.2)), silent = missedBy.map((m, j) => Math.min(3, m - honest[j]));
             M.dayEnd(s, dayKey(i + 1), { silent, honest, overdue });
@@ -636,27 +658,76 @@ const SIM_C11 = (() => {
     } };
 })();
 
-test('C11: доля пограничных боёв реального прогона (0.8–1.3 без тактики), где тактика переводит поражение в победу', () => {
-    const runs = [11, 23, 47].map((seed) => SIM_C11.run(seed));
-    assert.ok(runs.every((r) => r.doneWeek !== null && r.doneWeek <= 26), 'мини-симуляция жива: все 3 сида проходят карту ≤ 26 нед. (' + runs.map((r) => r.doneWeek).join(', ') + ')');
+test('П3.1 (Э3): таблица 3 стойки × 4 варианта тактик — точные формулы атаки/обороны/потерь, стабильность за неделю и веса фракций', () => {
+    // Находим неделю для каждой из трёх стоек на заставе 4 (нейтральной, gar = 40)
+    const wkOf = {};
+    for (let w = 0; w < 60 && Object.keys(wkOf).length < 3; w++) {
+        const s = fresh(); s.wk = w;
+        const st = M.nodeStance(s, 4);
+        if (wkOf[st] === undefined) wkOf[st] = w;
+    }
+    assert.deepEqual(Object.keys(wkOf).sort(), ['ambush', 'onslaught', 'wall'], 'все 3 стойки достижимы');
+
+    const p = 0.2;
+    for (const st of D.STANCE_KEYS) {
+        const s = fresh(); s.wk = wkOf[st]; s.heroes[BODY].node = 3; s.ap[BODY] = 5;
+        s.heroes[BODY].army = { t1: 50, t3: 0, t5: 0 }; // baseAtk = 100, baseDef = 40
+        const baseAtk = M.armyPower(s, BODY), baseDef = M.nodeDefense(s, 4);
+        assert.equal(M.nodeStance(s, 4), st, 'стойка стабильна при повторном вызове в ту же неделю');
+        const S = D.STANCES[st];
+        for (const tac of [null, { kind: 'rush', p }, { kind: 'formation', p }, { kind: 'cunning', p }]) {
+            const b = M.battleParams(s, BODY, 4, tac);
+            const cnt = !!(tac && tac.kind === S.counter);
+            const effP = tac ? (cnt ? p * 2 : p) : 0;
+            const expAtk = Math.round(baseAtk * (!cnt && st === 'ambush' ? 0.9 : 1) * (tac && tac.kind === 'rush' ? 1 + effP : 1));
+            const expDef = Math.round(baseDef * (!cnt && st === 'wall' ? 1.15 : 1) * (tac && tac.kind === 'cunning' ? 1 - effP : 1));
+            const expAttr = (!cnt && st === 'onslaught' ? 1.3 : 1) * (tac && tac.kind === 'formation' ? Math.max(0.1, 1 - 1.5 * effP) : 1);
+            assert.equal(b.stance, st);
+            assert.equal(b.countered, cnt, st + ' + ' + (tac ? tac.kind : 'none'));
+            assert.equal(b.atk, expAtk, 'atk: ' + st + ' + ' + (tac ? tac.kind : 'none'));
+            assert.equal(b.def, expDef, 'def: ' + st + ' + ' + (tac ? tac.kind : 'none'));
+            assert.ok(Math.abs(b.attrMult - expAttr) < 1e-9, 'attrMult: ' + st + ' + ' + (tac ? tac.kind : 'none'));
+        }
+    }
+
+    // Стабильность в пределах недели (dayEnd внутри недели не меняет wk → стойка та же), детерминизм по (mp, wk, id)
+    const sd = fresh();
+    const stMon = M.nodeStance(sd, 7);
+    M.dayEnd(sd, '2026-10-06', {}); M.dayEnd(sd, '2026-10-07', {});
+    assert.equal(M.nodeStance(sd, 7), stMon, 'стойка не меняется внутри недели');
+
+    // У узла фракции фирменная стойка выпадает с весом ~50% (остальные по ~25%)
+    const cnts = { wall: 0, ambush: 0, onslaught: 0 };
+    const sf = fresh();
+    for (let w = 0; w < 300; w++) { sf.wk = w; cnts[M.nodeStance(sf, 7)]++; } // узел 7 = Оплот Лени (фирменная — wall)
+    assert.ok(cnts.wall >= 120 && cnts.wall <= 185, 'фирменная стойка Лени (Стена) ≈ 50%: ' + JSON.stringify(cnts));
+    assert.ok(cnts.ambush >= 45 && cnts.onslaught >= 45, 'остальные две ≈ по 25%: ' + JSON.stringify(cnts));
+
+    // engage возвращает полные поля для экрана итога (стойка, ответ, потери по видам, добыча, последствия)
+    const se = fresh(); se.wk = wkOf.wall; se.heroes[BODY].node = 5; se.ap[BODY] = 5; se.heroes[BODY].army = { t1: 120, t3: 5, t5: 0 };
+    const er = M.engage(se, BODY, 7, { kind: 'cunning', p: 0.2 });
+    assert.equal(er.ok && er.win, true);
+    assert.equal(er.stance, 'wall'); assert.equal(er.countered, true); assert.equal(er.faction, 0);
+    assert.equal(er.loot.g, 80);
+    assert.ok(typeof er.losses.t1 === 'number' && typeof er.losses.t3 === 'number');
+    assert.ok(er.effects.some((x) => x.includes('Оплот')) && er.effects.some((x) => x.includes('ключ')));
+});
+
+test('C17 (П3.2 Э3): среди пограничных боёв реального прогона (0.8–1.25 без тактики) выбор тактики решает 15–30 % исходов', () => {
+    const runs = [11, 23, 47, 13, 17, 29, 31, 37, 41, 53].map((seed) => SIM_C11.run(seed));
+    assert.ok(runs.every((r) => r.doneWeek !== null && r.doneWeek <= 26), 'мини-симуляция жива: все 10 сидов проходят карту ≤ 26 нед. (' + runs.map((r) => r.doneWeek).join(', ') + ')');
     const all = runs.flatMap((r) => r.samples);
-    const band = all.filter((x) => x.ratio >= 0.8 && x.ratio < 1.3), flips = band.filter((x) => x.flip);
+    const band = all.filter((x) => x.ratio >= 0.8 && x.ratio <= 1.25), flips = band.filter((x) => x.flip);
     const share = flips.length / band.length;
-    // Факт (3 сида, профиль 70%, ранг B): 307 точек решения, в полосе 10, флип 1 → 0.10.
-    // Плановые 15–30% НЕ подтверждаются (аудит B3): все реально проведённые бои идут при ratio ≥ 1.15
-    // и уже выиграны без тактики, в полосу попадают только более сильные узлы на пути. Границы —
-    // вокруг факта с запасом (±1 флип), а не вокруг плана: тактика решает меньше четверти
-    // пограничных боёв, но решает.
     assert.ok(all.length >= 250, 'прогон набрал точки решения: ' + all.length);
-    assert.ok(band.length >= 5, 'полоса 0.8–1.3 не пуста, метрика определена: ' + band.length);
-    assert.ok(flips.length >= 1, 'тактика реально решает хотя бы один пограничный бой: флипов ' + flips.length);
-    assert.ok(share <= 0.25, 'доля флипов ' + share.toFixed(2) + ' (' + flips.length + '/' + band.length + ') — не больше четверти пограничных боёв');
-    if (process.env.ND_C11_DEBUG) console.log('C11: точки=' + all.length + ' полоса=' + band.length + ' флипы=' + flips.length + ' share=' + share.toFixed(3) + ' недели=' + runs.map((r) => r.doneWeek).join('/'));
+    assert.ok(band.length >= 20, 'полоса 0.8–1.25 репрезентативна: ' + band.length);
+    assert.ok(share >= 0.15 && share <= 0.30, 'C17: доля флипов ' + (share * 100).toFixed(1) + '% (' + flips.length + '/' + band.length + ') должна быть в [15%; 30%]');
+    if (process.env.ND_C11_DEBUG) console.log('C17: точки=' + all.length + ' полоса=' + band.length + ' флипы=' + flips.length + ' share=' + share.toFixed(3) + ' недели=' + runs.map((r) => r.doneWeek).join('/'));
 });
 
 // ---------- Ф5: наследие 2.0 ----------
 test('наследие: данные совпадают с UNIT_TIERS; пустой источник даёт нули', () => {
-    Object.keys(D.LEGACY_POWER).forEach((k) => assert.equal(D.LEGACY_POWER[k], SD.UNIT_TIERS[k].power));
+    Object.keys(D.LEGACY_POWER).forEach((k) => assert.equal(D.LEGACY_POWER[k], LEGACY_UNIT_POWER[k]));
     assert.deepEqual(M.legacyFromV14(), { g: 0, hall: [0, 0, 0, 0], sk: [0, 0, 0, 0], a: 0, l: [1, 1, 1, 1] });
     assert.deepEqual(M.legacyFromV14({ stats: 'x', units: null, captured: -5, seasonNum: 'a' }), M.legacyFromV14());
 });
@@ -747,8 +818,22 @@ test('новая карта: сезон окончен по победе или 
 test('сложность: следующие карты усиливают натиск фракций и оплоты/цитадель на 15% за пройденную карту', () => {
     const a = fresh(), b = fresh(); b.cyc = 2;
     assert.equal(M.cycMult(b), 1.3);
-    assert.equal(M.nodeDefense(b, D.LAIR), Math.round(1400 * 1.3)); assert.equal(M.nodeDefense(b, 7), Math.round(120 * 1.3));
+    assert.equal(M.nodeDefense(b, D.LAIR), Math.round(D.NODES[D.LAIR].gar * 1.3)); assert.equal(M.nodeDefense(b, 7), Math.round(120 * 1.3));
     a.fac[0].sh = [1, 1, 1, 1, 1, 1, 1]; b.fac[0].sh = [1, 1, 1, 1, 1, 1, 1];
     assert.ok(M.facPower(b, 0) > M.facPower(a, 0));
     assert.equal(M.nodeDefense(b, 4), a.gar[4], 'нейтральные узлы не усиливаются');
+});
+
+test('П5.5 развилки путей (3.5 Э5): в каждом регионе есть рёбра [2,4] и [4,7]; путь через заставу короче топи', () => {
+    for (let k = 0; k < 4; k++) {
+        const b = k * 8;
+        assert.ok(M.ADJ[b + 2].includes(b + 4) && M.ADJ[b + 4].includes(b + 2), 'регион ' + k + ': ребро [2,4] шахта–застава');
+        assert.ok(M.ADJ[b + 4].includes(b + 7) && M.ADJ[b + 7].includes(b + 4), 'регион ' + k + ': ребро [4,7] застава–оплот');
+    }
+    const s = fresh();
+    // Свободная застава 4 открывает короткий путь 0→1→3→4→7 (или 0→1→2→4→7) ценой 4 ОД вместо 5 ОД через топь 5 (cost=2)
+    s.own = s.own.slice(0, 4) + '1' + s.own.slice(5); s.gar[4] = 0;
+    const sp = M.shortestPath(0, 7, s);
+    assert.equal(sp.cost, 4, 'через свободную заставу 4 путь к оплоту 7 стоит 4 ОД (через топь было 5)');
+    assert.ok(sp.path.includes(4), 'маршрут использует развилку через заставу 4');
 });

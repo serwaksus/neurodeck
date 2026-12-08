@@ -28,12 +28,34 @@
         return RANK_PROGRESSION.indexOf(rank) === -1 ? 'C' : rank;
     }
 
+    function sanitizeSchedule(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        if (raw.type === 'days') {
+            var arr = Array.isArray(raw.days) ? raw.days : [];
+            var seen = Object.create(null);
+            var days = [];
+            for (var i = 0; i < arr.length; i++) {
+                var d = Math.round(Number(arr[i]));
+                if (d >= 1 && d <= 7 && !seen[d]) { seen[d] = true; days.push(d); }
+            }
+            days.sort(function(a, b) { return a - b; });
+            if (days.length === 0 || days.length === 7) return null;
+            return { type: 'days', days: days };
+        }
+        if (raw.type === 'weekly') {
+            var t = Math.round(Number(raw.target));
+            if (!Number.isFinite(t) || t >= 7) return null;
+            return { type: 'weekly', target: Math.max(1, Math.min(6, t)) };
+        }
+        return null;
+    }
+
     function sanitizeCard(card, fallbackId) {
         card = card && typeof card === 'object' ? card : {};
         var masteryThreshold = Math.round(clampNumber(card.masteryThreshold, 2, 50, 7));
         var rawId = Number(card.id);
         var id = Number.isFinite(rawId) && rawId >= 1 ? Math.round(Math.min(1000000000, rawId)) : (fallbackId || 1);
-        return {
+        var out = {
             id: id,
             name: safeString(card.name, 'Безымянная карточка', 80),
             meta: safeString(card.meta, '⚔ 15 мин · день', 120),
@@ -51,6 +73,21 @@
             lastCompletedAt: Number.isFinite(Number(card.lastCompletedAt)) ? Number(card.lastCompletedAt) : null,
             lastFailDay: typeof card.lastFailDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(card.lastFailDay) ? card.lastFailDay : null
         };
+        var sched = sanitizeSchedule(card.schedule);
+        if (sched) {
+            out.schedule = sched;
+            if (sched.type === 'weekly' && typeof card.wkKey === 'string' && DAY_KEY_RE.test(card.wkKey) && Array.isArray(card.wkDays)) {
+                var wSeen = Object.create(null), wDays = [];
+                for (var wi = 0; wi < card.wkDays.length; wi++) {
+                    var wd = Math.round(Number(card.wkDays[wi]));
+                    if (wd >= 1 && wd <= 7 && !wSeen[wd]) { wSeen[wd] = true; wDays.push(wd); }
+                }
+                wDays.sort(function(a, b) { return a - b; });
+                out.wkKey = card.wkKey;
+                out.wkDays = wDays;
+            }
+        }
+        return out;
     }
 
     function createEmptyEquipped() {
@@ -356,13 +393,15 @@
             return out;
         }
         function sanitizeBuildingMap(map) {
-            var defs = (catalog && catalog.BUILDINGS && typeof catalog.BUILDINGS === 'object') ? catalog.BUILDINGS : {};
+            var defs = (catalog && catalog.BUILDINGS && typeof catalog.BUILDINGS === 'object') ? catalog.BUILDINGS : null;
             var src = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
-            var out = {};
+            var out = {}, count = 0;
             Object.keys(src).forEach(function(id) {
-                if (!Object.prototype.hasOwnProperty.call(defs, id)) return;
+                if (defs ? !Object.prototype.hasOwnProperty.call(defs, id) : !/^[a-z]{2}\d{1,2}$/.test(id)) return;
+                if (count >= 20) return;
                 var b = src[id];
                 if (!b || typeof b !== 'object') return;
+                count++;
                 if (b.built !== true) { out[id] = { built: false, corruptionStage: 'ok', debtDays: 0 }; return; }
                 out[id] = {
                     built: true,
@@ -373,7 +412,11 @@
             });
             return out;
         }
-        var defs = (catalog && Array.isArray(catalog.STRONGHOLDS)) ? catalog.STRONGHOLDS : [];
+        var defs = (catalog && Array.isArray(catalog.STRONGHOLDS)) ? catalog.STRONGHOLDS : null;
+        if (!defs) {
+            defs = [];
+            for (var fi = 1; fi <= 20; fi++) defs.push({ id: 'sh' + (fi < 10 ? '0' : '') + fi });
+        }
         var byId = Object.create(null);
         (Array.isArray(input) ? input : []).forEach(function(s) {
             if (s && typeof s === 'object' && typeof s.id === 'string') byId[s.id] = s;
@@ -454,41 +497,58 @@
     function sanitizeC3(input) {
         if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
         var N = 33, DATE = /^\d{4}-\d{2}-\d{2}$/;
-        if (input.v !== 6 || typeof input.own !== 'string' || input.own.length !== N || !/^[0-6]+$/.test(input.own) || typeof input.day !== 'string' || !DATE.test(input.day)) return null;
+        if (input.v !== 7 || typeof input.own !== 'string' || input.own.length !== N || !/^[0-6]+$/.test(input.own) || typeof input.day !== 'string' || !DATE.test(input.day)) return null;
         function int(v, lo, hi, d) { return Math.round(clampNumber(v, lo, hi, d)); }
         function arr(a, len, lo, hi, d) { var out = []; for (var i = 0; i < len; i++) out.push(int(Array.isArray(a) ? a[i] : d, lo, hi, d)); return out; }
+        function ids(a) { var o = []; (Array.isArray(a) ? a : []).forEach(function(x) { x = int(x, 0, N - 1, 0); if (o.indexOf(x) < 0 && o.length < 8) o.push(x); }); return o; } // узлы без повторов, ≤ 8
         var src = input, res = (src.res && typeof src.res === 'object') ? src.res : {}, pend = (src.pend && typeof src.pend === 'object') ? src.pend : {};
         var i;
         var lz = (src.lz && typeof src.lz === 'object') ? src.lz : {};
         var heroes = [], towns = [];
+        var EXTRA_U = ['t2', 't4', 't6', 't7'];
         for (i = 0; i < 4; i++) {
             var h = (Array.isArray(src.heroes) && src.heroes[i] && typeof src.heroes[i] === 'object') ? src.heroes[i] : {};
             var army = (h.army && typeof h.army === 'object') ? h.army : {};
-            heroes.push({ node: int(h.node, 0, N - 1, 8 * i), lvl: int(h.lvl, 1, 99, 1), xp: int(h.xp, 0, 100000, 0), sk: int(h.sk, 0, 3, 0),
-                army: { t1: int(army.t1, 0, 1e6, 0), t3: int(army.t3, 0, 1e6, 0), t5: int(army.t5, 0, 1e6, 0) } });
+            var hArmy = { t1: int(army.t1, 0, 1e6, 0), t3: int(army.t3, 0, 1e6, 0), t5: int(army.t5, 0, 1e6, 0) };
+            EXTRA_U.forEach(function(k) { if (army[k] !== undefined) hArmy[k] = int(army[k], 0, 1e6, 0); });
+            heroes.push({ node: int(h.node, 0, N - 1, 8 * i), lvl: int(h.lvl, 1, 99, 1), xp: int(h.xp, 0, 100000, 0), sk: int(h.sk, 0, 3, 0), army: hArmy });
             var t = (Array.isArray(src.towns) && src.towns[i] && typeof src.towns[i] === 'object') ? src.towns[i] : {};
             var pool = (t.pool && typeof t.pool === 'object') ? t.pool : {}, dw = (t.dw && typeof t.dw === 'object') ? t.dw : {};
-            var town = { pool: { t1: int(pool.t1, 0, 1000, 0), t3: int(pool.t3, 0, 1000, 0), t5: int(pool.t5, 0, 1000, 0) },
-                dw: { t3: dw.t3 ? 1 : 0, t5: (dw.t3 && dw.t5) ? 1 : 0 }, hall: int(t.hall, 0, 3, 0) };
-            if (t.gar !== undefined) town.gar = int(t.gar, 0, 100000, 40); // Кампания 3.0: собственный гарнизон города — ленивое поле (байт-стабильный раундтрип старых сейвов)
+            var tPool = { t1: int(pool.t1, 0, 1000, 0), t3: int(pool.t3, 0, 1000, 0), t5: int(pool.t5, 0, 1000, 0) };
+            EXTRA_U.forEach(function(k) { if (pool[k] !== undefined) tPool[k] = int(pool[k], 0, 1000, 0); });
+            var tDw = { t3: dw.t3 ? 1 : 0, t5: (dw.t3 && dw.t5) ? 1 : 0 };
+            if (dw.t2 !== undefined) tDw.t2 = dw.t2 ? 1 : 0;
+            if (dw.t4 !== undefined) tDw.t4 = (tDw.t3 && dw.t4) ? 1 : 0;
+            if (dw.t6 !== undefined) tDw.t6 = (tDw.t5 && dw.t6) ? 1 : 0;
+            if (dw.t7 !== undefined) tDw.t7 = (tDw.t6 && dw.t7) ? 1 : 0;
+            var town = { pool: tPool, dw: tDw, hall: int(t.hall, 0, 3, 0) };
+            if (t.gar !== undefined) town.gar = int(t.gar, 0, 100000, 40); // ленивое поле
+            if (t.th !== undefined) town.th = int(t.th, 0, 3, 0); // 3.5 Э6: Ратуша 0..3
+            if (typeof t.bd === 'string' && DATE.test(t.bd) && t.bd === src.day) town.bd = t.bd; // 3.5 Э6: 1 стройка/день на город
             towns.push(town);
         }
         var facs = [];
         for (i = 0; i < 4; i++) {
             var fz = (Array.isArray(src.fac) && src.fac[i] && typeof src.fac[i] === 'object') ? src.fac[i] : {}, sh = [];
             for (var d = 0; d < 7; d++) sh.push(clampNumber(Array.isArray(fz.sh) ? fz.sh[d] : 0, 0, 100, 0));
-            var lost = [];
-            (Array.isArray(fz.lost) ? fz.lost : []).forEach(function(x) { x = int(x, 0, N - 1, 0); if (lost.indexOf(x) < 0 && lost.length < 8) lost.push(x); }); // узлы, взятые игроком на текущей неделе (контратака ИИ)
-            facs.push({ sh: sh, dead: fz.dead ? 1 : 0, truce: (fz.truce && !fz.dead) ? 1 : 0, lost: lost });
+            var fo = { sh: sh, dead: fz.dead ? 1 : 0, truce: (fz.truce && !fz.dead) ? 1 : 0, lost: ids(fz.lost) };
+            if (Array.isArray(fz.pl)) fo.pl = [int(fz.pl[0], 0, 3, 3), int(fz.pl[1], -1, N - 1, -1)]; // 3.5 Э2: план [вид, узел]
+            facs.push(fo);
         }
         var truces = 0; facs.forEach(function(f) { if (f.truce) { truces++; if (truces > 1) f.truce = 0; } }); // не больше одного обета
         var log = (Array.isArray(src.log) ? src.log : []).slice(-6).filter(function(e) { return e && typeof e === 'object'; }).map(function(e) {
             return { d: DATE.test(String(e.d)) ? e.d : src.day, t: safeString(e.t, '', 90) };
         });
-        var own = src.own; // города (индексы 0, 8, 16, 24) всегда игрока
-        [0, 8, 16, 24].forEach(function(c) { own = own.slice(0, c) + '1' + own.slice(c + 1); });
+        var own = src.own; // города (0, 8, 16, 24) могут пасть в осаде ('2'..'5') или стать свободными после гибели фракции ('0'), но не бывают цитаделью ('6'), и ≥ 1 город всегда остаётся у игрока (аудит 2026-12-07 P1)
+        var TOWNS = [0, 8, 16, 24], playerTowns = 0;
+        TOWNS.forEach(function(c) {
+            var ch = own.charAt(c);
+            if (ch === '6') { own = own.slice(0, c) + '1' + own.slice(c + 1); ch = '1'; }
+            if (ch === '1') playerTowns++;
+        });
+        if (playerTowns === 0) own = '1' + own.slice(1);
         var out = {
-            v: 6, day: src.day, wk: int(src.wk, 0, 520, 0), idle: int(src.idle, 0, 100000, 0), bc: int(src.bc, 0, 10000000, 0), stk: arr(src.stk, 4, 0, 99, 0), dc: arr(src.dc, 4, 0, 99, 0), ob: arr(src.ob, 4, 0, 2, 0), obb: arr(src.obb, 4, 0, 99, 0), cyc: int(src.cyc, 0, 99, 0), mp: int(src.mp, 1, 999, 1),
+            v: 7, gd: int(src.gd, 0, 10, 0), bk: int(src.bk, 0, 11, 0), day: src.day, wk: int(src.wk, 0, 520, 0), idle: int(src.idle, 0, 100000, 0), bc: int(src.bc, 0, 10000000, 0), stk: arr(src.stk, 4, 0, 99, 0), dc: arr(src.dc, 4, 0, 99, 0), ob: arr(src.ob, 4, 0, 2, 0), obb: arr(src.obb, 4, 0, 99, 0), cyc: int(src.cyc, 0, 99, 0), mp: int(src.mp, 1, 999, 1),
             tasksToday: int(src.tasksToday, 0, 5, 0), deedsToday: int(src.deedsToday, 0, 1000, 0),
             ap: arr(src.ap, 4, 0, 20, 0), apDay: arr(src.apDay, 4, 0, 6, 0), apWeek: arr(src.apWeek, 4, 0, 1000, 0),
             pend: { s: arr(pend.s, 4, 0, 1000, 0), h: arr(pend.h, 4, 0, 1000, 0), o: arr(pend.o, 4, 0, 1000, 0) },
@@ -496,17 +556,41 @@
             heroes: heroes, own: own, seen: (typeof src.seen === 'string' && src.seen.length === N && /^[01]+$/.test(src.seen)) ? src.seen : '0'.repeat(N),
             gar: arr(src.gar, N, 0, 100000, 0), towns: towns, fac: facs, sg: arr(src.sg, 4, 0, 10, 0), lz: { on: lz.on ? 1 : 0, left: int(lz.left, 0, 30, 7) }, log: log, done: src.done === true
         };
-        if (src.lg && typeof src.lg === 'object') out.lg = { g: int(src.lg.g, 0, 2000, 0), hall: arr(src.lg.hall, 4, 0, 1, 0), sk: arr(src.lg.sk, 4, 0, 1, 0), a: int(src.lg.a, 0, 1000, 0), l: arr(src.lg.l, 4, 1, 4, 1) }; // наследие 2.0 — для экрана «Наследие»
-        if (src.rest !== undefined) { // Кампания 3.0: объявленный отдых — ключи дней (YYYY-MM-DD), уникальные и ≤ 14; ленивое поле — байт-стабильный раундтрип старых сейвов
+        if (src.lg && typeof src.lg === 'object') {
+            out.lg = { g: int(src.lg.g, 0, 2000, 0), hall: arr(src.lg.hall, 4, 0, 1, 0), sk: arr(src.lg.sk, 4, 0, 1, 0), a: int(src.lg.a, 0, 1000, 0), l: arr(src.lg.l, 4, 1, 4, 1) }; // наследие 2.0 — для экрана «Наследие»
+            if (Array.isArray(src.lg.th)) out.lg.th = arr(src.lg.th, 4, 0, 1, 0); // 3.5 Э6: Ратуша ≥ 2 → 1 на новую карту
+        }
+        if (src.nw === 1) out.nw = 1; // карточка «Новая кампания» не закрыта
+        if (src.rest !== undefined) { // объявленный отдых: дни без повторов, ≤ 14
             var seenRest = {}, rest = [];
             (Array.isArray(src.rest) ? src.rest : []).forEach(function(k) { if (typeof k === 'string' && DATE.test(k) && !seenRest[k]) { seenRest[k] = 1; rest.push(k); } });
             rest.sort();
             out.rest = rest.slice(-14); // при переполнении остаются самые поздние (будущие)
         }
-        if (typeof src.eot === 'string' && DATE.test(src.eot) && src.eot === src.day) out.eot = src.eot; // Кампания 3.0: «Закончить ход» — ключ текущего дня, сбрасывается в dayEnd; ленивое поле — мусор и чужой день выбрасываются
-        if (src.lib !== undefined) { // Кампания 3.0: день освобождения города (0 или YYYY-MM-DD по 4 городам) — ленивое поле «освобождение»
+        if (typeof src.eot === 'string' && DATE.test(src.eot) && src.eot === src.day) out.eot = src.eot; // «Закончить ход»: только текущий день
+        if (src.lib !== undefined) { // день освобождения города: 0 или дата
             out.lib = [0, 1, 2, 3].map(function(k) { var v = Array.isArray(src.lib) ? src.lib[k] : 0; return (typeof v === 'string' && DATE.test(v)) ? v : 0; });
         }
+        if (src.fx !== undefined) out.fx = ids(src.fx); // 3.5 Э2: «Укрепить узел» до понедельника
+        if (src.wd) out.wd = 1; // 3.5 Э4 «Дозор»: +10 обороны до понедельника
+        var ORD_RE = /^(?:(?:march|drill|supply|purge):[0-3]|convoy|watch|raid|muster)$/;
+        if (src.ord && typeof src.ord === 'object' && src.ord.d === src.day) { // 3.5 Э4: приказ дня (только текущий день)
+            var oo = (Array.isArray(src.ord.o) ? src.ord.o : []).filter(function(x) { return typeof x === 'string' && ORD_RE.test(x); }).slice(0, 3);
+            var ok = (typeof src.ord.k === 'string' && ORD_RE.test(src.ord.k)) ? src.ord.k : '';
+            if (oo.length === 3 && ok) out.ord = { d: src.day, o: oo, k: ok, n: int(src.ord.n, 0, 9, 0), f: src.ord.f ? 1 : 0, m: int(src.ord.m, 0, 15, 0) };
+        }
+        if (Array.isArray(src.ev)) { // 3.5 Э4: события на карте (≤ 4 пары [узел, id])
+            var evSeen = {}, evOut = [];
+            src.ev.forEach(function(p) {
+                if (!Array.isArray(p) || p.length < 2 || evOut.length >= 4) return;
+                var nid = int(p[0], 0, N - 1, -1), eid = int(p[1], 0, 23, -1);
+                if (nid >= 0 && eid >= 0 && !evSeen[nid]) { evSeen[nid] = 1; evOut.push([nid, eid]); }
+            });
+            if (evOut.length) out.ev = evOut;
+        }
+        if (src.evu !== undefined) out.evu = int(src.evu, 0, 16777215, 0);
+        if (src.evp && typeof src.evp === 'object') out.evp = { s: int(src.evp.s, 0, 3, 0), n: int(src.evp.n, 0, N - 1, 0), id: int(src.evp.id, 0, 23, 0) };
+        if (out.mp >= 2 && (src.pact === 'frost' || src.pact === 'tithe' || src.pact === 'duel')) out.pact = src.pact; // Ф7: сезонный пакт Карты 2+
         return out;
     }
 
@@ -597,6 +681,7 @@
         RANK_PROGRESSION: RANK_PROGRESSION,
         EQUIP_SLOTS: EQUIP_SLOTS,
         sanitizeRank: sanitizeRank,
+        sanitizeSchedule: sanitizeSchedule,
         sanitizeCard: sanitizeCard,
         sanitizeInventory: sanitizeInventory,
         sanitizeCounter: sanitizeCounter,

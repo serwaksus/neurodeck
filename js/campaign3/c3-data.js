@@ -27,16 +27,16 @@
     // Шаблон региона (Юго-запад = Тело): 8 локальных узлов; остальные регионы — зеркала. Узел = {t:type, x, y, c:вход, g:оборона}.
     //   0 город — 1 тропа — 2 шахта сферы; 1 — 3 обелиск сферы — 4 застава (граница); 3 — 5 топь — 6 тайник (граница), 5 — 7 оплот фракции порока этой сферы
     var TEMPLATE = [
-        { t: 'town',   x: 8,  y: 92, c: 1, g: 0 },
-        { t: 'path',   x: 22, y: 86, c: 1, g: 0 },
-        { t: 'mine',   x: 8,  y: 72, c: 1, g: 15 },
+        { t: 'town',   x: 10, y: 90, c: 1, g: 0 },
+        { t: 'path',   x: 23, y: 85, c: 1, g: 0 },
+        { t: 'mine',   x: 9,  y: 71, c: 1, g: 15 },
         { t: 'obelisk', x: 30, y: 74, c: 1, g: 0 },
         { t: 'camp',   x: 22, y: 58, c: 1, g: 40 },
         { t: 'swamp',  x: 42, y: 78, c: 2, g: 0 },
-        { t: 'cache',  x: 46, y: 92, c: 1, g: 25 },
+        { t: 'cache',  x: 43, y: 91, c: 1, g: 25 },
         { t: 'bastion', x: 40, y: 62, c: 1, g: 120 }
     ];
-    var LOCAL_EDGES = [[0, 1], [1, 2], [1, 3], [3, 4], [3, 5], [5, 6], [5, 7]];
+    var LOCAL_EDGES = [[0, 1], [1, 2], [1, 3], [2, 4], [3, 4], [3, 5], [4, 7], [5, 6], [5, 7]]; // 3.5 Э5 (Д4): развилки шахта–застава [2,4] и застава–оплот [4,7]
     var NAMES = {
         town:  { body: 'Кузня', mind: 'Академия', spirit: 'Монастырь', ties: 'Ярмарка' },
         mine:  { body: 'Сталелитейная шахта', mind: 'Библиотека-копи', spirit: 'Родник воли', ties: 'Торговая жила' },
@@ -56,33 +56,51 @@
         LOCAL_EDGES.forEach(function(e) { EDGES.push([k * 8 + e[0], k * 8 + e[1]]); });
     });
     var LAIR = NODES.length; // 32
-    NODES.push({ id: LAIR, type: 'lair', sphere: null, name: 'Цитадель Пороков', cost: 1, gar: 1400, x: 50, y: 50 });
+    NODES.push({ id: LAIR, type: 'lair', sphere: null, name: 'Цитадель Пороков', cost: 1, gar: 2300, x: 50, y: 50 }); // 3.5 Э4: 1400→1500; Э5: 1500→1800; Ф7: 1800→2300 (центр C1 = 11 нед., гейты C1–C21)
     // граничные дороги по кольцу Тело–Разум–Дух–Связи и подступы к логову
     EDGES.push([4, 12], [14, 22], [20, 28], [30, 6]);
     [7, 15, 23, 31].forEach(function(f) { EDGES.push([f, LAIR]); });
     var TOWNS = [0, 8, 16, 24]; // индекс = сфера
     // Фракции пороков: по одной на сферу; оплот — форт региона у центра. Растут от срывов ИМЕННО своей сферы.
+    // 3.5 Э3: stance — фирменная стойка фракции (выпадает с весом 50%, остальные две по 25%).
     var FACTIONS = [
-        { id: 'sloth',    name: 'Лень',         sphere: 'body',   bastion: 7 },
-        { id: 'distract', name: 'Рассеянность', sphere: 'mind',   bastion: 15 },
-        { id: 'gloom',    name: 'Уныние',       sphere: 'spirit', bastion: 23 },
-        { id: 'estrange', name: 'Отчуждение',   sphere: 'ties',   bastion: 31 }
+        { id: 'sloth',    name: 'Лень',         sphere: 'body',   bastion: 7,  stance: 'wall' },
+        { id: 'distract', name: 'Рассеянность', sphere: 'mind',   bastion: 15, stance: 'ambush' },
+        { id: 'gloom',    name: 'Уныние',       sphere: 'spirit', bastion: 23, stance: 'wall' },
+        { id: 'estrange', name: 'Отчуждение',   sphere: 'ties',   bastion: 31, stance: 'onslaught' }
     ];
     var MINES = [2, 10, 18, 26];
 
     // награда за первое взятие узла: золото 3.0 (свой кошелёк, не HERO.gold) и ресурс сферы региона
     var LOOT = { camp: { g: 25 }, bastion: { g: 80 }, cache: { g: 50, r: 4 }, lair: { g: 200 }, mine: {} };
 
-    // Единицы; сила совпадает с UNIT_TIERS (js/stronghold-data.js) — проверяет тест; цена в золоте 3.0 вдвое выше.
-    // res — ресурсы за штуку: own — сферы города, nb — соседней сферы по кольцу (Тело→Разум→Дух→Связи→Тело).
+    // 3.5 Э6: 7 видов существ; сила совпадает с UNIT_TIERS (stronghold-data.js), цена золота ×2.
+    // own — ресурс сферы города, nb — соседней (+1 по кольцу), opp — противоположной (+2).
     var UNITS = {
-        t1: { icon: '🗡', name: 'Ополченец',   power: 2,   cost: 2,   own: 0, nb: 0 },
-        t3: { icon: '🏹', name: 'Тень-Лучник', power: 16,  cost: 30,  own: 2, nb: 0 },
-        t5: { icon: '🐎', name: 'Всадник Пепла', power: 140, cost: 320, own: 6, nb: 3 }
+        t1: { icon: '🗡', name: 'Ополченец',       power: 2,    cost: 2,    own: 0,  nb: 0, opp: 0 },
+        t2: { icon: '🔱', name: 'Копейщик',        power: 6,    cost: 10,   own: 1,  nb: 0, opp: 0 },
+        t3: { icon: '🏹', name: 'Тень-Лучник',     power: 16,   cost: 30,   own: 2,  nb: 0, opp: 0 },
+        t4: { icon: '⚔',  name: 'Заревый Мечник',  power: 45,   cost: 100,  own: 4,  nb: 1, opp: 0 },
+        t5: { icon: '🐎', name: 'Всадник Пепла',   power: 140,  cost: 320,  own: 6,  nb: 3, opp: 0 },
+        t6: { icon: '🛡', name: 'Хранитель Терна', power: 450,  cost: 1050, own: 10, nb: 5, opp: 2 },
+        t7: { icon: '👑', name: 'Архонт Угасания', power: 1400, cost: 3600, own: 16, nb: 8, opp: 4 }
     };
-    var UNIT_KEYS = ['t1', 't3', 't5'];
-    // жилища t3/t5 строятся в городе: золото + ресурсы (own — сферы города, nb — соседней)
-    var DWELLING = { t3: { g: 60, own: 5, nb: 0 }, t5: { g: 200, own: 10, nb: 5 } };
+    var UNIT_KEYS = ['t1', 't2', 't3', 't4', 't5', 't6', 't7'];
+    var DWELLING_KEYS = ['t2', 't3', 't4', 't5', 't6', 't7'];
+    // 3.5 Э6: дерево из 8 построек (Ратуша 0..3, Зал сферы 0..3, 6 жилищ t2..t7); одна стройка в день на город, издалека (Д6)
+    var TOWN_HALL = [
+        { g: 100, own: 5,  nb: 0, gold: 15 },
+        { g: 250, own: 10, nb: 3, gold: 22 },
+        { g: 500, own: 15, nb: 6, gold: 30 }
+    ];
+    var DWELLING = {
+        t2: { name: 'Казармы',         g: 40,  own: 3,  nb: 0,  opp: 0, req: { hall: 1 } },
+        t3: { name: 'Стрельбище',      g: 60,  own: 5,  nb: 0,  opp: 0, req: { dw: 't2' } },
+        t4: { name: 'Оружейная',       g: 120, own: 8,  nb: 2,  opp: 0, req: { dw: 't3', th: 1 } },
+        t5: { name: 'Конюшни',         g: 200, own: 10, nb: 5,  opp: 0, req: { dw: 't4', hall: 2 } },
+        t6: { name: 'Роща Терна',      g: 400, own: 14, nb: 8,  opp: 4, req: { dw: 't5', th: 2 } },
+        t7: { name: 'Чертог Угасания', g: 800, own: 20, nb: 12, opp: 8, req: { dw: 't6', th: 3, hall: 3 } }
+    };
 
     // Тактики перед боем (авторасчёт остаётся, игрок выбирает 1 из 3 карт): сила от ранга реальной карточки сферы.
     var RANKS = ['C', 'CC', 'CCC', 'B', 'BB', 'BBB', 'A', 'AA', 'AAA', 'S', 'SS', 'SSS'];
@@ -92,6 +110,13 @@
         cunning:   { name: 'Хитрость',  icon: '🦊', desc: 'оборона врага −%' }
     };
     var TACTIC_KEYS = ['rush', 'formation', 'cunning'];
+    // 3.5 Э3: стойки враждебных узлов (закреплены на неделю). Тактика-ответ снимает действие стойки и получает двойную силу (×2).
+    var STANCES = {
+        onslaught: { name: 'Натиск', icon: '⚔', desc: 'потери атакующего ×1,3', counter: 'formation' },
+        wall:      { name: 'Стена',  icon: '🛡', desc: 'оборона +15%',            counter: 'cunning' },
+        ambush:    { name: 'Засада', icon: '🏹', desc: 'атака героя −10%',        counter: 'rush' }
+    };
+    var STANCE_KEYS = ['onslaught', 'wall', 'ambush'];
     // навык героя (до 3 уровней) даёт святилище; тактика своего вида получает +5% за уровень, у Связей — +25% золота добычи
     var SKILL = {
         body:   { name: 'Мастер натиска', kind: 'rush' },
@@ -109,7 +134,9 @@
         AP_CARRY: 1,          // переносится на следующий день (на героя)
         TASK_CAP_DAY: 5,      // задач в сутки, дающих ОД (всего)
         COMEBACK_IDLE: 3,     // дней без дел, после которых первое дело дня даёт ×2 ОД
-        GOLD_TOWN_DAY: 10,    // доход одного города
+        GOLD_TOWN_DAY: 8,     // доход одного города (3.5 Э1: 10 → 8 — компенсация золота из дел, гейт C1)
+        DEED_GOLD_CAP_DAY: 10, // «Королевство» (3.5 Э1): золото из дел и квестов в казну — не больше стольких в сутки (счётчик gd, обнуляется в dayEnd)
+        BOSS_KEYS_MAX: 11,    // ключей вызова Поверенных Тьмы (bk) не больше, чем самих Поверенных
         MINE_DAY: 1,          // ресурса сферы в день с шахты
         SHADOW_K: 0.15,       // рост силы фракции за «тень» её сферы (окно 7 дней)
         SHADOW_CAP: 2.5,      // потолок множителя
@@ -119,9 +146,14 @@
         FAC_NODE_GAR: 40,     // гарнизон узла, взятого фракцией
         FAC_TOWN_GAR: 100,    // гарнизон захваченного города (его можно отбить)
         FAC_FORT_GROW: 10,    // рост гарнизона за одно укрепление (потолок — двойной исходный гарнизон узла)
+        PLAN_FX_DEF: 20,      // 3.5 Э2 «Укрепить узел»: +обороны своему узлу (не городу) до ближайшего понедельника
+        PLAN_FX_COST: 3,      // ...за столько ресурса сферы региона узла; один раз на узел в неделю, без ОД
+        PLAN_FX_MAX: 8,       // укреплённых узлов в неделю (поле fx)
         SIEGE_WEEKS: 2,       // недель успешной осады до падения города (последний город не падает)
         SIEGE_TOLL: 0.5,      // осаждённый город (sg>0) платит эту долю золота и прироста — «осада снижает прирост и доход»
         TOWN_DEF: 40,         // стены города игрока (узлы — NODE_DEF); вместе с гарнизоном TOWN_GAR — прежние 80
+        TOWN_HALL_DEF: 20,    // 3.5 Э6: Ратуша даёт +20 стен города за уровень (0..3)
+        TOWN_HALL_MAX: 3,
         TOWN_GAR: 40,         // собственный гарнизон города: в обороне складывается со стенами и армией героя в городе
         FREE_DAYS: 7,         // дней ослабленной обороны освобождённого города («освобождение»)
         FREE_DEF: 0.7,        // множитель обороны города в первые FREE_DAYS дней после освобождения (−30%)
@@ -134,6 +166,11 @@
         WEAKEN_GAR_PCT: 0.05, // ранг-ап карточки сферы: −гарнизон логова её фракции (цитадели, если оплот пал)
         WEAKEN_GAR_FLOOR: 0.5, // гарнизон логова не падает ниже этой доли исходного
         TACTIC_MIN: 0.05, TACTIC_MAX: 0.25, // сила тактики от ранга карточки: C 5% … SSS 25%
+        STANCE_DEF: 1.15,     // 3.5 Э3 «Стена»: оборона врага ×1,15 (пока не снята Хитростью)
+        STANCE_ATK: 0.9,      // 3.5 Э3 «Засада»: атака игрока ×0,9 (пока не снята Натиском)
+        STANCE_ATTR: 1.3,     // 3.5 Э3 «Натиск»: потери атакующего ×1,3 (пока не снят Строем)
+        COUNTER_MULT: 2,      // 3.5 Э3: тактика-ответ получает двойную силу (p′ = 2p)
+        STANCE_SIG_WEIGHT: 0.5, // вес фирменной стойки фракции (остальные две по 25%)
         SKILL_STEP: 0.05,     // +к тактике своего вида за уровень навыка
         SKILL_MAX: 3,
         SHRINE_STREAK: 3,     // дней подряд с делами сферы героя, чтобы святилище дало навык
@@ -151,17 +188,91 @@
         HALL_ATK: 0.1, HALL_GROW: 0.1, HALL_DEF: 20, HALL_SHADOW: 0.1, HALL_GOLD: 5, HALL_DISC: 0.1,
         LVL_ATK: 0.02,        // +к атаке героя за уровень
         XP_PER_LVL: 8,
-        POOL_GROW: { t1: 14, t3: 6, t5: 2 },   // недельный прирост при полной дисциплине сферы
-        POOL_CAP: { t1: 42, t3: 18, t5: 6 },
+        POOL_GROW: { t1: 14, t2: 9, t3: 6, t4: 4, t5: 2, t6: 1, t7: 1 }, // недельный прирост (t7 — только чётные недели)
+        POOL_CAP:  { t1: 42, t2: 27, t3: 18, t4: 12, t5: 6, t6: 3, t7: 2 },
         GROW_FLOOR: 0.25,     // прирост = GROW × (GROW_FLOOR + (1−GROW_FLOOR) × min(1, ОД сферы за неделю / GROW_AP_FULL))
         GROW_AP_FULL: 7,
         START_ARMY: { t1: 8, t3: 0, t5: 0 },
         START_POOL: { t1: 10, t3: 0, t5: 0 },
         START_GOLD: 40,
-        LOG_MAX: 6
+        LOG_MAX: 6,
+        ORD_WATCH_DEF: 10,    // 3.5 Э4 «Дозор»: +10 обороны всем своим узлам до понедельника
+        ORD_RAID_MULT: 0.8,   // 3.5 Э4 «Вылазка»: первый бой дня — потери ×0,8
+        PACT_FROST_MULT: 1.1, // Ф7 «Холодный фронт»: топи 1 ОД, пороки и логова +10% силы
+        PACT_TITHE_GOLD: 2,   // Ф7 «Железная десятина»: города −2 💰/д, шахты +1 ресурса/д
+        PACT_TITHE_MINE: 1,
+        PACT_DUEL_GOLD: 15,   // Ф7 «Клятва реванша»: +15 💰 за победу с ответной тактикой ×2
+        PACT_DUEL_DEF: 1.25,  // ...но неснятые стойки врагов опаснее
+        PACT_DUEL_ATK: 0.85,
+        PACT_DUEL_ATTR: 1.45,
+        TRAIT_GLOOM_MULT: 1.05,    // Ф12 Карты 2+: черта Оплота Уныния (+5% натиска, пока оплот стоит)
+        TRAIT_ESTRANGE_HIRE: 0.05  // Ф12 Карты 2+: черта Оплота Отчуждения (+5% цены найма, пока оплот стоит)
+    };
+
+    // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
+    var ORDER_KEYS = ['march', 'drill', 'supply', 'purge', 'convoy', 'watch', 'raid', 'muster'];
+    var ORDERS = [], EVENTS = [];
+    function setCatalog(raw) {
+        if (!raw || typeof raw !== 'object') return false;
+        if (Array.isArray(raw.orders) && raw.orders.length) { ORDERS.length = 0; raw.orders.forEach(function(o) { ORDERS.push(o); }); }
+        if (Array.isArray(raw.events) && raw.events.length) { EVENTS.length = 0; raw.events.forEach(function(ev) { EVENTS.push(ev); }); }
+        return !!(ORDERS.length && EVENTS.length);
+    }
+    try { if (typeof require === 'function') setCatalog(require('../../config/c3-events.v1.json')); } catch (e) {}
+
+    // Ф3 «Реликвии ↔ Королевство»: 9 реликвий экипировки + 11 трофеев Поверенных Тьмы → пассивные бонусы с жёсткими потолками, строго 0 ОД (C4/C18).
+    var RELIC_CAPS = { atk: 0.10, attr: 0.12, def: 0.12, income: 0.15, hire: 0.08, build: 0.10, shadow: 0.10, loot: 0.15, tactic: 0.03 };
+    var RELIC_EFFECTS = {
+        swordDiscipline: { atk: 0.04, label: '+4% сила армий в бою' },
+        shieldWill:      { attr: 0.05, label: '−5% потерь в бою' },
+        amuletFocus:     { tactic: 0.02, label: '+2% к силе тактик' },
+        ringCharisma:    { hire: 0.04, label: '−4% цена найма воинов' },
+        bootsWanderer:   { loot: 0.08, label: '+8% добычи золота с узлов' },
+        crownArchon:     { atk: 0.03, income: 0.05, label: '+3% сила армий · +5% доход городов' },
+        capeShadows:     { shadow: 0.08, label: '−8% сила теней пороков' },
+        chestVirtue:     { def: 0.06, label: '+6% оборона узлов и городов' },
+        ringInsight:     { build: 0.04, label: '−4% цена построек (💰)' }
+    };
+    var BOSS_TROPHY_EFFECTS = {
+        1:  { income: 0.03, label: '+3% доход городов' },
+        2:  { attr: 0.03,   label: '−3% потерь в бою' },
+        3:  { def: 0.04,    label: '+4% оборона узлов и городов' },
+        4:  { income: 0.03, label: '+3% доход городов' },
+        5:  { attr: 0.03,   label: '−3% потерь в бою' },
+        6:  { def: 0.04,    label: '+4% оборона узлов и городов' },
+        7:  { income: 0.03, label: '+3% доход городов' },
+        8:  { attr: 0.03,   label: '−3% потерь в бою' },
+        9:  { loot: 0.10,   label: '+10% добычи с узлов (+10% XP карт)' },
+        10: { income: 0.03, label: '+3% доход городов' },
+        11: { build: 0.06, hire: 0.04, label: '−6% цена построек · −4% найм' }
+    };
+    var TOTEM_EFFECTS = { // Ф6: тотемы героя ↔ Королевство (0 ОД, в потолках RELIC_CAPS)
+        wolf: { loot: 0.05, label: '+5% добычи с узлов' },
+        bear: { def: 0.05,  label: '+5% оборона узлов и городов' },
+        owl:  { label: '+10% XP карточек' }
+    };
+    var GOAL_C3_REWARD = { // Ф6: закрытие Цели ослабляет логово сферы и даёт ресурс (0 ОД)
+        short:  { pct: 0.05, res: 2 },
+        medium: { pct: 0.08, res: 4 },
+        long:   { pct: 0.12, res: 6 }
+    };
+    var PACT_KEYS = ['frost', 'tithe', 'duel'];
+    var PACTS = { // Ф7: Сезонные Пакты Карт 2–4 (добровольный выбор на неделе 1 карты mp ≥ 2, строго 0 ОД)
+        frost: { id: 'frost', icon: '❄️', name: 'Холодный фронт', plus: 'Топи стоят 1 ход вместо 2', minus: 'пороки и логова +10% силы' },
+        tithe: { id: 'tithe', icon: '⚒',  name: 'Железная десятина', plus: 'Шахты +1 ресурса/день', minus: 'города −2 💰/день' },
+        duel:  { id: 'duel',  icon: '⚔',  name: 'Клятва реванша', plus: 'Ответ ×2 даёт +15 💰 за победу', minus: 'неснятые стойки опаснее' }
+    };
+    var BASTION_TRAITS = { // Ф12: уникальные черты 4 оплотов на Картах 2+ (снимаются взятием оплота, 0 ОД)
+        sloth:    { name: 'Вязкие топи',    desc: 'топь Тела стоит +1 ход, пока оплот стоит' },
+        distract: { name: 'Завеса тумана',  desc: 'в понедельник укрывает туманом дальний нейтральный узел Разума' },
+        gloom:    { name: 'Тяжёлый гнёт',   desc: 'натиск Уныния +5%, пока оплот стоит' },
+        estrange: { name: 'Холодный рынок', desc: 'цена найма воинов +5%, пока оплот стоит' }
     };
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
-        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, SKILL: SKILL, C: C };
+        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
+        RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
+        PACT_KEYS: PACT_KEYS, PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS,
+        ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

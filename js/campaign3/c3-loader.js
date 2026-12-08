@@ -1,21 +1,67 @@
-// Кампания 3.0 грузится ЛЕНИВО и включена по умолчанию (выключить: nd_c3=0 или ?c3=0). Для выключивших это единственный
-// лишний файл (≈1 КБ), модули ≈ 75 КБ не качаются и не лежат в прекэше. Порядок: данные → модель → рантайм → UI (по очереди, не async).
+// «Королевство» — единственная кампания NeuroDeck (Ф4: код «Твердынь 2.0» удалён, «Летопись» — только просмотр).
+// Грузится до app.js: класс nd-kingdom, подписи и ранние тексты для app.js (ndT → ndKt).
 (function() {
     'use strict';
     var cur = document.currentScript, ver = '';
     try { ver = (cur && cur.src.split('?')[1]) || ''; } catch (e) {}
-    var on = false;
-    try {
-        var m = /[?&]c3=([01])\b/.exec(location.search || '');
-        if (m) localStorage.setItem('nd_c3', m[1]);
-        on = localStorage.getItem('nd_c3') !== '0'; // по умолчанию включена; явное выключение — nd_c3=0
-    } catch (e) { on = true; }
-    if (!on) return;
+
+    // тексты, нужные до загрузки модулей; остальные ключи отдаёт рантайм (NDC3.txt)
+    var T = {
+        miss: 'тени порокам. Честная отметка ✕ даёт вдвое меньше теней.',
+        beg: 'каждое дело даёт ход герою Королевства.',
+        foot: 'Загляни в Королевство — потрать ходы героев.',
+        ev1: 'Торговцы из-за гор привезли золото в казну (в счёт предела 10 💰 в день).',
+        ev2: 'Ярмарка в городах Королевства. Хороший день для дел.',
+        ev4: 'Опыт карточек ×2. Ночь безумия!',
+        ev5: 'Старец оставил дары: +1 🛡 и золото в казну.',
+        ret: '🗺 Королевство ждёт героев',
+        ret2: 'Потом: задачи → ходы героев на карте Королевства.',
+        vh_sh: 'Каждое дело даёт ход герою своей сферы. Веди героев по карте, нанимай армию в городах и срывай планы пороков.',
+        onb: 'Каждое дело даёт <b>ход герою</b> его сферы: Тело, Разум, Дух или Связи.<br><br>На карте Королевства герои берут <b>логова пороков</b>; пороки ходят по понедельникам.<br><br>'
+    };
+    window.ndKt = function(k) {
+        var v = '';
+        try { if (window.NDC3 && NDC3.txt) v = NDC3.txt(k) || ''; } catch (e) {}
+        return v || T[k] || '';
+    };
+
+    // подписи 2.0 → «Королевство» (разметка index.html прежняя — для nd_c3=0)
+    function lastText(el, t) {
+        if (!el) return;
+        for (var n = el.lastChild; n; n = n.previousSibling) if (n.nodeType === 3 && n.nodeValue.trim()) { n.nodeValue = t; return; }
+        el.appendChild(document.createTextNode(t));
+    }
+    function one(sel) { return document.querySelector(sel); }
+    function chrome() {
+        var d = document, el;
+        d.documentElement.classList.add('nd-kingdom');
+        [].forEach.call(d.querySelectorAll('.tab[data-view="strongholds"], .bnav-btn[data-view="strongholds"]'), function(b) { lastText(b, 'Королевство'); });
+        lastText(one('#view-strongholds .view-title'), ' Королевство');
+        if ((el = one('#view-strongholds .view-subtitle'))) el.textContent = 'Четыре героя-сферы · ходы дают только реальные дела · пороки ходят по понедельникам';
+        if ((el = one('.progress-control .pc-text'))) el.textContent = 'Логова';
+        if ((el = one('#progressVal'))) el.textContent = '0/5';
+    } // остальные подписи (вкладка «Герой», напоминания) меняет js/ui/campaign3.js после загрузки
+    try { chrome(); } catch (e) {}
+
     var q = ver ? '?' + ver : '';
     var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'css/campaign3.css' + q; document.head.appendChild(link);
     var files = ['c3-data.js', 'c3-model.js', 'c3-runtime.js', '../ui/campaign3.js'], i = 0;
+    // 3.5 Э4: каталог приказов и событий (config/c3-events.v1.json) грузим параллельно скриптам — до boot()
+    var domReady = document.readyState === 'complete', loaded = false, catReady = false, catData = null;
+    function boot() {
+        if (!domReady || !loaded || !catReady) return;
+        try { if (catData && window.NeuroDeckC3Data && window.NeuroDeckC3Data.setCatalog) window.NeuroDeckC3Data.setCatalog(catData); } catch (e) {}
+        try { if (window.NDC3 && NDC3.boot) NDC3.boot(); } catch (e) { console.warn('[c3] boot', e); }
+    }
+    if (typeof fetch === 'function') {
+        fetch('config/c3-events.v1.json', { credentials: 'same-origin' })
+            .then(function(r) { return r && r.ok ? r.json() : null; })
+            .then(function(d) { catData = d; catReady = true; boot(); })
+            .catch(function() { catReady = true; boot(); });
+    } else { catReady = true; }
+    if (!domReady) document.addEventListener('DOMContentLoaded', function() { domReady = true; boot(); });
     function next() {
-        if (i >= files.length) { try { if (window.NDC3 && NDC3.boot) NDC3.boot(); } catch (e) {} return; }
+        if (i >= files.length) { loaded = true; boot(); return; }
         var s = document.createElement('script'); s.src = 'js/campaign3/' + files[i++] + q;
         s.onload = next; s.onerror = function() { console.warn('[c3] не загрузился ' + s.src); };
         document.head.appendChild(s);
