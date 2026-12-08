@@ -265,10 +265,10 @@ const noSpirit = run(0.7, 11, { skipSphere: 'spirit' });
 console.log(' без дел Духа (70 %): победа на неделе ' + (noSpirit.doneWeek === null ? '—' : noSpirit.doneWeek) + ', сила армий ' + noSpirit.armyPower + ' (с Духом ' + a1.armyPower + ')');
 gate('C9', noSpirit.apGained[2] === 0 && noSpirit.maxFar[2] === 0 && noSpirit.state.heroes[2].node === D.TOWNS[2] && noSpirit.apGained[0] > 0, 'без дел Духа герой Духа стоит в городе, остальные играют (ОД ' + noSpirit.apGained.join('/') + ')');
 const medOf = (v) => v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)];
-// C1/C2/C3/C8
+// C1/C2/C3/C8 (3.8 Хардкор: 70% автобой-бот 11–18 нед., 40% ≤ 30 нед., 10% никогда не выигрывает!)
 const wk = (p) => res[p].map((r) => r.doneWeek);
-gate('C1', wk(0.7).every((w) => w !== null && w >= 10 && w <= 14), 'дисциплина 70 %: все 5 логов падают за 10–14 недель (' + wk(0.7).join(', ') + ')');
-gate('C2', wk(0.4).every((w) => w !== null && w <= 26) && res[0.4].every((r) => M.playerShare(r.state) >= 0.2), 'дисциплина 40 %: карта проходима ≤ 26 недель и игрок держит ≥ 20 % карты (' + wk(0.4).join(', ') + '; доля ' + res[0.4].map((r) => Math.round(M.playerShare(r.state) * 100) + '%').join(', ') + ')');
+gate('C1', wk(0.7).every((w) => w !== null && w >= 11 && w <= 18), 'дисциплина 70 % (хардкор 3.8): все 5 логов падают за 11–18 недель (' + wk(0.7).join(', ') + ')');
+gate('C2', wk(0.4).every((w) => w !== null && w <= 30) && res[0.4].every((r) => M.playerShare(r.state) >= 0.2), 'дисциплина 40 % (хардкор 3.8): карта проходима ≤ 30 недель и игрок держит ≥ 20 % карты (' + wk(0.4).join(', ') + '; доля ' + res[0.4].map((r) => Math.round(M.playerShare(r.state) * 100) + '%').join(', ') + ')');
 const med = (p) => medOf(res[p].map((r) => r.doneWeek === null ? Infinity : r.doneWeek));
 gate('C8', med(0.9) < med(0.7) && med(0.7) < med(0.4) && med(0.4) <= med(0.1), 'дисциплина окупается: медианы недель победы 90/70/40/10 % = ' + [0.9, 0.7, 0.4, 0.1].map(med).join(' < '));
 const low = res[0.1], mid = res[0.4];
@@ -326,12 +326,12 @@ const medNoOE = medOf(noOE70), medWithOE = medOf(res[0.7].map((r) => r.doneWeek 
 gate('C18', dead.hash === deadNoOE.hash && medWithOE <= medNoOE && medNoOE - medWithOE <= 2,
   'приказы и события: без дел хеш совпал (' + dead.hash + '); при 70 % медиана с ними ' + medWithOE + ' нед., без ' + medNoOE + ' нед. (ускорение 0…2)');
 
-// C19: две политики стройки (3.5 Э6) — «сначала доход» (Ратуша) и «сначала армия» (жилища) обе проходят в окне C1 (10–14), разница медиан ≤ 2 нед.
+// C19: две политики стройки (3.5 Э6 + 3.8 Хардкор) — «сначала доход» и «сначала армия» обе в окне C1 (11–18), разница медиан ≤ 2 нед.
 const inc70 = SEEDS.map((seed) => run(0.7, seed, { policy: 'income' }));
 const incW = inc70.map((r) => r.doneWeek), armW = res[0.7].map((r) => r.doneWeek);
 const medInc = medOf(incW.map((w) => w === null ? Infinity : w)), medArm = medOf(armW.map((w) => w === null ? Infinity : w));
-gate('C19', incW.every((w) => w !== null && w >= 10 && w <= 14) && armW.every((w) => w !== null && w >= 10 && w <= 14) && Math.abs(medInc - medArm) <= 2,
-  'обе политики в окне C1 (10–14): армия ' + armW.join('/') + ' (мед. ' + medArm + '), доход ' + incW.join('/') + ' (мед. ' + medInc + '), разница ≤ 2');
+gate('C19', incW.every((w) => w !== null && w >= 11 && w <= 18) && armW.every((w) => w !== null && w >= 11 && w <= 18) && Math.abs(medInc - medArm) <= 2,
+  'обе политики в окне C1 (11–18): армия ' + armW.join('/') + ' (мед. ' + medArm + '), доход ' + incW.join('/') + ' (мед. ' + medInc + '), разница ≤ 2');
 
 // C20: дерево даёт выбор (3.5 Э6) — при 70 % к дню победы полностью отстроено ≤ 1 города
 const maxFull = Math.max(...res[0.7].map((r) => r.fullTownsAtWin), ...inc70.map((r) => r.fullTownsAtWin));
@@ -364,7 +364,7 @@ B.startBattle(twA); B.startBattle(twB);
 ['outflank', 'anvil', 'allout'].forEach((o) => { if (twA.phase <= 3) B.stepPhase(twA, o, 0); if (twB.phase <= 3) B.stepPhase(twB, o, 0); });
 const twSame = JSON.stringify(twA.outcome) === JSON.stringify(twB.outcome);
 const twCommit = M.engageManual(twS1, 0, 7, twOff[0], twA.outcome);
-gate('C22', twSame && twCommit.ok && twCommit.win && twS1.ap[0] === 2 && twA.outcome.attritionPct <= 0.32,
+gate('C22', twSame && twCommit.ok && twCommit.win && twS1.ap[0] === 2 && twA.outcome.attritionPct <= 0.42,
   'Total War фазовый бой: детерминизм OK, победа (потери ' + Math.round(twA.outcome.attritionPct * 100) + '%), ОД списано ровно 1');
 
 // C23 (3.6 Т3–Т4): при 0 дел стойки/указы/дипломатия не создают ОД и не двигают героев (инвариант C4)
@@ -458,6 +458,44 @@ M.awardTrait(twEco, 0, 'unbroken'); M.awardTrait(twEco, 0, 'frugal'); M.scoutNod
 const twEcoBytes = JSON.stringify(twEco).length;
 gate('C30', trdOk && mcNode >= 0 && twEco.ap.every((v) => v === 0) && twEcoBytes <= 4096,
   'Т13 Торговля + Наёмники + сейв 3.7: 0 ОД без дел, размер сейва ' + twEcoBytes + ' Б (≤ 4096)');
+
+// C31 (3.8 Хардкор): умный ИИ врага (фазовые приказы) и способность командира Оплота в Фазе 2 (детерминированно)
+const hcB = M.newState('2026-10-05');
+hcB.heroes[0].node = 5; hcB.heroes[0].army = { t1: 18, t2: 8, t3: 5, t4: 3 };
+const btH1 = B.createBattle(hcB, 0, 7, null, []), btH2 = B.createBattle(hcB, 0, 7, null, []);
+B.startBattle(btH1); B.startBattle(btH2);
+B.stepPhase(btH1, 'shieldwall'); B.stepPhase(btH2, 'shieldwall');
+const eOrd1 = btH1.lastEnemyOrder && btH1.lastEnemyOrder.id;
+const eOrd1b = btH2.lastEnemyOrder && btH2.lastEnemyOrder.id;
+if (btH1.phase === 2) { B.stepPhase(btH1, 'hold'); B.stepPhase(btH2, 'hold'); }
+gate('C31', !!eOrd1 && eOrd1 === eOrd1b && btH1.lastEnemyOrder.id === btH2.lastEnemyOrder.id && btH1.bossAbilityUsed === true,
+  'Хардкор ИИ боя: фазовые приказы врага (' + eOrd1 + '→' + btH1.lastEnemyOrder.id + ') + способность Оплота «' + (btH1.bossAbility && btH1.bossAbility.name) + '» детерминированы');
+
+// C32 (3.8 Хардкор): реальная смертность одиночных элит t5–t7 при поражении/тяжёлых потерях (без «бессмертного 1 юнита»)
+const hcM = M.newState('2026-10-05');
+hcM.heroes[0].node = 5; hcM.ap[0] = 2; hcM.heroes[0].army = { t1: 4, t5: 1 };
+const mRes = M.engage(hcM, 0, 7, null);
+gate('C32', mRes.ok && !mRes.win && hcM.heroes[0].army.t5 === 0 && hcM.heroes[0].army.t1 >= 1,
+  'Реальная смертность 3.8: одиночный Всадник Пепла пал при разгроме (t5: 1→0), анти-софтлок t1≥1 сохранён');
+
+// C33 (3.8 Хардкор): содержание армии (Upkeep) — стартовая армия 0 💰/д, элита платит жалование, банкротство → долг и дезертирство (0 ОД)
+const hcU = M.newState('2026-10-05');
+const upk0 = M.armyUpkeep(hcU);
+hcU.heroes[0].army = { t1: 8, t5: 4, t6: 2 }; // 4*2.5 + 2*6 = 22 💰/д
+const upk1 = M.armyUpkeep(hcU);
+hcU.res.g = 0;
+hcU.own = '0'.repeat(33); // 0 доходов, чтобы гарантированно проверить долг и дезертирство
+M.dayEnd(hcU, '2026-10-06');
+const deb1 = hcU.deb || 0;
+M.dayEnd(hcU, '2026-10-07');
+const deserted = hcU.heroes[0].army.t6 === 1;
+gate('C33', upk0 === 0 && upk1 === 22 && deb1 === 1 && hcU.deb === 2 && deserted && hcU.ap.every((v) => v === 0),
+  'Жалование армии (Upkeep): старт 0 💰/д, элита ' + upk1 + ' 💰/д, банкротство → долг 2 дн. и дезертирство t6 (0 ОД)');
+
+// C34 (3.8 Хардкор): на 10% дисциплины 0/5 халявных побед, и полный хардкор-сейв ≤ 4096 Б
+const lowWins = res[0.1].filter((r) => r.doneWeek !== null).length;
+gate('C34', lowWins === 0 && JSON.stringify(hcU).length <= 4096,
+  'Хардкор-порог 10% дисциплины: ' + lowWins + '/5 побед (халявы нет), сейв с долгом ' + JSON.stringify(hcU).length + ' Б (≤ 4096)');
 
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

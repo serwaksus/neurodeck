@@ -453,13 +453,13 @@
         var win = ratio > 1;
         var attritionPct;
         if (win) {
-            attritionPct = Math.max(0.08, Math.min(0.30, 0.30 / ratio));
+            attritionPct = Math.max(0.10, Math.min(0.36, 0.36 / ratio)); // 3.8 Хардкор: автобой жёстче (10–36%), поощряет ручной бой
             var agi = Number(opts.agi); if (!isFinite(agi) || agi < 0) agi = 0;
             attritionPct *= 1 - Math.min(0.50, 0.01 * agi);
             if (opts.banner === true) attritionPct *= 0.8;
         } else {
             var rand = typeof opts.rand === 'function' ? opts.rand : Math.random;
-            attritionPct = (10 + rand() * 20) / 100;
+            attritionPct = (22 + rand() * 24) / 100; // 3.8 Хардкор: разгром стоит 22–46% армии
         }
         var am = Number(opts.attritionMult);
         if (isFinite(am) && am > 0 && am !== 1) attritionPct = Math.max(0.01, Math.min(3, attritionPct * am));
@@ -470,14 +470,32 @@
         var out = assaultOutcome(b.atk, b.def, { rand: function() { return 0.5; }, attritionMult: b.attrMult }); // прогноз: средний исход
         return { adjacent: adjacent, hostile: isHostile(s, id), atk: b.atk, def: b.def, baseAtk: b.baseAtk, baseDef: b.baseDef, ratio: out.ratio, win: out.win, attritionPct: out.attritionPct, ap: nodeCost(s, id), stance: b.stance, countered: b.countered, effP: b.effP };
     }
-    function applyLoss(army, pct) {
-        var lost = {};
+    function applyLoss(army, pct, opts) { // 3.8 Хардкор: реальная смертность полков t2–t7 (включая одиночных элит!); анти-софтлок оставляет 1 t1 лишь если пала вся армия
+        opts = opts || {};
+        var regLoss = opts.regLoss || null, wiped = opts.wipedTiers || null;
+        var soloThr = C.SOLO_DEATH_PCT || 0.25;
+        var lost = {}, totalLeft = 0;
         D.UNIT_KEYS.forEach(function(k) {
             var n = army[k] || 0;
-            var d = Math.min(Math.ceil(n * pct), Math.max(0, n - 1)); // малые стопы тоже платят за бой; стопа не исчезает целиком
+            if (n <= 0) { lost[k] = 0; return; }
+            var tp = (regLoss && typeof regLoss[k] === 'number') ? regLoss[k] : pct;
+            var d;
+            if (k === 't1') {
+                d = Math.min(n, Math.ceil(n * tp));
+            } else if (n === 1) {
+                d = ((wiped && wiped[k]) || tp >= soloThr) ? 1 : 0; // одиночный t2..t7 больше не бессмертен!
+            } else {
+                d = Math.min(n, Math.ceil(n * tp));
+                if (d === n && !(wiped && wiped[k]) && tp < 0.45) d = n - 1;
+            }
             army[k] = n - d;
             lost[k] = d;
+            totalLeft += army[k];
         });
+        if (totalLeft <= 0) {
+            army.t1 = 1;
+            if (lost.t1 > 0) lost.t1--;
+        }
         return lost;
     }
     function defeatFaction(s, f) { // оплот взят: фракция разбита до конца карты, её узлы становятся нейтральными
@@ -596,7 +614,12 @@
         var hero = s.heroes[h], prevOwner = s.own.charAt(id), pf = facOf(prevOwner), hadRaid = raidActive(s);
         if (hadRaid && s.ord) s.ord.f = 1; // «Вылазка»: первый бой дня потрачен
         s.bc++;
-        var losses = applyLoss(hero.army, out.attritionPct);
+        var losses = applyLoss(hero.army, out.attritionPct, { regLoss: meta.regLoss, wipedTiers: meta.wipedTiers });
+        // 3.8 Хардкор: выбитые до 0 тиры теряют опыт ветеранства; тяжёлое поражение (≥25% потерь) подрывает закалку выживших (−2 XP)
+        D.UNIT_KEYS.forEach(function(k) {
+            if ((hero.army[k] || 0) <= 0) setUnitXp(s, h, k, 0);
+            else if (!out.win && out.attritionPct >= 0.25 && unitXp(s, h, k) > 0) setUnitXp(s, h, k, Math.max(0, unitXp(s, h, k) - 2));
+        });
         var n = NODES[id], lootOut = { g: 0, r: 0, rKey: null }, effects = [];
         if (out.win) {
             var sgBefore = siegeAt(s, id);
@@ -655,9 +678,9 @@
         } else {
             pushLog(s, D.HERO_NAME[SPHERES[h]] + (meta.retreated ? ': отход от «' + n.name + '»' : ': штурм «' + n.name + '» отбит') + ' (потери ' + Math.round(out.attritionPct * 100) + '%)');
         }
-        // 3.6 Т7: опыт ветеранства выжившим полкам (ручной бой Total War +2/+3 при победе, +1 при отходе; автобой +1 в серьёзном бою при ratio ≤ 2.2)
+        // 3.6 Т7 + 3.8 Хардкор: опыт ветеранства (ручной бой +2/+3 при победе, +1 при организованном отходе или лёгком поражении <25%; разгром ≥25% срезает закалку выше)
         var xpGain = meta.manual
-            ? (out.win ? (meta.grade === 'heroic' ? C.VET_XP_HEROIC : C.VET_XP_MANUAL_WIN) : C.VET_XP_LOSS)
+            ? (out.win ? (meta.grade === 'heroic' ? C.VET_XP_HEROIC : C.VET_XP_MANUAL_WIN) : (meta.retreated || out.attritionPct < 0.25 ? C.VET_XP_LOSS : 0))
             : (out.win && out.ratio <= 2.2 ? C.VET_XP_AUTO : 0);
         var promos = xpGain > 0 ? grantUnitXp(s, h, xpGain) : [];
         promos.forEach(function(pr) {
@@ -695,10 +718,10 @@
         s.ap[h] -= cost;
         var b = battleParams(s, h, id, tactic);
         var pct = Number(manualOut.attritionPct);
-        if (!isFinite(pct)) pct = manualOut.win ? 0.12 : 0.20;
-        pct = Math.max(0.03, Math.min(0.35, pct));
+        if (!isFinite(pct)) pct = manualOut.win ? 0.14 : 0.30;
+        pct = Math.max(0.04, Math.min(0.55, pct));
         var out = { win: !!manualOut.win, ratio: isFinite(Number(manualOut.ratio)) ? Number(manualOut.ratio) : (b.def > 0 ? b.atk / b.def : Infinity), attritionPct: pct };
-        return commitBattle(s, h, id, b, out, { manual: true, grade: manualOut.grade || null, retreated: !!manualOut.retreated, savedPct: manualOut.savedPct || 0, flankCount: manualOut.flankCount || 0 });
+        return commitBattle(s, h, id, b, out, { manual: true, grade: manualOut.grade || null, retreated: !!manualOut.retreated, savedPct: manualOut.savedPct || 0, flankCount: manualOut.flankCount || 0, regLoss: manualOut.regLoss || null, wipedTiers: manualOut.wipedTiers || null });
     }
 
     // ---------- города: найм, жилища, залы, передача армий ----------
@@ -721,7 +744,7 @@
     function pay(s, gold, need) { s.res.g -= gold; for (var k in need) s.res[k] -= need[k]; }
     function hireDiscount(s, townIdx) {
         var edDisc = (townIdx >= 0 && regionEdict(s, townIdx) === 'levy') ? C.EDICT_LEVY_DISC : 0;
-        var seasDisc = currentSeason(s).id === 'autumn' ? 0.12 : 0; // 3.7 Т12 Осень: найм дешевле на 12%
+        var seasDisc = currentSeason(s).id === 'autumn' ? 0.10 : 0; // 3.7/3.8 Осень: найм дешевле на 10%
         var d = 1 - C.HALL_DISC * hall(s, 'ties') - edDisc - seasDisc + (bastionTraitActive(s, 3) ? C.TRAIT_ESTRANGE_HIRE : 0);
         return Math.max(0.55, _rb.hire > 0 ? d - _rb.hire : d);
     }
@@ -919,6 +942,7 @@
             inc += (townIncome(s, gt) + (SPHERES[gt] === 'ties' ? C.HALL_GOLD * s.towns[gt].hall : 0)) * (s.sg[gt] > 0 ? C.SIEGE_TOLL : 1);
         inc += tickTradeRoutes(s); // 3.7 Т13: доход активных торговых путей (+4 💰/д пока дорога твоя)
         s.res.g += Math.round(inc);
+        tickUpkeep(s); // 3.8 Хардкор: ежедневное жалование элите t3–t7 (при пустой казне — долг, упадок духа и дезертирство)
         var mineYield = C.MINE_DAY + (activePact(s) === 'tithe' ? C.PACT_TITHE_MINE : 0);
         for (var m = 0; m < 4; m++) if (s.own.charAt(D.MINES[m]) === '1') s.res[D.RES_KEY[SPHERES[m]]] += mineYield;
         for (var q = 0; q < 4; q++) s.stk[q] = s.apDay[q] > 0 ? Math.min(99, s.stk[q] + 1) : (protectedDay ? s.stk[q] : 0); // Ф5: в отдых/лазарет серия сферы заморожена
@@ -2289,6 +2313,53 @@
         return { ok: true, win: win, hero: h, faction: f, node: tgt, removed: removed, gold: gold, losses: losses, attritionPct: pct, promotions: promos, traitAdded: traitAdded, effects: effects };
     }
 
+    // ---------- 3.8 Хардкор: ежедневное жалование армии (Upkeep) и риск дезертирства ----------
+    function heroUpkeep(s, h) {
+        if (!s || !(h >= 0 && h < 4) || !C.UNIT_UPKEEP) return 0;
+        var army = s.heroes[h].army || {}, sum = 0;
+        D.UNIT_KEYS.forEach(function(k) { sum += (army[k] || 0) * (C.UNIT_UPKEEP[k] || 0); });
+        return sum;
+    }
+    function armyUpkeep(s) {
+        if (!s || !C.UNIT_UPKEEP) return 0;
+        var sum = 0;
+        for (var h = 0; h < 4; h++) sum += heroUpkeep(s, h);
+        var disc = Math.max(0.70, 1 - 0.10 * hall(s, 'ties')); // Ярмарка снижает жалование до −30%
+        return Math.floor(sum * disc);
+    }
+    function tickUpkeep(s) {
+        if (!s || s.done) return { paid: 0, debt: 0, deserted: null };
+        var upk = armyUpkeep(s);
+        if (upk <= 0) { delete s.deb; return { paid: 0, debt: 0, deserted: null }; }
+        if (s.res.g >= upk) {
+            s.res.g -= upk;
+            delete s.deb;
+            return { paid: upk, debt: 0, deserted: null };
+        }
+        var paid = s.res.g;
+        s.res.g = 0;
+        s.deb = Math.min(7, (s.deb || 0) + 1);
+        var deserted = null;
+        if (s.deb >= (C.UPKEEP_DESERT_DAYS || 2)) {
+            var elite = ['t7', 't6', 't5', 't4', 't3'];
+            for (var ei = 0; ei < elite.length && !deserted; ei++) {
+                var tk = elite[ei], bestH = -1, bestCnt = 0;
+                for (var h = 0; h < 4; h++) {
+                    var cnt = (s.heroes[h].army && s.heroes[h].army[tk]) || 0;
+                    if (cnt > bestCnt) { bestCnt = cnt; bestH = h; }
+                }
+                if (bestH >= 0) {
+                    s.heroes[bestH].army[tk]--;
+                    if (s.heroes[bestH].army[tk] <= 0) setUnitXp(s, bestH, tk, 0);
+                    deserted = { hero: bestH, tier: tk };
+                    pushLog(s, '💸 Казна пуста (' + s.deb + ' дн.): дезертировал ' + D.UNITS[tk].name + ' (' + D.HERO_NAME[SPHERES[bestH]] + ')');
+                }
+            }
+        }
+        if (!deserted) pushLog(s, '💸 Не хватило на жалование армии (' + upk + ' 💰/д): боевой дух −15!');
+        return { paid: paid, debt: s.deb, deserted: deserted };
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -2313,6 +2384,7 @@
         mercAt: mercAt, spawnMercs: spawnMercs, hireMerc: hireMerc,
         alliedReinforcement: alliedReinforcement, heroMotivated: heroMotivated,
         canDefendPlan: canDefendPlan, defendTargetOf: defendTargetOf, defendHeroFor: defendHeroFor, engageDefense: engageDefense,
+        heroUpkeep: heroUpkeep, armyUpkeep: armyUpkeep,
         townAt: townAt, hire: hire, hireAll: hireAll, hireGold: hireGold, resNeed: resNeed, townHallCost: townHallCost, buildTownHall: buildTownHall, dwellingCost: dwellingCost, dwellingPrereq: dwellingPrereq, buildDwelling: buildDwelling, buildDwellingAt: buildDwellingAt, hallCost: hallCost, buyHall: buyHall, buyHallAt: buyHallAt,
         transfer: transfer, transferAll: transferAll,
         dayEnd: dayEnd, weekEnd: weekEnd, lazaretStart: lazaretStart, lazaretEnd: lazaretEnd, declareTruce: declareTruce, revokeTruce: revokeTruce,

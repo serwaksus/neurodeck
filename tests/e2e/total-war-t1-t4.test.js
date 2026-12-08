@@ -15,6 +15,7 @@ function initStorage(seedJson) {
 }
 
 test('Total War Т1–Т4: стойки, осада, 3-фланговый фазовый бой, указы и дипломатия без переполнения на 390×844', async ({ page }) => {
+    test.setTimeout(60000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.route('**/telegram-web-app.js', (r) => r.abort());
     const s = seedSave();
@@ -34,11 +35,14 @@ test('Total War Т1–Т4: стойки, осада, 3-фланговый фаз
         st.own = st.own.slice(0, 2) + '1' + st.own.slice(3);
         st.heroes[0].node = 5;
         st.ap[0] = 6;
-        st.res.g = 250;
+        st.res.g = 450;
         st.res['in'] = 10;
         st.heroes[0].army = { t1: 12, t2: 6, t3: 4, t4: 2, t5: 1 };
         renderCampaign3();
     });
+
+    // 3.8 Хардкор: чип ежедневного жалования элите (💸 −X/д) виден при наличии элиты t3–t7
+    await expect(page.locator('.c3-upk')).toBeVisible();
 
     // Высота вкладки по умолчанию ≤ 2110 px и 0 px горизонтального переполнения
     const metrics0 = await page.evaluate(() => ({
@@ -66,9 +70,10 @@ test('Total War Т1–Т4: стойки, осада, 3-фланговый фаз
     await page.locator('[data-c3="siege-on"][data-eq="ram"]').click();
     await expect(page.locator('.c3-siegebar')).toBeVisible();
 
-    // 4. Т1–Т2 Открываем интерактивный театр Total War
+    // 4. Т1–Т2 + 3.8 Хардкор: открываем интерактивный театр Total War (видна способность командира Оплота)
     await page.locator('[data-c3="tw-open"]').click();
     await expect(page.locator('#c3TwBattle')).toBeVisible();
+    await expect(page.locator('#c3TwBattle .c3tw-bossab')).toBeVisible();
     await expect(page.locator('#c3TwBattle .c3tw-col')).toHaveCount(3);
 
     // Проверка 0px горизонтального скролла и тап-целей ≥ 44px внутри #c3TwBattle

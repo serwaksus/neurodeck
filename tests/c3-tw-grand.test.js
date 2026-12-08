@@ -122,7 +122,7 @@ test('Т11 3 осадных проекта (Таран / Башня / Подко
     // Разведка узла 7 (Оплот Лени): 10 💰, 0 ОД, даёт scoutPreview, чистится в weekEnd
     const sc = M.scoutNode(s, 7);
     assert.equal(sc.ok, true);
-    assert.equal(s.res.g, 90);
+    assert.equal(s.res.g, 100 - D.C.SCOUT_COST);
     assert.equal(s.ap[0], 4, 'Разведка не тратит и не даёт ОД');
     assert.equal(M.isScouted(s, 7), true);
     const pv = B.scoutPreview(s, 7);

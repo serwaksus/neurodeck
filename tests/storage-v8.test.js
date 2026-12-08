@@ -225,12 +225,12 @@ test('sanitizeSiege: week 1..520, lastResult — только плоские п�
 // Боевая формула assaultOutcome (инлайн в c3-model.js в Ф4)
 // ----------------------------------------------------------------
 
-test('assaultOutcome: победа/attrition (пример 22 против 15 ≈ 20.4%)', () => {
+test('assaultOutcome: победа/attrition (хардкор 3.8: 0.36/ratio, пол 0.10)', () => {
     const o = M.assaultOutcome(22, 15);
     assert.equal(o.win, true);
-    assert.ok(Math.abs(o.attritionPct - 0.204545) < 0.000001);
-    assert.equal(M.assaultOutcome(1000, 15).attritionPct, 0.08, 'пол attrition 0.08');
-    assert.equal(M.assaultOutcome(1e9, 15).attritionPct, 0.08);
+    assert.ok(Math.abs(o.attritionPct - (0.36 / (22 / 15))) < 0.000001);
+    assert.equal(M.assaultOutcome(1000, 15).attritionPct, 0.10, 'пол attrition 0.10');
+    assert.equal(M.assaultOutcome(1e9, 15).attritionPct, 0.10);
     assert.equal(M.assaultOutcome(15.000001, 15).win, true, 'ratio > 1 строго');
     assert.equal(M.assaultOutcome(15, 15).win, false, 'ratio = 1 — не победа');
 });
@@ -243,15 +243,15 @@ test('assaultOutcome: модификаторы agi (−50% кап) и Кузни
     assert.ok(Math.abs(M.assaultOutcome(22, 15, { banner: true }).attritionPct - base * 0.8) < 1e-12);
 });
 
-test('assaultOutcome: отступление 10–30% (rand), границы; def 0 → победа', () => {
+test('assaultOutcome: разгром 22–46% (хардкор 3.8, rand), границы; def 0 → победа', () => {
     const loss = M.assaultOutcome(10, 15, { rand: () => 0 });
     assert.equal(loss.win, false);
-    assert.equal(loss.attritionPct, 0.10);
-    assert.equal(M.assaultOutcome(10, 15, { rand: () => 1 }).attritionPct, 0.30);
+    assert.equal(loss.attritionPct, 0.22);
+    assert.equal(M.assaultOutcome(10, 15, { rand: () => 1 }).attritionPct, 0.46);
     const real = M.assaultOutcome(10, 15);
     assert.equal(real.win, false);
-    assert.ok(real.attritionPct >= 0.10 && real.attritionPct <= 0.30, 'ADR §1: 10–30%');
+    assert.ok(real.attritionPct >= 0.22 && real.attritionPct <= 0.46, 'хардкор 3.8: 22–46%');
     const open = M.assaultOutcome(10, 0);
     assert.equal(open.win, true);
-    assert.equal(open.attritionPct, 0.08);
+    assert.equal(open.attritionPct, 0.10);
 });

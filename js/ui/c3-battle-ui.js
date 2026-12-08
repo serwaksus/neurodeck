@@ -222,14 +222,17 @@
         var siegeBadge = eqObj ? (' · ' + eqObj.icon + ' ' + e(eqObj.name)) : (bt.hasRam ? ' · 💥 Таран' : '');
         var seasonBadge = bt.season ? (' · ' + bt.season.icon + ' ' + e(bt.season.name)) : '';
         var motivBadge = bt.motivated ? ' · 🔥 Настрой' : '';
+        var debtBadge = bt.inDebt > 0 ? ' · <span class="c3-bad">💸 Долг −15 духа</span>' : '';
         var ugBadges = chevronsHtml(bt.upgrades);
         var reinfHtml = bt.reinforce ? ('<div class="c3tw-reinf' + (bt.reinforce.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce.arrived ? ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> уже в бою!') : ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> прибудет в Фазе 2 (+' + bt.reinforce.power + ' силы)')) + '</div>') : '';
-        var logHtml = bt.log.length ? ('<ul class="c3tw-log">' + bt.log.slice(-3).map(function(line) { return '<li>' + e(line) + '</li>'; }).join('') + '</ul>') : '';
-        var confHtml = confirmExit ? ('<div class="c3tw-confirm">Бой уже идёт! Досрочный выход засчитается как <b>Организованный отход</b> (потери ~10%, ход спишется).<div class="c3-acts"><button type="button" class="demo-btn" data-tw="force-retreat">🏳 Отступить</button><button type="button" class="demo-btn primary" data-tw="stay">⚔ Продолжить</button></div></div>') : '';
+        var bossAbHtml = (bt.bossAbility && !bt.bossAbilityUsed && bt.phase <= 2) ? ('<div class="c3tw-bossab">⚠ Фаза 2 · Командир врага: <b>' + bt.bossAbility.icon + ' ' + e(bt.bossAbility.name) + '</b> (' + e(bt.bossAbility.desc) + ')</div>') : '';
+        var eOrdHtml = (bt.lastEnemyOrder && bt.phase > 1 && bt.phase < 4) ? ('<div class="c3tw-bossab">🩸 Приказ врага: <b>' + bt.lastEnemyOrder.icon + ' ' + e(bt.lastEnemyOrder.name) + '</b> — ' + e(bt.lastEnemyOrder.desc) + '</div>') : '';
+        var logHtml = bt.log.length ? ('<ul class="c3tw-log">' + bt.log.slice(-4).map(function(line) { return '<li>' + e(line) + '</li>'; }).join('') + '</ul>') : '';
+        var confHtml = confirmExit ? ('<div class="c3tw-confirm">Бой уже идёт! Досрочный выход засчитается как <b>Организованный отход</b> (потери 12–18%, ход спишется).<div class="c3-acts"><button type="button" class="demo-btn" data-tw="force-retreat">🏳 Отступить</button><button type="button" class="demo-btn primary" data-tw="stay">⚔ Продолжить</button></div></div>') : '';
 
         el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
             '<div class="c3tw-top">' +
-                '<div><div class="c3tw-title">' + (bt.mode === 'defense' ? '🛡 Перехват: ' : '⚔ ') + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
+                '<div><div class="c3tw-title">' + (bt.mode === 'defense' ? '🛡 Перехват: ' : '⚔ ') + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
                 '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>' +
             '</div>' +
             '<div class="c3tw-bop-wrap">' +
@@ -238,6 +241,8 @@
             '</div>' +
             confHtml +
             reinfHtml +
+            bossAbHtml +
+            eOrdHtml +
             '<div class="c3tw-phase"><b>' + e(ph.title) + '</b><span>' + e(pickedReg ? 'Выбери фланг ↪ куда перенести полк' : ph.sub) + '</span></div>' +
             (isDeploy ? '<div class="c3tw-intent">👁 Разведка: ' + e(bt.enemyIntent) + '</div>' : '') +
             '<div class="c3tw-field' + (clashFx ? ' is-clash' : '') + '">' + bgImg + '<div class="c3tw-cols">' + cols + '</div></div>' +

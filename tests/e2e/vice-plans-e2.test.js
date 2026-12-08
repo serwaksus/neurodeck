@@ -80,11 +80,11 @@ test('П2.3: подготовленный сейв — «натиск пройд
     const lazy = page.locator('#c3Root .c3-vcard[data-f="0"]');
     await expect(lazy.locator('.c3-vplan')).toContainText('Лень идёт на «Обелиск» (оборона 40). Узел падает от первой же тени, сейчас их 1: натиск пройдёт');
     const fx = lazy.locator('[data-c3="fx"]');
-    await expect(fx).toContainText('Укрепи узел: +20 обороны за 3 ⚒ — выдержит 1 тень за неделю');
+    await expect(fx).toContainText('Укрепи узел: +35 обороны за 3 ⚒ — выдержит 1 тень за неделю');
     await expect(lazy.locator('[data-c3="pick"]')).toContainText('Поставь героя на узел — план сорвётся');
     await fx.click();
-    await expect(lazy.locator('.c3-vplan')).toContainText('(оборона 60). Узел выдержит 1 тень, сейчас их 1: натиск отбит');
-    await expect(lazy).toContainText('Узел укреплён: +20 обороны до понедельника');
+    await expect(lazy.locator('.c3-vplan')).toContainText('(оборона 75). Узел выдержит 1 тень, сейчас их 1: натиск отбит');
+    await expect(lazy).toContainText('Узел укреплён: +35 обороны до понедельника');
     await expect(page.locator('#c3Root .c3-threats')).toContainText('Лень → обелиск Тела (отбит)');
     await expect(page.locator('#c3Root .c3-plan[data-f="0"]')).toHaveClass(/is-repel/);
     const st = await page.evaluate(() => { const s = NDC3.getState(); return { st: s.res.st, ap: s.ap, fx: s.fx }; });

@@ -711,6 +711,8 @@
             var mn = int(src.mc.n, 0, N - 1, -1), mi = int(src.mc.i, 0, 3, -1);
             if (mn >= 0 && mi >= 0) out.mc = { n: mn, i: mi };
         }
+        var deb = int(src.deb, 0, 7, 0); // 3.8 Хардкор: дней невыплаченного жалования армии (ленивое)
+        if (deb > 0) out.deb = deb;
         return out;
     }
 

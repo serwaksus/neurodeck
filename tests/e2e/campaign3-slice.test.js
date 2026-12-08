@@ -247,8 +247,8 @@ test('тактика переворачивает слабый штурм: На�
     await boot(page, true, [card(1, 'str', 'SSS'), card(5, 'end', 'SSS')]);
     await openStrongholds(page);
     await complete(page, 1); await complete(page, 5);
-    // 18 ополченцев = 36 против заставы 40: без тактики — поражение; три тактики предложены в детерминированном порядке, ищем Натиск/Хитрость
-    await patch(page, 's.heroes[0].node = 3; s.heroes[0].army = { t1: 18, t3: 0, t5: 0 };');
+    // 25 ополченцев = 50 против заставы 55: без тактики — поражение; три тактики предложены в детерминированном порядке, ищем Натиск/Хитрость
+    await patch(page, 's.heroes[0].node = 3; s.heroes[0].army = { t1: 25, t3: 0, t5: 0 };');
     await page.click('[data-c3="select"][data-n="4"]');
     await page.click('[data-c3="atk"]');
     const idx = await page.evaluate(() => { const o = NDC3.act.offer(0); return o.findIndex((t) => t.kind === 'rush' || t.kind === 'cunning'); });
@@ -361,5 +361,5 @@ test('новая карта: после победы появляется кно
     const s = await c3(page);
     expect(s.mp).toBe(2); expect(s.cyc).toBe(1); expect(s.done).toBe(false); expect(s.wk).toBe(0);
     expect(s.res.g).toBe(40 + 200); expect(s.towns[0].hall).toBe(1);
-    await expect(page.locator('.c3-head')).toContainText('Карта 2 (+15%)');
+    await expect(page.locator('.c3-head')).toContainText('Карта 2 (+18%)');
 });

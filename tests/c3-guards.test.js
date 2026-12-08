@@ -168,7 +168,7 @@ test('рантайм: тактики предлагаются по рангам 
     const o = c3.act.offer(0);
     assert.equal(o.length, 3); assert.equal(o[0].rank, 'SSS'); assert.equal(o[0].p, 0.25); assert.equal(o[1].rank, 'B'); assert.equal(o[2].rank, null);
     assert.equal(c3.act.offer(1)[0].rank, null, 'у Разума нет карточек — базовая сила');
-    st.ap[0] = 5; st.heroes[0].node = 3; st.heroes[0].army = { t1: 18, t3: 0, t5: 0 };
+    st.ap[0] = 5; st.heroes[0].node = 3; st.heroes[0].army = { t1: 25, t3: 0, t5: 0 }; // 50 против заставы 55
     const rush = { kind: 'rush', p: 0.25 };
     const r = c3.act.engage(0, 4, rush);
     assert.equal(r.win, true); assert.equal(r.tactic.kind, 'rush');
