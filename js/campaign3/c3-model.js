@@ -102,8 +102,8 @@
         return { atk: 0, attr: 0, def: 0, income: 0, hire: 0, build: 0, shadow: 0, loot: 0, tactic: 0, eqCount: 0, bossCount: 0, activeCount: 0 };
     }
     var _rb = emptyRelics();
-    function calcRelicBonuses(equipped, bosses) {
-        var out = emptyRelics(), caps = D.RELIC_CAPS || {}, rels = D.RELIC_EFFECTS || {}, bmap = D.BOSS_TROPHY_EFFECTS || {};
+    function calcRelicBonuses(equipped, bosses, totemId) {
+        var out = emptyRelics(), caps = D.RELIC_CAPS || {}, rels = D.RELIC_EFFECTS || {}, bmap = D.BOSS_TROPHY_EFFECTS || {}, tmap = D.TOTEM_EFFECTS || {};
         var seenRel = Object.create(null);
         var addEff = function(eff) {
             if (!eff) return;
@@ -133,11 +133,17 @@
                 addEff(bmap[num]);
             }
         }
+        out.totemCount = 0;
+        if (typeof totemId === 'string' && Object.prototype.hasOwnProperty.call(tmap, totemId)) {
+            var te = tmap[totemId], hasK = false;
+            for (var ti = 0; ti < RELIC_KEYS.length; ti++) if (typeof te[RELIC_KEYS[ti]] === 'number' && te[RELIC_KEYS[ti]] > 0) hasK = true;
+            if (hasK) { out.totemCount = 1; addEff(te); }
+        }
         for (var ci = 0; ci < RELIC_KEYS.length; ci++) {
             var ck = RELIC_KEYS[ci], cap = typeof caps[ck] === 'number' ? caps[ck] : 0;
             out[ck] = Math.round(Math.max(0, Math.min(cap, out[ck])) * 10000) / 10000;
         }
-        out.activeCount = out.eqCount + out.bossCount;
+        out.activeCount = out.eqCount + out.bossCount + out.totemCount;
         return out;
     }
     function setRelics(rb) {
@@ -427,6 +433,52 @@
         s.gar[id] = now;
         pushLog(s, 'Ранг карточки «' + D.SPHERE_NAME[SPHERES[f]] + '» растёт: гарнизон «' + NODES[id].name + '» −' + (was - now) + ' (осталось ' + now + ')');
         return { ok: true, node: id, was: was, now: now };
+    }
+    // Ф6: Гримуар связей ↔ Королевство (0 ОД, 0 обхода капа золота)
+    function applyCombo(s, comboId) {
+        if (!s || s.done) return { ok: false, reason: 'state' };
+        if (comboId === 'axis') {
+            var best = -1, bestV = 0;
+            for (var f = 0; f < 4; f++) {
+                if (s.fac[f].dead) continue;
+                var sum = facSum(s, f);
+                if (sum > bestV) { bestV = sum; best = f; }
+            }
+            if (best < 0) return { ok: true, kind: 'axis', fac: -1, removed: 0 };
+            var left = 1, arr = s.fac[best].sh;
+            for (var i = arr.length - 1; i >= 0 && left > 0; i--) {
+                var take = Math.min(arr[i], left);
+                arr[i] = Math.round((arr[i] - take) * 100) / 100;
+                left = Math.round((left - take) * 100) / 100;
+            }
+            var rem = Math.round((1 - left) * 100) / 100;
+            if (rem > 0) pushLog(s, '☯ Ось покоя: снята ' + rem + ' тень у «' + FAC[best].name + '»');
+            return { ok: true, kind: 'axis', fac: best, removed: rem };
+        }
+        if (comboId === 'blades') { s.res.st += 2; pushLog(s, '🗡 Танец клинков: +2 ⚒ Сталь'); return { ok: true, kind: 'blades', res: { st: 2 } }; }
+        if (comboId === 'triumvirate') { s.res.st += 3; pushLog(s, '⚔ Триумвират силы: +3 ⚒ Сталь'); return { ok: true, kind: 'triumvirate', res: { st: 3 } }; }
+        if (comboId === 'dawn') { s.res.wl += 1; s.res.st += 1; pushLog(s, '🌅 Страж рассвета: +1 🕯 Воля и +1 ⚒ Сталь'); return { ok: true, kind: 'dawn', res: { wl: 1, st: 1 } }; }
+        return { ok: false, reason: 'unknown' };
+    }
+    // Ф6: Закрытие Цели ↔ Королевство (ресурс сферы + ослабление логова, 0 ОД)
+    function applyGoalComplete(s, sphere, goalType) {
+        if (!s) return { ok: false, reason: 'state' };
+        var sp = SPHERES.indexOf(sphere) >= 0 ? sphere : 'mind';
+        var f = SPHERES.indexOf(sp);
+        var cfg = (D.GOAL_C3_REWARD && D.GOAL_C3_REWARD[goalType]) || { pct: 0.05, res: 2 };
+        var rk = D.RES_KEY[sp];
+        s.res[rk] = (s.res[rk] || 0) + cfg.res;
+        var drop = 0, node = -1;
+        if (!s.done) {
+            var id = (!s.fac[f].dead && s.own.charAt(FAC[f].bastion) === facCode(f)) ? FAC[f].bastion : (s.own.charAt(LAIR) !== '1' ? LAIR : -1);
+            if (id >= 0) {
+                var was = s.gar[id], floor = Math.round(NODES[id].gar * C.WEAKEN_GAR_FLOOR);
+                var now = Math.max(floor, Math.round(was * (1 - cfg.pct)));
+                if (now < was) { s.gar[id] = now; drop = was - now; node = id; }
+            }
+        }
+        pushLog(s, '🏆 Цель достигнута («' + D.SPHERE_NAME[sp] + '»): +' + cfg.res + ' ' + D.RES_ICON[rk] + (drop > 0 ? ' · гарнизон «' + NODES[node].name + '» −' + drop : ''));
+        return { ok: true, sphere: sp, res: cfg.res, resKey: rk, resIcon: D.RES_ICON[rk], drop: drop, node: node };
     }
     function engage(s, h, id, tactic) { // бой героя h с соседним враждебным узлом (tactic — по желанию); {ok, win?, reason?}
         if (s.done) return { ok: false, reason: 'done' };
@@ -1342,7 +1394,7 @@
         obeliskAt: obeliskAt, obeliskLeft: obeliskLeft, obeliskActivate: obeliskActivate, obeliskClaim: obeliskClaim, pushLog: pushLog, markSeen: markSeen,
         hall: hall, townHall: townHall, townIncome: townIncome, townOwned: townOwned, townsOwned: townsOwned, townBuiltToday: townBuiltToday, townFullyBuilt: townFullyBuilt, recommendBuild: recommendBuild,
         calcRelicBonuses: calcRelicBonuses, setRelics: setRelics, getRelics: getRelics, assaultOutcome: assaultOutcome,
-        facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp,
+        facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp, applyCombo: applyCombo, applyGoalComplete: applyGoalComplete,
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
         rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,
         shortestPath: shortestPath, route: route, travel: travel,

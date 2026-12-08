@@ -99,7 +99,8 @@
                 try {
                     return {
                         equipped: (typeof INVENTORY !== 'undefined' && INVENTORY && INVENTORY.equipped) ? INVENTORY.equipped : null,
-                        bosses: (typeof HERO !== 'undefined' && HERO && HERO.bosses) ? HERO.bosses : null
+                        bosses: (typeof HERO !== 'undefined' && HERO && HERO.bosses) ? HERO.bosses : null,
+                        totem: (typeof HERO !== 'undefined' && HERO && HERO.totem) ? HERO.totem.id : null
                     };
                 } catch (e) { return {}; }
             },
@@ -125,7 +126,7 @@
         function syncRelics(andRender) {
             if (typeof M.calcRelicBonuses !== 'function' || typeof M.setRelics !== 'function') return null;
             var src = (typeof env.relicSource === 'function') ? (env.relicSource() || {}) : {};
-            var rb = M.setRelics(M.calcRelicBonuses(src.equipped, src.bosses));
+            var rb = M.setRelics(M.calcRelicBonuses(src.equipped, src.bosses, src.totem));
             if (andRender && enabled() && state) env.render();
             return rb;
         }
@@ -300,6 +301,19 @@
                 if (!ensure()) return null;
                 var r = M.weakenLairOnRankUp(state, D.SPHERE_OF_STAT[stat] || null);
                 if (r && r.ok) env.render();
+                return r;
+            },
+            onCombo: function(comboId) { // Ф6: Гримуар связей ↔ Королевство (0 ОД)
+                if (!ensure() || typeof M.applyCombo !== 'function') return null;
+                var r = M.applyCombo(state, comboId);
+                if (r && r.ok) { env.save(); env.render(); }
+                return r;
+            },
+            onGoalComplete: function(stat, goalType) { // Ф6: Цели ↔ Королевство (0 ОД)
+                if (!ensure() || typeof M.applyGoalComplete !== 'function') return null;
+                var sp = D.SPHERE_OF_STAT[stat] || 'mind';
+                var r = M.applyGoalComplete(state, sp, goalType);
+                if (r && r.ok) { env.save(); env.render(); }
                 return r;
             },
 

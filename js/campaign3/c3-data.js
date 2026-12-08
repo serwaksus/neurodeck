@@ -237,10 +237,20 @@
         10: { income: 0.03, label: '+3% доход городов' },
         11: { build: 0.06, hire: 0.04, label: '−6% цена построек · −4% найм' }
     };
+    var TOTEM_EFFECTS = { // Ф6: тотемы героя ↔ Королевство (0 ОД, в потолках RELIC_CAPS)
+        wolf: { loot: 0.05, label: '+5% добычи с узлов' },
+        bear: { def: 0.05,  label: '+5% оборона узлов и городов' },
+        owl:  { label: '+10% XP карточек' }
+    };
+    var GOAL_C3_REWARD = { // Ф6: закрытие Цели ослабляет логово сферы и даёт ресурс (0 ОД)
+        short:  { pct: 0.05, res: 2 },
+        medium: { pct: 0.08, res: 4 },
+        long:   { pct: 0.12, res: 6 }
+    };
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
         UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
-        RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS,
+        RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

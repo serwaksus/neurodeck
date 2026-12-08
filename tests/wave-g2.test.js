@@ -197,18 +197,18 @@ assert.ok(COMBOS_SRC, 'COMBOS literal found');
 const COMBOS = new Function('return ' + COMBOS_SRC.replace(/^var COMBOS = /, ''))();
 
 function comboEnv({ counts = {}, found = [], day = 'D1', done = {}, gold = 0, shields = 0 } = {}) {
-    const calls = { toast: [], gold: [], xp: [], grimoire: [] };
+    const calls = { toast: [], combos: [], xp: [], grimoire: [] };
     const H = { dayStatCounts: JSON.parse(JSON.stringify(counts)), combosFound: found.slice(), combosToday: JSON.parse(JSON.stringify(done)), comboDayXp: null, gold: gold, streakShields: shields, xp: 0, totalXp: 0 };
-    const siege = { wkSkips: 0, wkTaskFails: 0 };
     const decls = ['comboCountsMet', 'checkCombos', 'comboApplyEffect', 'renderGrimoire', 'comboHint'].map(extractFn);
-    const stubs = { HERO: H, COMBOS: COMBOS, STATS: ST, siege: siege, getMSKDayKey: () => day,
+    const stubs = { HERO: H, COMBOS: COMBOS, STATS: ST, getMSKDayKey: () => day,
+        NDC3: { onCombo: (id) => calls.combos.push(id) },
         showToast: (t, b, k) => calls.toast.push({ t: t, b: b, k: k }),
-        goldGain: (n) => calls.gold.push(n), recordXpEvent: (n) => calls.xp.push(n),
-        document: { getElementById: (id) => { var box = { innerHTML: '' }; calls.grimoire.push(box); return box; } }, // реальный renderGrimoire: контейнер есть → рисует HTML
+        recordXpEvent: (n) => calls.xp.push(n),
+        document: { getElementById: (id) => { var box = { innerHTML: '' }; calls.grimoire.push(box); return box; } },
         sfxGoalComplete: () => {}, haptic: () => {} };
     const keys = Object.keys(stubs);
     const fns = new Function(...keys, decls.join('\n') + '\nreturn { comboCountsMet: comboCountsMet, checkCombos: checkCombos, comboApplyEffect: comboApplyEffect, renderGrimoire: renderGrimoire, comboHint: comboHint };')(...keys.map((k) => stubs[k]));
-    return { fns: fns, HERO: H, siege: siege, calls: calls };
+    return { fns: fns, HERO: H, calls: calls };
 }
 
 test('Г2-4: каталог COMBOS — 8 шт, id уникальны, need валиден (пара/тройка/3-разных/any)', () => {
@@ -263,21 +263,20 @@ test('Г2-4: checkCombos — срабатывание → эффект+тост+
     assert.deepEqual(e3.HERO.combosFound, ['fortress'], 'без дублей в гримуаре');
 });
 
-test('Г2-4: эффекты комбо — blades/triumvirate/dawn золото, axis гнев, focus щит, vortex dayXp', () => {
+test('Г2-4 (Ф6): эффекты комбо — blades/triumvirate/dawn/axis идут в NDC3.onCombo, focus щит, vortex dayXp', () => {
     const e1 = comboEnv({ counts: { agi: 1, str: 1 } });
     e1.fns.checkCombos(0);
-    assert.ok(e1.calls.gold.indexOf(4) !== -1, 'Танец клинков: +2💰 каждая (×2)');
+    assert.ok(e1.calls.combos.includes('blades'), 'Танец клинков → NDC3.onCombo');
     const e2 = comboEnv({ counts: { str: 3 } });
     e2.fns.checkCombos(0);
-    assert.ok(e2.calls.gold.indexOf(20) !== -1, 'Триумвират: +20💰');
-    const e3 = comboEnv({ counts: { end: 2 }, });
-    e3.siege.wkSkips = 2;
+    assert.ok(e2.calls.combos.includes('triumvirate'), 'Триумвират → NDC3.onCombo');
+    const e3 = comboEnv({ counts: { end: 2 } });
     e3.fns.checkCombos(0);
-    assert.equal(e3.siege.wkSkips, 1, 'Ось покоя: −1 гнев');
+    assert.ok(e3.calls.combos.includes('axis'), 'Ось покоя → NDC3.onCombo');
     const e4 = comboEnv({ counts: { wil: 1, end: 1 }, shields: 5 });
     e4.fns.checkCombos(0);
     assert.equal(e4.HERO.streakShields, 6, 'Фокус: +1 щит');
-    assert.ok(e4.calls.gold.indexOf(5) !== -1, 'Страж рассвета: +5💰');
+    assert.ok(e4.calls.combos.includes('dawn'), 'Страж рассвета → NDC3.onCombo');
     const e5 = comboEnv({ counts: { agi: 2 } });
     e5.fns.checkCombos(0);
     assert.equal(e5.HERO.comboDayXp, 1.1, 'Вихрь: +10% XP дня');

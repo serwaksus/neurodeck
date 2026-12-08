@@ -280,13 +280,13 @@ function dailyCardPair() {
 // Г2-4: комбо-гримуар — пары/тройки статов, завершённых в ОДИН день; первое срабатывание открывает запись
 var COMBOS = [
     { id: 'fortress',    name: 'Крепость духа',    icon: '🏰', need: ['str', 'end'],    desc: '+30% XP обеим картам дня' },
-    { id: 'blades',      name: 'Танец клинков',    icon: '🗡', need: ['agi', 'str'],    desc: '+2 💰 за каждую из двух карт' },
-    { id: 'axis',        name: 'Ось покоя',        icon: '🧘', need: ['end', 'end'],    desc: '−1 гнев осады' },
+    { id: 'blades',      name: 'Танец клинков',    icon: '🗡', need: ['agi', 'str'],    desc: '+2 ⚒ Сталь в Королевство' },
+    { id: 'axis',        name: 'Ось покоя',        icon: '🧘', need: ['end', 'end'],    desc: '−1 тень самого сильного порока' },
     { id: 'focus',       name: 'Фокус',            icon: '🛡', need: ['wil'], any: true, desc: '+1 щит стрика (кап 100)' },
     { id: 'harmony',     name: 'Гармония',         icon: '☯', need: 3,                 desc: '+15 XP за три разных пути' },
-    { id: 'triumvirate', name: 'Триумвират силы',  icon: '⚔', need: ['str', 'str', 'str'], desc: '+20 💰' },
+    { id: 'triumvirate', name: 'Триумвират силы',  icon: '⚔', need: ['str', 'str', 'str'], desc: '+3 ⚒ Сталь в Королевство' },
     { id: 'vortex',      name: 'Вихрь',            icon: '🌪', need: ['agi', 'agi'],    desc: '+10% XP до конца дня' },
-    { id: 'dawn',        name: 'Страж рассвета',   icon: '🌅', need: ['wil', 'end'],    desc: '+5 💰' }
+    { id: 'dawn',        name: 'Страж рассвета',   icon: '🌅', need: ['wil', 'end'],    desc: '+1 🕯 Воля и +1 ⚒ Сталь' }
 ];
 function comboCountsMet(c, counts) { // need: мультисет статов; need===3 — три разных стата; any — нужен второй стат
     if (c.need === 3) return Object.keys(counts).filter(function(k) { return counts[k] > 0; }).length >= 3;
@@ -318,13 +318,12 @@ function checkCombos(finalXp) { // Г2-4: вызывается из completeCard
 }
 function comboApplyEffect(c, finalXp) {
     if (c.id === 'fortress') { var bx = Math.round((finalXp || 15) * 0.6); HERO.xp += bx; HERO.totalXp += bx; recordXpEvent(bx); } // ponytail: обе карты дня как one-shot +30%+30% по факту закрытия пары
-    else if (c.id === 'blades') goldGain(4, 'combo');
-    else if (c.id === 'axis') { if ((siege.wkSkips || 0) > 0) siege.wkSkips--; else if ((siege.wkTaskFails || 0) > 0) siege.wkTaskFails--; }
+    else if (c.id === 'blades' || c.id === 'axis' || c.id === 'triumvirate' || c.id === 'dawn') {
+        if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.onCombo === 'function') NDC3.onCombo(c.id);
+    }
     else if (c.id === 'focus') HERO.streakShields = Math.min(100, (HERO.streakShields || 0) + 1);
     else if (c.id === 'harmony') { HERO.xp += 15; HERO.totalXp += 15; recordXpEvent(15); }
-    else if (c.id === 'triumvirate') goldGain(20, 'combo');
     else if (c.id === 'vortex') HERO.comboDayXp = 1.1;
-    else if (c.id === 'dawn') goldGain(5, 'combo');
 }
 function renderGrimoire() { // Г2-4: раздел «📖 Гримуар связей» в Колоде — найденные полные vs «???»
     var box = document.getElementById('grimoireBox');
@@ -908,10 +907,10 @@ renderTotemCard();
 renderStreakCalendar();
 updateHeroSummary();
 }
-var TOTEMS = [ // тотемное животное героя (Герой-вкладка)
-    { id: 'wolf', icon: '🐺', name: 'Волк', tip: 'Тотем-спутник (Волк)' },
+var TOTEMS = [ // Ф6: тотемное животное героя ↔ Королевство (0 ОД)
+    { id: 'wolf', icon: '🐺', name: 'Волк', tip: '🗺 +5% добычи узлов в Королевстве' },
     { id: 'owl', icon: '🦉', name: 'Сова', tip: '+10% XP карточек' },
-    { id: 'bear', icon: '🐻', name: 'Медведь', tip: 'Тотем-спутник (Медведь)' }
+    { id: 'bear', icon: '🐻', name: 'Медведь', tip: '🗺 +5% обороны узлов в Королевстве' }
 ];
 function totemOf() {
     var id = HERO.totem && HERO.totem.id;
@@ -930,7 +929,7 @@ function renderTotemCard() {
         box.innerHTML = '<div class="totem-chosen" title="' + esc(t.tip) + '"><span class="totem-icon">' + (tArt(t.id) || t.icon) + '</span><div><b>Тотем: ' + t.name + '</b><div class="totem-tip">' + t.tip + '</div></div></div>';
         return;
     }
-    var html = '<div class="totem-title">🐾 Тотемное животное</div><div class="totem-tip">' + (t ? 'Можно выбрать другого спутника.' : 'Выбери спутника: Сова даёт +10% XP за карточки.') + '</div><div class="totem-row">';
+    var html = '<div class="totem-title">🐾 Тотемное животное</div><div class="totem-tip">' + (t ? 'Можно выбрать другого спутника.' : 'Выбери спутника: Волк и Медведь усиливают Королевство (0 ОД), Сова даёт +10% XP.') + '</div><div class="totem-row">';
     TOTEMS.forEach(function(x) {
         html += '<button class="totem-opt' + (t && t.id === x.id ? ' active' : '') + '" data-action="totem-choose" data-id="' + x.id + '" title="' + x.tip + '">' + (tArt(x.id) || x.icon) + ' ' + x.name + '<span class="totem-tip">' + x.tip + '</span></button>';
     });
@@ -945,7 +944,10 @@ function requestTotem(id) {
         HERO.totem = { id: x.id, chosenDayKey: getMSKDayKey(), rechoose: false };
         showToast(x.icon + ' ' + x.name + ' — твой тотем', x.tip, 'save');
         haptic('success');
-        renderTotemCard(); renderDashboard(); saveGameState();
+        renderTotemCard(); renderDashboard();
+        if (typeof ndC3SyncRelics === 'function') ndC3SyncRelics(true);
+        if (typeof updateTotalBonuses === 'function') updateTotalBonuses();
+        saveGameState();
     });
 }
 function updateHeroSummary() {
@@ -1720,12 +1722,14 @@ screenShake(10, 500);
 const goalXp = Math.round(goal.xp / 2);
 addXpReward(goalXp);
 goldGain(goal.gold || 0, 'goal');
+var _gc = (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.onGoalComplete === 'function') ? NDC3.onGoalComplete(goal.stat, goal.type) : null; // Ф6: Цель → ресурс сферы и ослабление логова (0 ОД)
 if (goal.stat && STATS[goal.stat]) {
 STATS[goal.stat].attributePoints = (STATS[goal.stat].attributePoints || 0) + goal.statBonus;
 checkAttributePoolGrowth(goal.stat);
 }
     const statIcon = goal.stat && STATS[goal.stat] ? STATS[goal.stat].icon + ' ' + STATS[goal.stat].name : '';
-    showToast('🏆 Цель достигнута!', '+' + goalXp + ' XP' + (goal.gold ? ' · +' + goal.gold + ' 💰' : '') + (statIcon ? ' · +' + goal.statBonus + ' к пулу ' + statIcon : ''), 'crit');
+    const c3Part = (_gc && _gc.ok) ? (' · 🗺 +' + _gc.res + ' ' + _gc.resIcon + (_gc.drop > 0 ? ', логово −' + _gc.drop : '')) : '';
+    showToast('🏆 Цель достигнута!', '+' + goalXp + ' XP' + (goal.gold ? ' · +' + goal.gold + ' 💰' : '') + (statIcon ? ' · +' + goal.statBonus + ' к пулу ' + statIcon : '') + c3Part, 'crit');
 spiritSay('«' + goal.name + '... Ты стал сильнее.»');
 renderGoals();
 saveGameState();
