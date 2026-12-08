@@ -547,6 +547,16 @@
         s.res[bestK] = (s.res[bestK] || 0) + amt;
         return { ok: true, res: amt, resKey: bestK, resIcon: D.RES_ICON[bestK], resName: D.RES_NAME[bestK] };
     }
+    // Ф13: Помодоро (25 мин фокуса) ↔ Королевство (+1 ресурс сферы + 2 опыта герою, строго 0 ОД)
+    function applyPomodoro(s, sphere) {
+        if (!s) return { ok: false, reason: 'state' };
+        var sp = SPHERES.indexOf(sphere) >= 0 ? sphere : 'mind';
+        var h = SPHERES.indexOf(sp), rk = D.RES_KEY[sp];
+        s.res[rk] = (s.res[rk] || 0) + 1;
+        addXp(s, h, 2);
+        pushLog(s, '🍅 Фокус («' + D.SPHERE_NAME[sp] + '»): +1 ' + D.RES_ICON[rk] + ', +2 опыта герою');
+        return { ok: true, sphere: sp, hero: h, res: 1, resKey: rk, resIcon: D.RES_ICON[rk], xp: 2 };
+    }
     function engage(s, h, id, tactic) { // бой героя h с соседним враждебным узлом (tactic — по желанию); {ok, win?, reason?}
         if (s.done) return { ok: false, reason: 'done' };
         var hero = s.heroes[h];
@@ -886,6 +896,15 @@
         if (typeof pactId === 'string' && D.PACTS && D.PACTS[pactId]) opts.pact = pactId;
         var n = newState(s.day, carryLegacy(s), opts);
         n.bk = s.bk || 0; n.gd = s.gd || 0; // ключи вызова переносятся; дневной потолок золота из дел новой картой не сбрасывается
+        var hof = Array.isArray(s.hof) ? s.hof.slice(-8) : []; // Ф15: Зал Славы пройденных карт (≤ 8 записей)
+        if (s.done) {
+            var rec = { mp: s.mp || 1, wk: (s.wk || 0) + 1, cyc: s.cyc || 0, d: s.day };
+            var ap = activePact(s);
+            if (ap) rec.p = ap;
+            hof.push(rec);
+            if (hof.length > 8) hof = hof.slice(-8);
+        }
+        if (hof.length) n.hof = hof;
         var pTxt = n.pact ? ' · пакт «' + D.PACTS[n.pact].name + '»' : '';
         pushLog(n, 'Карта ' + n.mp + (n.cyc > (s.cyc || 0) ? ': пороки сильнее на ' + Math.round(C.CYC_K * 100 * n.cyc) + '%' : ': новый сезон') + pTxt);
         return n;
@@ -1568,7 +1587,7 @@
         obeliskAt: obeliskAt, obeliskLeft: obeliskLeft, obeliskActivate: obeliskActivate, obeliskClaim: obeliskClaim, pushLog: pushLog, markSeen: markSeen,
         hall: hall, townHall: townHall, townIncome: townIncome, townOwned: townOwned, townsOwned: townsOwned, townBuiltToday: townBuiltToday, townFullyBuilt: townFullyBuilt, recommendBuild: recommendBuild,
         calcRelicBonuses: calcRelicBonuses, setRelics: setRelics, getRelics: getRelics, assaultOutcome: assaultOutcome,
-        facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp, applyCombo: applyCombo, applyGoalComplete: applyGoalComplete, applyBloodOathComplete: applyBloodOathComplete, applyDailyQuestReward: applyDailyQuestReward,
+        facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp, applyCombo: applyCombo, applyGoalComplete: applyGoalComplete, applyBloodOathComplete: applyBloodOathComplete, applyDailyQuestReward: applyDailyQuestReward, applyPomodoro: applyPomodoro,
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
         rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,
         shortestPath: shortestPath, route: route, travel: travel,

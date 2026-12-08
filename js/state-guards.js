@@ -591,6 +591,16 @@
         if (src.evu !== undefined) out.evu = int(src.evu, 0, 16777215, 0);
         if (src.evp && typeof src.evp === 'object') out.evp = { s: int(src.evp.s, 0, 3, 0), n: int(src.evp.n, 0, N - 1, 0), id: int(src.evp.id, 0, 23, 0) };
         if (out.mp >= 2 && (src.pact === 'frost' || src.pact === 'tithe' || src.pact === 'duel')) out.pact = src.pact; // Ф7: сезонный пакт Карты 2+
+        if (Array.isArray(src.hof) && src.hof.length) { // Ф15: Зал Славы пройденных карт (≤ 8)
+            var hof = [];
+            src.hof.slice(-8).forEach(function(r) {
+                if (!r || typeof r !== 'object') return;
+                var item = { mp: int(r.mp, 1, 999, 1), wk: int(r.wk, 1, 520, 1), cyc: int(r.cyc, 0, 99, 0), d: (typeof r.d === 'string' && DATE.test(r.d)) ? r.d : src.day };
+                if (r.p === 'frost' || r.p === 'tithe' || r.p === 'duel') item.p = r.p;
+                hof.push(item);
+            });
+            if (hof.length) out.hof = hof;
+        }
         return out;
     }
 
