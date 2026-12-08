@@ -38,16 +38,16 @@ const complete = (page, id) => page.evaluate((i) => completeCard({ stopPropagati
 
 test('ранг-ап карточки Тела: гарнизон оплота Лени −5% и строка в журнале; без ранг-апа гарнизон цел', async ({ page }) => {
     await boot(page);
-    expect(await page.evaluate(() => NDC3.getState().gar[7])).toBe(120);
+    expect(await page.evaluate(() => NDC3.getState().gar[7])).toBe(165);
     // выполнение вдалеке от порога мастерства — ранга нет, логово цело
     await page.evaluate(() => { FORGED[0].mastery = 0; });
     await complete(page, 1);
-    expect(await page.evaluate(() => NDC3.getState().gar[7])).toBe(120);
+    expect(await page.evaluate(() => NDC3.getState().gar[7])).toBe(165);
     // вторая карточка той же сферы на грани порога: выполнение = ранг-ап C→CC
     await page.evaluate(() => { FORGED.push({ ...FORGED[0], id: 2, name: 'Дело 2', mastery: 6, lastCompletedAt: Date.now() - 3 * 86400000 }); });
     await complete(page, 2);
     const after = await page.evaluate(() => { const s = NDC3.getState(); return { gar: s.gar[7], log: s.log.map((l) => l.t), rank: FORGED.find((c) => c.id === 2).rank }; });
     expect(after.rank).toBe('CC');
-    expect(after.gar).toBe(114);
+    expect(after.gar).toBe(157);
     expect(after.log.some((t) => t.indexOf('Оплот Лени') >= 0)).toBe(true);
 });

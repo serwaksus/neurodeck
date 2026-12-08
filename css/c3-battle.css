@@ -157,6 +157,11 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-scoutgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .c3-scoutcol { display: grid; gap: 2px; padding: 4px; border-radius: var(--r-sm); background: var(--s1); border: 1px solid var(--hairline); font-size: var(--t-xs); text-align: center; min-width: 0; }
 .c3-mercbox { border-color: var(--ac-success); }
+/* 3.8 Хардкор: жалование армии, банкротство и телеграфирование способностей командиров Оплотов/Цитадели */
+.c3tw-bossab { margin-bottom: 5px; padding: 4px var(--sp-2); border-radius: var(--r-sm); font-size: var(--t-xs); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); border: 1px solid var(--ac-threat); color: var(--tx-1); }
+.c3-upk { border-color: color-mix(in srgb, var(--gold) 55%, var(--hairline)); }
+.c3-upk.is-debt { border-color: var(--ac-threat); color: var(--blood-bright); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); }
+.c3-debtbar { margin: var(--sp-1) 0; padding: 6px var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); border: 1px solid var(--ac-threat); font-size: var(--t-xs); color: var(--tx-1); }
 
 @media (prefers-reduced-motion: reduce) {
     .c3tw-fx, .c3tw-field.is-clash { animation: none; }

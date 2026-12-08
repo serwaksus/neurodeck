@@ -50,7 +50,9 @@
         }).join(' · ');
     }
     function resChips(s) {
-        return '<span class="c3-chip" title="Золото">💰 <b>' + s.res.g + '</b></span>' + SPH.map(function(sp) {
+        var upk = (M.armyUpkeep && M.armyUpkeep(s)) || 0;
+        var upkChip = upk > 0 ? '<span class="c3-chip c3-upk' + (s.deb > 0 ? ' is-debt' : '') + '" title="Ежедневное жалование элите t3–t7 (Ярмарка снижает до −30%)">💸 <b>−' + upk + '</b>/д</span>' : '';
+        return '<span class="c3-chip" title="Золото">💰 <b>' + s.res.g + '</b></span>' + upkChip + SPH.map(function(sp) {
             var k = D.RES_KEY[sp]; return '<span class="c3-chip" title="' + e(D.RES_NAME[k]) + '">' + D.RES_ICON[k] + ' <b>' + s.res[k] + '</b></span>';
         }).join('');
     }
@@ -664,7 +666,7 @@
             var can = !s.lz.on && (!anyTruce || fs.truce);
             var tbtn = '<button type="button" class="c3-mini" data-c3="truce" data-f="' + f + '" data-on="' + (fs.truce ? 0 : 1) + '"' + (can ? '' : ' disabled') + ' title="Обет: неделя без срывов в сфере «' + e(D.SPHERE_NAME[F.sphere]) + '». Соблюдёшь — фракция отступит, нарушишь — ударит сильнее.">' + (fs.truce ? '🕊 Обет дан ✕' : '🕊 Перемирие') + '</button>';
             var stat = '<div class="c3-fstat">сила сейчас <b>' + fc.power + '</b> · тени недели ' + tn(fc.T) + ' · узлов ' + nodes + '</div>';
-            var oath = fs.truce ? '<div class="c3-dline c3-oath">🕊 Обет: соблюдёшь — отступит, нарушишь — ударит в полтора раза сильнее.</div>' : '';
+            var oath = fs.truce ? '<div class="c3-dline c3-oath">🕊 Обет: соблюдёшь — отступит, нарушишь — ударит вдвое сильнее (×2).</div>' : '';
             var dipHtml = '';
             if (M.diploState && M.diploCost && !s.done) {
                 var ds = M.diploState(s, f);
@@ -1095,7 +1097,8 @@
         };
         w.showTreasuryBreakdown = function() {
             var s = NDC3.getState(); if (!s) return;
-            w.showToast('💰 Казна Королевства', 'В казне ' + s.res.g + ' 💰. За дела и задания сегодня: ' + (s.gd || 0) + ' из ' + D.C.DEED_GOLD_CAP_DAY + '. Остальное дают города (по ' + D.C.GOLD_TOWN_DAY + ' 💰 в день), шахты и добыча на карте.', 'save');
+            var upk = (M.armyUpkeep && M.armyUpkeep(s)) || 0;
+            w.showToast('💰 Казна Королевства', 'В казне ' + s.res.g + ' 💰. За дела и задания сегодня: ' + (s.gd || 0) + ' из ' + D.C.DEED_GOLD_CAP_DAY + '.' + (upk > 0 ? ' Жалование элите t3–t7: −' + upk + ' 💰/д.' : '') + ' Основной доход — города, торговые пути, шахты и добыча.', 'save');
         };
         var report0 = w.showWeeklyReport;
         if (typeof report0 === 'function') w.showWeeklyReport = function() { // дайджест недели: карточки и стрики — как были, казна и строка кампании — из Королевства
@@ -1157,6 +1160,11 @@
         if (!s || (s.idle || 0) < D.C.COMEBACK_IDLE || s.deedsToday > 0) return '';
         return '<div class="c3-comeback" role="status">⚡ Возвращение: первое дело сегодня даст <b>×2 хода</b> · города <b>' + M.townsOwned(s) + '/4</b> целы</div>';
     }
+    function debtHtml(s) { // 3.8 Хардкор: предупреждение при невыплаченном жаловании армии (0px при deb=0)
+        if (!s || !(s.deb > 0)) return '';
+        var upk = (M.armyUpkeep && M.armyUpkeep(s)) || 0;
+        return '<div class="c3-debtbar" role="alert">💸 <b>Казна истощена (долг ' + s.deb + ' дн. · нужно ' + upk + ' 💰/д):</b> боевой дух −15; при 2+ дн. дезертирует элита!</div>';
+    }
     function ftueHtml(s) { // Ф10: 3-шаговый ориентир новичка на неделе 1 Карты 1 (исчезает сам после выполнения или прогресса)
         if (!s || s.done || s.nw || (s.mp || 1) > 1 || (s.wk || 0) > 0 || (s.bk || 0) > 0 || (s.bc || 0) > 0 || (s.log && s.log.length >= 2)) return '';
         var d1 = (s.deedsToday || 0) > 0 || (s.apWeek && s.apWeek.some(function(v) { return v > 0; })) || (s.dc && s.dc.some(function(v) { return v > 0; }));
@@ -1209,6 +1217,7 @@
             '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
             pactHtml(s) +
             comebackHtml(s) +
+            debtHtml(s) +
             ftueHtml(s) +
             orderHtml(s) + promiseHtml(s) +
             threatLine(s) +

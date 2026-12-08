@@ -115,22 +115,22 @@ function mondayWith(s, T) { // T теней Тела за неделю (по д�
     return M.weekEnd(s).events.filter((e) => e.f === 0);
 }
 
-test('П2.2: порог — при T = порог натиск отбит, при T = порог + 1 проходит (узел 40 → 0, узел 60 → 1, город 80 → 4)', () => {
+test('П2.2: порог — при T = порог натиск отбит, при T = порог + 1 проходит (хардкор 3.8: узел 40 → 0, укрепл. 75 → 1, город 80 → 1)', () => {
     assert.ok(M.playerShare(scene(3)) >= C.RUBBER_SHARE, 'множители 1: без резиновой ленты');
     // узел 40: падает от первой же тени (0 теней — отступление, натиска нет)
     let s = scene(3);
     assert.equal(M.planForecast(s, 0).thr, 0);
     let ev = mondayWith(clone(s), 0); assert.ok(ev.every((e) => e.kind !== 'take'), 'T = 0: натиска нет');
     ev = mondayWith(clone(s), 1); assert.equal(ev[0].kind, 'take'); assert.equal(ev[0].node, 3);
-    // узел 60 (40 + «Укрепить узел» 20): порог 1
+    // узел 75 (40 + «Укрепить узел» 35): порог 1
     s = scene(3); s.res.st = 10; assert.equal(M.fortifyNode(s, 3).ok, true);
-    assert.equal(M.nodeDefense(s, 3), 60); assert.equal(M.planForecast(s, 0).thr, 1);
+    assert.equal(M.nodeDefense(s, 3), C.NODE_DEF + C.PLAN_FX_DEF); assert.equal(M.planForecast(s, 0).thr, 1);
     ev = mondayWith(clone(s), 1); assert.equal(ev[0].kind, 'repelled', 'T = 1 → отбит');
     ev = mondayWith(clone(s), 2); assert.equal(ev[0].kind, 'take', 'T = 2 → проходит');
-    // город 80 (стены 40 + гарнизон 40): порог 4
-    s = scene(0); assert.equal(M.nodeDefense(s, 0), 80); assert.equal(M.planForecast(s, 0).thr, 4);
-    ev = mondayWith(clone(s), 4); assert.equal(ev[0].kind, 'repelled', 'T = 4 → отбит');
-    ev = mondayWith(clone(s), 5); assert.equal(ev[0].kind, 'siege', 'T = 5 → осада');
+    // город 80 (стены 40 + гарнизон 40): в хардкоре 3.8 порог 1 (осада уже на 2-й тени!)
+    s = scene(0); assert.equal(M.nodeDefense(s, 0), 80); assert.equal(M.planForecast(s, 0).thr, 1);
+    ev = mondayWith(clone(s), 1); assert.equal(ev[0].kind, 'repelled', 'T = 1 → отбит');
+    ev = mondayWith(clone(s), 2); assert.equal(ev[0].kind, 'siege', 'T = 2 → осада');
     // формула спецификации даёт тот же порог: T ≤ (1,2 × оборона / 60 − 1) / k
     [40, 60, 80, 100, 120, 140].forEach((def) => {
         const k = C.SHADOW_K, f = Math.max(0, Math.floor((C.FAC_RATIO * def / C.FAC_BASE - 1) / k + 1e-9));
@@ -168,11 +168,11 @@ test('П2.2: герой на цели срывает план — «план с�
     assert.ok(s.gar[5] > C.FAC_NODE_GAR || s.gar[7] > g, 'вместо натиска — укрепление');
 });
 
-test('П2.2: «Укрепить узел» переводит «пройдёт» в «отбит», когда сила / (оборона + 20) ≤ 1,2 — и не переводит, когда сила больше', () => {
+test('П2.2: «Укрепить узел» переводит «пройдёт» в «отбит», когда сила / (оборона + PLAN_FX_DEF) ≤ FAC_RATIO — и не переводит, когда сила больше', () => {
     const s = scene(3); s.res.st = 3;
-    s.fac[0].sh = [0, 0, 0, 0, 0, 0, 0]; s.pend.s[0] = 1; // понедельник, срыв сегодня: T = 1, сила 69
+    s.fac[0].sh = [0, 0, 0, 0, 0, 0, 0]; s.pend.s[0] = 1; // понедельник, срыв сегодня: T = 1, сила 85
     let fc = M.planForecast(s, 0);
-    assert.equal(fc.T, 1); assert.equal(fc.power, 69); assert.equal(fc.out, 'pass'); assert.equal(fc.fx, 1); assert.equal(fc.fxOut, 'repel', '69 / 60 ≤ 1,2');
+    assert.equal(fc.T, 1); assert.equal(fc.power, Math.round(C.FAC_BASE * (1 + C.SHADOW_K))); assert.equal(fc.out, 'pass'); assert.equal(fc.fx, 1); assert.equal(fc.fxOut, 'repel', '85 / 75 ≤ 1,15');
     assert.equal(fc.fxThr, 1);
     const r = M.fortifyNode(s, 3);
     assert.equal(r.ok, true); assert.equal(s.res.st, 0, '3 ⚒ Стали'); assert.deepEqual(s.ap, [0, 0, 0, 0], 'без ОД');

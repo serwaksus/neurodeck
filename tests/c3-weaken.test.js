@@ -51,15 +51,15 @@ test('dayEnd: строка лога один раз на пересечении 
 });
 
 test('ранг-ап карточки: −5% гарнизона оплота фракции сферы, не ниже 50% исходного', () => {
-    const s = fresh();
-    assert.equal(s.gar[7], 120, 'оплот Лени (Тело)');
+    const s = fresh(), g0 = D.NODES[7].gar, g1 = Math.round(g0 * (1 - D.C.WEAKEN_GAR_PCT));
+    assert.equal(s.gar[7], g0, 'оплот Лени (Тело)');
     const r = M.weakenLairOnRankUp(s, 'body');
     assert.equal(r.ok, true); assert.equal(r.node, 7);
-    assert.equal(s.gar[7], 114, 'round(120 × 0.95)');
-    assert.equal(M.nodeDefense(s, 7), 114, 'оборона оплота упала вместе с гарнизоном');
+    assert.equal(s.gar[7], g1, 'round(gar × 0.95)');
+    assert.equal(M.nodeDefense(s, 7), g1, 'оборона оплота упала вместе с гарнизоном');
     assert.ok(s.log[s.log.length - 1].t.indexOf('Оплот Лени') >= 0, 'строка лога о ударе по логову');
     for (let i = 0; i < 30; i++) M.weakenLairOnRankUp(s, 'body');
-    assert.equal(s.gar[7], Math.round(120 * D.C.WEAKEN_GAR_FLOOR), 'пол 60 достигнут и не пробивается');
+    assert.equal(s.gar[7], Math.round(g0 * D.C.WEAKEN_GAR_FLOOR), 'пол 50% достигнут и не пробивается');
     assert.equal(M.weakenLairOnRankUp(s, 'body').reason, 'floor');
     assert.equal(M.weakenLairOnRankUp(s, 'мусор').reason, 'sphere');
 });

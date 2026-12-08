@@ -74,7 +74,7 @@ test('Т1 проход 3 фаз, мораль/бегство, Боевой кл�
         }
     }
     assert.ok(bt.outcome && bt.outcome.win === true, 'сильная армия побеждает в фазовом бою');
-    assert.ok(bt.outcome.attritionPct >= 0.03 && bt.outcome.attritionPct <= 0.32);
+    assert.ok(bt.outcome.attritionPct >= 0.04 && bt.outcome.attritionPct <= 0.42);
 
     const apBefore = s.ap[0];
     const bcBefore = s.bc;
@@ -89,11 +89,11 @@ test('Т1 проход 3 фаз, мораль/бегство, Боевой кл�
     assert.equal(s.bk, 1, 'выдан ключ Поверенного Тьмы');
 });
 
-test('Т1 организованный отход в Фазе 3 бережёт армию (потери 8–12%) и не захватывает узел', () => {
+test('Т1 организованный отход в Фазе 3 стоит 12–18% потерь (хардкор 3.8) и не захватывает узел', () => {
     const s = M.newState('2026-10-05');
     s.heroes[0].node = 5;
     s.ap[0] = 2;
-    s.heroes[0].army = { t1: 18, t2: 6 }; // слабее Оплота (120)
+    s.heroes[0].army = { t1: 24, t2: 8 }; // слабее Оплота (165)
     const bt = B.createBattle(s, 0, 7, null, []);
     B.startBattle(bt);
     const s1 = B.stepPhase(bt, 'shieldwall');
@@ -108,7 +108,7 @@ test('Т1 организованный отход в Фазе 3 бережёт �
             assert.equal(bt.outcome.win, false);
             assert.equal(bt.outcome.retreated, true);
             assert.equal(bt.outcome.grade, 'retreat');
-            assert.ok(bt.outcome.attritionPct >= 0.08 && bt.outcome.attritionPct <= 0.125, 'потери отхода 8–12%');
+            assert.ok(bt.outcome.attritionPct >= 0.12 && bt.outcome.attritionPct <= 0.185, 'потери отхода 12–18%');
             const commit = M.engageManual(s, 0, 7, null, bt.outcome);
             assert.equal(commit.ok, true);
             assert.equal(commit.win, false);

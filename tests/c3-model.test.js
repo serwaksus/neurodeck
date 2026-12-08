@@ -327,7 +327,7 @@ test('фракция без теней не ходит и отступает; с
     const back = M.weekEnd(s).events;
     assert.equal(back[0].kind, 'retreat'); assert.equal(s.own.charAt(5), '0');
     s.fac[FAC_SLOTH].sh[0] = 3; assert.ok(M.facMult(s, FAC_SLOTH) > 1);
-    assert.equal(M.nodeDefense(s, 7), Math.round(120 * M.facMult(s, FAC_SLOTH)));
+    assert.equal(M.nodeDefense(s, 7), Math.round(D.NODES[7].gar * M.facMult(s, FAC_SLOTH)));
 });
 
 test('приоритеты фракции: город игрока → узел игрока (в её регионе раньше) → нейтрал', () => {
@@ -482,7 +482,7 @@ test('тактики: сила от ранга карточки C 5% … SSS 25%
 });
 
 test('тактика меняет исход: Натиск поднимает атаку, Хитрость снижает оборону, Строй режет потери', () => {
-    const mk = () => { const s = fresh(); s.heroes[BODY].node = 3; s.ap[BODY] = 5; s.heroes[BODY].army = { t1: 18, t3: 0, t5: 0 }; return s; }; // 36 против 40 (застава 4)
+    const mk = () => { const s = fresh(); s.heroes[BODY].node = 3; s.ap[BODY] = 5; s.heroes[BODY].army = { t1: 25, t3: 0, t5: 0 }; return s; }; // 50 против 55 (застава 4 в хардкоре 3.8)
     assert.equal(M.forecast(mk(), BODY, 4).win, false);
     assert.equal(M.forecast(mk(), BODY, 4, { kind: 'rush', p: 0.25 }).win, true);
     assert.equal(M.forecast(mk(), BODY, 4, { kind: 'cunning', p: 0.25 }).win, true);
@@ -538,7 +538,7 @@ test('навык: +5% к тактике своего вида за уровен�
 // узлом на своём пути — боя, которые бот реально ведёт. Меряем долю пограничных из них
 // (forecast без тактики 0.8–1.3), где лучшая из предложенных тактик переводит поражение в победу.
 const SIM_C11 = (() => {
-    const DAYS = 126, CARDS = { body: 2, mind: 1, spirit: 1, ties: 1 }, START = Date.UTC(2026, 9, 5);
+    const DAYS = 182, CARDS = { body: 2, mind: 1, spirit: 1, ties: 1 }, START = Date.UTC(2026, 9, 5);
     const dayKey = (i) => new Date(START + i * 86400000).toISOString().slice(0, 10);
     function bestTactic(s, h, id) {
         let best = null, bestScore = -Infinity;
@@ -622,7 +622,15 @@ const SIM_C11 = (() => {
             const rt = M.route(s, h, t);
             const hostile = rt && rt.battleNode !== null ? rt.battleNode : (rt && rt.steps.length === 0 ? t : null);
             if (M.armyPower(s, h) >= M.nodeDefense(s, hostile !== null ? hostile : t) * 1.2) actions += goTo(s, h, t, out);
-            else if (M.townAt(s, h) < 0 && s.ap[h] > 0) actions += goTo(s, h, D.TOWNS[h], out);
+            else if (M.townAt(s, h) < 0) {
+                if (s.ap[h] > 0) actions += goTo(s, h, D.TOWNS[h], out);
+                const home = M.route(s, h, D.TOWNS[h]);
+                if (home && home.battleNode !== null && M.townAt(s, h) < 0) {
+                    const need = M.nodeDefense(s, home.battleNode) * 1.2;
+                    const ally = [0, 1, 2, 3].filter((a) => a !== h && M.armyPower(s, a) >= need)[0];
+                    if (ally !== undefined) actions += goTo(s, ally, home.battleNode, out);
+                }
+            }
         }
         if (rally) {
             actions += goTo(s, 0, 7, out);
@@ -811,14 +819,15 @@ test('новая карта: сезон окончен по победе или 
     assert.equal(lost.res.g, D.C.START_GOLD + 500); assert.equal(lost.towns[BODY].hall, 1); assert.equal(lost.heroes[SPIRIT].sk, 1);
     s.done = true; s.cyc = 1;
     const won = M.newMap(s); assert.equal(won.cyc, 2); assert.equal(won.mp, 2);
-    assert.ok(won.log[won.log.length - 1].t.includes('сильнее на 30%'));
+    assert.ok(won.log[won.log.length - 1].t.includes('сильнее на ' + Math.round(D.C.CYC_K * 100 * 2) + '%'));
     assert.equal(won.own, fresh().own, 'карта пересоздана: города игрока, оплоты фракций');
 });
 
-test('сложность: следующие карты усиливают натиск фракций и оплоты/цитадель на 15% за пройденную карту', () => {
+test('сложность: следующие карты усиливают натиск фракций и оплоты/цитадель на CYC_K за пройденную карту', () => {
     const a = fresh(), b = fresh(); b.cyc = 2;
-    assert.equal(M.cycMult(b), 1.3);
-    assert.equal(M.nodeDefense(b, D.LAIR), Math.round(D.NODES[D.LAIR].gar * 1.3)); assert.equal(M.nodeDefense(b, 7), Math.round(120 * 1.3));
+    const mult = 1 + D.C.CYC_K * 2;
+    assert.ok(Math.abs(M.cycMult(b) - mult) < 1e-9);
+    assert.equal(M.nodeDefense(b, D.LAIR), Math.round(D.NODES[D.LAIR].gar * mult)); assert.equal(M.nodeDefense(b, 7), Math.round(D.NODES[7].gar * mult));
     a.fac[0].sh = [1, 1, 1, 1, 1, 1, 1]; b.fac[0].sh = [1, 1, 1, 1, 1, 1, 1];
     assert.ok(M.facPower(b, 0) > M.facPower(a, 0));
     assert.equal(M.nodeDefense(b, 4), a.gar[4], 'нейтральные узлы не усиливаются');
