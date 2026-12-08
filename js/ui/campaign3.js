@@ -530,6 +530,24 @@
         }).filter(Boolean);
         return lines.length ? '<div class="c3-wkplans">' + artImg('scene-week', 'c3-scene-sm') + '<div class="dt-label">🌑 Планы пороков на прошлой неделе</div><ul>' + lines.join('') + '</ul></div>' : '';
     }
+    function ritualHtml(s) { // Ф8 «Понедельничный ритуал»: причинное эхо + ≤ 1 фокус-угроза + 1 тактический клик прямо из сводки
+        if (!s || typeof M.mondayRitual !== 'function') return '';
+        var r = M.mondayRitual(s, NDC3.weekSummary && NDC3.weekSummary());
+        if (!r) return '';
+        var a = r.action || { kind: 'map' }, btnHtml = '';
+        if (a.kind === 'fortify') {
+            btnHtml = '<button type="button" class="demo-btn primary c3-ritual-btn" data-c3-ritual="fortify" data-n="' + a.node + '" data-gain="' + a.defGain + '">🛡 Укрепить «' + e(a.nodeName) + '» (+' + a.defGain + ' об. за ' + a.cost + ' ' + a.resIcon + ')</button>';
+        } else if (a.kind === 'truce') {
+            btnHtml = '<button type="button" class="demo-btn primary c3-ritual-btn" data-c3-ritual="truce" data-f="' + a.f + '">🕊 Обет с «' + e(a.facName) + '» (неделя без срывов «' + e(a.sphereName) + '»)</button>';
+        } else {
+            btnHtml = '<button type="button" class="demo-btn primary c3-ritual-btn" data-c3-ritual="map">🗺 Перейти на карту Королевства</button>';
+        }
+        return '<div class="c3-ritual" role="region" aria-label="Понедельничный ритуал">' +
+            '<div class="c3-ritual-h">🧭 Понедельничный ритуал</div>' +
+            '<div class="c3-ritual-ok">✦ ' + e(r.echoOk) + '</div>' +
+            (r.echoRisk ? '<div class="c3-ritual-risk">⚑ ' + e(r.echoRisk) + '</div>' : '') +
+            btnHtml + '</div>';
+    }
 
     // ---------- «Королевство» (3.5 Э1): карточки панели ----------
     function introHtml(s) { // один раз после перехода из 2.0 / кампании v6
@@ -870,6 +888,26 @@
             if (line) line.textContent = '🗺 Королевство: логова ' + k + '/5 · неделя ' + Math.min(s.wk + 1, D.C.SEASON_WEEKS) + '/' + D.C.SEASON_WEEKS + ' · тени пороков ' + (Math.round(M.shadowSum(s) * 10) / 10);
             if (fill) fill.style.width = (k * 20) + '%';
             var wp = weekPlansHtml(); if (wp && !body.querySelector('.c3-wkplans')) body.insertAdjacentHTML('beforeend', wp); // 3.5 Э2
+            var rit = ritualHtml(s); if (rit && !body.querySelector('.c3-ritual')) body.insertAdjacentHTML('beforeend', rit); // Ф8
+            var modal = document.getElementById('weeklyReportModal');
+            if (modal && !modal.dataset.c3RitualBound) {
+                modal.dataset.c3RitualBound = '1';
+                modal.addEventListener('click', function(ev) {
+                    var b = ev.target.closest('[data-c3-ritual]'); if (!b || b.disabled) return;
+                    var kind = b.dataset.c3Ritual;
+                    if (kind === 'fortify') {
+                        var fr = NDC3.act.fortify(parseInt(b.dataset.n, 10));
+                        if (fr && fr.ok) { b.disabled = true; b.textContent = '✓ Узел укреплён (+' + (b.dataset.gain || M.planFxDef(NDC3.getState())) + ' обороны)'; }
+                    } else if (kind === 'truce') {
+                        var tr = NDC3.act.truce(parseInt(b.dataset.f, 10), true);
+                        if (tr && tr.ok) { b.disabled = true; b.textContent = '✓ Обет перемирия принят на неделю'; }
+                    } else if (kind === 'map') {
+                        if (typeof w.closeWeeklyReportModal === 'function') w.closeWeeklyReportModal();
+                        else modal.classList.remove('show');
+                        goMap();
+                    }
+                });
+            }
         };
         var tick0 = w.bossProgressTick, queued = false;
         if (typeof tick0 === 'function') w.bossProgressTick = function(st) {

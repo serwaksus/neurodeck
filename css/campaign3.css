@@ -371,3 +371,9 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .ret-cta { text-align: center; margin-top: var(--sp-3); }
 .ret-cta .demo-btn { width: 100%; }
 .ret-sub { text-align: center; margin-top: var(--sp-1); font-size: var(--t-xs); color: var(--tx-3); }
+/* Ф8 Понедельничный ритуал */
+.c3-ritual { margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: color-mix(in srgb, var(--gold) 8%, var(--s2)); border: 1px solid color-mix(in srgb, var(--gold) 42%, var(--hairline)); border-radius: var(--r-md); display: grid; gap: var(--sp-1); text-align: left; }
+.c3-ritual-h { font-family: var(--font-display); font-size: var(--t-sm); color: var(--gold-bright); }
+.c3-ritual-ok { font-size: var(--t-xs); color: var(--ac-success); line-height: 1.4; }
+.c3-ritual-risk { font-size: var(--t-xs); color: var(--tx-1); line-height: 1.4; padding: var(--sp-1) var(--sp-2); background: color-mix(in srgb, var(--ac-threat) 11%, var(--s1)); border-left: 2px solid var(--ac-threat); border-radius: var(--r-sm); }
+.c3-ritual-btn { width: 100%; min-height: 44px; margin-top: var(--sp-1); }

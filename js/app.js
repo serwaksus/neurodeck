@@ -3228,19 +3228,22 @@ function showWeeklyReport() {
     var todayKey = getMSKDayKey();
     var weekStart = new Date(weekKey + 'T00:00:00+03:00');
     var doneCount = 0, totalCount = 0;
-    var weekDays = [];
+    var weekDays = [], elapsedKeys = [];
     for (var i = 0; i < 7; i++) {
         var d = new Date(weekStart);
         d.setUTCDate(d.getUTCDate() + i);
         var k = d.getUTCFullYear() + '-' + String(d.getUTCMonth()+1).padStart(2,'0') + '-' + String(d.getUTCDate()).padStart(2,'0');
         if (k > todayKey) { weekDays.push(-1); continue; } // будущие дни недели — призрачные колонки (V-8)
+        elapsedKeys.push(k);
         var dayData = HERO.cardHistory && HERO.cardHistory[k];
         var dayDone = dayData ? Object.values(dayData).filter(function(v) { return v; }).length : 0;
         doneCount += dayDone;
-        totalCount += FORGED.length;
         weekDays.push(dayDone);
     }
-    var rate = totalCount > 0 ? Math.round(doneCount / totalCount * 100) : 0;
+    var _S = (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && typeof NeuroDeckSchedule.expectedInDays === 'function') ? NeuroDeckSchedule : null;
+    if (_S) FORGED.forEach(function(c) { totalCount += _S.expectedInDays(c, elapsedKeys); });
+    else totalCount = FORGED.length * elapsedKeys.length;
+    var rate = totalCount > 0 ? Math.min(100, Math.round(doneCount / totalCount * 100)) : 0;
     var bestStreak = FORGED.reduce(function(m, c) { return Math.max(m, c.streak || 0); }, 0);
     var goalsDone = GOALS.filter(function(g) { return g.completed && g.lastStepAt && (Date.now() - g.lastStepAt) < 604800000; }).length;
     var goalsFailed = GOALS.filter(function(g) { return g.failed && g.lastStepAt && (Date.now() - g.lastStepAt) < 604800000; }).length;

@@ -1424,6 +1424,97 @@
         return true;
     }
 
+    function mondayRitual(s, summary) { // Ф8 «Понедельничный ритуал»: опора недели + позитивное эхо + ≤ 1 риск + 1-клик фокус (0 ОД)
+        if (!s) return null;
+        var bestSp = -1, bestStk = 0, bestAp = -1;
+        for (var i = 0; i < 4; i++) {
+            var st = s.stk[i] || 0, apw = s.apWeek[i] || 0;
+            if (st > bestStk || (st > 0 && st === bestStk && apw > bestAp)) { bestStk = st; bestAp = apw; bestSp = i; }
+        }
+        var lead = bestSp >= 0 ? { idx: bestSp, sphere: SPHERES[bestSp], name: D.SPHERE_NAME[SPHERES[bestSp]], streak: bestStk } : null;
+
+        // Позитивное эхо (Narrative Causality)
+        var echoOk = '';
+        if (Array.isArray(summary)) {
+            var posOrder = ['kept', 'retreat', 'repelled', 'broken'];
+            for (var pi = 0; pi < posOrder.length && !echoOk; pi++) {
+                var want = posOrder[pi];
+                for (var fi = 0; fi < 4 && !echoOk; fi++) {
+                    var x = summary[fi];
+                    if (!x || x.kind !== want) continue;
+                    var Fp = FAC[fi], spN = D.SPHERE_NAME[Fp.sphere];
+                    if (want === 'kept') echoOk = 'Обет соблюдён: «' + Fp.name + '» отступила без боя';
+                    else if (want === 'retreat') echoOk = 'Сфера «' + spN + '» удержана без теней — «' + Fp.name + '» отступила';
+                    else if (want === 'repelled') echoOk = 'Оборона выдержала натиск «' + Fp.name + '» на «' + NODES[x.node].name + '»';
+                    else if (want === 'broken') echoOk = 'План «' + Fp.name + '» сорван — рубеж остался за тобой';
+                }
+            }
+        }
+        if (!echoOk) {
+            if (lead) echoOk = 'Опора недели — «' + lead.name + '» (серия ' + lead.streak + ' дн.)' + (lead.streak >= C.WEAKEN_STREAK && !s.fac[lead.idx].dead ? ': «' + FAC[lead.idx].name + '» ослаблена на ' + Math.round(C.WEAKEN_STREAK_PCT * 100) + '%' : ' — герой готов вести поход');
+            else echoOk = 'Города целы (' + townsOwned(s) + '/4) — новая неделя открывает чистый ход';
+        }
+
+        // Ровно 0 или 1 фокус-угроза (§3 п.7: не более 1 негативного акцента; учитывает и уязвимый рубеж на утро понедельника при T=0, thr=0)
+        var fcs = planForecasts(s), ranked = [];
+        for (var f = 0; f < 4; f++) {
+            var fc = fcs[f];
+            if (!fc || fc.why) continue;
+            var mine = fc.kind === PL_ATK && fc.node >= 0 && s.own.charAt(fc.node) === '1';
+            var fragile = mine && fc.thr <= fc.T; // в понедельник (T=0) при thr=0 узел пробьёт даже 1 тень
+            var sc = (fc.falls ? 1000 : 0) + (fc.siege ? 400 : 0) + (fc.out === 'pass' ? 200 : 0) + (fragile ? 120 : 0) + (mine ? 50 : 0) + fc.T * 10;
+            if (fc.out === 'pass' || fragile || (mine && fc.T >= 1)) ranked.push({ fc: fc, sc: sc });
+        }
+        ranked.sort(function(a, b) { return b.sc - a.sc || a.fc.f - b.fc.f; });
+
+        var echoRisk = null, topFc = ranked.length ? ranked[0].fc : null;
+        if (topFc) {
+            var Fr = FAC[topFc.f], nn = NODES[topFc.node].name;
+            if (topFc.falls) echoRisk = 'Главный риск: «' + Fr.name + '» возьмёт город «' + nn + '» — укрепи рубеж или закрой дела «' + D.SPHERE_NAME[Fr.sphere] + '»';
+            else if (topFc.siege) echoRisk = 'Главный риск: «' + Fr.name + '» осадит город «' + nn + '»';
+            else if (topFc.out === 'pass') echoRisk = 'Главный риск: «' + Fr.name + '» пробьёт «' + nn + '» (тени ' + topFc.T + ' > ' + topFc.thr + ')';
+            else if (topFc.T === 0 && topFc.thr === 0) echoRisk = 'Фокус недели: «' + Fr.name + '» нацелена на «' + nn + '» — без укрепления узел пробьёт 1 тень';
+            else echoRisk = 'Фокус недели: «' + Fr.name + '» целится в «' + nn + '» (тени ' + topFc.T + '/' + topFc.thr + ')';
+        } else if (Array.isArray(summary)) {
+            var negOrder = ['fall', 'siege', 'take'];
+            for (var ni = 0; ni < negOrder.length && !echoRisk; ni++) {
+                var nw = negOrder[ni];
+                for (var nfi = 0; nfi < 4 && !echoRisk; nfi++) {
+                    var nx = summary[nfi];
+                    if (!nx || nx.kind !== nw) continue;
+                    var Fn = FAC[nfi];
+                    echoRisk = 'На прошлой неделе «' + Fn.name + '» ' + (nw === 'fall' ? 'взяла город' : (nw === 'siege' ? 'осадила город' : 'заняла')) + ' «' + NODES[nx.node].name + '»';
+                }
+            }
+        }
+
+        // 1-клик тактическое действие недели (строго 0 ОД): укрепить узел → обет перемирия → на карту
+        var action = { kind: 'map' };
+        if (!s.done) {
+            for (var ri = 0; ri < ranked.length; ri++) {
+                var rf = ranked[ri].fc;
+                if (rf.fx === 1 && (rf.out === 'pass' || rf.thr <= rf.T + 1)) {
+                    var rk = D.RES_KEY[NODES[rf.node].sphere];
+                    if (s.res[rk] >= C.PLAN_FX_COST) {
+                        action = { kind: 'fortify', node: rf.node, nodeName: NODES[rf.node].name, f: rf.f, facName: FAC[rf.f].name, cost: C.PLAN_FX_COST, resKey: rk, resIcon: D.RES_ICON[rk], defGain: planFxDef(s) };
+                        break;
+                    }
+                }
+            }
+            if (action.kind === 'map' && !s.lz.on && !s.fac.some(function(x) { return x.truce; })) {
+                var tf = topFc ? topFc.f : -1;
+                if (tf < 0) {
+                    for (var lf = 0; lf < 4; lf++) if (fcs[lf] && fcs[lf].kind === PL_ATK && !s.fac[lf].dead) { tf = lf; break; }
+                }
+                if (tf >= 0) {
+                    var Ft = FAC[tf];
+                    action = { kind: 'truce', f: tf, facName: Ft.name, sphere: Ft.sphere, sphereName: D.SPHERE_NAME[Ft.sphere] };
+                }
+            }
+        }
+        return { lead: lead, echoOk: echoOk, echoRisk: echoRisk, action: action };
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -1441,7 +1532,7 @@
         dayEnd: dayEnd, weekEnd: weekEnd, lazaretStart: lazaretStart, lazaretEnd: lazaretEnd, declareTruce: declareTruce, revokeTruce: revokeTruce,
         declareRest: declareRest, cancelRest: cancelRest, isRestDay: isRestDay, restLeft: restLeft, weekKey: weekKey,
         endTurn: endTurn, turnEnded: turnEnded,
-        choosePlan: choosePlan, planWeek: planWeek, ensurePlans: ensurePlans, planBlock: planBlock, planForecast: planForecast, planForecasts: planForecasts, planThreshold: planThreshold, powerAt: powerAt, weekShadows: weekShadows, fortifyNode: fortifyNode, retreatNode: retreatNode,
+        choosePlan: choosePlan, planWeek: planWeek, ensurePlans: ensurePlans, planBlock: planBlock, planForecast: planForecast, planForecasts: planForecasts, planThreshold: planThreshold, powerAt: powerAt, weekShadows: weekShadows, fortifyNode: fortifyNode, retreatNode: retreatNode, mondayRitual: mondayRitual,
         offerOrders: offerOrders, chooseOrder: chooseOrder, parseOrder: parseOrder, raidActive: raidActive,
         eventAt: eventAt, spawnEvents: spawnEvents, resolveEvent: resolveEvent,
         PLAN: { ATK: PL_ATK, TAKE: PL_TAKE, FORT: PL_FORT, HOLD: PL_HOLD },
