@@ -886,6 +886,10 @@
         if ((el = d.querySelector('[data-action="set-reminder-freq"][data-mode="sunday"]'))) el.textContent = '🌑 Перед ходом пороков';
     }
 
+    function comebackHtml(s) { // Ф5: маяк ×2 ОД после паузы ≥ COMEBACK_IDLE до первого дела
+        if (!s || (s.idle || 0) < D.C.COMEBACK_IDLE || s.deedsToday > 0) return '';
+        return '<div class="c3-comeback" role="status">⚡ Возвращение: первое дело сегодня даст <b>×2 хода</b> · города <b>' + M.townsOwned(s) + '/4</b> целы</div>';
+    }
     window.renderCampaign3 = function() {
         var root = document.getElementById('c3Root');
         if (!root) return;
@@ -902,6 +906,7 @@
         var html = '<section class="c3" aria-label="Королевство">' +
             introHtml(s) +
             '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
+            comebackHtml(s) +
             orderHtml(s) + promiseHtml(s) +
             threatLine(s) +
             '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +

@@ -272,12 +272,12 @@ test('сигнал «дело → ход»: герой, счёт ходов и �
     assert.match(calls.signals[0], /^⚔ Воитель: \+\d ход(а|ов)? \(\d\/6 сегодня\) · \+1 ⚒ Сталь$/);
     assert.equal(calls.toasts.length, 0, 'отдельного тоста кампании на дело нет');
     for (let i = 0; i < 8; i++) c3.onDeed({ kind: 'habit', stat: 'str', rank: 'C' });
-    assert.equal(calls.signals[calls.signals.length - 1], 'Воитель: предел ходов на сегодня (6/6)');
+    assert.equal(calls.signals[calls.signals.length - 1], 'Воитель: ходы дня собраны (6/6) · дело растит ранг и серию');
     assert.equal(c3.getState().apDay[0], 6);
     const mv = c3.moves();
     assert.deepEqual(mv.day, [6, 0, 0, 0]); assert.equal(mv.left, 6);
     for (let i = 0; i < 6; i++) c3.onDeed({ kind: 'task', sphere: 'mind' });
-    assert.equal(calls.signals[calls.signals.length - 1], 'Задачи: предел ходов на сегодня (5/5)');
+    assert.equal(calls.signals[calls.signals.length - 1], 'Задачи: ходы дня собраны (5/5) · дело идёт в прогресс');
     assert.match(c3.txt('tile'), /Королевство<\/span><b>\d+<\/b><em>ход(а|ов)?<\/em>/);
     assert.match(c3.txt('ret'), /^💰 Казна: \d+ · 🗺 Логова: 0\/5$/);
 });

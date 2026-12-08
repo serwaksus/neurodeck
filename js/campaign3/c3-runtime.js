@@ -18,7 +18,8 @@
         h1: '💰 Золото идёт в казну Королевства: за дела и задания — до 10 в день',
         h2: '🗺 Каждое дело даёт ход герою своей сферы — трать ходы на карте',
         h3: '💰 Золото — в казну Королевства. 🗺 Дела дают ходы героям.',
-        ntf: 'Каждое дело — ход героя в Королевстве.'
+        ntf: 'Каждое дело — ход героя в Королевстве.',
+        ret2: 'Потом: задачи и карта Королевства.'
     };
     var HERO_ICON = { body: '⚔', mind: '📖', spirit: '🕯', ties: '🤝' };
     function plural(n, one, few, many) { var a = Math.abs(n) % 100, b = a % 10; return (a > 10 && a < 20) ? many : b === 1 ? one : (b >= 2 && b <= 4) ? few : many; }
@@ -266,8 +267,12 @@
                     return HERO_ICON[sp] + ' ' + D.HERO_NAME[sp] + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '');
                 }
                 if (r.reason !== 'cap') return '';
-                if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': предел ходов на сегодня (' + cap + '/' + cap + ')';
-                return 'Задачи: предел ходов на сегодня (' + D.C.TASK_CAP_DAY + '/' + D.C.TASK_CAP_DAY + ')';
+                if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': ходы дня собраны (' + cap + '/' + cap + ') · дело растит ранг и серию';
+                return 'Задачи: ходы дня собраны (' + D.C.TASK_CAP_DAY + '/' + D.C.TASK_CAP_DAY + ') · дело идёт в прогресс';
+            },
+            comeback: function() {
+                if (!state) return null;
+                return { active: state.idle >= D.C.COMEBACK_IDLE && state.deedsToday === 0, idle: state.idle || 0, towns: M.townsOwned(state) };
             },
             goldNote: function(clear) { // хвост сигнала: потолок дня срезал золото этого дела
                 var s = tick.asked > tick.added ? ' · в казну +' + tick.added + ' из ' + tick.asked + ' 💰 (предел дня ' + D.C.DEED_GOLD_CAP_DAY + ')' : '';

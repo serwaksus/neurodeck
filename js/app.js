@@ -711,7 +711,7 @@ function applySilentMisses(dayKey, opts) {
     var n = ndSilentMisses(dayKey, opts);
     if (n <= 0) return 0;
     ndGold(-n);
-    showToast('🌫 Молчание — тоже пропуск', n + ' ' + (n === 1 ? 'дело' : 'дел') + ' без отметки: −' + n + ' 💰 и ' + ndT('гнев +' + n + '. Честная отметка ✕ стоит вдвое меньше гнева.', 'miss'), 'blood');
+    if (!(opts && opts.quiet)) showToast('🌫 Молчание — тоже пропуск', n + ' ' + (n === 1 ? 'дело' : 'дел') + ' без отметки: −' + n + ' 💰 и ' + ndT('гнев +' + n + '. Честная отметка ✕ стоит вдвое меньше гнева.', 'miss'), 'blood');
     return n;
 }
 var MASTERY_MIN = 5; // Ф0.3
@@ -719,29 +719,24 @@ function failCard(e, id) {
 const card = findCard(id);
 if (!card) return;
 if (card.lastFailDay === getMSKDayKey()) {
-showToast('Карта уже отмечена пропущенной сегодня', '', 'blood');
+showToast('Карта уже отмечена пропущенной сегодня', '', 'save');
 return;
 }
 var undo = { streak: card.streak || 0, shields: HERO.streakShields || 0, gold: HERO.gold || 0 }; // #89: снимок до пропуска
 var oathBreak = bloodOath && bloodOath.status === 'active' && bloodOath.cardId === id;
  card.lastFailDay = getMSKDayKey();
- spawnBloodRain(15);
- screenShake(6, 300);
- sfxFail(); haptic('error');
+ haptic('light'); // Ф5: честный пропуск без крови, тряски и резкого звука (Deflated Failure / Pit Crew)
  HERO.dailySkips++;
  ndC3Pend('onHonestSkip', card.stat); // кампания 3.0: 0.5 тени фракции сферы дела
- if ((HERO.streakShields || 0) > 0) {
-showToast('🛡 Стрик сохранён щитом!', 'Осталось щитов: ' + HERO.streakShields, 'save');
+ var hadShield = (HERO.streakShields || 0) > 0;
+ if (hadShield) {
+HERO.streakShields--;
+showToast('🛡 Щит стрика сработал', '«' + card.name + '» — стрик сохранён, +0,5 тени (щитов: ' + HERO.streakShields + ')', 'save');
 } else {
 card.streak = 0; renderCards();
-}
- if ((HERO.streakShields || 0) > 0) {
-HERO.streakShields--;
-showToast('🛡 Щит стрика!', 'Щит поглотил пропуск. Осталось щитов: ' + HERO.streakShields, 'save');
-} else {
 ndGold(-1);
+showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 тени (вдвое меньше молчания; при <1 порок не ходит), −1 💰', 'save', (!oathBreak && ndGoldNow() >= 1) ? { label: '↩ Отменить (−1💰)', fn: function() { undoSkip(id, undo); } } : null); // Ф5 + #89: спокойный отклик, клятву не отменяем
 }
-showToast('💢 Пропуск', '«' + card.name + '» — стрик сброшен, −1 💰', 'blood', (!oathBreak && ndGoldNow() >= 1) ? { label: '↩ Отменить (−1💰)', fn: function() { undoSkip(id, undo); } } : null); // #89: undo пропуска, клятву не отменяем
  updateHeroUI();
  renderDashboard();
  renderStatsView();
@@ -2814,17 +2809,21 @@ function showReturnScreen() {
         }
         completionRate = totalPossible > 0 ? Math.min(100, Math.round(totalDone / totalPossible * 100)) + '%' : '—';
     }
-    var html = '<div style="font-size:13px; line-height:2; color:var(--text-bright);">' +
+    var cb = (window.NDC3 && typeof NDC3.comeback === 'function') ? NDC3.comeback() : null;
+    var comebackOn = gapDays >= 3 || !!(cb && cb.active);
+    var townsTxt = cb ? (' · города <b>' + cb.towns + '/4</b> целы') : '';
+    var comebackBox = comebackOn ? '<div class="c3-comeback">⚡ Возвращение: первое дело сегодня даст <b>×2 хода</b>' + townsTxt + '</div>' : '';
+    var lossLine = failedGoals > 0 ? '<div class="ret-loss">Просрочено целей: ' + failedGoals + '</div>' : '';
+    var html = '<div class="ret-body">' +
         ndArtImg('scene-comeback', 'return-scene-img') +
-        '<div style="text-align:center; font-size:18px; color:var(--gold-bright); margin-bottom:12px;">📅 Ты отсутствовал ' + gapDays + ' ' + (gapDays === 1 ? 'день' : gapDays < 5 ? 'дня' : 'дней') + '</div>' +
+        '<div class="ret-title">📅 Пауза ' + gapDays + ' ' + (gapDays === 1 ? 'день' : gapDays < 5 ? 'дня' : 'дней') + '</div>' +
+        comebackBox +
         '<div>📊 <b>Положение:</b> ' + phaseLabel + '</div>' +
-        '<div>📖 <b>Сегодня:</b> ' + doneToday + '/' + plannedToday.length + ' карточек</div>' +
+        '<div>📖 <b>Сегодня:</b> ' + doneToday + '/' + plannedToday.length + ' карточек · за неделю: ' + completionRate + '</div>' +
         '<div>' + oathInfo + '</div>' +
-        (failedGoals > 0 ? '<div style="color:var(--blood-bright)">💀 Провалено целей: ' + failedGoals + '</div>' : '') +
-        '<div>📈 <b>Процент выполнений за неделю:</b> ' + completionRate + '</div>' +
-        '<div style="text-align:center; margin-top:12px; color:var(--text-dim); font-size:11px;">С возвращением. Подземелье ждало.</div>' +
-        '<div style="text-align:center; margin-top:14px;"><button class="demo-btn primary" data-action="return-go-deck" style="width:100%;">⚔ План на 5 минут: одна карточка</button></div>' +
-        '<div style="text-align:center; margin-top:6px; font-size:10px; color:var(--text-dim);">' + ndT('Потом: задачи → налоги Твердынь. Фронт ждёт.', 'ret2') + '</div>' +
+        lossLine +
+        '<div class="ret-cta"><button class="demo-btn primary" data-action="return-go-deck">' + (comebackOn ? '⚔ 5 минут: 1 карточка → ×2 хода' : '⚔ План на 5 минут: одна карточка') + '</button></div>' +
+        '<div class="ret-sub">' + ndT('Потом: задачи и карта Королевства.', 'ret2') + '</div>' +
         '</div>';
     var modal = document.getElementById('returnModal');
     if (modal) {
@@ -3345,7 +3344,8 @@ burstParticles(window.innerWidth / 2, window.innerHeight / 2, 80, { color: '#34d
 } else {
 HERO.consecutivePerfectDays = 0;
 }
-if (_schedOpts) applySilentMisses(yesterdayKey, _schedOpts); else applySilentMisses(yesterdayKey);
+var _silentOpts = _schedOpts ? Object.assign({}, _schedOpts, { quiet: gapDays >= 3 }) : (gapDays >= 3 ? { quiet: true } : null);
+if (_silentOpts) applySilentMisses(yesterdayKey, _silentOpts); else applySilentMisses(yesterdayKey);
 if (window.NDC3 && NDC3.enabled()) NDC3.dayEnd(todayKey);
 HERO.dailyCompletions = 0;
 HERO.dailySkips = 0;

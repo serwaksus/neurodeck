@@ -166,10 +166,10 @@ test('П1.2 + П1.3: отметка привычки — одна строка �
     await complete(page, 4);
     await page.waitForTimeout(600);
     seen = await allToasts();
-    const capToasts = seen.filter((x) => /предел ходов/.test(x.b));
+    const capToasts = seen.filter((x) => /ходы дня собраны/.test(x.b));
     expect(capToasts.length).toBe(1);
     expect(capToasts[0].t).toBe('✅ Выполнено');
-    expect(capToasts[0].b).toMatch(/\nВоитель: предел ходов на сегодня \(6\/6\)( · в казну \+\d+ из \d+ 💰 \(предел дня 10\))?$/); // хвост — если потолок казны срезал золото этого дела
+    expect(capToasts[0].b).toMatch(/\nВоитель: ходы дня собраны \(6\/6\) · дело растит ранг и серию( · в казну \+\d+ из \d+ 💰 \(предел дня 10\))?$/); // хвост — если потолок казны срезал золото этого дела
     s = await c3(page);
     expect(s.apDay[0]).toBe(6);
     await expect(page.locator('.bnav-btn[data-view="strongholds"] .c3-badge')).toHaveText('7'); // 6 ходов Воителя + 1 Мудреца, ничего не потрачено
