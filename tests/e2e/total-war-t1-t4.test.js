@@ -490,3 +490,71 @@ test('Королевство 3.12: перековка реликвий 3→1, с
     await expect(page.locator('#c3TwBattle .c3tw-break')).toBeVisible();
     await page.locator('#c3TwBattle [data-tw="close"]').click();
 });
+
+test('Королевство 3.13: Зеркало Порока, Живая Фокус-осада и Дуэль Чести с Призраком Прошлого Себя на 390×844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+    const s = seedSave();
+    s.forged = [
+        { id: 101, name: 'Утренний бег', rank: 'AA', stat: 'str', mastery: 0, masteryThreshold: 7, streak: 4, totalCompletions: 20, daysActive: 10 }
+    ];
+    await page.addInitScript(initStorage, JSON.stringify(s));
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && window.NDC3.getState() && window.NDC3BattleUI && window.NeuroDeckC3Battle, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.seen = '1'.repeat(st.seen.length);
+        st.nw = 0; st.mp = 2; st.bio = 'frost_march'; st.wk = 2;
+        st.amb = { f: 0, wd: 4, brk: 0 };
+        st.mww = 16;
+        st.gh = { mp: 1, wk: 9, h: 0, army: { t1: 12, t5: 2 }, pow: 140, lw: [0, 1, 2, 3, 5], pillar: 'Утренний бег', beaten: 0 };
+        st.heroes[0].node = 5; st.heroes[0].army = { t1: 45, t5: 6 };
+        renderCampaign3();
+    });
+
+    // 1. Зеркало Порока на карте и бейдж «Слом проклятия» в Колоде
+    await expect(page.locator('.c3-mirrorbar')).toContainText('Засада');
+    await expect(page.locator('.c3-ghostbar')).toContainText('Призрак Карты 1');
+    await page.locator('.bnav-btn[data-view="deck"]').click();
+    await expect(page.locator('.card-war-tag')).toContainText('Слом проклятия');
+
+    // 2. Живая Фокус-осада 25 мин на Оплоте 7 → лагерь осады → досрочное снятие (+0,5 тени)
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    await page.locator('.c3-node[data-n="7"]').click();
+    await page.locator('[data-c3="fs-start"][data-n="7"]').click();
+    await expect(page.locator('#c3FocusSiege')).toBeVisible();
+    await expect(page.locator('#c3FocusSiege .c3-fstimer')).toBeVisible();
+    const ovFs = await page.evaluate(() => {
+        const c = document.querySelector('#c3FocusSiege .c3-fscard');
+        return c.scrollWidth - c.clientWidth;
+    });
+    expect(ovFs).toBeLessThanOrEqual(0);
+    await page.locator('#c3FocusSiege [data-c3="fs-abort"]').click();
+    await expect(page.locator('#c3FocusSiege')).toHaveCount(0);
+
+    // 3. 3-фланговая Дуэль Чести с Призраком Прошлого Себя (0 ОД) + 0px переполнения
+    await page.locator('[data-c3="ghost-duel"]').click();
+    await expect(page.locator('#c3TwBattle .c3tw-title')).toContainText('Дуэль Чести');
+    await page.locator('#c3TwBattle [data-tw="start"]').click();
+    for (let step = 0; step < 4; step++) {
+        if (await page.locator('#c3TwBattle [data-tw="close"]').count()) break;
+        await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    }
+    await expect(page.locator('#c3TwBattle .c3tw-grade')).toBeVisible();
+    const ovGh = await page.evaluate(() => {
+        const c = document.querySelector('#c3TwBattle .c3tw-card');
+        return Math.max(c.scrollWidth - c.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    });
+    expect(ovGh).toBeLessThanOrEqual(0);
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
+    await expect(page.locator('.c3-ghostbar')).toContainText('Превзошёл себя');
+
+    // 4. Военная Летопись в Дневнике показывает отвоёванный день и Призрака
+    await page.locator('.bnav-btn[data-view="stats"]').click();
+    await expect(page.locator('.c3-chron-panel')).toContainText('Отвоёванные дни');
+    await expect(page.locator('.c3-chron-panel')).toContainText('Призрак Карты 1');
+});

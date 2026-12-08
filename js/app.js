@@ -176,7 +176,7 @@ case 'close-boss-reward': if (typeof closeBossRewardModal === 'function') closeB
 case 'totem-choose': requestTotem(el.dataset.id); break;
 case 'treasury-info': showTreasuryBreakdown(); break;
 case 'pomodoro-toggle': togglePomodoro(parseInt(el.dataset.id)); break;
-case 'pomodoro-stop': (function(pid) { delete pomodoroState().active[pid]; saveGameState(); renderDashboard(); })(el.dataset.id); break;
+case 'pomodoro-stop': (function(pid) { delete pomodoroState().active[pid]; if (window.NDC3 && NDC3.act && NDC3.act.abortFocusSiegeIfCard) NDC3.act.abortFocusSiegeIfCard(parseInt(pid, 10)); saveGameState(); renderDashboard(); })(el.dataset.id); break;
 case 'km-chronicle-open': showChronicle(); break;
 case 'km-chronicle-close': closeChronicle(); break;
 case 'accept-starter-deck': acceptStarterDeck(); break;

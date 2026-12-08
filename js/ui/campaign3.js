@@ -6,7 +6,7 @@
     var selH = 0, selN = null, tacOpen = null, evSnooze = null, walkT = null;
     var townTab = 'all', modalTownTab = 'army'; // 3.11: вкладки Штаба города (inline default='all', modal default='army')
     var openK = { fac: false, rest: false, log: false, note: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
-    var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, townEl = null, townModal = null, tvSlot = null, tvSlotTown = null, townTreeOpen = false, justBuilt = null, justBuiltT = null, FCS = [];
+    var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, townEl = null, townModal = null, fsEl = null, fsTimer = null, tvSlot = null, tvSlotTown = null, townTreeOpen = false, justBuilt = null, justBuiltT = null, FCS = [];
     // Интерактивный город (HoMM3): координаты 8 слоёв [id, x%, yBottom%, width%] от дальних к ближним по панорамам town-base-*
     var TOWN_SLOTS = {
         body:   [['t7', 24, 46, 24], ['t6', 77, 48, 20], ['hall', 44, 50, 23], ['th', 61, 54, 20], ['t4', 35, 61, 18], ['t5', 73, 62, 20], ['t3', 23, 68, 17], ['t2', 53, 67, 18]],
@@ -705,6 +705,14 @@
             if (M.pomodoroBarrages && M.pomodoroBarrages(s) > 0 && !s.done) {
                 acts += btn('🎯 Залп Помодоро (−10% / +1д осады · 0 ОД)', { data: 'data-c3="pomo-barrage" data-n="' + selN + '"' }, true, '');
             }
+            if (s.fsb === selN) {
+                html += '<div class="c3-dline c3-ok">⚡ <b>Прорыв Фокус-осады готов:</b> стены пробиты, +15 духа в штурме!</div>';
+            }
+            if (!s.done && M.focusSiege) {
+                var actFs = M.focusSiege(s);
+                if (!actFs) acts += btn('🔥 Фокус-осада 25 мин (0 ОД)', { data: 'data-c3="fs-start" data-n="' + selN + '"' }, true, '');
+                else if (actFs.n === selN) acts += btn('🔥 Открыть лагерь осады', { primary: true, data: 'data-c3="fs-open"' }, true, '');
+            }
             if (selN === D.LAIR) {
                 var lordPic = artImg('c3-vice-lord', 'c3-lordimg');
                 html += (lordPic ? '<div class="c3-lairbox">' + lordPic + '<div class="c3-dline">' : '<div class="c3-dline">') + '👑 <b>Гранд-штурм Цитадели:</b> Владыка меняет ауру в 3 фазах (🛡 Стена → 🔥 Ярость → 💀 Отчаяние), а до 2 союзных героев с соседних узлов приведут подкрепления в Ф2 и Ф3! Сила от срывов: ×' + M.lairMult(s).toFixed(2) + '.' + (lordPic ? '</div></div>' : '</div>');
@@ -1348,6 +1356,7 @@
                     var xb = document.querySelector('#c3TwBattle [data-tw="x"]');
                     if (xb) xb.click(); else NDC3BattleUI.close();
                 } else if (battleEl) openBattle(null);
+                else if (fsEl) openFocusSiege(false);
                 else if (townEl) openTown(null);
                 else if (chronEl) chronicle(false);
             }
@@ -1389,6 +1398,12 @@
         if (po && po.miss > 0) {
             items.push('<li><span>💔 Срыв присяги «' + e(po.cname) + '» (−20 духа)</span></li>');
         }
+        if (s.amb && !s.amb.brk) {
+            var wdnB = D.WD_NAMES || ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+            items.push('<li><span>🪞 Засада «' + e(D.FACTIONS[s.amb.f].name) + '» (' + wdnB[s.amb.wd] + '): закрой дело → −2 тени, +35💰</span></li>');
+        } else if (s.dom && !s.dom.ok) {
+            items.push('<li><span>🛡 Домино «' + e(D.FACTIONS[s.dom.f].name) + '»: удержи строй сегодня → −1 тень, +15💰</span></li>');
+        }
         if (!items.length) return '';
         return '<div class="c3-brief" role="region" aria-label="Сводка штаба"><div class="c3-brief-h">📋 Сводка штаба (' + items.length + ')</div><ul>' + items.slice(0, 4).join('') + '</ul></div>';
     }
@@ -1418,6 +1433,110 @@
         var bm = M.biomeMeta ? M.biomeMeta(s) : null;
         if (!bm) return '';
         return '<div class="c3-biomebar" role="status">' + bm.icon + ' <b>Биом: «' + e(bm.name) + '»</b> — ' + e(bm.desc) + '</div>';
+    }
+    function mirrorHtml(s) { // 3.13: Зеркало Порока — Засада в слабый день / Охота на домино (0px на чистом старте)
+        if (!s || s.done) return '';
+        var wdn = D.WD_NAMES || ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+        if (s.amb) {
+            var fName = D.FACTIONS[s.amb.f].name, spName = D.SPHERE_NAME[SPH[s.amb.f]];
+            if (s.amb.brk) return '<div class="c3-mirrorbar is-won" role="status">🪞 <b>Слом Проклятия (' + wdn[s.amb.wd] + ')!</b> Засада «' + e(fName) + '» разбита: −2 тени, +35 💰, +2 XP полкам!</div>';
+            return '<div class="c3-mirrorbar" role="alert">🪞 <b>Засада «' + e(fName) + '» (' + wdn[s.amb.wd] + ' — твой слабый день):</b> закрой дело «' + e(spName) + '» → Контрзасада (−2 тени, +35 💰, +2 XP). Повторный срыв ×1,5!</div>';
+        }
+        if (s.dom) {
+            var dName = D.FACTIONS[s.dom.f].name, dSp = D.SPHERE_NAME[SPH[s.dom.f]];
+            if (s.dom.ok) return '<div class="c3-mirrorbar is-won" role="status">🛡 <b>Линия удержана!</b> Охота на домино «' + e(dName) + '» сорвана (−1 тень, +15 💰).</div>';
+            return '<div class="c3-mirrorbar" role="status">🩸 <b>Охота на домино («' + e(dName) + '»):</b> после вчерашнего срыва удержи «' + e(dSp) + '» сегодня → −1 тень, +15 💰!</div>';
+        }
+        return '';
+    }
+    function ghostHtml(s) { // 3.13: Призрак Прошлого Себя на Картах 2+ (0px на Карте 1)
+        var gp = M.ghostPace ? M.ghostPace(s) : null;
+        if (!gp) return '';
+        var paceTxt = gp.diff > 0 ? ('<span class="c3-ok">опережаешь на +' + gp.diff + '</span>') : (gp.diff < 0 ? ('<span class="c3-bad">отстаёшь на ' + Math.abs(gp.diff) + '</span>') : 'идёте вровень');
+        var actBtn = gp.beaten
+            ? '<span class="c3-ok">👑 Превзошёл себя ✓</span>'
+            : '<button type="button" class="c3-mini" data-c3="ghost-duel">⚔ Дуэль Чести (0 ОД)</button>';
+        return '<div class="c3-ghostbar" role="region" aria-label="Призрак Прошлого Себя">' +
+            '<span>👤 <b>Призрак Карты ' + gp.mp + '</b> (сила ' + gp.pow + '): темп ' + gp.cur + ' vs ' + gp.ghost + ' · ' + paceTxt + '</span>' +
+            actBtn + '</div>';
+    }
+    function fmtFsTime(secs) {
+        var s = Math.max(0, Math.ceil(Number(secs) || 0));
+        return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }
+    function focusSiegeBarHtml(s) { // 3.13: живая строка активной Фокус-осады на карте (0px когда нет осады)
+        var fs = M.focusSiege ? M.focusSiege(s) : null;
+        if (!fs) return '';
+        var left = Math.max(0, Math.ceil((fs.end - Date.now()) / 1000));
+        var pct = Math.max(0, Math.min(100, Math.round((1 - left / fs.dur) * 100)));
+        return '<div class="c3-fsbar" role="status">' +
+            '<span>🔥 <b>Фокус-осада «' + e(D.NODES[fs.n].name) + '»</b> · <b class="c3-fst">' + fmtFsTime(left) + '</b> (' + pct + '%)</span>' +
+            '<span class="c3-fsbar-acts">' +
+                '<button type="button" class="c3-mini" data-c3="fs-open">Лагерь</button>' +
+                '<button type="button" class="c3-mini" data-c3="fs-abort">🏳 Снять</button>' +
+            '</span></div>';
+    }
+    function focusSiegeModalHtml(s) {
+        var fs = M.focusSiege ? M.focusSiege(s) : null;
+        if (!fs) return '';
+        var n = D.NODES[fs.n], left = Math.max(0, Math.ceil((fs.end - Date.now()) / 1000));
+        var pct = Math.max(0, Math.min(100, Math.round((1 - left / fs.dur) * 100)));
+        var wallPct = Math.max(0, 100 - pct);
+        var pic = artImg(nodeArtId(n), 'c3-scene-sm');
+        return '<div class="c3-sheet-card c3-fscard" role="document">' +
+            pic +
+            '<div class="c3-sheet-h">🔥 Живая Фокус-осада: ' + e(n.name) + '</div>' +
+            '<div class="c3-dline">' + e(D.HERO_NAME[SPH[fs.h]]) + ' держит осаду («' + e(fs.cname) + '»). Не бросай фокус — стены рушатся в реальном времени!</div>' +
+            '<div class="c3-fstimer">' + fmtFsTime(left) + '</div>' +
+            '<div class="c3-dline">Прочность стен врага: <b>' + wallPct + '%</b> · прогресс осады: <b>' + pct + '%</b></div>' +
+            '<div class="c3-fswall"><div class="c3-fswall-fill" style="width:' + pct + '%"></div></div>' +
+            '<div class="c3-fsmiles">' +
+                '<div class="c3-fsm' + (fs.brk >= 1 ? ' is-done' : '') + '">👁 5:00<br>Разведка</div>' +
+                '<div class="c3-fsm' + (fs.brk >= 2 ? ' is-done' : '') + '">💥 15:00<br>Пролом −8%</div>' +
+                '<div class="c3-fsm' + (pct >= 100 ? ' is-done' : '') + '">⚡ 25:00<br>Прорыв +15 духа</div>' +
+            '</div>' +
+            '<div class="c3-acts">' +
+                '<button type="button" class="demo-btn primary" data-c3="fs-close">🗺 Свернуть на карту</button>' +
+                '<button type="button" class="demo-btn" data-c3="fs-abort">🏳 Бросить осаду (+0,5 тени)</button>' +
+            '</div></div>';
+    }
+    function openFocusSiege(open) {
+        if (!open) { if (fsEl) { fsEl.remove(); fsEl = null; } return; }
+        var s = NDC3.getState(); if (!s || !M.focusSiege || !M.focusSiege(s)) { openFocusSiege(false); return; }
+        if (!fsEl) {
+            fsEl = document.createElement('div'); fsEl.id = 'c3FocusSiege'; fsEl.className = 'c3-sheet';
+            fsEl.setAttribute('role', 'dialog'); fsEl.setAttribute('aria-modal', 'true'); fsEl.setAttribute('aria-label', 'Живая Фокус-осада');
+            fsEl.addEventListener('click', function(ev) {
+                if (ev.target === fsEl || ev.target.closest('[data-c3="fs-close"]')) { openFocusSiege(false); return; }
+                onClick(ev);
+            });
+            document.body.appendChild(fsEl);
+        }
+        fsEl.innerHTML = focusSiegeModalHtml(s);
+    }
+    function syncFocusSiegeTimer(s) {
+        var active = !!(s && M.focusSiege && M.focusSiege(s));
+        if (!active) {
+            if (fsTimer) { clearInterval(fsTimer); fsTimer = null; }
+            if (fsEl) openFocusSiege(false);
+            return;
+        }
+        if (fsEl) fsEl.innerHTML = focusSiegeModalHtml(s);
+        if (!fsTimer) {
+            fsTimer = setInterval(function() {
+                var r = NDC3.act && NDC3.act.tickFocusSiege ? NDC3.act.tickFocusSiege(Date.now()) : { active: false };
+                var curS = NDC3.getState();
+                if (!r || !r.active) {
+                    if (fsTimer) { clearInterval(fsTimer); fsTimer = null; }
+                    if (fsEl) openFocusSiege(false);
+                    if (r && r.done && window.NDAudio && typeof NDAudio.battleSfx === 'function') NDAudio.battleSfx('siege');
+                    return;
+                }
+                if (fsEl && curS) fsEl.innerHTML = focusSiegeModalHtml(curS);
+                var tEl = document.querySelector('#c3Root .c3-fst');
+                if (tEl) tEl.textContent = fmtFsTime(r.leftSecs);
+            }, 1000);
+        }
     }
     function pactHtml(s) { // Ф7: Сезонные Пакты Карты 2+ (0px на Карте 1; добровольный выбор на неделе 1)
         if (!s || (s.mp || 1) < 2 || !D.PACTS) return '';
@@ -1457,10 +1576,13 @@
             introHtml(s) +
             '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
             biomeHtml(s) +
+            ghostHtml(s) +
+            focusSiegeBarHtml(s) +
             pactHtml(s) +
             comebackHtml(s) +
             debtHtml(s) +
             crisisHtml(s) +
+            mirrorHtml(s) +
             briefingHtml(s) +
             ftueHtml(s) +
             orderHtml(s) + promiseHtml(s) +
@@ -1489,6 +1611,7 @@
             if (M.townOwned(s, townModal)) townEl.innerHTML = townModalHtml(s, townModal);
             else openTown(null);
         }
+        syncFocusSiegeTimer(s);
         chrome(s);
     };
 
@@ -1579,6 +1702,32 @@
         if (act === 'clear-oath') { var cor = NDC3.act.clearOath(); if (cor && cor.ok) tapHaptic('light'); return; }
         if (act === 'pomo-barrage') { var pbr = NDC3.act.pomoBarrage(n); if (pbr && pbr.ok) tapHaptic('heavy'); return; }
         if (act === 'blood-con') { var bcr = NDC3.act.bloodContract(parseInt(el.dataset.f, 10)); if (bcr && bcr.ok) tapHaptic('medium'); return; }
+        if (act === 'fs-start') {
+            var fCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []);
+            var spCards = fCards.filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === SPH[selH]; });
+            var fsr = NDC3.act.startFocusSiege(selH, n, spCards[0] || fCards[0] || null);
+            if (fsr && fsr.ok) {
+                tapHaptic('medium');
+                if (window.NDAudio && typeof NDAudio.battleSfx === 'function') NDAudio.battleSfx('horn');
+                openFocusSiege(true);
+            }
+            return;
+        }
+        if (act === 'fs-open') { openFocusSiege(true); return; }
+        if (act === 'fs-close') { openFocusSiege(false); return; }
+        if (act === 'fs-abort') {
+            var far = NDC3.act.abortFocusSiege();
+            if (far && far.ok) {
+                tapHaptic('light');
+                if (window.NDAudio && typeof NDAudio.battleSfx === 'function') NDAudio.battleSfx('rout');
+                openFocusSiege(false);
+            }
+            return;
+        }
+        if (act === 'ghost-duel') {
+            if (window.NDC3BattleUI && typeof NDC3BattleUI.openGhost === 'function' && NDC3BattleUI.openGhost(selH)) tapHaptic('medium');
+            return;
+        }
         if (act === 'defend') {
             var df = parseInt(el.dataset.f, 10), dh = el.dataset.h !== undefined ? parseInt(el.dataset.h, 10) : selH;
             if (window.NDC3BattleUI && typeof NDC3BattleUI.openDefense === 'function' && NDC3BattleUI.openDefense(dh, df)) { tapHaptic('medium'); return; }
