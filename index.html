@@ -15,9 +15,9 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=169" />
-    <link rel="stylesheet" href="css/style.css?v=169" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=169" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=170" />
+    <link rel="stylesheet" href="css/style.css?v=170" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=170" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -215,6 +215,42 @@
                 />
               </div>
             </div>
+            <div class="form-row" id="forgeSchedBox">
+              <label class="form-label">📅 Расписание</label>
+              <div class="sched-modes" role="group" aria-label="Режим расписания">
+                <button type="button" class="sched-btn selected" data-action="sched-mode" data-scope="forge" data-mode="daily" aria-pressed="true">Ежедневно</button>
+                <button type="button" class="sched-btn" data-action="sched-mode" data-scope="forge" data-mode="days" aria-pressed="false">Дни недели</button>
+                <button type="button" class="sched-btn" data-action="sched-mode" data-scope="forge" data-mode="weekly" aria-pressed="false">Раз в нед.</button>
+              </div>
+              <div class="sched-sub" id="forgeSchedDays" hidden>
+                <div class="sched-days" role="group" aria-label="Дни недели">
+                  <button type="button" class="sched-day selected" data-action="sched-day" data-scope="forge" data-day="1" aria-pressed="true">Пн</button>
+                  <button type="button" class="sched-day" data-action="sched-day" data-scope="forge" data-day="2" aria-pressed="false">Вт</button>
+                  <button type="button" class="sched-day selected" data-action="sched-day" data-scope="forge" data-day="3" aria-pressed="true">Ср</button>
+                  <button type="button" class="sched-day" data-action="sched-day" data-scope="forge" data-day="4" aria-pressed="false">Чт</button>
+                  <button type="button" class="sched-day selected" data-action="sched-day" data-scope="forge" data-day="5" aria-pressed="true">Пт</button>
+                  <button type="button" class="sched-day" data-action="sched-day" data-scope="forge" data-day="6" aria-pressed="false">Сб</button>
+                  <button type="button" class="sched-day" data-action="sched-day" data-scope="forge" data-day="7" aria-pressed="false">Вс</button>
+                </div>
+                <div class="sched-presets">
+                  <button type="button" class="sched-preset" data-action="sched-preset" data-scope="forge" data-days="1,2,3,4,5">Будни</button>
+                  <button type="button" class="sched-preset" data-action="sched-preset" data-scope="forge" data-days="1,3,5">Пн·Ср·Пт</button>
+                  <button type="button" class="sched-preset" data-action="sched-preset" data-scope="forge" data-days="6,7">Выходные</button>
+                </div>
+                <div class="sched-note">В невыбранные дни карточка отдыхает — без штрафов, теней и сброса стрика.</div>
+              </div>
+              <div class="sched-sub" id="forgeSchedWeekly" hidden>
+                <div class="sched-targets" role="group" aria-label="Раз в неделю">
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="forge" data-target="1" aria-pressed="false">1</button>
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="forge" data-target="2" aria-pressed="false">2</button>
+                  <button type="button" class="sched-day selected" data-action="sched-target" data-scope="forge" data-target="3" aria-pressed="true">3</button>
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="forge" data-target="4" aria-pressed="false">4</button>
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="forge" data-target="5" aria-pressed="false">5</button>
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="forge" data-target="6" aria-pressed="false">6</button>
+                </div>
+                <div class="sched-note">Любые дни с Пн по Вс — пропуском считается только недобор к воскресенью.</div>
+              </div>
+            </div>
             <div class="form-grid-2">
               <div class="form-row">
                 <label class="form-label">🏆 Стартовый ранг</label>
@@ -384,6 +420,42 @@
                   id="editCardDuration"
                   value="15"
                 />
+              </div>
+            </div>
+            <div class="form-row" id="editSchedBox">
+              <label class="form-label">📅 Расписание</label>
+              <div class="sched-modes" role="group" aria-label="Режим расписания">
+                <button type="button" class="sched-btn selected" data-action="sched-mode" data-scope="edit" data-mode="daily" aria-pressed="true">Ежедневно</button>
+                <button type="button" class="sched-btn" data-action="sched-mode" data-scope="edit" data-mode="days" aria-pressed="false">Дни недели</button>
+                <button type="button" class="sched-btn" data-action="sched-mode" data-scope="edit" data-mode="weekly" aria-pressed="false">Раз в нед.</button>
+              </div>
+              <div class="sched-sub" id="editSchedDays" hidden>
+                <div class="sched-days" role="group" aria-label="Дни недели">
+                  <button type="button" class="sched-day selected" data-action="sched-day" data-scope="edit" data-day="1" aria-pressed="true">Пн</button>
+                  <button type="button" class="sched-day" data-action="sched-day" data-scope="edit" data-day="2" aria-pressed="false">Вт</button>
+                  <button type="button" class="sched-day selected" data-action="sched-day" data-scope="edit" data-day="3" aria-pressed="true">Ср</button>
+                  <button type="button" class="sched-day" data-action="sched-day" data-scope="edit" data-day="4" aria-pressed="false">Чт</button>
+                  <button type="button" class="sched-day selected" data-action="sched-day" data-scope="edit" data-day="5" aria-pressed="true">Пт</button>
+                  <button type="button" class="sched-day" data-action="sched-day" data-scope="edit" data-day="6" aria-pressed="false">Сб</button>
+                  <button type="button" class="sched-day" data-action="sched-day" data-scope="edit" data-day="7" aria-pressed="false">Вс</button>
+                </div>
+                <div class="sched-presets">
+                  <button type="button" class="sched-preset" data-action="sched-preset" data-scope="edit" data-days="1,2,3,4,5">Будни</button>
+                  <button type="button" class="sched-preset" data-action="sched-preset" data-scope="edit" data-days="1,3,5">Пн·Ср·Пт</button>
+                  <button type="button" class="sched-preset" data-action="sched-preset" data-scope="edit" data-days="6,7">Выходные</button>
+                </div>
+                <div class="sched-note">В невыбранные дни карточка отдыхает — без штрафов, теней и сброса стрика.</div>
+              </div>
+              <div class="sched-sub" id="editSchedWeekly" hidden>
+                <div class="sched-targets" role="group" aria-label="Раз в неделю">
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="edit" data-target="1" aria-pressed="false">1</button>
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="edit" data-target="2" aria-pressed="false">2</button>
+                  <button type="button" class="sched-day selected" data-action="sched-target" data-scope="edit" data-target="3" aria-pressed="true">3</button>
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="edit" data-target="4" aria-pressed="false">4</button>
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="edit" data-target="5" aria-pressed="false">5</button>
+                  <button type="button" class="sched-day" data-action="sched-target" data-scope="edit" data-target="6" aria-pressed="false">6</button>
+                </div>
+                <div class="sched-note">Любые дни с Пн по Вс — пропуском считается только недобор к воскресенью.</div>
               </div>
             </div>
             <div class="form-row">
@@ -1555,20 +1627,21 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=169" defer></script>
-    <script src="js/perf-compat.js?v=169" defer></script>
-    <script src="js/event-bus.js?v=169" defer></script>
-    <script src="js/audio.js?v=169" defer></script>
-    <script src="js/telemetry.js?v=169" defer></script>
-    <script src="js/stronghold-data.js?v=169" defer></script>
-<script src="js/state-guards.js?v=169" defer></script>
-    <script src="js/storage.js?v=169" defer></script>
-    <script src="js/stronghold-model.js?v=169" defer></script>
-    <script src="js/state/store.js?v=169" defer></script>
-    <script src="js/remote-config.js?v=169" defer></script>
-    <script src="js/art.js?v=169" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=169" defer></script>
-    <script src="js/ui/strongholds.js?v=169" defer></script>
-    <script src="js/app.js?v=169" defer></script>
+    <script src="js/perf.js?v=170" defer></script>
+    <script src="js/perf-compat.js?v=170" defer></script>
+    <script src="js/event-bus.js?v=170" defer></script>
+    <script src="js/audio.js?v=170" defer></script>
+    <script src="js/telemetry.js?v=170" defer></script>
+    <script src="js/stronghold-data.js?v=170" defer></script>
+    <script src="js/schedule.js?v=170" defer></script>
+<script src="js/state-guards.js?v=170" defer></script>
+    <script src="js/storage.js?v=170" defer></script>
+    <script src="js/stronghold-model.js?v=170" defer></script>
+    <script src="js/state/store.js?v=170" defer></script>
+    <script src="js/remote-config.js?v=170" defer></script>
+    <script src="js/art.js?v=170" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=170" defer></script>
+    <script src="js/ui/strongholds.js?v=170" defer></script>
+    <script src="js/app.js?v=170" defer></script>
   </body>
 </html>

@@ -28,12 +28,34 @@
         return RANK_PROGRESSION.indexOf(rank) === -1 ? 'C' : rank;
     }
 
+    function sanitizeSchedule(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        if (raw.type === 'days') {
+            var arr = Array.isArray(raw.days) ? raw.days : [];
+            var seen = Object.create(null);
+            var days = [];
+            for (var i = 0; i < arr.length; i++) {
+                var d = Math.round(Number(arr[i]));
+                if (d >= 1 && d <= 7 && !seen[d]) { seen[d] = true; days.push(d); }
+            }
+            days.sort(function(a, b) { return a - b; });
+            if (days.length === 0 || days.length === 7) return null;
+            return { type: 'days', days: days };
+        }
+        if (raw.type === 'weekly') {
+            var t = Math.round(Number(raw.target));
+            if (!Number.isFinite(t) || t >= 7) return null;
+            return { type: 'weekly', target: Math.max(1, Math.min(6, t)) };
+        }
+        return null;
+    }
+
     function sanitizeCard(card, fallbackId) {
         card = card && typeof card === 'object' ? card : {};
         var masteryThreshold = Math.round(clampNumber(card.masteryThreshold, 2, 50, 7));
         var rawId = Number(card.id);
         var id = Number.isFinite(rawId) && rawId >= 1 ? Math.round(Math.min(1000000000, rawId)) : (fallbackId || 1);
-        return {
+        var out = {
             id: id,
             name: safeString(card.name, 'Безымянная карточка', 80),
             meta: safeString(card.meta, '⚔ 15 мин · день', 120),
@@ -51,6 +73,21 @@
             lastCompletedAt: Number.isFinite(Number(card.lastCompletedAt)) ? Number(card.lastCompletedAt) : null,
             lastFailDay: typeof card.lastFailDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(card.lastFailDay) ? card.lastFailDay : null
         };
+        var sched = sanitizeSchedule(card.schedule);
+        if (sched) {
+            out.schedule = sched;
+            if (sched.type === 'weekly' && typeof card.wkKey === 'string' && DAY_KEY_RE.test(card.wkKey) && Array.isArray(card.wkDays)) {
+                var wSeen = Object.create(null), wDays = [];
+                for (var wi = 0; wi < card.wkDays.length; wi++) {
+                    var wd = Math.round(Number(card.wkDays[wi]));
+                    if (wd >= 1 && wd <= 7 && !wSeen[wd]) { wSeen[wd] = true; wDays.push(wd); }
+                }
+                wDays.sort(function(a, b) { return a - b; });
+                out.wkKey = card.wkKey;
+                out.wkDays = wDays;
+            }
+        }
+        return out;
     }
 
     function createEmptyEquipped() {
@@ -637,6 +674,7 @@
         RANK_PROGRESSION: RANK_PROGRESSION,
         EQUIP_SLOTS: EQUIP_SLOTS,
         sanitizeRank: sanitizeRank,
+        sanitizeSchedule: sanitizeSchedule,
         sanitizeCard: sanitizeCard,
         sanitizeInventory: sanitizeInventory,
         sanitizeCounter: sanitizeCounter,
