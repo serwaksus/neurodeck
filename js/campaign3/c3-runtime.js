@@ -74,7 +74,11 @@
                     var B = HERO.bosses, next = null, today = w.getMSKDayKey();
                     BOSSES.forEach(function(b) { if (B.defeated.indexOf(b.num) < 0 && (!next || b.num < next.num)) next = b; });
                     var act = B.activeNum !== null ? bossOf(B.activeNum) : null;
-                    function view(b) { return b ? { num: b.num, name: b.name, icon: b.icon, lore: b.lore, relic: b.artifact ? b.artifact.name : '', phases: b.phases.map(function(ph) { return bossPhaseLabel(ph, bossEscalation(b.num)); }) } : null; }
+                    function view(b) {
+                        if (!b) return null;
+                        var kd = (D.BOSS_TROPHY_EFFECTS && D.BOSS_TROPHY_EFFECTS[b.num]) ? D.BOSS_TROPHY_EFFECTS[b.num].label : '';
+                        return { num: b.num, name: b.name, icon: b.icon, lore: b.lore, relic: b.artifact ? b.artifact.name : '', kDesc: kd, phases: b.phases.map(function(ph) { return bossPhaseLabel(ph, bossEscalation(b.num)); }) };
+                    }
                     return { active: view(act), next: view(next), phase: act ? B.phase : 0, canToday: B.attemptDay !== today, accepted: !!act && B.attemptDay === today,
                         defeated: B.defeated.map(function(n) { var b = bossOf(n); return b ? b.name : '№' + n; }), total: BOSSES.length };
                 } catch (e) { return null; }
@@ -88,7 +92,16 @@
                     return { name: b.name, label: bossPhaseLabel(b.phases[HERO.bosses.phase], bossEscalation(num)) };
                 } catch (e) { return null; }
             },
-            bossTick: function() { try { if (typeof bossProgressTick === 'function') bossProgressTick(); } catch (e) {} }
+            bossTick: function() { try { if (typeof bossProgressTick === 'function') bossProgressTick(); } catch (e) {} },
+            relicSource: function() {
+                try {
+                    return {
+                        equipped: (typeof INVENTORY !== 'undefined' && INVENTORY && INVENTORY.equipped) ? INVENTORY.equipped : null,
+                        bosses: (typeof HERO !== 'undefined' && HERO && HERO.bosses) ? HERO.bosses : null
+                    };
+                } catch (e) { return {}; }
+            },
+            refreshRelicUI: function() { try { if (typeof w.updateTotalBonuses === 'function') w.updateTotalBonuses(); } catch (e) {} }
         };
     }
 
@@ -107,6 +120,13 @@
         var tick = { asked: 0, added: 0 };    // золото текущего дела: запрошено / зачислено под потолком дня — для строки сигнала
         var lastWk = null;                    // 3.5 Э2: события последнего большого хода (итоги планов пороков в понедельничной сводке)
         function enabled() { if (flag === null) flag = !!env.getFlag(); return flag; }
+        function syncRelics(andRender) {
+            if (typeof M.calcRelicBonuses !== 'function' || typeof M.setRelics !== 'function') return null;
+            var src = (typeof env.relicSource === 'function') ? (env.relicSource() || {}) : {};
+            var rb = M.setRelics(M.calcRelicBonuses(src.equipped, src.bosses));
+            if (andRender && enabled() && state) env.render();
+            return rb;
+        }
         function loadFromStash() {
             if (!state && env.takeStash) {
                 var raw = env.takeStash();
@@ -122,6 +142,7 @@
                 var hadState = !!state;
                 loadFromStash();
                 if (!enabled()) return null;
+                syncRelics(false); // Ф3: пассивные бонусы реликвий и трофеев активны до догонки суток и действий игрока
                 var early = env.takeEarly ? env.takeEarly() : null; // checkDailyReset и ранние действия до загрузки модулей
                 var fresh = !state; // кампании v7 в сейве нет: карта начинается сегодня (первый запуск или чистый старт Э1)
                 if (!state) {
@@ -200,11 +221,15 @@
                 if (env.takeStash) env.takeStash();
                 if (env.takeEarly) env.takeEarly();
                 if (env.clearLastWk) env.clearLastWk();
+                syncRelics(false);
             },
+            syncRelics: syncRelics,
+            relicBonuses: function() { return syncRelics(false) || (M.getRelics ? M.getRelics() : null); },
             // ленивая загрузка: модули подгружены после старта игры — подхватить отложенный сейв (storage.js кладёт его в window.__ndC3Raw) и закрыть сутки
             boot: function() {
                 hydrate(true);
                 env.render();
+                if (env.refreshRelicUI) env.refreshRelicUI();
             },
 
             // ----- хуки из app.js (все под enabled()) -----

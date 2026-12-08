@@ -96,15 +96,74 @@
         s.seen = seen;
     }
 
+    // ---------- Ф3: реликвии и трофеи боссов (транзиентный пассив, 0 ОД, 0 байт в сейве c3) ----------
+    var RELIC_KEYS = ['atk', 'attr', 'def', 'income', 'hire', 'build', 'shadow', 'loot', 'tactic'];
+    function emptyRelics() {
+        return { atk: 0, attr: 0, def: 0, income: 0, hire: 0, build: 0, shadow: 0, loot: 0, tactic: 0, eqCount: 0, bossCount: 0, activeCount: 0 };
+    }
+    var _rb = emptyRelics();
+    function calcRelicBonuses(equipped, bosses) {
+        var out = emptyRelics(), caps = D.RELIC_CAPS || {}, rels = D.RELIC_EFFECTS || {}, bmap = D.BOSS_TROPHY_EFFECTS || {};
+        var seenRel = Object.create(null);
+        var addEff = function(eff) {
+            if (!eff) return;
+            for (var i = 0; i < RELIC_KEYS.length; i++) {
+                var k = RELIC_KEYS[i];
+                if (typeof eff[k] === 'number' && eff[k] > 0) out[k] += eff[k];
+            }
+        };
+        if (equipped && typeof equipped === 'object') {
+            var list = Array.isArray(equipped) ? equipped : Object.keys(equipped).map(function(slot) { return equipped[slot]; });
+            for (var ri = 0; ri < list.length; ri++) {
+                var item = list[ri], id = typeof item === 'string' ? item : (item && typeof item.id === 'string' ? item.id : null);
+                if (!id || seenRel[id] || !Object.prototype.hasOwnProperty.call(rels, id)) continue;
+                seenRel[id] = true; out.eqCount++;
+                addEff(rels[id]);
+            }
+        }
+        if (bosses && typeof bosses === 'object' && Array.isArray(bosses.defeated)) {
+            var rc = (bosses.rewardChoice && typeof bosses.rewardChoice === 'object') ? bosses.rewardChoice : {};
+            var pend = typeof bosses.pendingReward === 'number' ? bosses.pendingReward : null;
+            var seenB = Object.create(null);
+            for (var bi = 0; bi < bosses.defeated.length; bi++) {
+                var num = Math.round(Number(bosses.defeated[bi]));
+                if (!num || seenB[num] || num === pend || !Object.prototype.hasOwnProperty.call(bmap, num)) continue;
+                if ((rc[num] || 'artifact') !== 'artifact') continue;
+                seenB[num] = true; out.bossCount++;
+                addEff(bmap[num]);
+            }
+        }
+        for (var ci = 0; ci < RELIC_KEYS.length; ci++) {
+            var ck = RELIC_KEYS[ci], cap = typeof caps[ck] === 'number' ? caps[ck] : 0;
+            out[ck] = Math.round(Math.max(0, Math.min(cap, out[ck])) * 10000) / 10000;
+        }
+        out.activeCount = out.eqCount + out.bossCount;
+        return out;
+    }
+    function setRelics(rb) {
+        if (!rb || typeof rb !== 'object') { _rb = emptyRelics(); return _rb; }
+        var caps = D.RELIC_CAPS || {}, clean = emptyRelics();
+        for (var i = 0; i < RELIC_KEYS.length; i++) {
+            var k = RELIC_KEYS[i], v = Number(rb[k]), cap = typeof caps[k] === 'number' ? caps[k] : 0;
+            clean[k] = Number.isFinite(v) ? Math.round(Math.max(0, Math.min(cap, v)) * 10000) / 10000 : 0;
+        }
+        clean.eqCount = Math.max(0, Math.floor(Number(rb.eqCount) || 0));
+        clean.bossCount = Math.max(0, Math.floor(Number(rb.bossCount) || 0));
+        clean.activeCount = clean.eqCount + clean.bossCount;
+        _rb = clean;
+        return _rb;
+    }
+    function getRelics() { return Object.assign({}, _rb); }
+
     // ---------- города, залы и силы ----------
     function townOwned(s, t) { return s.own.charAt(D.TOWNS[t]) === '1'; }
     function townsOwned(s) { var n = 0; for (var t = 0; t < 4; t++) if (townOwned(s, t)) n++; return n; }
     function townHall(s, t) { return (s.towns[t] && Number(s.towns[t].th)) || 0; }
-    function townIncome(s, t) { var lv = townHall(s, t); return lv > 0 ? D.TOWN_HALL[lv - 1].gold : C.GOLD_TOWN_DAY; }
+    function townIncome(s, t) { var lv = townHall(s, t), base = lv > 0 ? D.TOWN_HALL[lv - 1].gold : C.GOLD_TOWN_DAY; return _rb.income > 0 ? Math.round(base * (1 + _rb.income)) : base; }
     function hall(s, sphere) { var t = SPHERES.indexOf(sphere); return townOwned(s, t) ? s.towns[t].hall : 0; } // потерянный город не даёт эффекта зала
     function facSum(s, f) { var t = 0; s.fac[f].sh.forEach(function(v) { t += v; }); return t; }
     function shadowSum(s) { var t = 0; for (var f = 0; f < 4; f++) t += facSum(s, f); return t; }
-    function shadowK(s) { return C.SHADOW_K * (1 - C.HALL_SHADOW * hall(s, 'spirit')); }
+    function shadowK(s) { var k = 1 - C.HALL_SHADOW * hall(s, 'spirit'); return C.SHADOW_K * (_rb.shadow > 0 ? Math.max(0.55, k - _rb.shadow) : k); }
     function facMult(s, f) { return Math.min(C.SHADOW_CAP, 1 + shadowK(s) * facSum(s, f)); }
     function lairMult(s) { return Math.min(C.SHADOW_CAP, 1 + shadowK(s) * shadowSum(s) / C.LAIR_DIV); }
     function shadowMult(s) { return lairMult(s); } // совместимость: множитель цитадели
@@ -117,7 +176,8 @@
     function armyPower(s, h) {
         var hero = s.heroes[h], p = 0;
         D.UNIT_KEYS.forEach(function(k) { p += (hero.army[k] || 0) * D.UNITS[k].power; });
-        return Math.round(p * (1 + C.HALL_ATK * hall(s, 'body')) * (1 + C.LVL_ATK * (hero.lvl - 1)));
+        var raw = p * (1 + C.HALL_ATK * hall(s, 'body')) * (1 + C.LVL_ATK * (hero.lvl - 1));
+        return Math.round(_rb.atk > 0 ? raw * (1 + _rb.atk) : raw);
     }
     function townGar(s, t) { // собственный гарнизон города (ленивое поле towns[t].gar; старые сейвы без него — константа)
         var g = s.towns[t] && Number(s.towns[t].gar);
@@ -132,11 +192,14 @@
         var o = s.own.charAt(id);
         if (o === '1') {
             var wd = s.wd ? C.ORD_WATCH_DEF : 0; // 3.5 Э4 «Дозор»: +10 обороны всем своим узлам до понедельника
-            if (NODES[id].type !== 'town') return C.NODE_DEF + C.HALL_DEF * hall(s, 'spirit') + (fxOn(s, id) ? C.PLAN_FX_DEF : 0) + wd; // 3.5 Э2: «Укрепить узел» до понедельника
+            if (NODES[id].type !== 'town') {
+                var nd = C.NODE_DEF + C.HALL_DEF * hall(s, 'spirit') + (fxOn(s, id) ? C.PLAN_FX_DEF : 0) + wd; // 3.5 Э2: «Укрепить узел» до понедельника
+                return _rb.def > 0 ? Math.round(nd * (1 + _rb.def)) : nd;
+            }
             var t = SPHERES.indexOf(NODES[id].sphere), def = C.TOWN_DEF + C.TOWN_HALL_DEF * townHall(s, t) + C.HALL_DEF * hall(s, 'spirit') + townGar(s, t) + wd;
             for (var hh = 0; hh < 4; hh++) if (s.heroes[hh].node === id) def += heroDefPower(s, hh); // герой в городе складывается с гарнизоном, а не заменяет его
             if (freedLeft(s, t, atDay) > 0) def = Math.round(def * C.FREE_DEF); // «освобождение»: первые FREE_DAYS дней оборона −30%
-            return def;
+            return _rb.def > 0 ? Math.round(def * (1 + _rb.def)) : def;
         }
         if (id === LAIR) return Math.round(s.gar[id] * lairMult(s) * cycMult(s));
         var f = facOf(o);
@@ -298,11 +361,12 @@
         var t = cleanTactic(tactic), baseAtk = armyPower(s, h), baseDef = nodeDefense(s, id);
         var stance = nodeStance(s, id), S = D.STANCES[stance];
         var countered = !!(t && S && t.kind === S.counter);
-        var effP = t ? Math.round(t.p * (countered ? C.COUNTER_MULT : 1) * 1000) / 1000 : 0;
+        var effP = t ? Math.round((t.p * (countered ? C.COUNTER_MULT : 1) + _rb.tactic) * 1000) / 1000 : 0;
         var atk = Math.round(baseAtk * (!countered && stance === 'ambush' ? C.STANCE_ATK : 1) * (t && t.kind === 'rush' ? (1 + effP) : 1));
         var def = baseDef > 0 ? Math.max(1, Math.round(baseDef * (!countered && stance === 'wall' ? C.STANCE_DEF : 1) * (t && t.kind === 'cunning' ? Math.max(0.1, 1 - effP) : 1))) : 0;
         var attrMult = (!countered && stance === 'onslaught' ? C.STANCE_ATTR : 1) * (t && t.kind === 'formation' ? Math.max(0.1, 1 - 1.5 * effP) : 1) * (raidActive(s) ? C.ORD_RAID_MULT : 1);
-        return { atk: atk, def: def, baseAtk: baseAtk, baseDef: baseDef, attrMult: attrMult, tactic: t, effP: effP, stance: stance, countered: countered };
+        if (_rb.attr > 0) attrMult = Math.max(0.1, attrMult * (1 - _rb.attr));
+        return { atk: atk, def: def, baseAtk: baseAtk, baseDef: baseDef, attrMult: attrMult, tactic: t, effP: effP, stance: stance, countered: countered, relicAtk: _rb.atk, relicAttr: _rb.attr, relicTactic: t ? _rb.tactic : 0 };
     }
     function forecast(s, h, id, tactic) {
         var adjacent = ADJ[s.heroes[h].node].indexOf(id) >= 0, b = battleParams(s, h, id, tactic);
@@ -363,7 +427,7 @@
             if (pf >= 0 && id !== FAC[pf].bastion) (s.fac[pf].lost = s.fac[pf].lost || []).push(id); // фракция ответит контратакой на этой неделе
             s.own = strSet(s.own, id, '1'); s.gar[id] = 0; hero.node = id;
             if (pf >= 0 && id !== FAC[pf].bastion) planCounter(s, pf); // 3.5 Э2, правило 3: видимая причина смены плана — с записью в журнал
-            var loot = D.LOOT[n.type] || {}, gold = Math.round((loot.g || 0) * (D.SKILL[SPHERES[h]].kind === null ? 1 + C.DIPLO_LOOT * hero.sk : 1));
+            var loot = D.LOOT[n.type] || {}, lm = D.SKILL[SPHERES[h]].kind === null ? 1 + C.DIPLO_LOOT * hero.sk : 1, gold = Math.round((loot.g || 0) * (_rb.loot > 0 ? lm + _rb.loot : lm));
             s.res.g += gold; lootOut.g = gold;
             if (n.type === 'cache' && s.stk[h] >= C.SHRINE_STREAK && hero.sk < C.SKILL_MAX) { // святилище: серия дел сферы героя → навык
                 hero.sk++;
@@ -402,6 +466,7 @@
             ok: true, win: out.win, ratio: out.ratio, attritionPct: out.attritionPct,
             node: id, hero: h, faction: pf,
             stance: b.stance, countered: b.countered, tactic: b.tactic, effP: b.effP, raidUsed: hadRaid,
+            relicAtk: b.relicAtk, relicAttr: b.relicAttr, relicTactic: b.relicTactic,
             baseAtk: b.baseAtk, atk: b.atk, baseDef: b.baseDef, def: b.def,
             losses: losses, loot: lootOut, effects: effects
         };
@@ -425,7 +490,7 @@
         return null;
     }
     function pay(s, gold, need) { s.res.g -= gold; for (var k in need) s.res[k] -= need[k]; }
-    function hireDiscount(s) { return 1 - C.HALL_DISC * hall(s, 'ties'); }
+    function hireDiscount(s) { var d = 1 - C.HALL_DISC * hall(s, 'ties'); return _rb.hire > 0 ? Math.max(0.6, d - _rb.hire) : d; }
     function hireGold(s, tier, n) { return Math.ceil(n * D.UNITS[tier].cost * hireDiscount(s)); }
     function hire(s, h, tier, n) {
         n = Math.floor(Number(n));
@@ -472,14 +537,16 @@
         var d = D.TOWN_HALL[lv], own = D.RES_KEY[SPHERES[t]], nb = D.RES_KEY[SPHERES[(t + 1) % 4]], need = {};
         if (d.own) need[own] = d.own;
         if (d.nb) need[nb] = d.nb;
-        return { g: d.g, need: need, gold: d.gold };
+        var g = _rb.build > 0 ? Math.max(1, Math.ceil(d.g * (1 - _rb.build))) : d.g;
+        return { g: g, need: need, gold: _rb.income > 0 ? Math.round(d.gold * (1 + _rb.income)) : d.gold };
     }
     function dwellingCost(s, t, tier) {
         var d = D.DWELLING[tier], own = D.RES_KEY[SPHERES[t]], nb = D.RES_KEY[SPHERES[(t + 1) % 4]], opp = D.RES_KEY[SPHERES[(t + 2) % 4]], need = {};
         if (d.own) need[own] = d.own;
         if (d.nb) need[nb] = (need[nb] || 0) + d.nb;
         if (d.opp) need[opp] = (need[opp] || 0) + d.opp;
-        return { g: d.g, need: need };
+        var g = _rb.build > 0 ? Math.max(1, Math.ceil(d.g * (1 - _rb.build))) : d.g;
+        return { g: g, need: need };
     }
     function dwellingPrereq(s, t, tier) { // null — условия выполнены; иначе описание недостающего условия
         var d = D.DWELLING[tier], town = s.towns[t];
@@ -1252,6 +1319,7 @@
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
         obeliskAt: obeliskAt, obeliskLeft: obeliskLeft, obeliskActivate: obeliskActivate, obeliskClaim: obeliskClaim, pushLog: pushLog, markSeen: markSeen,
         hall: hall, townHall: townHall, townIncome: townIncome, townOwned: townOwned, townsOwned: townsOwned, townBuiltToday: townBuiltToday, townFullyBuilt: townFullyBuilt, recommendBuild: recommendBuild,
+        calcRelicBonuses: calcRelicBonuses, setRelics: setRelics, getRelics: getRelics,
         facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp,
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
         rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,

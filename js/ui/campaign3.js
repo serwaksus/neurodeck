@@ -553,7 +553,7 @@
         else foot = '<div class="c3-acts"><button type="button" class="demo-btn primary" data-c3="boss">⚔ ' + (bi.active ? 'Продолжить вызов' : 'Бросить вызов (−1 🗝)') + '</button></div>';
         var pad = bossPad(b.num), bpic = artImg('boss-' + pad, 'c3-boss-art'), rpic = b.relic ? artImg('relic-boss-' + pad, 'c3-relic-sm') : '';
         var head = '<div class="c3-boss-h">👑 Поверенный Тьмы: ' + (bi.active ? e(b.name) : 'бросить вызов') + '</div>' +
-            '<div class="c3-dline">' + (bi.active ? '' : e(b.icon) + ' <b>' + e(b.name) + '</b> · ') + 'ключей вызова: <b>' + (s.bk || 0) + '</b> 🗝 · повержено ' + bi.defeated.length + '/' + bi.total + (b.relic ? ' · ' + rpic + ' реликвия: ' + e(b.relic) : '') + '</div>';
+            '<div class="c3-dline">' + (bi.active ? '' : e(b.icon) + ' <b>' + e(b.name) + '</b> · ') + 'ключей вызова: <b>' + (s.bk || 0) + '</b> 🗝 · повержено ' + bi.defeated.length + '/' + bi.total + (b.relic ? ' · ' + rpic + ' реликвия: ' + e(b.relic) + (b.kDesc ? ' (' + e(b.kDesc) + ')' : '') : '') + '</div>';
         return '<div class="c3-boss">' + (bpic ? '<div class="c3-boss-top">' + bpic + '<div class="c3-boss-meta">' + head + '</div></div>' : head) +
             '<ul class="c3-bphs">' + phases + '</ul>' + foot + '</div>';
     }
@@ -635,6 +635,11 @@
         var stNote = stObj ? (res.countered ? ' (стойка «' + e(stObj.name) + '» снята · ответ ×2)' : ' (стойка «' + e(stObj.name) + '» действовала)') : '';
         var tacNote = (res.tactic && res.tactic.kind === 'formation') ? ' · Строй −' + Math.min(90, Math.round(res.effP * 150)) + '% потерь' : '';
         if (res.raidUsed) tacNote += ' · Вылазка −20% потерь';
+        var relParts = [];
+        if (res.relicAtk > 0) relParts.push('+' + Math.round(res.relicAtk * 100) + '% сила');
+        if (res.relicAttr > 0) relParts.push('−' + Math.round(res.relicAttr * 100) + '% потерь');
+        if (res.relicTactic > 0) relParts.push('+' + Math.round(res.relicTactic * 100) + '% тактика');
+        if (relParts.length) tacNote += ' · 🏺 Реликвии (' + relParts.join(', ') + ')';
         var mathLine = atkStr + ' против ' + defStr + stNote + tacNote;
 
         var lossParts = D.UNIT_KEYS.filter(function(k) { return res.losses && res.losses[k] > 0; }).map(function(k) {
@@ -765,6 +770,26 @@
             '<div class="c3-evfoot"><button type="button" class="c3-mini" data-c3="ev-later">Позже (до понедельника)</button></div></div>';
     }
 
+    function relicsPanel() { // Ф3: сворачиваемая сводка пассивных бонусов реликвий и трофеев (по умолчанию закрыта, +0px при 0 активных)
+        var rb = (NDC3.relicBonuses ? NDC3.relicBonuses() : (M.getRelics ? M.getRelics() : null));
+        if (!rb || !rb.activeCount) return '';
+        var caps = D.RELIC_CAPS || {}, pct = function(v) { return Math.round(v * 100) + '%'; };
+        var rows = [];
+        if (rb.atk > 0) rows.push(row('⚔ Сила армий', '+' + pct(rb.atk) + ' <span class="c3-bmuted">(кап ' + pct(caps.atk) + ')</span>'));
+        if (rb.attr > 0) rows.push(row('🛡 Потери в бою', '−' + pct(rb.attr) + ' <span class="c3-bmuted">(кап ' + pct(caps.attr) + ')</span>'));
+        if (rb.def > 0) rows.push(row('🏰 Оборона узлов', '+' + pct(rb.def) + ' <span class="c3-bmuted">(кап ' + pct(caps.def) + ')</span>'));
+        if (rb.income > 0) rows.push(row('💰 Доход городов', '+' + pct(rb.income) + ' <span class="c3-bmuted">(кап ' + pct(caps.income) + ')</span>'));
+        if (rb.hire > 0) rows.push(row('🤝 Скидка найма', '−' + pct(rb.hire) + ' <span class="c3-bmuted">(кап ' + pct(caps.hire) + ')</span>'));
+        if (rb.build > 0) rows.push(row('🏗 Скидка построек', '−' + pct(rb.build) + ' <span class="c3-bmuted">(кап ' + pct(caps.build) + ')</span>'));
+        if (rb.shadow > 0) rows.push(row('🌑 Ослабление теней', '−' + pct(rb.shadow) + ' <span class="c3-bmuted">(кап ' + pct(caps.shadow) + ')</span>'));
+        if (rb.loot > 0) rows.push(row('🪙 Добыча с узлов', '+' + pct(rb.loot) + ' <span class="c3-bmuted">(кап ' + pct(caps.loot) + ')</span>'));
+        if (rb.tactic > 0) rows.push(row('🎯 Бонус тактик', '+' + pct(rb.tactic) + ' <span class="c3-bmuted">(кап ' + pct(caps.tactic) + ')</span>'));
+        var body = '<ul class="c3-flist">' + rows.join('') + '</ul>' +
+            '<div class="c3-relic-foot"><span>Экипировано: ' + rb.eqCount + '/9 · трофеев боссов: ' + rb.bossCount + '/11 · 0 ОД</span>' +
+            '<button type="button" class="c3-mini" data-action="switch-view" data-view="inv">→ К реликвиям</button></div>';
+        return det('relics', '🏺 Реликвии и трофеи (' + rb.activeCount + ')', body, openK.relics);
+    }
+
     function chronicle(open) {
         if (!open) { if (chronEl) { chronEl.remove(); chronEl = null; } return; }
         var s = NDC3.getState(); if (!s) return;
@@ -889,6 +914,7 @@
             eotPanel(s) +
             restPanel(s) +
             facPanel(s) +
+            relicsPanel() +
             '<div class="c3-shadow">🌑 Тени пороков за 7 дней: <b>' + (Math.round(sum * 10) / 10) + '</b> → сила цитадели ×' + M.lairMult(s).toFixed(2) + '</div>' +
             (s.log.length ? det('log', '📖 Журнал (' + s.log.length + ')', '<ul class="c3-log">' + s.log.slice().reverse().map(function(l) { return '<li><i>' + e(l.d.slice(5)) + '</i> ' + e(l.t) + '</li>'; }).join('') + '</ul>', openK.log) : '') +
             det('note', '❔ Как это работает', '<div class="c3-note">Ходы героя (очки движения, ОД) дают только дела его сферы (Тело: Сила/Стойкость/Ловкость · Разум: Интеллект · Дух: Воля · Связи: Харизма); задача идёт сфере, выбранной при создании. Срыв дела сферы усиливает ЕЁ фракцию порока: она ходит раз в неделю (понедельник) и берёт соседние узлы, а затем и города. Цель хода объявлена заранее — «Угрозы недели» вверху и стрелки на карте; сила растёт от срывов по дням. Ответы: укрепи узел, поставь на него героя или закрой дела сферы. Золото одно — казна Королевства: за дела и задания не больше ' + D.C.DEED_GOLD_CAP_DAY + ' 💰 в день, остальное дают города, шахты и добыча.</div>', openK.note) +

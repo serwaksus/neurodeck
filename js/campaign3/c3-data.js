@@ -211,8 +211,36 @@
     }
     try { if (typeof require === 'function') setCatalog(require('../../config/c3-events.v1.json')); } catch (e) {}
 
+    // Ф3 «Реликвии ↔ Королевство»: 9 реликвий экипировки + 11 трофеев Поверенных Тьмы → пассивные бонусы с жёсткими потолками, строго 0 ОД (C4/C18).
+    var RELIC_CAPS = { atk: 0.10, attr: 0.12, def: 0.12, income: 0.15, hire: 0.08, build: 0.10, shadow: 0.10, loot: 0.15, tactic: 0.03 };
+    var RELIC_EFFECTS = {
+        swordDiscipline: { atk: 0.04, label: '+4% сила армий в бою' },
+        shieldWill:      { attr: 0.05, label: '−5% потерь в бою' },
+        amuletFocus:     { tactic: 0.02, label: '+2% к силе тактик' },
+        ringCharisma:    { hire: 0.04, label: '−4% цена найма воинов' },
+        bootsWanderer:   { loot: 0.08, label: '+8% добычи золота с узлов' },
+        crownArchon:     { atk: 0.03, income: 0.05, label: '+3% сила армий · +5% доход городов' },
+        capeShadows:     { shadow: 0.08, label: '−8% сила теней пороков' },
+        chestVirtue:     { def: 0.06, label: '+6% оборона узлов и городов' },
+        ringInsight:     { build: 0.04, label: '−4% цена построек (💰)' }
+    };
+    var BOSS_TROPHY_EFFECTS = {
+        1:  { income: 0.03, label: '+3% доход городов' },
+        2:  { attr: 0.03,   label: '−3% потерь в бою' },
+        3:  { def: 0.04,    label: '+4% оборона узлов и городов' },
+        4:  { income: 0.03, label: '+3% доход городов' },
+        5:  { attr: 0.03,   label: '−3% потерь в бою' },
+        6:  { def: 0.04,    label: '+4% оборона узлов и городов' },
+        7:  { income: 0.03, label: '+3% доход городов' },
+        8:  { attr: 0.03,   label: '−3% потерь в бою' },
+        9:  { loot: 0.10,   label: '+10% добычи с узлов (+10% XP карт)' },
+        10: { income: 0.03, label: '+3% доход городов' },
+        11: { build: 0.06, hire: 0.04, label: '−6% цена построек · −4% найм' }
+    };
+
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
         UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
+        RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

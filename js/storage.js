@@ -1259,6 +1259,7 @@ if (Array.isArray(data.strongholds)) strongholds = STATE_GUARDS.sanitizeStrongho
 if (data.army && typeof data.army === 'object') army = STATE_GUARDS.sanitizeArmy(data.army);
 if (data.siege) siege = STATE_GUARDS.sanitizeSiege(data.siege);
 if (data.c3 !== undefined) { window.__ndC3Raw = undefined; if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.load === 'function') NDC3.load(data.c3); else window.__ndC3Raw = data.c3; } // кампания 3.0: необязательный ключ, схема v14 не меняется; модули грузятся лениво — до их загрузки сейв ждёт в window.__ndC3Raw
+if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.syncRelics === 'function') NDC3.syncRelics(false); // Ф3: пересчитать пассивы реликвий и трофеев после загрузки сейва
 if (data.hirePool) hirePool = STATE_GUARDS.sanitizeHirePool(data.hirePool);
     if (typeof dailyQuests !== 'undefined' && data.dailyQuests && typeof data.dailyQuests === 'object') {
         var _dq = STATE_GUARDS.sanitizeDailyQuests(data.dailyQuests, (typeof DQ_POOL !== 'undefined') ? DQ_POOL : null); // P0: квесты по каталогу, не как есть

@@ -2230,3 +2230,14 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .sched-preset { min-height: 36px; padding: 0 var(--sp-2); color: var(--tx-2); border-style: dashed; }
 .sched-preset:hover { border-color: var(--gold); color: var(--tx-1); }
 .sched-note { font-size: var(--t-xs); color: var(--tx-3); line-height: 1.35; }
+
+/* Ф3: реликвии ↔ Королевство (строго токены TOKENS v2) */
+.item-bonus.kingdom { border-top: 1px dashed var(--border); padding-top: var(--sp-1); margin-top: var(--sp-1); }
+.item-bonus.kingdom .item-bonus-name, .tt-bonus.kingdom { color: var(--ac-info); }
+.item-bonus.kingdom .item-bonus-val { color: var(--ac-reward); text-align: right; }
+.total-bonus-c3 { grid-column: 1 / -1; margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border); display: grid; gap: var(--sp-2); }
+.total-bonus-c3-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); font-size: var(--t-xs); color: var(--ac-reward); font-weight: 700; }
+.total-bonus-c3-head span { color: var(--tx-2); font-weight: 400; font-variant-numeric: tabular-nums; }
+.total-bonus-c3-list { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.total-bonus-c3-pill { font-size: var(--t-xs); padding: 2px var(--sp-2); border-radius: var(--r-pill); background: var(--s3); border: 1px solid color-mix(in srgb, var(--ac-reward) 35%, transparent); color: var(--tx-1); font-variant-numeric: tabular-nums; }
+.total-bonus-c3-empty { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.35; }

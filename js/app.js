@@ -1477,11 +1477,13 @@ grid.appendChild(cell);
 const tooltipEl = document.getElementById('tooltip');
 function showTooltip(e, item) {
 const rc = getRankColorInfo(item.rank);
+const kDesc = ndC3RelicDesc(item.id);
 tooltipEl.innerHTML =
 '<div class="tt-name" style="color:' + rc.color + '">' + item.icon + ' ' + item.name + '</div>' +
 '<div class="tt-type">' + item.type + ' · ' + item.rank + '-ранг</div>' +
 item.bonuses.map(b => '<div class="tt-bonus">+' + b.value + ' ' + b.label + '</div>').join('') +
-(item.special ? '<div class="tt-bonus" style="color:#fbbf24">★ ' + item.special + '</div>' : '');
+(item.special ? '<div class="tt-bonus" style="color:#fbbf24">★ ' + item.special + '</div>' : '') +
+(kDesc ? '<div class="tt-bonus kingdom">🗺 ' + esc(kDesc) + '</div>' : '');
 tooltipEl.classList.add('show'); moveTooltip(e);
 }
 function moveTooltip(e) {
@@ -1522,6 +1524,15 @@ const item = INVENTORY.backpack.find(i => i.uid === uid);
 if (item) renderItemPanel(item, 'backpack');
 renderBackpack(); renderSlots();
 }
+function ndC3SyncRelics(render) { try { if (window.NDC3 && typeof NDC3.syncRelics === 'function') NDC3.syncRelics(!!render); } catch (e) {} }
+function ndC3RelicDesc(id) {
+    var d = window.NeuroDeckC3Data && NeuroDeckC3Data.RELIC_EFFECTS && NeuroDeckC3Data.RELIC_EFFECTS[id];
+    return d ? d.label : '';
+}
+function ndC3BossTrophyDesc(num) {
+    var d = window.NeuroDeckC3Data && NeuroDeckC3Data.BOSS_TROPHY_EFFECTS && NeuroDeckC3Data.BOSS_TROPHY_EFFECTS[num];
+    return d ? d.label : '';
+}
 function renderItemPanel(item, source) {
 const rc = getRankColorInfo(item.rank);
 const panel = document.getElementById('itemPanel');
@@ -1543,6 +1554,7 @@ document.getElementById('itemPanelContent').innerHTML =
 '<div class="item-bonuses-title">⚡ Бонусы</div>' +
 item.bonuses.map(b => '<div class="item-bonus"><span class="item-bonus-name">' + b.label + '</span><span class="item-bonus-val">+' + b.value + '</span></div>').join('') +
 (item.special ? '<div class="item-bonus special"><span class="item-bonus-name">★ Особое</span><span class="item-bonus-val">' + item.special + '</span></div>' : '') +
+(ndC3On() && ndC3RelicDesc(item.id) ? '<div class="item-bonus kingdom"><span class="item-bonus-name">🗺 Королевство</span><span class="item-bonus-val">' + esc(ndC3RelicDesc(item.id)) + '</span></div>' : '') +
 '</div>' +
 (function() {
 var rr = getArtifactReqRank(item.rank);
@@ -1602,6 +1614,7 @@ spiritSay('«' + item.name + '... Сила артефакта теперь тв�
 screenShake(4, 250);
 sfxEquip(); haptic('medium');
 selectedItemId = null;
+ndC3SyncRelics(true);
 renderBackpack(); renderSlots(); updateTotalBonuses(); renderStats();
 renderItemPanel(INVENTORY.equipped[targetSlot], 'equipped');
 saveGameState();
@@ -1614,6 +1627,7 @@ INVENTORY.backpack.push(Object.assign({}, item));
 INVENTORY.equipped[slotName] = null;
 showToast('↶ Снято', item.name);
 selectedItemId = null;
+ndC3SyncRelics(true);
 renderBackpack(); renderSlots(); updateTotalBonuses(); renderStats();
 document.getElementById('itemPanelContent').innerHTML = '<div class="empty-state">Слот пуст.<br>Выбери предмет из рюкзака.</div>';
 saveGameState();
@@ -1675,10 +1689,32 @@ function updateTotalBonuses() {
 const container = document.getElementById('totalBonuses');
 if (!container) return;
 const totals = getTotalGearBonuses();
-container.innerHTML = Object.entries(STATS).map(([k, s]) => {
+var html = Object.entries(STATS).map(([k, s]) => {
 const v = totals[k];
 return '<div class="total-bonus-row ' + (v > 0 ? 'has-bonus' : '') + '"><span>' + s.icon + ' ' + s.name + '</span><b>' + (v > 0 ? '+' + v : '—') + '</b></div>';
 }).join('');
+if (ndC3On() && window.NDC3 && typeof NDC3.relicBonuses === 'function') {
+    var rb = NDC3.relicBonuses();
+    if (rb) {
+        var pct = function(v) { return Math.round(v * 100) + '%'; };
+        var parts = [];
+        if (rb.atk > 0) parts.push('⚔ Сила +' + pct(rb.atk));
+        if (rb.attr > 0) parts.push('🛡 Потери −' + pct(rb.attr));
+        if (rb.def > 0) parts.push('🏰 Оборона +' + pct(rb.def));
+        if (rb.income > 0) parts.push('💰 Доход +' + pct(rb.income));
+        if (rb.hire > 0) parts.push('🤝 Найм −' + pct(rb.hire));
+        if (rb.build > 0) parts.push('🏗 Стройки −' + pct(rb.build));
+        if (rb.shadow > 0) parts.push('🌑 Тени −' + pct(rb.shadow));
+        if (rb.loot > 0) parts.push('🪙 Добыча +' + pct(rb.loot));
+        if (rb.tactic > 0) parts.push('🎯 Тактика +' + pct(rb.tactic));
+        html += '<div class="total-bonus-c3">' +
+            '<div class="total-bonus-c3-head">🗺 В Королевстве <span>' + (rb.activeCount ? (rb.eqCount + ' рел. · ' + rb.bossCount + ' троф. · 0 ОД') : '0 ОД') + '</span></div>' +
+            (parts.length ? '<div class="total-bonus-c3-list">' + parts.map(function(p) { return '<span class="total-bonus-c3-pill">' + p + '</span>'; }).join('') + '</div>'
+                : '<div class="total-bonus-c3-empty">Надень реликвию или победи Поверенного Тьмы — бонусы работают в Королевстве.</div>') +
+            '</div>';
+    }
+}
+container.innerHTML = html;
 }
 renderBackpack(); renderSlots(); updateTotalBonuses();
 const GOAL_REWARDS = {
@@ -2418,9 +2454,10 @@ function showBossRewardChoice(b) { // C5: модалка итогов босса
     var ruinDesc = ruinOk
         ? 'Восстановить самую ценную руину (' + ruins.length + ' доступно) — постройка снова целая'
         : 'Снять 1 руину';
+    var _artDesc = (typeof ndC3On === 'function' && ndC3On() && typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 Королевство: ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
     modal.querySelector('.modal-body').innerHTML =
     '<div class="digest-head">🏆 ' + b.name + ' повержен — выбери награду</div>' +
-    bossRewardOptionHtml('artifact', '🏆', 'Артефакт: ' + b.artifact.name, b.artifact.desc, true, '') +
+    bossRewardOptionHtml('artifact', '🏆', 'Артефакт: ' + b.artifact.name, _artDesc, true, '') +
     bossRewardOptionHtml('crown', '👑', 'Венец сезона (' + crowns + '/5)', crownOk ? 'Всегда: +1 венец — +' + ((crowns + 1) * 2) + '% к налогам навсегда' : '+' + (crowns * 2) + '% к налогам (уже максимум)', crownOk, 'Достигнут кап 5/5 венцев') +
     bossRewardOptionHtml('ruin', '🏗', 'Снятие 1 руины', ruinDesc, ruinOk, 'Руин нет — постройки целы') +
     '<div class="boss-reward-note">Выбор один и навсегда. Закроешь без выбора — модалка вернётся во вкладке «Твердыни».</div>';
@@ -2451,7 +2488,8 @@ function chooseBossReward(choice) { // C5: применить выбранную
     HERO.bosses.rewardChoice[num] = choice;
     HERO.bosses.pendingReward = null;
     if (choice === 'artifact') {
-        showToast('🏆 Артефакт твой: ' + b.artifact.name, b.artifact.desc, 'save');
+        var _tDesc = (typeof ndC3On === 'function' && ndC3On() && typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
+        showToast('🏆 Артефакт твой: ' + b.artifact.name, _tDesc, 'save');
         if (typeof addChronicle === 'function') addChronicle('🏆', 'Награда за ' + b.name + ': артефакт «' + b.artifact.name + '»');
     } else if (choice === 'crown') {
         var sn = ensureSeason();
@@ -2470,6 +2508,8 @@ function chooseBossReward(choice) { // C5: применить выбранную
     if (typeof hapticFor === 'function') hapticFor('boss.reward.claim'); else haptic('success'); // P22: матрица (фоллбек — для extract-харнессов)
     if (typeof renderStrongholds === 'function') renderStrongholds();
     if (currentShIdx !== null) renderStrongholdPanel(currentShIdx);
+    if (typeof ndC3SyncRelics === 'function') ndC3SyncRelics(true);
+    if (typeof updateTotalBonuses === 'function') updateTotalBonuses();
     saveSoon();
 }
 function maybePendingBossReward() { // C5: незакрытый выбор награды — предложить снова при входе во вкладку Твердынь
