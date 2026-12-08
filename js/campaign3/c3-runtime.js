@@ -381,6 +381,66 @@
                     env.save(); env.render();
                     return r;
                 },
+                engageManual: function(h, node, tactic, manualOut) {
+                    if (!ensure()) return null;
+                    var r = M.engageManual(state, h, node, tactic, manualOut);
+                    if (r && r.ok && env.quest) env.quest('assault', 1);
+                    env.save(); env.render();
+                    return r;
+                },
+                heroStance: function(h, stance) {
+                    if (!ensure()) return null;
+                    var r = M.setHeroStance(state, h, stance);
+                    if (r && r.ok) {
+                        var st = D.HERO_STANCES[stance];
+                        env.save(); env.render();
+                        env.toast(st.icon + ' Стойка «' + st.name + '»', st.plus, 'save');
+                    }
+                    return r;
+                },
+                siegeStart: function(h, node) {
+                    if (!ensure()) return null;
+                    var r = M.startSiege(state, h, node);
+                    if (r && r.ok) {
+                        env.save(); env.render();
+                        env.toast('⛺ Осада начата', '«' + D.NODES[node].name + '»: таран будет готов завтра, гарнизон тает −8%/д', 'save');
+                    }
+                    return r;
+                },
+                siegeCancel: function(node) {
+                    if (!ensure()) return null;
+                    var r = M.cancelSiege(state, node);
+                    if (r && r.ok) { env.save(); env.render(); }
+                    return r;
+                },
+                edict: function(regIdx, edictId) {
+                    if (!ensure()) return null;
+                    var r = M.setEdict(state, regIdx, edictId);
+                    if (r && r.ok) {
+                        var ed = edictId ? D.EDICTS[edictId] : null;
+                        env.save(); env.render();
+                        env.toast(ed ? (ed.icon + ' Указ «' + ed.name + '»') : '📜 Указ снят', ed ? (ed.plus + ' · ' + ed.minus) : 'Провинция вернулась к базовому режиму', 'save');
+                    }
+                    return r;
+                },
+                sabotage: function(f) {
+                    if (!ensure()) return null;
+                    var r = M.diploSabotage(state, f);
+                    if (r && r.ok) {
+                        env.save(); env.render();
+                        env.toast('🕵 Саботаж выполнен', '«' + D.FACTIONS[f].name + '»: натиск −20% до пн' + (r.drop > 0 ? ', оплот −' + r.drop : ''), 'save');
+                    }
+                    return r;
+                },
+                provoke: function(f) {
+                    if (!ensure()) return null;
+                    var r = M.diploProvoke(state, f);
+                    if (r && r.ok) {
+                        env.save(); env.render();
+                        env.toast('📯 Вызов брошен', '«' + D.FACTIONS[f].name + '»: отвлечена и встала в Натиск', 'save');
+                    }
+                    return r;
+                },
                 hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); if (r.ok && env.quest) env.quest('hire', n); env.save(); env.render(); return r; },
                 hireAll: function(h) { if (!ensure()) return null; var r = M.hireAll(state, h); if (r.ok && env.quest) env.quest('hire', r.total); env.save(); env.render(); return r; },
                 order: function(idx) {

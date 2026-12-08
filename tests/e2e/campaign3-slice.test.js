@@ -291,7 +291,7 @@ test('загрузка модулей Королевства: c3-loader подг
     await page.addInitScript(SEED_IN_PAGE, { flag: 'default', save: JSON.stringify(seedSave({})) });
     await page.goto('/');
     await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
-    expect(urls).toEqual(['c3-loader.js', 'campaign3.css', 'c3-data.js', 'c3-model.js', 'c3-runtime.js', 'campaign3.js']);
+    expect(urls).toEqual(['c3-loader.js', 'campaign3.css', 'c3-battle.css', 'c3-data.js', 'c3-model.js', 'c3-battle.js', 'c3-runtime.js', 'c3-battle-ui.js', 'campaign3.js']);
 });
 
 test('Ф4: тумблера беты в «Синхронизации» нет; старый localStorage nd_c3=0 и ?c3=0 всё равно открывают «Королевство»', async ({ page }) => {

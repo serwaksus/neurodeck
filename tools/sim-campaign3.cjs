@@ -31,6 +31,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const D = require(ROOT + '/js/campaign3/c3-data.js');
 const M = require(ROOT + '/js/campaign3/c3-model.js');
+const B = require(ROOT + '/js/campaign3/c3-battle.js');
 
 const DAYS = 365; // плановый горизонт (аудит 2026-10-03: возвращён с 182)
 const SEEDS = [11, 23, 47, 13, 17]; // расширено 3 → 5 сидов (аудит 2026-12-06: защита от переобучения на 3 сида)
@@ -353,6 +354,40 @@ const pactRes = D.PACT_KEYS.map((pid) => {
 });
 gate('C21', medOf(chainM2) >= 5 && medOf(chainM2) <= 26 && medOf(chainM4) <= 26 && pactRes.every((x) => x.w !== null && x.w <= 26 && x.bytes <= 4096 && x.ap0),
   'цепочка Карт 1→2→4 (carryLegacy): Карта 2 мед. ' + medOf(chainM2) + ' нед., Карта 4 мед. ' + medOf(chainM4) + ' нед.; пакты: ' + pactRes.map((x) => x.id + '=' + x.w + 'н').join(', '));
+
+// C22 (3.6 Т1): фазовый бой Total War детерминирован, вознаграждает тактику на пограничных боях и тратит ровно столько же ОД
+const twS1 = M.newState('2026-10-05');
+twS1.heroes[0].node = 5; twS1.ap[0] = 3; twS1.heroes[0].army = { t1: 14, t2: 8, t3: 5, t4: 2, t5: 1 };
+const twOff = M.offerTactics(twS1, 0, ['A', 'B', 'C']);
+const twA = B.createBattle(twS1, 0, 7, twOff[0], twOff), twB = B.createBattle(twS1, 0, 7, twOff[0], twOff);
+B.startBattle(twA); B.startBattle(twB);
+['outflank', 'anvil', 'allout'].forEach((o) => { if (twA.phase <= 3) B.stepPhase(twA, o, 0); if (twB.phase <= 3) B.stepPhase(twB, o, 0); });
+const twSame = JSON.stringify(twA.outcome) === JSON.stringify(twB.outcome);
+const twCommit = M.engageManual(twS1, 0, 7, twOff[0], twA.outcome);
+gate('C22', twSame && twCommit.ok && twCommit.win && twS1.ap[0] === 2 && twA.outcome.attritionPct <= 0.32,
+  'Total War фазовый бой: детерминизм OK, победа (потери ' + Math.round(twA.outcome.attritionPct * 100) + '%), ОД списано ровно 1');
+
+// C23 (3.6 Т3–Т4): при 0 дел стойки/указы/дипломатия не создают ОД и не двигают героев (инвариант C4)
+const twDead = M.newState('2026-10-05');
+twDead.res.g = 200; twDead.res['in'] = 10;
+M.setHeroStance(twDead, 0, 'camp');
+M.diploSabotage(twDead, 0);
+M.diploProvoke(twDead, 1);
+for (let dd = 1; dd <= 7; dd++) {
+  const dk = dayKey(dd);
+  M.dayEnd(twDead, dk, { silent: [0, 0, 0, 0], honest: [0, 0, 0, 0], overdue: [0, 0, 0, 0] });
+}
+gate('C23', twDead.ap.every((v) => v === 0) && twDead.heroes.every((h, i) => h.node === D.TOWNS[i]),
+  'Total War 0 дел: стойки и дипломатия за 7 дн. дают строго 0 ОД, герои в городах');
+
+// C24 (3.6 Т3–Т4): сейв с активными стойками, осадками, указами и дипломатией ≤ 4096 Б (C6)
+const twFull = M.newState('2026-10-05');
+twFull.heroes[0].node = 5; twFull.ap[0] = 2; twFull.res.g = 200; twFull.res['in'] = 10;
+twFull.own = twFull.own.slice(0, 2) + '1' + twFull.own.slice(3);
+M.setHeroStance(twFull, 0, 'raid'); M.setHeroStance(twFull, 1, 'camp');
+M.startSiege(twFull, 0, 7); M.setEdict(twFull, 0, 'guard'); M.diploSabotage(twFull, 0); M.diploProvoke(twFull, 1);
+const twBytes = JSON.stringify(twFull).length;
+gate('C24', twBytes <= 4096, 'сейв с активными Total War полями (st/bs/ed/dp) ≤ 4096 Б (' + twBytes + ' Б)');
 
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

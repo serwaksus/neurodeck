@@ -1,0 +1,328 @@
+// Кампания 3.6, Т2 (Total War): интерактивный полноэкранный театр 3-флангового фазового боя (#c3TwBattle).
+(function() {
+    'use strict';
+    var D = window.NeuroDeckC3Data, M = window.NeuroDeckC3Model, B = window.NeuroDeckC3Battle;
+    if (!D || !M || !B) return;
+
+    var el = null, bt = null, pickedReg = null, commitRes = null, confirmExit = false, clashFx = false, clashT = null, onAutoCb = null;
+    var SPH = D.SPHERES;
+    var GRADE_META = {
+        heroic:   { title: '🏆 Героическая победа!', cls: 'is-win' },
+        decisive: { title: '⚔ Решительная победа',   cls: 'is-win' },
+        pyrrhic:  { title: '🩸 Пиррова победа',      cls: 'is-win' },
+        retreat:  { title: '🏳 Организованный отход', cls: 'is-retreat' },
+        defeat:   { title: '💢 Поражение',            cls: 'is-lose' }
+    };
+
+    function e(t) { return (typeof esc === 'function') ? esc(String(t)) : String(t).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function artImg(id, cls) { return (typeof window.art === 'function' && window.art.img) ? window.art.img(id, cls) : ''; }
+    function unitIcon(k) { return artImg('unit-' + k, 'c3-uimg') || (D.UNITS[k] ? D.UNITS[k].icon : '⚔'); }
+    function tapHaptic(kind) { try { if (typeof haptic === 'function') haptic(kind); } catch (err) {} }
+    function noMotion() {
+        return (window.NDPerf && typeof NDPerf.isEco === 'function' && NDPerf.isEco()) ||
+            (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+
+    function sfx(kind) {
+        try {
+            var A = window.NDAudio; if (!A || typeof A.tone !== 'function') return;
+            if (kind === 'horn') {
+                A.tone('siege', 220, 0.18, 'sawtooth', 0.11, 240);
+                setTimeout(function() { A.tone('siege', 330, 0.28, 'triangle', 0.14); }, 110);
+            } else if (kind === 'volley') {
+                A.tone('ui', 620, 0.08, 'triangle', 0.10, 320);
+                setTimeout(function() { A.tone('ui', 540, 0.08, 'triangle', 0.09, 280); }, 60);
+            } else if (kind === 'rally') {
+                A.tone('reward', 392, 0.14, 'triangle', 0.13);
+                setTimeout(function() { A.tone('reward', 523, 0.22, 'triangle', 0.14); }, 95);
+            } else if (kind === 'rout') {
+                A.tone('siege', 190, 0.14, 'sawtooth', 0.12, 110);
+                setTimeout(function() { A.tone('reward', 440, 0.18, 'triangle', 0.12); }, 90);
+            } else if (kind === 'win') {
+                A.tone('siege', 262, 0.14, 'triangle', 0.13);
+                setTimeout(function() { A.tone('reward', 392, 0.16, 'triangle', 0.14); }, 80);
+                setTimeout(function() { A.tone('reward', 523, 0.26, 'triangle', 0.15); }, 165);
+            } else if (kind === 'lose') {
+                A.tone('siege', 165, 0.22, 'sawtooth', 0.12, 95);
+                setTimeout(function() { A.tone('siege', 110, 0.28, 'triangle', 0.13, 75); }, 130);
+            } else {
+                A.tone('ui', 300, 0.09, 'triangle', 0.10, 190);
+            }
+        } catch (err) {}
+    }
+
+    function pickBestTactic(s, h, nodeId, offer) {
+        if (!offer || !offer.length) return null;
+        var best = offer[0], bestSc = -1e9;
+        offer.forEach(function(t) {
+            var f = M.forecast(s, h, nodeId, t);
+            var sc = (isFinite(f.ratio) ? f.ratio : 99) - f.attritionPct * 0.1 + (f.countered ? 0.05 : 0);
+            if (sc > bestSc) { bestSc = sc; best = t; }
+        });
+        return best;
+    }
+
+    function regHtml(r, isDeploy) {
+        var ms = B.moraleState(r.morale, r.routed);
+        var hpPct = r.maxHp > 0 ? Math.max(0, Math.min(100, Math.round(r.hp / r.maxHp * 100))) : 0;
+        var morPct = Math.max(0, Math.min(100, Math.round(r.morale)));
+        var morCls = morPct < 25 ? ' is-crit' : (morPct < 50 ? ' is-low' : '');
+        var ico = r.side === 'p' && r.tier ? unitIcon(r.tier) : ('<span>' + e(r.icon) + '</span>');
+        var cls = 'c3tw-reg ' + (r.side === 'p' ? 'is-player' : 'is-enemy') +
+            (r.routed ? ' is-rout' : '') + (r.hp <= 0 ? ' is-dead' : '') +
+            (isDeploy && pickedReg === r.id ? ' is-picked' : '');
+        var inner = '<span class="c3tw-rtop">' + ico + '<span class="c3tw-rname">' + e(r.name) + '</span></span>' +
+            '<span class="c3tw-rmeta"><span>⚔ ' + r.hp + '</span><span>🚩 ' + morPct + '</span></span>' +
+            '<span class="c3tw-bars">' +
+                '<span class="c3tw-bar"><span class="c3tw-bar-hp" style="width:' + hpPct + '%"></span></span>' +
+                '<span class="c3tw-bar"><span class="c3tw-bar-mor' + morCls + '" style="width:' + morPct + '%"></span></span>' +
+            '</span>' +
+            '<span class="c3tw-rstat' + (r.routed ? ' is-rout' : '') + '">' + (r.hp <= 0 ? '✕ Разбит' : e(ms.label)) + '</span>';
+        if (r.side === 'p') {
+            return '<button type="button" class="' + cls + '" data-tw="pick" data-id="' + e(r.id) + '"' + (isDeploy ? '' : ' disabled') + ' title="' + e(B.roleInfo(r.role).name + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</button>';
+        }
+        return '<div class="' + cls + '" title="' + e(B.roleInfo(r.role).name + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</div>';
+    }
+
+    function tacticStripHtml(s) {
+        var stObj = D.STANCES[bt.stance];
+        var btns = bt.offer.map(function(t, i) {
+            var T = D.TACTICS[t.kind], on = bt.tactic && bt.tactic.kind === t.kind;
+            var cnt = stObj && stObj.counter === t.kind;
+            return '<button type="button" class="c3tw-tbtn' + (on ? ' is-on' : '') + (cnt ? ' is-counter' : '') + '" data-tw="tac" data-i="' + i + '">' +
+                '<span>' + T.icon + ' <b>' + e(T.name) + '</b>' + (cnt ? ' <span class="c3-tac2x">×2</span>' : '') + '</span>' +
+                '<span class="c3-bmuted">' + (t.rank ? 'ранг ' + e(t.rank) : 'база') + ' · +' + Math.round(t.p * (cnt ? 200 : 100)) + '%</span></button>';
+        }).join('');
+        btns += '<button type="button" class="c3tw-tbtn' + (!bt.tactic ? ' is-on' : '') + '" data-tw="tac" data-i="none"><span>🏳 <b>Без тактики</b></span><span class="c3-bmuted">стойка врага действует</span></button>';
+        return '<div class="c3tw-tstrip" role="group" aria-label="Тактика-знамя">' + btns + '</div>';
+    }
+
+    function controlsHtml(s) {
+        if (bt.phase === 0) {
+            var presets = B.PRESETS.map(function(p) {
+                return '<button type="button" class="c3tw-pbtn" data-tw="preset" data-p="' + p.id + '" title="' + e(p.desc) + '">' + p.icon + ' ' + e(p.name) + '</button>';
+            }).join('');
+            var apCost = M.nodeCost(s, bt.node);
+            return '<div class="c3tw-presets" role="group" aria-label="Построение армии">' + presets + '</div>' +
+                tacticStripHtml(s) +
+                '<div class="c3tw-foot">' +
+                    '<button type="button" class="demo-btn primary" data-tw="start">⚔ В бой! (' + apCost + ' ОД)</button>' +
+                    '<button type="button" class="demo-btn" data-tw="auto">⚡ Авторасчёт</button>' +
+                '</div>';
+        }
+        if (bt.phase >= 1 && bt.phase <= 3) {
+            var list = B.ORDERS[bt.phase] || [];
+            var btns = list.map(function(o) {
+                var dis = (o.id === 'rally' && bt.rallyUsed);
+                var cls = 'c3tw-obtn' + (o.id === 'retreat' ? ' is-retreat' : '');
+                return '<button type="button" class="' + cls + '" data-tw="order" data-o="' + o.id + '"' + (dis ? ' disabled' : '') + '>' +
+                    '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span></button>';
+            }).join('');
+            return '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>';
+        }
+        // Финал боя (phase === 4)
+        var out = bt.outcome || {}, gm = GRADE_META[out.grade] || GRADE_META.defeat, cr = commitRes || {};
+        var lossParts = D.UNIT_KEYS.filter(function(k) { return cr.losses && cr.losses[k] > 0; }).map(function(k) {
+            return '<span class="c3-upill">' + unitIcon(k) + ' −' + cr.losses[k] + '</span>';
+        });
+        var lossLine = lossParts.length ? lossParts.join(' · ') + ' <span class="c3-bmuted">(' + Math.round((out.attritionPct || 0) * 100) + '%)</span>' : 'Без потерь';
+        var bonusBadge = '';
+        if (out.win && !out.autoWin) bonusBadge = '<div class="c3tw-savebadge">⚡ Тактический триумф: ты выиграл бой, где авторасчёт давал поражение!</div>';
+        else if (out.win && out.savedPct >= 3) bonusBadge = '<div class="c3tw-savebadge">🛡 Искусство полководца: спасено ~' + out.savedPct + '% армии против авторасчёта!</div>';
+        else if (out.retreated) bonusBadge = '<div class="c3tw-savebadge">🏳 Строй выведен организованно — армия избежала разгрома.</div>';
+
+        var extra = '';
+        if (out.win && cr.loot) {
+            var lp = [];
+            if (cr.loot.g > 0) lp.push('+' + cr.loot.g + ' 💰');
+            if (cr.loot.r > 0 && cr.loot.rKey) lp.push('+' + cr.loot.r + ' ' + D.RES_ICON[cr.loot.rKey] + ' ' + e(D.RES_NAME[cr.loot.rKey]));
+            if (lp.length) extra += '<div class="c3-bline"><b>Добыча:</b> ' + lp.join(' · ') + '</div>';
+        }
+        if (cr.effects && cr.effects.length) extra += '<ul class="c3-beff">' + cr.effects.map(function(x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul>';
+
+        return '<div class="c3tw-grade ' + gm.cls + '">' + gm.title + '</div>' +
+            bonusBadge +
+            '<div class="c3-bline"><b>Потери:</b> ' + lossLine + (out.routCount > 0 ? ' · <span class="c3-ok">обращено в бегство полков врага: ' + out.routCount + '</span>' : '') + '</div>' +
+            extra +
+            '<div class="c3tw-foot"><button type="button" class="demo-btn primary" data-tw="close">🗺 На карту</button></div>';
+    }
+
+    function render() {
+        if (!el || !bt) return;
+        var s = NDC3.getState(); if (!s) { close(); return; }
+        var n = D.NODES[bt.node], sp = SPH[bt.hero], isDeploy = bt.phase === 0;
+        var bgId = bt.node === D.LAIR ? 'battle-lair' : ('battle-' + (n.sphere || sp));
+        var bgImg = artImg(bgId, 'c3tw-bg');
+        var bop = B.balancePct(bt), assess = B.flankAssess(bt), ph = B.PHASE_INFO[bt.phase] || { title: 'Итог боя', sub: '' };
+        var pSum = bt.pRegs.reduce(function(a, r) { return a + (r.routed ? 0 : r.hp); }, 0);
+        var eSum = bt.eRegs.reduce(function(a, r) { return a + (r.routed ? 0 : r.hp); }, 0);
+
+        var cols = [0, 1, 2].map(function(f) {
+            var ter = B.TERRAIN[bt.terrains[f]] || B.TERRAIN.plain;
+            var fa = assess[f];
+            var vMap = { win: '▲ Перевес', even: '≈ Равный', risk: '▼ Риск', empty: '⚠ Пусто' };
+            var vLbl = isDeploy ? ('<span class="c3tw-verd is-' + fa.verdict + '">' + (fa.good ? '▲ Контра' : vMap[fa.verdict]) + '</span>') : '';
+            var canDrop = isDeploy && pickedReg !== null;
+            var headInner = '<b>' + e(B.FLANKS[f].short) + (canDrop ? ' ↪' : '') + '</b><span class="c3tw-ter" title="' + e(ter.desc) + '">' + ter.icon + ' ' + e(ter.name) + '</span>' + vLbl;
+            var head = isDeploy
+                ? '<button type="button" class="c3tw-fhead' + (canDrop ? ' is-target' : '') + '" data-tw="drop" data-f="' + f + '">' + headInner + '</button>'
+                : '<div class="c3tw-fhead">' + headInner + '</div>';
+            var eList = bt.eRegs.filter(function(r) { return r.flank === f; });
+            var pList = bt.pRegs.filter(function(r) { return r.flank === f; });
+            var evHere = (bt.lastEvents || []).filter(function(ev) { return ev.flank === f; }).slice(0, 3);
+            var mid = evHere.length
+                ? evHere.map(function(ev) { return '<span class="c3tw-fx' + (ev.kind === 'rout' ? ' is-rout' : (ev.side === 'e' ? ' is-e' : '')) + '">' + e(ev.text) + '</span>'; }).join('')
+                : '<span class="c3-bmuted">⚔</span>';
+            return '<div class="c3tw-col' + (canDrop ? ' is-drop' : '') + '">' +
+                head +
+                '<div class="c3tw-stack">' + (eList.length ? eList.map(function(r) { return regHtml(r, false); }).join('') : '<div class="c3tw-empty">Пусто</div>') + '</div>' +
+                '<div class="c3tw-mid">' + mid + '</div>' +
+                '<div class="c3tw-stack">' + (pList.length ? pList.map(function(r) { return regHtml(r, isDeploy); }).join('') : '<div class="c3tw-empty">Фланг пуст</div>') + '</div>' +
+            '</div>';
+        }).join('');
+
+        var stanceBadge = bt.heroStance && bt.heroStance !== 'normal' && D.HERO_STANCES[bt.heroStance]
+            ? ' · ' + D.HERO_STANCES[bt.heroStance].icon + ' ' + e(D.HERO_STANCES[bt.heroStance].name) : '';
+        var ramBadge = bt.hasRam ? ' · 💥 Таран' : '';
+        var logHtml = bt.log.length ? ('<ul class="c3tw-log">' + bt.log.slice(-3).map(function(line) { return '<li>' + e(line) + '</li>'; }).join('') + '</ul>') : '';
+        var confHtml = confirmExit ? ('<div class="c3tw-confirm">Бой уже идёт! Досрочный выход засчитается как <b>Организованный отход</b> (потери ~10%, ход спишется).<div class="c3-acts"><button type="button" class="demo-btn" data-tw="force-retreat">🏳 Отступить</button><button type="button" class="demo-btn primary" data-tw="stay">⚔ Продолжить</button></div></div>') : '';
+
+        el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
+            '<div class="c3tw-top">' +
+                '<div><div class="c3tw-title">⚔ ' + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + ramBadge + ' vs ' + e(bt.enemyProfile) + '</div></div>' +
+                '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>' +
+            '</div>' +
+            '<div class="c3tw-bop-wrap">' +
+                '<div class="c3tw-bop-lbl"><span>Твои силы: <b>' + pSum + '</b></span><span>Баланс ' + bop + '%</span><span>Враг: <b>' + eSum + '</b></span></div>' +
+                '<div class="c3tw-bop" role="progressbar" aria-valuenow="' + bop + '" aria-valuemin="0" aria-valuemax="100"><div class="c3tw-bop-p" style="width:' + bop + '%"></div><div class="c3tw-bop-e"></div></div>' +
+            '</div>' +
+            confHtml +
+            '<div class="c3tw-phase"><b>' + e(ph.title) + '</b><span>' + e(pickedReg ? 'Выбери фланг ↪ куда перенести полк' : ph.sub) + '</span></div>' +
+            (isDeploy ? '<div class="c3tw-intent">👁 Разведка: ' + e(bt.enemyIntent) + '</div>' : '') +
+            '<div class="c3tw-field' + (clashFx ? ' is-clash' : '') + '">' + bgImg + '<div class="c3tw-cols">' + cols + '</div></div>' +
+            logHtml +
+            controlsHtml(s) +
+        '</div>';
+    }
+
+    function finishAndCommit() {
+        if (!bt || !bt.outcome || commitRes) return;
+        commitRes = NDC3.act.engageManual(bt.hero, bt.node, bt.tactic, bt.outcome);
+        sfx(bt.outcome.win ? 'win' : 'lose');
+        tapHaptic(bt.outcome.win ? 'heavy' : 'light');
+    }
+
+    function triggerClash() {
+        if (noMotion()) return;
+        clashFx = true;
+        if (clashT) clearTimeout(clashT);
+        clashT = setTimeout(function() { clashFx = false; clashT = null; }, 280);
+    }
+
+    function onClick(ev) {
+        if (ev.target === el) {
+            if (bt && bt.phase >= 1 && bt.phase <= 3) { confirmExit = true; render(); return; }
+            close(); return;
+        }
+        var b = ev.target.closest('[data-tw]'); if (!b || b.disabled || !bt) return;
+        var act = b.dataset.tw, s = NDC3.getState();
+        if (act === 'x') {
+            if (bt.phase >= 1 && bt.phase <= 3) { confirmExit = !confirmExit; render(); return; }
+            close(); return;
+        }
+        if (act === 'close') { close(); return; }
+        if (act === 'stay') { confirmExit = false; render(); return; }
+        if (act === 'force-retreat') {
+            confirmExit = false;
+            bt.phase = 3;
+            B.stepPhase(bt, 'retreat');
+            finishAndCommit();
+            render(); return;
+        }
+        if (act === 'pick' && bt.phase === 0) {
+            var id = b.dataset.id;
+            pickedReg = (pickedReg === id) ? null : id;
+            tapHaptic('light'); render(); return;
+        }
+        if (act === 'drop' && bt.phase === 0 && pickedReg) {
+            var fl = parseInt(b.dataset.f, 10);
+            if (B.moveRegiment(bt, pickedReg, fl)) { pickedReg = null; tapHaptic('light'); sfx('move'); render(); }
+            return;
+        }
+        if (act === 'preset' && bt.phase === 0) {
+            pickedReg = null;
+            B.applyPreset(bt, b.dataset.p);
+            tapHaptic('light'); sfx('move'); render(); return;
+        }
+        if (act === 'tac' && bt.phase === 0) {
+            var pick = b.dataset.i === 'none' ? null : bt.offer[parseInt(b.dataset.i, 10)];
+            B.setTactic(bt, pick, s);
+            tapHaptic('light'); render(); return;
+        }
+        if (act === 'auto' && bt.phase === 0) {
+            var h = bt.hero, nid = bt.node, tac = bt.tactic, cb = onAutoCb;
+            close();
+            var res = NDC3.act.engage(h, nid, tac);
+            if (res && res.ok && typeof cb === 'function') cb(res);
+            return;
+        }
+        if (act === 'start' && bt.phase === 0) {
+            pickedReg = null;
+            B.startBattle(bt);
+            tapHaptic('medium'); sfx('horn'); render(); return;
+        }
+        if (act === 'order' && bt.phase >= 1 && bt.phase <= 3) {
+            var ord = b.dataset.o;
+            // Для залпа выбираем самый жирный фланг врага автоматически
+            var tgtF = 1, bestE = -1;
+            [0, 1, 2].forEach(function(fi) {
+                var sum = bt.eRegs.filter(function(r) { return r.flank === fi && r.hp > 0 && !r.routed; }).reduce(function(a, r) { return a + r.hp; }, 0);
+                if (sum > bestE) { bestE = sum; tgtF = fi; }
+            });
+            var step = B.stepPhase(bt, ord, tgtF);
+            if (!step || !step.ok) return;
+            triggerClash();
+            var hasRout = (step.events || []).some(function(x) { return x.kind === 'rout'; });
+            if (step.done) finishAndCommit();
+            else {
+                sfx(ord === 'rally' ? 'rally' : (ord === 'volley' ? 'volley' : (hasRout ? 'rout' : 'clash')));
+                tapHaptic(hasRout ? 'heavy' : 'medium');
+            }
+            render();
+        }
+    }
+
+    function open(h, nodeId, onAuto) {
+        var s = NDC3.getState(); if (!s) return false;
+        if (!M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId)) return false;
+        var offer = NDC3.act.offer(h);
+        var defTac = pickBestTactic(s, h, nodeId, offer);
+        bt = B.createBattle(s, h, nodeId, defTac, offer);
+        pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = onAuto || null;
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'c3TwBattle';
+            el.className = 'c3-sheet';
+            el.setAttribute('role', 'dialog');
+            el.setAttribute('aria-modal', 'true');
+            el.setAttribute('aria-label', 'Поле боя Total War');
+            el.addEventListener('click', onClick);
+            document.body.appendChild(el);
+        }
+        render();
+        return true;
+    }
+
+    function close() {
+        bt = null; pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
+        if (clashT) { clearTimeout(clashT); clashT = null; }
+        if (el) { el.remove(); el = null; }
+    }
+
+    window.NDC3BattleUI = {
+        open: open,
+        close: close,
+        isOpen: function() { return !!el; },
+        getBattle: function() { return bt; }
+    };
+})();

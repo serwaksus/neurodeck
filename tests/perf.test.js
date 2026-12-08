@@ -278,8 +278,8 @@ test('perf.js file size is reasonable (<300 lines)', () => {
 // его загрузки. Бюджет — регрессионный гейт: превысил — режь/выноси, а не поднимай порог
 // молча (репин бюджета = осознанный коммит с комментарием, как у parity-эталонов).
 
-// Бюджет прекэша 1050 КБ / app.js 320 КБ / модули Королевства 340 КБ (2026-12-08: Ф5–Ф12 — психология возврата, комбо/тотемы/цели, Пакты Карт 2–4, Понедельничный ритуал, Клятва/квесты, FTUE, Роза 4 сфер, черты оплотов; всё равно на ~270 КБ меньше до-Ф4 1303 КБ). Картинки assets/art/*.webp в прекэш не входят и грузятся лениво.
-const P22_BUDGET_KB = { appJs: 320, styleCss: 200, precacheJsCss: 1050, c3JsCss: 340 };
+// Бюджет прекэша 1180 КБ / app.js 320 КБ / модули Королевства 460 КБ (2026-12-08: 3.6 Total War Т1–Т4 — 3-фланговый фазовый бой c3-battle.js/c3-battle-ui.js/c3-battle.css, рода войск, стойки армий, осады, указы провинций и дипломатия; всё равно на ~165 КБ меньше до-Ф4 1303 КБ и ≤ 1200 КБ). Картинки assets/art/*.webp в прекэш не входят и грузятся лениво.
+const P22_BUDGET_KB = { appJs: 320, styleCss: 200, precacheJsCss: 1180, c3JsCss: 460 };
 
 function precacheLocalEntries() {
     const sw = read('sw.js');
@@ -310,7 +310,7 @@ test('P22 perf budget: суммарный JS+CSS из SW-прекэша в пр�
     });
     assert.ok(total <= P22_BUDGET_KB.precacheJsCss * 1024,
         'precache JS+CSS ' + Math.round(total / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.precacheJsCss + 'KB (' + perFile.join(', ') + ')');
-    const c3Entries = ['css/campaign3.css', 'js/campaign3/c3-loader.js', 'js/campaign3/c3-data.js', 'js/campaign3/c3-model.js', 'js/campaign3/c3-runtime.js', 'js/ui/campaign3.js'];
+    const c3Entries = ['css/campaign3.css', 'css/c3-battle.css', 'js/campaign3/c3-loader.js', 'js/campaign3/c3-data.js', 'js/campaign3/c3-model.js', 'js/campaign3/c3-battle.js', 'js/campaign3/c3-runtime.js', 'js/ui/c3-battle-ui.js', 'js/ui/campaign3.js'];
     c3Entries.forEach((rel) => assert.ok(precacheLocalEntries().includes(rel), 'модуль «Королевства» обязан входить в SW-прекэш для офлайн-старта: ' + rel));
     const c3Bytes = c3Entries.reduce((sum, rel) => sum + fs.statSync(path.join(root, rel)).size, 0);
     assert.ok(c3Bytes <= P22_BUDGET_KB.c3JsCss * 1024, 'модули Королевства ' + Math.round(c3Bytes / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.c3JsCss + 'KB');
