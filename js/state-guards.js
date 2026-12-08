@@ -590,6 +590,7 @@
         }
         if (src.evu !== undefined) out.evu = int(src.evu, 0, 16777215, 0);
         if (src.evp && typeof src.evp === 'object') out.evp = { s: int(src.evp.s, 0, 3, 0), n: int(src.evp.n, 0, N - 1, 0), id: int(src.evp.id, 0, 23, 0) };
+        if (out.mp >= 2 && (src.pact === 'frost' || src.pact === 'tithe' || src.pact === 'duel')) out.pact = src.pact; // Ф7: сезонный пакт Карты 2+
         return out;
     }
 

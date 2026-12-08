@@ -416,11 +416,21 @@
                     if (r.ok && claim) env.toast('🗿 Обелиск отвечает', state.log.length ? state.log[state.log.length - 1].t : '');
                     return r;
                 },
-                newMap: function() {
+                newMap: function(pactId) {
                     if (!ensure() || !M.seasonOver(state)) return null;
-                    state = M.newMap(state); env.save(); env.render();
+                    state = M.newMap(state, pactId); env.save(); env.render();
                     env.toast('🗺 Карта ' + state.mp, state.cyc > 0 ? 'Пороки сильнее на ' + Math.round(D.C.CYC_K * 100 * state.cyc) + '%: перенесено наследие прошлой карты' : 'Новый сезон: перенесено наследие прошлой карты');
                     return { ok: true };
+                },
+                pact: function(pactId) {
+                    if (!ensure() || typeof M.choosePact !== 'function') return null;
+                    var r = M.choosePact(state, pactId);
+                    if (r && r.ok) {
+                        var p = D.PACTS[pactId];
+                        env.save(); env.render();
+                        env.toast(p.icon + ' Пакт «' + p.name + '»', p.plus + ' · ' + p.minus, 'save');
+                    }
+                    return r;
                 },
                 gather: function(from, to) { if (!ensure()) return null; var r = M.transferAll(state, from, to); env.save(); env.render(); return r; },
                 // 3.5 Э2, ответ на план порока: «Укрепить узел» — +20 обороны до понедельника за 3 ресурса сферы региона, без ОД

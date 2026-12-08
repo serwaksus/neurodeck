@@ -106,7 +106,7 @@
                     for (var si = 0; si < pts.length - 1; si++) {
                         var pa = D.NODES[pts[si]], pb = D.NODES[pts[si + 1]], f = pa.type === 'town' ? 0.62 : 0.5;
                         var mx = (pa.x + (pb.x - pa.x) * f).toFixed(1), my = (pa.y + (pb.y - pa.y) * f).toFixed(1);
-                        out += '<g class="c3-step"><circle class="c3-stepbg" cx="' + mx + '" cy="' + my + '" r="2.7"/><text class="c3-steptxt" x="' + mx + '" y="' + my + '">' + pb.cost + '</text></g>';
+                        out += '<g class="c3-step"><circle class="c3-stepbg" cx="' + mx + '" cy="' + my + '" r="2.7"/><text class="c3-steptxt" x="' + mx + '" y="' + my + '">' + M.nodeCost(s, pb.id) + '</text></g>';
                     }
                 }
             }
@@ -463,8 +463,9 @@
         if (fc.fx === 1) {
             var ok = s.res[k] >= D.C.PLAN_FX_COST && !s.done;
             var gain = fc.fxThr === Infinity ? 'выдержит любой натиск' : (fc.fxThr <= 0 ? 'всё ещё падает от первой тени' : 'выдержит ' + fc.fxThr + ' ' + pl(fc.fxThr, 'тень', 'тени', 'теней') + ' за неделю');
-            out += '<button type="button" class="c3-mini c3-act" data-c3="fx" data-n="' + fc.node + '"' + (ok ? '' : ' disabled title="Нужно ' + D.C.PLAN_FX_COST + ' ' + D.RES_ICON[k] + ' ' + e(D.RES_NAME[k]) + '"') + '>🛡 Укрепи узел: +' + D.C.PLAN_FX_DEF + ' обороны за ' + D.C.PLAN_FX_COST + ' ' + D.RES_ICON[k] + ' — ' + gain + '</button>';
-        } else if (fc.fx === 2) out += '<div class="c3-dline c3-ok">🛡 Узел укреплён: +' + D.C.PLAN_FX_DEF + ' обороны до понедельника</div>';
+            var fxD = M.planFxDef(s);
+            out += '<button type="button" class="c3-mini c3-act" data-c3="fx" data-n="' + fc.node + '"' + (ok ? '' : ' disabled title="Нужно ' + D.C.PLAN_FX_COST + ' ' + D.RES_ICON[k] + ' ' + e(D.RES_NAME[k]) + '"') + '>🛡 Укрепи узел: +' + fxD + ' обороны за ' + D.C.PLAN_FX_COST + ' ' + D.RES_ICON[k] + ' — ' + gain + '</button>';
+        } else if (fc.fx === 2) out += '<div class="c3-dline c3-ok">🛡 Узел укреплён: +' + M.planFxDef(s) + ' обороны до понедельника</div>';
         var needFight = !mineOf(s, fc) && M.isHostile(s, fc.node);
         out += '<button type="button" class="c3-mini c3-act" data-c3="pick" data-n="' + fc.node + '">' + (needFight ? '⚔ Возьми узел и оставь героя — план сорвётся' : '👣 Поставь героя ' + (town ? 'в город' : 'на узел') + ' — план сорвётся') + '</button>';
         return '<div class="c3-vacts">' + out + '</div>';
@@ -627,7 +628,7 @@
             enemyName = n.name;
         }
         var atkStr = 'Сила <b>' + res.baseAtk + '</b>';
-        if (!res.countered && res.stance === 'ambush') atkStr += ' × Засада −10%';
+        if (!res.countered && res.stance === 'ambush') atkStr += ' × Засада −' + (res.pact === 'duel' ? '15' : '10') + '%';
         if (res.tactic && res.tactic.kind === 'rush') atkStr += ' × Натиск +' + Math.round(res.effP * 100) + '%';
         if (res.atk !== res.baseAtk) atkStr += ' = <b>' + res.atk + '</b>';
         var defStr = 'обороны <b>' + res.def + '</b>';
@@ -890,6 +891,23 @@
         if (!s || (s.idle || 0) < D.C.COMEBACK_IDLE || s.deedsToday > 0) return '';
         return '<div class="c3-comeback" role="status">⚡ Возвращение: первое дело сегодня даст <b>×2 хода</b> · города <b>' + M.townsOwned(s) + '/4</b> целы</div>';
     }
+    function pactHtml(s) { // Ф7: Сезонные Пакты Карты 2+ (0px на Карте 1; добровольный выбор на неделе 1)
+        if (!s || (s.mp || 1) < 2 || !D.PACTS) return '';
+        var cur = M.activePact(s);
+        if (cur) {
+            var p = D.PACTS[cur];
+            return '<div class="c3-pact-bar" role="status">' + p.icon + ' <b>Пакт: ' + e(p.name) + '</b> — <span class="c3-pact-plus">' + e(p.plus) + '</span> · <span class="c3-pact-minus">' + e(p.minus) + '</span></div>';
+        }
+        if (s.done || (s.wk || 0) > 0) return '';
+        var btns = (D.PACT_KEYS || []).map(function(id) {
+            var p = D.PACTS[id];
+            return '<button type="button" class="c3-pact-btn" data-c3="pact" data-p="' + id + '">' +
+                '<span class="c3-pact-top">' + p.icon + ' <b>' + e(p.name) + '</b></span>' +
+                '<span class="c3-pact-plus">' + e(p.plus) + '</span>' +
+                '<span class="c3-pact-minus">' + e(p.minus) + '</span></button>';
+        }).join('');
+        return '<div class="c3-pact"><div class="c3-pact-h">⚡ Пакт Карты ' + s.mp + ' <span class="c3-ord-hint">выбери 1 из 3 на неделю 1 · по желанию</span></div><div class="c3-pact-grid">' + btns + '</div></div>';
+    }
     window.renderCampaign3 = function() {
         var root = document.getElementById('c3Root');
         if (!root) return;
@@ -906,6 +924,7 @@
         var html = '<section class="c3" aria-label="Королевство">' +
             introHtml(s) +
             '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
+            pactHtml(s) +
             comebackHtml(s) +
             orderHtml(s) + promiseHtml(s) +
             threatLine(s) +
@@ -1002,6 +1021,7 @@
         }
         if (act === 'tv-slot-close') { tvSlot = null; tvSlotTown = null; renderCampaign3(); return; }
         if (act === 'ord') { NDC3.act.order(parseInt(el.dataset.i, 10)); return; }
+        if (act === 'pact') { NDC3.act.pact(el.dataset.p); return; }
         if (act === 'ev') { NDC3.act.event(selH, el.dataset.c); return; }
         if (act === 'ev-later') { evSnooze = selN; renderCampaign3(); return; }
         if (act === 'ev-open') { evSnooze = null; renderCampaign3(); return; }

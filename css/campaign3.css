@@ -354,6 +354,17 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-relic-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-top: var(--sp-2); font-size: var(--t-xs); color: var(--tx-2); }
 .c3-comeback { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); font-size: var(--t-xs); color: var(--tx-1); background: color-mix(in srgb, var(--ac-success) 12%, var(--s2)); border: 1px solid var(--ac-success); border-radius: var(--r-md); line-height: 1.35; }
 .c3-comeback b { color: var(--gold-bright); }
+.c3-pact { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); background: color-mix(in srgb, var(--ac-info) 8%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-info) 40%, var(--hairline)); border-radius: var(--r-md); }
+.c3-pact-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1); margin-bottom: var(--sp-1); font-size: var(--t-xs); color: var(--gold-bright); font-weight: bold; }
+.c3-pact-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-1); }
+.c3-pact-btn { display: grid; align-content: start; gap: 2px; min-height: 44px; padding: var(--sp-1); text-align: left; font-family: inherit; color: var(--tx-1); background: var(--s3); border: 1px solid var(--border-hi); border-radius: var(--r-sm); cursor: pointer; }
+.c3-pact-btn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-pact-top { font-size: var(--t-xs); color: var(--gold-bright); line-height: 1.2; }
+.c3-pact-plus { font-size: var(--t-xs); color: var(--ac-success); line-height: 1.2; }
+.c3-pact-minus { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.2; }
+.c3-pact-bar { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); font-size: var(--t-xs); line-height: 1.4; color: var(--tx-1); background: color-mix(in srgb, var(--ac-info) 9%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-info) 38%, var(--hairline)); border-radius: var(--r-sm); }
+.c3-pact-bar b { color: var(--gold-bright); }
+@media (max-width: 440px) { .c3-pact-grid { grid-template-columns: 1fr; } }
 .ret-body { font-size: var(--t-sm); line-height: 1.75; color: var(--tx-1); }
 .ret-title { text-align: center; font-size: var(--t-lg); color: var(--gold-bright); margin-bottom: var(--sp-2); font-family: var(--font-display); }
 .ret-loss { color: var(--blood-bright); }

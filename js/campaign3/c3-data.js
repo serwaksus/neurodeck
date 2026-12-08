@@ -56,7 +56,7 @@
         LOCAL_EDGES.forEach(function(e) { EDGES.push([k * 8 + e[0], k * 8 + e[1]]); });
     });
     var LAIR = NODES.length; // 32
-    NODES.push({ id: LAIR, type: 'lair', sphere: null, name: 'Цитадель Пороков', cost: 1, gar: 1800, x: 50, y: 50 }); // 3.5 Э4: 1400→1500; Э5: 1500→1800 (компенсация развилок [2,4]/[4,7], гейт C1)
+    NODES.push({ id: LAIR, type: 'lair', sphere: null, name: 'Цитадель Пороков', cost: 1, gar: 2300, x: 50, y: 50 }); // 3.5 Э4: 1400→1500; Э5: 1500→1800; Ф7: 1800→2300 (центр C1 = 11 нед., гейты C1–C21)
     // граничные дороги по кольцу Тело–Разум–Дух–Связи и подступы к логову
     EDGES.push([4, 12], [14, 22], [20, 28], [30, 6]);
     [7, 15, 23, 31].forEach(function(f) { EDGES.push([f, LAIR]); });
@@ -197,7 +197,14 @@
         START_GOLD: 40,
         LOG_MAX: 6,
         ORD_WATCH_DEF: 10,    // 3.5 Э4 «Дозор»: +10 обороны всем своим узлам до понедельника
-        ORD_RAID_MULT: 0.8    // 3.5 Э4 «Вылазка»: первый бой дня — потери ×0,8
+        ORD_RAID_MULT: 0.8,   // 3.5 Э4 «Вылазка»: первый бой дня — потери ×0,8
+        PACT_FROST_MULT: 1.1, // Ф7 «Холодный фронт»: топи 1 ОД, пороки и логова +10% силы
+        PACT_TITHE_GOLD: 2,   // Ф7 «Железная десятина»: города −2 💰/д, шахты +1 ресурса/д
+        PACT_TITHE_MINE: 1,
+        PACT_DUEL_GOLD: 15,   // Ф7 «Клятва реванша»: +15 💰 за победу с ответной тактикой ×2
+        PACT_DUEL_DEF: 1.25,  // ...но неснятые стойки врагов опаснее
+        PACT_DUEL_ATK: 0.85,
+        PACT_DUEL_ATTR: 1.45
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -247,10 +254,17 @@
         medium: { pct: 0.08, res: 4 },
         long:   { pct: 0.12, res: 6 }
     };
+    var PACT_KEYS = ['frost', 'tithe', 'duel'];
+    var PACTS = { // Ф7: Сезонные Пакты Карт 2–4 (добровольный выбор на неделе 1 карты mp ≥ 2, строго 0 ОД)
+        frost: { id: 'frost', icon: '❄️', name: 'Холодный фронт', plus: 'Топи стоят 1 ход вместо 2', minus: 'пороки и логова +10% силы' },
+        tithe: { id: 'tithe', icon: '⚒',  name: 'Железная десятина', plus: 'Шахты +1 ресурса/день', minus: 'города −2 💰/день' },
+        duel:  { id: 'duel',  icon: '⚔',  name: 'Клятва реванша', plus: 'Ответ ×2 даёт +15 💰 за победу', minus: 'неснятые стойки опаснее' }
+    };
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
         UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
         RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
+        PACT_KEYS: PACT_KEYS, PACTS: PACTS,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

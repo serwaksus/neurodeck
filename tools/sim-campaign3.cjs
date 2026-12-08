@@ -182,8 +182,11 @@ function declared(e, pl, bastion) {
 function run(p, seed, opts) {
   opts = opts || {};
   const rng = M.mulberry32(seed * 7919 + Math.round(p * 100));
-  const s = M.newState(dayKey(0), opts.legacy ? M.legacyFromV14(opts.legacy) : null);
-  if (opts.cyc) s.cyc = opts.cyc;
+  const initOpts = {};
+  if (opts.cyc) initOpts.cyc = opts.cyc;
+  if (opts.mp) initOpts.mp = opts.mp;
+  if (opts.pact) initOpts.pact = opts.pact;
+  const s = opts.startState ? opts.startState : M.newState(dayKey(0), opts.legacy ? M.legacyFromV14(opts.legacy) : null, initOpts);
   const out = { doneWeek: null, fullTownsAtWin: 0, maxActions: 0, apGained: [0, 0, 0, 0], maxFar: [0, 0, 0, 0], falls: 0, takes: 0, deedGold: 0, deedGoldMaxDay: 0, deedGoldAsked: 0, deedGoldAskedMaxDay: 0, facActs: 0, facDeclared: 0, lostNodes: 0, broken: 0 };
   // золото из дел меряется по фактическому приросту казны, а не по счётчику модели — гейт C14 независим от gd
   const credit = (n) => { const before = s.res.g; M.addDeedGold(s, n); return s.res.g - before; };
@@ -260,11 +263,12 @@ gate('C5', maxAct <= 15, 'действий в день ≤ 15 (макс. ' + max
 const noSpirit = run(0.7, 11, { skipSphere: 'spirit' });
 console.log(' без дел Духа (70 %): победа на неделе ' + (noSpirit.doneWeek === null ? '—' : noSpirit.doneWeek) + ', сила армий ' + noSpirit.armyPower + ' (с Духом ' + a1.armyPower + ')');
 gate('C9', noSpirit.apGained[2] === 0 && noSpirit.maxFar[2] === 0 && noSpirit.state.heroes[2].node === D.TOWNS[2] && noSpirit.apGained[0] > 0, 'без дел Духа герой Духа стоит в городе, остальные играют (ОД ' + noSpirit.apGained.join('/') + ')');
+const medOf = (v) => v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)];
 // C1/C2/C3/C8
 const wk = (p) => res[p].map((r) => r.doneWeek);
 gate('C1', wk(0.7).every((w) => w !== null && w >= 10 && w <= 14), 'дисциплина 70 %: все 5 логов падают за 10–14 недель (' + wk(0.7).join(', ') + ')');
 gate('C2', wk(0.4).every((w) => w !== null && w <= 26) && res[0.4].every((r) => M.playerShare(r.state) >= 0.2), 'дисциплина 40 %: карта проходима ≤ 26 недель и игрок держит ≥ 20 % карты (' + wk(0.4).join(', ') + '; доля ' + res[0.4].map((r) => Math.round(M.playerShare(r.state) * 100) + '%').join(', ') + ')');
-const med = (p) => { const v = res[p].map((r) => r.doneWeek === null ? Infinity : r.doneWeek).sort((a, b) => a - b); return v[1]; };
+const med = (p) => medOf(res[p].map((r) => r.doneWeek === null ? Infinity : r.doneWeek));
 gate('C8', med(0.9) < med(0.7) && med(0.7) < med(0.4) && med(0.4) <= med(0.1), 'дисциплина окупается: медианы недель победы 90/70/40/10 % = ' + [0.9, 0.7, 0.4, 0.1].map(med).join(' < '));
 const low = res[0.1], mid = res[0.4];
 gate('C3', low.every((r) => r.towns >= 1 && r.armyPower > 0 && r.maxFar.some((v) => v >= 2)) && mid.every((r) => r.towns >= 3), 'дисциплина 10 %: ≥ 1 города, армии живы, герои выходят за город (города ' + low.map((r) => r.towns).join(', ') + '); 40 %: ≥ 3 городов (' + mid.map((r) => r.towns).join(', ') + ')');
@@ -277,18 +281,18 @@ gate('C10', gloom.facNodes[2] >= others + 2 && gloom.facNodes[2] >= 4, 'без �
 
 // C11: тактики помогают, а не ломают баланс: с тактиками победа не позже, чем без них, и не раньше чем на 4 недели (медиана 70 %)
 OPTS.tactics = false;
-const noTac = SEEDS.map((seed) => run(0.7, seed).doneWeek === null ? Infinity : run(0.7, seed).doneWeek).sort((a, b) => a - b)[1];
+const noTac = medOf(SEEDS.map((seed) => { const r = run(0.7, seed); return r.doneWeek === null ? Infinity : r.doneWeek; }));
 OPTS.tactics = true;
 const withTac = med(0.7);
 gate('C11', withTac <= noTac && noTac - withTac <= 4, 'тактики: медиана победы при 70 % — с тактиками ' + withTac + ' нед., без ' + noTac + ' нед. (выигрыш 0…4)');
 
 // C12: наследие 2.0 помогает, но не заменяет дела: при максимальном наследии победа при 70 % не раньше 5-й недели и не позже, чем без наследия
 const MAX_LEGACY = { captured: 20, seasonNum: 99, throne: 5, ascension: 9, bosses: 11, units: { t7: 999 }, stats: { str: { value: 99 }, end: { value: 99 }, agi: { value: 99 }, int: { value: 99 }, wil: { value: 99 }, cha: { value: 99 } } };
-const legWeeks = SEEDS.map((seed) => run(0.7, seed, { legacy: MAX_LEGACY }).doneWeek === null ? Infinity : run(0.7, seed, { legacy: MAX_LEGACY }).doneWeek).sort((a, b) => a - b)[1];
+const legWeeks = medOf(SEEDS.map((seed) => { const r = run(0.7, seed, { legacy: MAX_LEGACY }); return r.doneWeek === null ? Infinity : r.doneWeek; }));
 gate('C12', legWeeks >= 5 && legWeeks <= med(0.7), 'наследие: медиана победы при 70 % — с максимальным наследием ' + legWeeks + ' нед., без ' + med(0.7) + ' нед. (≥ 5 и не позже)');
 
 // C13: каждая следующая карта сложнее, но проходима: при 70 % медиана победы не убывает с ростом сложности, а после 3 пройденных карт укладывается в 26 недель
-const cycMed = (c) => SEEDS.map((seed) => { const r = run(0.7, seed, { cyc: c }); return r.doneWeek === null ? Infinity : r.doneWeek; }).sort((a, b) => a - b)[1];
+const cycMed = (c) => medOf(SEEDS.map((seed) => { const r = run(0.7, seed, { cyc: c, mp: c + 1 }); return r.doneWeek === null ? Infinity : r.doneWeek; }));
 const c0 = cycMed(0), c1 = cycMed(1), c3 = cycMed(3);
 gate('C13', c0 <= c1 && c1 <= c3 && c3 <= 26, 'сложность карт: медиана победы при 70 % — карта 1: ' + c0 + ', 2: ' + c1 + ', 4: ' + c3 + ' нед. (монотонно, ≤ 26)');
 
@@ -304,7 +308,6 @@ const acts = planRuns.reduce((x, r) => x + r.facActs, 0), decl = planRuns.reduce
 gate('C15', acts > 0 && decl === acts, 'план честен: объявлено заранее ' + decl + ' из ' + acts + ' действий фракций (' + planRuns.length + ' прогонов; из них «план сорван» ' + planRuns.reduce((x, r) => x + r.broken, 0) + ')');
 
 // C16: ответ окупается — при 40 % бот, защищающий цель плана, теряет узлов по медиане меньше, чем бот без защиты
-const medOf = (v) => v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)];
 const lostNo = res[0.4].map((r) => r.lostNodes);
 OPTS.defend = true;
 const defRuns = SEEDS.map((seed) => run(0.4, seed)), lostDef = defRuns.map((r) => r.lostNodes);
@@ -332,6 +335,24 @@ gate('C19', incW.every((w) => w !== null && w >= 10 && w <= 14) && armW.every((w
 // C20: дерево даёт выбор (3.5 Э6) — при 70 % к дню победы полностью отстроено ≤ 1 города
 const maxFull = Math.max(...res[0.7].map((r) => r.fullTownsAtWin), ...inc70.map((r) => r.fullTownsAtWin));
 gate('C20', maxFull <= 1, 'дерево даёт выбор: при 70 % к дню победы полностью отстроено ≤ 1 города (макс. ' + maxFull + ')');
+
+// C21 (Ф7): цепочка Карт 1 → 2 → 4 через newMap + carryLegacy и Сезонные Пакты (0 ОД без дел, проходимость ≤ 26, Карта 2 ≥ 5 нед.)
+const chainM2 = [], chainM4 = [];
+SEEDS.forEach((seed, idx) => {
+  const m1 = res[0.7][idx].state;
+  const m2 = run(0.7, seed + 100, { startState: M.newMap(m1) });
+  const m3 = run(0.7, seed + 200, { startState: M.newMap(m2.state) });
+  const m4 = run(0.7, seed + 300, { startState: M.newMap(m3.state) });
+  chainM2.push(m2.doneWeek === null ? Infinity : m2.doneWeek);
+  chainM4.push(m4.doneWeek === null ? Infinity : m4.doneWeek);
+});
+const pactRes = D.PACT_KEYS.map((pid) => {
+  const m2p = run(0.7, 11, { cyc: 1, mp: 2, pact: pid });
+  const deadP = run(0.7, 11, { cyc: 1, mp: 2, pact: pid, noDeeds: true });
+  return { id: pid, w: m2p.doneWeek, bytes: m2p.bytes, ap0: deadP.apGained.every((v) => v === 0) && !deadP.state.done };
+});
+gate('C21', medOf(chainM2) >= 5 && medOf(chainM2) <= 26 && medOf(chainM4) <= 26 && pactRes.every((x) => x.w !== null && x.w <= 26 && x.bytes <= 4096 && x.ap0),
+  'цепочка Карт 1→2→4 (carryLegacy): Карта 2 мед. ' + medOf(chainM2) + ' нед., Карта 4 мед. ' + medOf(chainM4) + ' нед.; пакты: ' + pactRes.map((x) => x.id + '=' + x.w + 'н').join(', '));
 
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);
