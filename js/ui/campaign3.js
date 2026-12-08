@@ -282,6 +282,8 @@
         } else {
             html += '<div class="c3-dline c3-bmuted">🏗 Нажми на площадку в городе или в дереве ниже (1 стройка/день); для найма приведи героя.</div>';
         }
+        html += townGarrisonHtml(s, h, t, here);
+        html += supplyCraftHtml(s, h, here);
         html += armoryHtml(s);
         html += tradeRoutesHtml(s, t);
         html += edictHtml(s, t);
@@ -320,6 +322,8 @@
             townStageHtml(s, h, t, here, true) +
             '<div class="c3-tvroster" role="group" aria-label="Гарнизон города (7 существ)">' + roster + '</div>' +
             '<div class="c3-acts">' + acts + '</div>' +
+            townGarrisonHtml(s, h, t, here) +
+            supplyCraftHtml(s, h, here) +
             armoryHtml(s) +
             tradeRoutesHtml(s, t) +
             edictHtml(s, t) +
@@ -424,6 +428,59 @@
         var se = M.currentSeason(s);
         return '<div class="c3-seasonbar">' + se.icon + ' <b>' + e(se.name) + '</b> — ' + e(se.desc) + '</div>';
     }
+    function heroSupplyChip(s, h) { // 3.9: чип припасов виден только при неполном обозе (< 3/3)
+        if (!M.heroSupply) return '';
+        var sup = M.heroSupply(s, h), max = D.C.SUPPLY_MAX || 3;
+        if (sup >= max) return '';
+        return ' <span class="c3-sup-warn' + (sup === 0 ? ' is-zero' : '') + '" title="Припасы похода: пополняются на своих дорогах или в стойке Лагерь">' +
+            (sup === 0 ? '🍞 Голод 0/' + max + ' (−10 духа)' : '🍞 Припасы ' + sup + '/' + max) + '</span>';
+    }
+    function heroSuppliesChips(s, h) { // 3.9: полевые припасы с собой на герое (0..2)
+        if (!M.heroSupplies || !D.WAR_SUPPLIES) return '';
+        var list = M.heroSupplies(s, h);
+        if (!list.length) return '';
+        return ' ' + list.map(function(id) {
+            var sp = D.WAR_SUPPLIES[id];
+            return sp ? '<span class="c3-upg-chip" title="' + e(sp.name + ': ' + sp.desc) + '">' + sp.icon + '</span>' : '';
+        }).join('');
+    }
+    function townGarrisonHtml(s, h, t, here) { // 3.9: гарнизон города (−50% жалования, усиливает стены и участвует в «Обороне стен»)
+        if (!M.townGarrison || !M.townGarrisonPower) return '';
+        var gar = M.townGarrison(s, t), gp = M.townGarrisonPower(s, t);
+        if (!here && gp <= 0) return '';
+        var army = (here && s.heroes[h]) ? (s.heroes[h].army || {}) : {};
+        var totalH = 0;
+        D.UNIT_KEYS.forEach(function(k) { totalH += (army[k] || 0); });
+        var rows = [];
+        D.UNIT_KEYS.forEach(function(k) {
+            var hc = army[k] || 0, gc = gar[k] || 0;
+            if (hc <= 0 && gc <= 0) return;
+            var u = D.UNITS[k], canIn = here && !s.done && hc > 0 && totalH > 1, canOut = here && !s.done && gc > 0;
+            rows.push('<div class="c3-garrow"><span>' + unitIcon(k) + ' <b>' + e(u.name) + '</b> · отряд ' + hc + ' / гарнизон ' + gc + '</span>' +
+                (here ? '<span>' +
+                    '<button type="button" class="c3-mini" data-c3="gar-in" data-t="' + t + '" data-tier="' + k + '"' + (canIn ? '' : ' disabled') + ' title="Оставить 1 в гарнизоне (−50% жалования)">→ Гарн.</button> ' +
+                    '<button type="button" class="c3-mini" data-c3="gar-out" data-t="' + t + '" data-tier="' + k + '"' + (canOut ? '' : ' disabled') + ' title="Забрать 1 в армию героя">← Взять</button>' +
+                '</span>' : '') + '</div>');
+        });
+        var defAdd = Math.round(gp * (D.C.GARRISON_DEF_MULT || 0.6));
+        return '<div class="c3-garbox"><div class="c3-twbox-h"><span>🏰 Гарнизон города (−50% жалования, 0 ОД)</span><span class="c3-bmuted">' +
+            (gp > 0 ? 'сила ' + gp + ' (+' + defAdd + ' к стенам)' : 'пуст') + '</span></div>' +
+            (rows.length ? rows.join('') : '<div class="c3-bsub">Паркуй дорогую элиту между походами — содержание в городе вдвое дешевле.</div>') + '</div>';
+    }
+    function supplyCraftHtml(s, h, here) { // 3.9: полевые припасы за ресурсы сфер (0 ОД, до 2 на героя)
+        if (!here || !D.WAR_SUPPLIES || !M.canCraftSupply) return '';
+        var carried = M.heroSupplies ? M.heroSupplies(s, h) : [];
+        var max = D.C.SUPPLY_CARRY_MAX || 2;
+        var btns = (D.WAR_SUPPLY_KEYS || []).map(function(id) {
+            var sp = D.WAR_SUPPLIES[id], chk = M.canCraftSupply(s, h, id);
+            var why = chk.ok ? sp.desc : (chk.reason === 'full' ? 'Герой уже несёт ' + max + '/' + max : (chk.reason === 'gold' ? 'Нужно ' + sp.gold + ' 💰' : 'Нужно ' + sp.rCost + ' ' + D.RES_ICON[sp.res]));
+            return '<button type="button" class="c3-mini" data-c3="craft-sup" data-sp="' + id + '"' + (chk.ok ? '' : ' disabled') + ' title="' + e(why) + '">' +
+                sp.icon + ' <b>' + e(sp.short || sp.name) + '</b> (' + sp.gold + '💰 ' + sp.rCost + D.RES_ICON[sp.res] + ')</button>';
+        }).join('');
+        var carriedTxt = carried.length ? carried.map(function(id) { var x = D.WAR_SUPPLIES[id]; return x ? (x.icon + ' ' + x.name) : ''; }).join(', ') : 'пусто';
+        return '<div class="c3-supcraft"><div class="c3-twbox-h"><span>🎒 Полевые припасы (0 ОД · ' + carried.length + '/' + max + ')</span><span class="c3-bmuted">' + e(carriedTxt) + '</span></div>' +
+            '<div class="c3-supgrid">' + btns + '</div></div>';
+    }
     function tradeRoutesHtml(s, t) { // 3.7 Т13: торговые пути между соседними городами (25 💰, +4 💰/д)
         if (!D.TRADE_ROUTES || !M.tradeConnected) return '';
         var list = D.TRADE_ROUTES.filter(function(rt) { return rt.a === t || rt.b === t; });
@@ -481,11 +538,18 @@
         var hereOthers = []; s.heroes.forEach(function(o, i) { if (i !== h && o.node === selN) hereOthers.push(i); });
         if (hero.node === selN) {
             var motivTxt = (M.heroMotivated && M.heroMotivated(s, h)) ? '<div class="c3-dline c3-ok">🔥 Боевой настрой дня (+5 духа, +5% Фаза 1)</div>' : '';
-            html += '<div class="c3-dline">' + e(D.HERO_NAME[SPH[h]]) + ' здесь.' + traitChips(s, h) + '</div>' + motivTxt;
+            html += '<div class="c3-dline">' + e(D.HERO_NAME[SPH[h]]) + ' здесь.' + traitChips(s, h) + heroSupplyChip(s, h) + heroSuppliesChips(s, h) + '</div>' + motivTxt;
+            if (M.heroSupply && M.heroSupply(s, h) < (D.C.SUPPLY_MAX || 3)) {
+                var rCost = D.C.SUPPLY_RESUPPLY_GOLD || 15;
+                var nearSup = M.isNodeSupplied && (M.isNodeSupplied(s, selN) || (M.ADJ[selN] || []).some(function(a) { return M.isNodeSupplied(s, a); }));
+                var canResup = !s.done && s.res.g >= rCost && (M.heroStance(s, h) === 'camp' || nearSup);
+                acts += btn('🍞 Пополнить обоз (' + rCost + ' 💰)', { data: 'data-c3="resupply"' }, canResup, M.heroStance(s, h) !== 'camp' && !nearSup ? 'Перейди в стойку «Лагерь» или к своим дорогам' : 'Нужно ' + rCost + ' 💰');
+            }
             var defTgt = M.defendTargetOf ? M.defendTargetOf(s, h) : null;
             if (defTgt) {
                 var fName = D.FACTIONS[defTgt.f].name;
-                acts += btn('🛡 Перехватить «' + e(fName) + '» (' + D.C.DEFEND_AP_COST + ' ОД)', { primary: true, data: 'data-c3="defend" data-f="' + defTgt.f + '" data-h="' + h + '"' }, s.ap[h] >= D.C.DEFEND_AP_COST, 'Нужен 1 ход (ОД)');
+                var defLbl = defTgt.wallDefense ? ('🏰 Оборона стен против «' + e(fName) + '» (' + D.C.DEFEND_AP_COST + ' ОД)') : ('🛡 Перехватить «' + e(fName) + '» (' + D.C.DEFEND_AP_COST + ' ОД)');
+                acts += btn(defLbl, { primary: true, data: 'data-c3="defend" data-f="' + defTgt.f + '" data-h="' + h + '"' }, s.ap[h] >= D.C.DEFEND_AP_COST, 'Нужен 1 ход (ОД)');
             }
             html += heroStanceHtml(s, h);
             html += mercBoxHtml(s, h, selN, true);
@@ -682,7 +746,7 @@
             }
             var defH = M.defendHeroFor ? M.defendHeroFor(s, f) : -1;
             var defBtn = (defH >= 0 && !s.done)
-                ? '<div class="c3-diprow"><button type="button" class="c3-mini" data-c3="defend" data-f="' + f + '" data-h="' + defH + '"' + (s.ap[defH] >= D.C.DEFEND_AP_COST ? '' : ' disabled title="Герою «' + e(D.HERO_NAME[SPH[defH]]) + '» нужен 1 ОД"') + '>🛡 Перехватить авангард (' + e(D.HERO_NAME[SPH[defH]]) + ' · ' + D.C.DEFEND_AP_COST + ' ОД)</button></div>'
+                ? '<div class="c3-diprow"><button type="button" class="c3-mini" data-c3="defend" data-f="' + f + '" data-h="' + defH + '"' + (s.ap[defH] >= D.C.DEFEND_AP_COST ? '' : ' disabled title="Герою «' + e(D.HERO_NAME[SPH[defH]]) + '» нужен 1 ОД"') + '>' + ((M.isWallDefenseTarget && fc && M.isWallDefenseTarget(s, fc.node)) ? '🏰 Оборона стен (' : '🛡 Перехватить авангард (') + e(D.HERO_NAME[SPH[defH]]) + ' · ' + D.C.DEFEND_AP_COST + ' ОД)</button></div>'
                 : '';
             return '<li class="c3-vcard" data-f="' + f + '">' + face + '<div class="c3-vbody"><div class="c3-vhead">' + name + tbtn + '</div>' + stat +
                 '<div class="c3-vplan">' + planLine(s, f, fc) + '</div>' + oath + defBtn + dipHtml + planActs(s, fc) + '</div></li>';
@@ -1227,7 +1291,7 @@
             '<div class="c3-mapwrap"><div class="c3-map">' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
             detailHtml(s) +
             '<div class="c3-stats">' + resChips(s) + '</div>' +
-            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + traitChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
+            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
             bossHtml(s) +
             questsHtml() +
             eotPanel(s) +
@@ -1321,6 +1385,14 @@
         if (act === 'scout') { var scr = NDC3.act.scout(n); if (scr && scr.ok) tapHaptic('light'); return; }
         if (act === 'trade-open') { var trd = NDC3.act.openTrade(el.dataset.rt); if (trd && trd.ok) { tapHaptic('success'); townSfx('build'); } return; }
         if (act === 'merc-hire') { var mr = NDC3.act.hireMerc(selH); if (mr && mr.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
+        if (act === 'resupply') { var rsr = NDC3.act.resupply(selH); if (rsr && rsr.ok) tapHaptic('light'); return; }
+        if (act === 'gar-in' || act === 'gar-out') {
+            var gt = parseInt(el.dataset.t, 10), gtier = el.dataset.tier;
+            var gres = NDC3.act.garrison(selH, gt, act === 'gar-in' ? 'toTown' : 'toHero', gtier, 1);
+            if (gres && gres.ok) tapHaptic('light');
+            return;
+        }
+        if (act === 'craft-sup') { var csr = NDC3.act.craftSupply(selH, el.dataset.sp); if (csr && csr.ok) { tapHaptic('success'); townSfx('build'); } return; }
         if (act === 'defend') {
             var df = parseInt(el.dataset.f, 10), dh = el.dataset.h !== undefined ? parseInt(el.dataset.h, 10) : selH;
             if (window.NDC3BattleUI && typeof NDC3BattleUI.openDefense === 'function' && NDC3BattleUI.openDefense(dh, df)) { tapHaptic('medium'); return; }

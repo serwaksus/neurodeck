@@ -497,5 +497,57 @@ const lowWins = res[0.1].filter((r) => r.doneWeek !== null).length;
 gate('C34', lowWins === 0 && JSON.stringify(hcU).length <= 4096,
   'Хардкор-порог 10% дисциплины: ' + lowWins + '/5 побед (халявы нет), сейв с долгом ' + JSON.stringify(hcU).length + ' Б (≤ 4096)');
 
+// C35 (3.9): Тактический Резерв + Манёвр Фазы 2 — детерминизм, резерв цел в Фазе 1 и выходит в Фазе 2 (+15% урона)
+const t39r = M.newState('2026-10-05');
+t39r.heroes[0].node = 5; t39r.heroes[0].army = { t1: 14, t2: 6, t3: 4, t4: 2 };
+const bRes = B.createBattle(t39r, 0, 7, null, []);
+const rPick = bRes.pRegs[0].id;
+const rSetOk = B.setReserve(bRes, rPick) && bRes.reserve && bRes.reserve.id === rPick;
+B.startBattle(bRes); B.stepPhase(bRes, 'shieldwall');
+const rDepOk = bRes.phase === 2 ? B.deployReserve(bRes, 0).ok && bRes.reserveDeployed === true : true;
+gate('C35', rSetOk && rDepOk && t39r.ap.every((v) => v === 0),
+  '3.9 Тактический Резерв: скрыт в Фазе 1, вывод в Фазе 2 (' + (bRes.reserveDeployed ? 'выведен' : 'победа в Ф1') + '), 0 ОД');
+
+// C36 (3.9): Линии снабжения и Обоз — 3→0 без дорог, голод снижает силу, Лагерь+15 💰 пополняет (0 ОД)
+const t39s = M.newState('2026-10-05');
+t39s.heroes[0].node = 5; t39s.res.g = 40;
+M.dayEnd(t39s, '2026-10-06'); M.dayEnd(t39s, '2026-10-07'); M.dayEnd(t39s, '2026-10-08');
+const starved = M.heroSupply(t39s, 0) === 0;
+M.setHeroStance(t39s, 0, 'camp');
+const resup = M.resupplyHero(t39s, 0);
+gate('C36', starved && resup.ok && M.heroSupply(t39s, 0) === 3 && t39s.ap.every((v) => v === 0),
+  '3.9 Линии снабжения: в отрыве 3→0 (голод), экстренный обоз 15 💰 → 3/3 (строго 0 ОД)');
+
+// C37 (3.9): Гарнизон города (−50% жалования, +60% стен) и интерактивная «Оборона стен» (1 ОД)
+const t39g = M.newState('2026-10-05');
+t39g.heroes[0].army = { t1: 8, t5: 2 };
+const uBefore = M.armyUpkeep(t39g);
+const gMoved = M.transferGarrison(t39g, 0, 0, 'toTown', 't5', 2).ok;
+const uAfter = M.armyUpkeep(t39g);
+t39g.fac[0].pl = [M.PLAN.ATK, 0]; t39g.fac[0].sh = [0, 0, 0, 0, 0, 1, 2]; t39g.ap[0] = 2;
+const btW = B.createBattle(t39g, 0, 0, null, [], { mode: 'defense', defenseFac: 0 });
+B.startBattle(btW); while (btW.phase >= 1 && btW.phase <= 3) B.stepPhase(btW, B.ORDERS[btW.phase][0].id);
+const wRes = M.engageDefense(t39g, 0, 0, btW.outcome);
+gate('C37', gMoved && uAfter < uBefore && btW.playerWalls === true && wRes.ok && wRes.wallDefense === true && t39g.ap[0] === 1,
+  '3.9 Гарнизон + Оборона стен: жалование ' + uBefore + '→' + uAfter + ' 💰/д, стены игрока OK, списан 1 ОД');
+
+// C38 (3.9): Полевые припасы (крафт 0 ОД, Контрразведка срывает способность Оплота) + полный сейв 3.9 ≤ 4096 Б
+const t39w = M.newState('2026-10-05');
+t39w.res.g = 120; t39w.res.kn = 8; t39w.res.wl = 8; t39w.heroes[0].army = { t1: 12, t2: 6, t3: 4, t4: 1 };
+const cr1 = M.craftSupply(t39w, 0, 'counter').ok && M.craftSupply(t39w, 0, 'aegis').ok;
+t39w.heroes[0].node = 5; t39w.ap[0] = 2;
+const btC = B.createBattle(t39w, 0, 7, null, []);
+const pSupOk = B.pickSupply(btC, 'counter');
+B.startBattle(btC); B.stepPhase(btC, 'shieldwall');
+if (btC.phase === 2) B.stepPhase(btC, 'hold');
+const nullified = btC.log.some((l) => l.indexOf('контрразведки сорвал') >= 0);
+while (btC.phase >= 1 && btC.phase <= 3) B.stepPhase(btC, B.ORDERS[btC.phase][0].id);
+M.engageManual(t39w, 0, 7, null, btC.outcome);
+M.transferGarrison(t39g, 0, 0, 'toHero', 't5', 1); // оставим 1 в гарнизоне и проверим размер сейва 3.9
+t39w.sup = [1, 2, 3, 3]; t39w.tg = [{ t5: 1 }, null, null, null];
+const s39Bytes = JSON.stringify(t39w).length;
+gate('C38', cr1 && pSupOk && nullified && M.heroSupplies(t39w, 0).length === 1 && s39Bytes <= 4096,
+  '3.9 Полевые припасы: Контрразведка сорвала Оцепенение, расход 2→1, сейв 3.9 = ' + s39Bytes + ' Б (≤ 4096)');
+
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);
