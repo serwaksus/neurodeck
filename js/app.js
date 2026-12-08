@@ -2616,7 +2616,7 @@ var all = [
 { art: 'cut-diamond', tone: 'steel', name: 'Десять тысяч', desc: 'Набрать XP', cur: HERO.totalXp, max: 10000 },
 { art: 'star-medal', tone: 'gilded', name: 'Сто тысяч', desc: 'Набрать XP', cur: HERO.totalXp, max: 100000 },
 { art: 'chest-armor', tone: 'steel', name: 'Полный комплект', desc: 'Слотов экипировки', cur: equippedN, max: 9 },
-{ art: 'castle', tone: 'arcane', name: 'Полкоролевства', desc: 'Захватить твердынь', cur: captured, max: 10 },
+{ art: 'castle', tone: 'arcane', name: 'Полкоролевства', desc: 'Узлов под твоим флагом на карте', cur: (window.NDC3 && NDC3.getState && NDC3.getState()) ? (NDC3.getState().own.split('1').length - 1) : 0, max: 15 },
 { art: 'laurels', tone: 'gilded', name: 'Владыка Королевства', desc: 'Победить все логова пороков на карте', cur: (window.NDC3 && NDC3.getState && NDC3.getState() && window.NeuroDeckC3Model) ? (5 - NeuroDeckC3Model.lairsLeft(NDC3.getState())) : 0, max: 5 },
 { art: 'flame', tone: 'iron', name: 'Неделя дисциплины', desc: 'Стрик на карточке', cur: bestStreakN, max: 7 },
 { art: 'fire-ring', tone: 'arcane', name: 'Месяц железа', desc: 'Стрик на карточке', cur: bestStreakN, max: 30 },
@@ -3537,7 +3537,7 @@ function initPerf() {
     } catch(e) {}
 }
 initPerf();
-var AUDIO_CAT_LABELS = { master: '🎛 Общая', music: '🎵 Музыка', ui: '🖱 Интерфейс', siege: '⚔ Осада', reward: '👑 Награды' }; // P21: секция звука в модалке настроек
+var AUDIO_CAT_LABELS = { master: '🎛 Общая', music: '🎵 Музыка', ui: '🖱 Интерфейс', siege: '⚔ Бой', reward: '👑 Награды' }; // P21: секция звука в модалке настроек
 function renderAudioSettings() { // P21: слайдеры/мьюты отражают состояние NDAudio (или дефолты до его загрузки)
     var A = (typeof NDAudio !== 'undefined') ? NDAudio : null;
     (A ? A.CATS : ['master', 'music', 'ui', 'siege', 'reward']).forEach(function(cat) {
@@ -3891,10 +3891,10 @@ showToast('💡 Подсказка', text);
 }
 var VIEW_HINTS = {
 quests: 'Задача с дедлайном: успел — сундук (💰 или XP), просрочил — призрак забирает 💰 по ночам.',
-strongholds: 'Путь: построй Жилище → найми существ → штурмуй фронт. Один штурм в сутки.',
-hero: 'Ранги карточек качают атрибуты: атака, оборона гарнизона, скидка найма.',
-inv: 'Артефакты падают за подвиги — надевай в слоты, бонусы суммируются.',
-stats: 'Дневник королевства: стрики, XP и история дней.'
+strongholds: 'Каждое дело даёт ход герою своей сферы. Веди героев по карте, нанимай армию и бей оплоты пороков.',
+hero: 'Ранги карточек усиливают тактики в бою (5–25%), дают больше ходов и ослабляют логова пороков при ранг-апе.',
+inv: 'Реликвии усиливают Королевство (атака, оборона, доход, скидки — без лишних ходов). Надевай в слоты.',
+stats: 'Дневник Королевства: 4 сферы жизни, стрики, XP и история дней.'
 };
 function startOnboarding() {
 var overlay = document.createElement('div');
@@ -3904,12 +3904,12 @@ overlay.innerHTML =
 '<div class="onboarding-icon">⚔</div>' +
 '<div class="onboarding-title">Добро пожаловать, Владыка</div>' +
 '<div class="onboarding-text">' +
-'Карточки — твои привычки: <b>✓</b> даёт <b style="color:var(--gold-bright)">+1 💰</b>, <b>✕</b> — <b style="color:var(--blood-bright)">−1 💰</b> и сброс стрика.<br><br>' +
-ndT('Золото строит королевство: <b>жильё → армия → штурм твердынь</b>.<br><br>' +
-'Каждое воскресенье тьма осаждает фронт — <b>гарнизон держит удар</b>.<br><br>', 'onb') +
-'<span style="color:var(--text-dim)">Подсказки будут появляться по мере знакомства с системами.</span>' +
+'Карточки — твои реальные дела: <b>✓</b> даёт ход герою своей сферы и <b class="c3-gold">+1 💰</b>, честный пропуск <b>✕</b> — вдвое меньше теней, чем молчание.<br><br>' +
+ndT('Ходы двигают героев по карте Королевства: <b>шахты → города → армия → оплоты пороков</b>.<br><br>' +
+'Каждый понедельник пороки исполняют объявленный план — <b>укрепляй рубежи и закрывай дела сферы</b>.<br><br>', 'onb') +
+'<span class="onb-dim">Подсказки будут появляться по мере знакомства с системами.</span>' +
 '</div>' +
-'<button class="demo-btn primary" style="width:100%;">⚔ Начать!</button>' +
+'<button class="demo-btn primary onb-cta">⚔ Начать!</button>' +
 '</div>';
 overlay.querySelector('button').addEventListener('click', function() {
 overlay.classList.remove('show');
@@ -3931,14 +3931,14 @@ function openBotSettings(mode) { // волна 2: честная связка ap
     } catch (e) { window.open(url, '_blank'); }
     var msgs = {
         daily: 'Откроется бот — нажми «Старт», и напоминание придёт каждый день в 21:30 МСК',
-        sunday: 'Откроется бот — нажми «Старт», и будешь получать только воскресные осады',
+        sunday: 'Откроется бот — нажми «Старт», и получишь напоминание перед понедельничным ходом пороков',
         off: 'Откроется бот — нажми «Старт», и напоминания выключатся'
     };
     showToast('🔔 Напоминания', msgs[mode] || 'Настройка применяется в боте — подтверди «Старт»');
 }
 function showReminderFreqToast(mode) { openBotSettings(mode); } // легаси-алиас кнопок синхры
 function fullWipeAll() {
-dungeonConfirm('💀 ПОЛНЫЙ СБРОС', 'Удалить ВСЁ: карточки, уровень, золото, твердыни, армию, квесты?<br><b style="color:var(--blood-bright)">Это полный вайп. Необратимо.</b>').then(function(ok) {
+dungeonConfirm('💀 ПОЛНЫЙ СБРОС', 'Удалить ВСЁ: карточки, уровень, казну, Королевство, квесты?<br><b class="ret-loss">Это полный вайп. Необратимо.</b>').then(function(ok) {
 if (!ok) return;
 HERO.level = 1; HERO.xp = 0; HERO.xpToNext = 50; HERO.totalXp = 0; HERO.gold = 30;
 HERO.name = 'Странник'; HERO.title = '«Тот, кто только начал путь»';

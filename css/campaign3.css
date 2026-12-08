@@ -377,3 +377,12 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-ritual-ok { font-size: var(--t-xs); color: var(--ac-success); line-height: 1.4; }
 .c3-ritual-risk { font-size: var(--t-xs); color: var(--tx-1); line-height: 1.4; padding: var(--sp-1) var(--sp-2); background: color-mix(in srgb, var(--ac-threat) 11%, var(--s1)); border-left: 2px solid var(--ac-threat); border-radius: var(--r-sm); }
 .c3-ritual-btn { width: 100%; min-height: 44px; margin-top: var(--sp-1); }
+/* Ф10 FTUE-компас и онбординг */
+.c3-ftue { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); background: color-mix(in srgb, var(--ac-success) 7%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-success) 35%, var(--hairline)); border-radius: var(--r-md); }
+.c3-ftue-h { font-size: var(--t-xs); font-weight: bold; color: var(--gold-bright); margin-bottom: 4px; }
+.c3-ftue-list { display: grid; gap: 4px; }
+.c3-ftue-step { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1); font-size: var(--t-xs); color: var(--tx-1); line-height: 1.3; }
+.c3-ftue-step.is-done { color: var(--ac-success); text-decoration: line-through; opacity: 0.78; }
+.c3-gold { color: var(--gold-bright); }
+.onb-dim { color: var(--tx-3); }
+.onb-cta { width: 100%; }

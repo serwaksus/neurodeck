@@ -929,6 +929,23 @@
         if (!s || (s.idle || 0) < D.C.COMEBACK_IDLE || s.deedsToday > 0) return '';
         return '<div class="c3-comeback" role="status">⚡ Возвращение: первое дело сегодня даст <b>×2 хода</b> · города <b>' + M.townsOwned(s) + '/4</b> целы</div>';
     }
+    function ftueHtml(s) { // Ф10: 3-шаговый ориентир новичка на неделе 1 Карты 1 (исчезает сам после выполнения или прогресса)
+        if (!s || s.done || s.nw || (s.mp || 1) > 1 || (s.wk || 0) > 0 || (s.bk || 0) > 0 || (s.bc || 0) > 0 || (s.log && s.log.length >= 2)) return '';
+        var d1 = (s.deedsToday || 0) > 0 || (s.apWeek && s.apWeek.some(function(v) { return v > 0; })) || (s.dc && s.dc.some(function(v) { return v > 0; }));
+        var d2 = s.heroes.some(function(h, i) { return h.node !== D.TOWNS[i]; }) || (s.own.split('1').length - 1) > 4;
+        var d3 = !!(s.ord && s.ord.k);
+        if (d1 && d2 && d3) return '';
+        var step = function(done, label, actHtml) {
+            return '<div class="c3-ftue-step' + (done ? ' is-done' : '') + '"><span>' + (done ? '✓' : '○') + ' ' + label + '</span>' + (!done && actHtml ? actHtml : '') + '</div>';
+        };
+        return '<div class="c3-ftue" role="region" aria-label="Первые шаги">' +
+            '<div class="c3-ftue-h">🧭 Первые шаги (' + ((d1 ? 1 : 0) + (d2 ? 1 : 0) + (d3 ? 1 : 0)) + '/3)</div>' +
+            '<div class="c3-ftue-list">' +
+            step(d1, 'Закрой дело в Колоде → ход герою', '<button type="button" class="c3-mini" data-action="switch-view" data-view="deck">К Колоде</button>') +
+            step(d2, 'Кликни узел на карте → сходи героем', '') +
+            step(d3, 'Прими Приказ дня выше', '') +
+            '</div></div>';
+    }
     function pactHtml(s) { // Ф7: Сезонные Пакты Карты 2+ (0px на Карте 1; добровольный выбор на неделе 1)
         if (!s || (s.mp || 1) < 2 || !D.PACTS) return '';
         var cur = M.activePact(s);
@@ -964,6 +981,7 @@
             '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
             pactHtml(s) +
             comebackHtml(s) +
+            ftueHtml(s) +
             orderHtml(s) + promiseHtml(s) +
             threatLine(s) +
             '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
