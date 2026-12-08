@@ -27,6 +27,7 @@
     var REASON = { away: 'Герой не в своём городе', lost: 'Город потерян', pool: 'Пул недели исчерпан', gold: 'Не хватает золота', res: 'Не хватает ресурса', nodwelling: 'Нужно жилище', built: 'Уже построено', prereq: 'Не выполнены условия', max: 'Максимальный уровень', day: 'Одна стройка в день на город' };
 
     function e(t) { return (typeof esc === 'function') ? esc(String(t)) : String(t).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function tapHaptic(kind) { try { if (typeof haptic === 'function') haptic(kind); } catch (err) {} } // Ф13: тактильный отклик Telegram WebApp в Королевстве
     function adjSeen(s, i) { return s.heroes.some(function(h) { return h.node === i || M.ADJ[h.node].indexOf(i) >= 0; }); }
     function visible(s, i) { return s.seen.charAt(i) === '1' || adjSeen(s, i); }
     function artImg(id, cls) { return (typeof window.art === 'function' && window.art.img) ? window.art.img(id, cls) : ''; }
@@ -1065,11 +1066,11 @@
             var fromN = s ? s.heroes[selH].node : -1;
             var tr = NDC3.act.travel(selH, n);
             if (tr && tr.stopped === 'event' && tr.eventNode !== null) { selN = tr.eventNode; evSnooze = null; renderCampaign3(); }
-            if (tr && tr.moved && tr.moved.length && fromN >= 0) walkHero(selH, [fromN].concat(tr.moved));
+            if (tr && tr.moved && tr.moved.length && fromN >= 0) { tapHaptic('light'); walkHero(selH, [fromN].concat(tr.moved)); }
             return;
         }
-        if (act === 'hire') { var hr = NDC3.act.hire(selH, el.dataset.t, parseInt(el.dataset.k, 10) || 1); if (hr && hr.ok) townSfx('hire'); return; }
-        if (act === 'hire-all') { var ha = NDC3.act.hireAll(selH); if (ha && ha.ok) townSfx('hire'); return; }
+        if (act === 'hire') { var hr = NDC3.act.hire(selH, el.dataset.t, parseInt(el.dataset.k, 10) || 1); if (hr && hr.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
+        if (act === 'hire-all') { var ha = NDC3.act.hireAll(selH); if (ha && ha.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
         if (act === 'town-open') { openTown(parseInt(el.dataset.town, 10)); return; }
         if (act === 'town-close') { openTown(null); return; }
         if (act === 'town-tree') { townTreeOpen = !townTreeOpen; renderCampaign3(); return; }
@@ -1079,18 +1080,18 @@
             renderCampaign3(); return;
         }
         if (act === 'tv-slot-close') { tvSlot = null; tvSlotTown = null; renderCampaign3(); return; }
-        if (act === 'ord') { NDC3.act.order(parseInt(el.dataset.i, 10)); return; }
-        if (act === 'pact') { NDC3.act.pact(el.dataset.p); return; }
-        if (act === 'ev') { NDC3.act.event(selH, el.dataset.c); return; }
+        if (act === 'ord') { var or = NDC3.act.order(parseInt(el.dataset.i, 10)); if (or && or.ok) tapHaptic('medium'); return; }
+        if (act === 'pact') { var pr = NDC3.act.pact(el.dataset.p); if (pr && pr.ok) tapHaptic('success'); return; }
+        if (act === 'ev') { var er = NDC3.act.event(selH, el.dataset.c); if (er && er.ok) tapHaptic('medium'); return; }
         if (act === 'ev-later') { evSnooze = selN; renderCampaign3(); return; }
         if (act === 'ev-open') { evSnooze = null; renderCampaign3(); return; }
-        if (act === 'dw') { NDC3.act.dwelling(selH, el.dataset.t); return; }
-        if (act === 'hall') { NDC3.act.hall(selH); return; }
-        if (act === 'th') { var tw0 = parseInt(el.dataset.town, 10), r0 = NDC3.act.townHall(tw0); if (r0 && r0.ok) { markBuilt(tw0, 'th'); renderCampaign3(); } return; }
-        if (act === 'hall-at') { var tw1 = parseInt(el.dataset.town, 10), r1 = NDC3.act.hallAt(tw1); if (r1 && r1.ok) { markBuilt(tw1, 'hall'); renderCampaign3(); } return; }
-        if (act === 'dw-at') { var tw2 = parseInt(el.dataset.town, 10), tk = el.dataset.t, r2 = NDC3.act.dwellingAt(tw2, tk); if (r2 && r2.ok) { markBuilt(tw2, tk); renderCampaign3(); } return; }
-        if (act === 'truce') { NDC3.act.truce(parseInt(el.dataset.f, 10), el.dataset.on === '1'); return; }
-        if (act === 'fx') { NDC3.act.fortify(n); return; } // 3.5 Э2: ответ на план порока
+        if (act === 'dw') { var dr = NDC3.act.dwelling(selH, el.dataset.t); if (dr && dr.ok) tapHaptic('medium'); return; }
+        if (act === 'hall') { var hlr = NDC3.act.hall(selH); if (hlr && hlr.ok) tapHaptic('medium'); return; }
+        if (act === 'th') { var tw0 = parseInt(el.dataset.town, 10), r0 = NDC3.act.townHall(tw0); if (r0 && r0.ok) { tapHaptic('medium'); markBuilt(tw0, 'th'); renderCampaign3(); } return; }
+        if (act === 'hall-at') { var tw1 = parseInt(el.dataset.town, 10), r1 = NDC3.act.hallAt(tw1); if (r1 && r1.ok) { tapHaptic('medium'); markBuilt(tw1, 'hall'); renderCampaign3(); } return; }
+        if (act === 'dw-at') { var tw2 = parseInt(el.dataset.town, 10), tk = el.dataset.t, r2 = NDC3.act.dwellingAt(tw2, tk); if (r2 && r2.ok) { tapHaptic('medium'); markBuilt(tw2, tk); renderCampaign3(); } return; }
+        if (act === 'truce') { var tru = NDC3.act.truce(parseInt(el.dataset.f, 10), el.dataset.on === '1'); if (tru && tru.ok) tapHaptic('medium'); return; }
+        if (act === 'fx') { var fxr = NDC3.act.fortify(n); if (fxr && fxr.ok) tapHaptic('medium'); return; } // 3.5 Э2: ответ на план порока
         if (act === 'plans') { openK.fac = true; renderCampaign3(); var pd = document.querySelector('#c3Root details[data-k="fac"]'); if (pd && pd.scrollIntoView) pd.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
         if (act === 'pick') {
             selN = n; tacOpen = null; renderCampaign3();
@@ -1107,8 +1108,8 @@
             dungeonConfirm('🏥 Объявить лазарет?', 'Тени не копятся, фракции пороков затаятся. Запас — ' + s.lz.left + ' дн. за сезон; дни тратятся, пока лазарет идёт. Только для болезни или отпуска.').then(function(ok) { if (ok) NDC3.act.lazaret(true); });
             return;
         }
-        if (act === 'ob-on') { NDC3.act.obelisk(selH, false); return; }
-        if (act === 'ob-claim') { NDC3.act.obelisk(selH, true); return; }
+        if (act === 'ob-on') { var ob1 = NDC3.act.obelisk(selH, false); if (ob1 && ob1.ok) tapHaptic('light'); return; }
+        if (act === 'ob-claim') { var ob2 = NDC3.act.obelisk(selH, true); if (ob2 && ob2.ok) tapHaptic('success'); return; }
         if (act === 'newmap') {
             var go = function() { selN = null; tacOpen = null; NDC3.act.newMap(); };
             if (typeof dungeonConfirm === 'function') dungeonConfirm('🗺 Начать новую карту?', 'Текущая карта закончится. Перенесётся часть казны, залов, навыков и армии' + (s.done ? '; пороки станут сильнее' : '') + '. Карточки и ранги не меняются.').then(function(ok) { if (ok) go(); }); else go();
@@ -1120,7 +1121,10 @@
             var offer = NDC3.act.offer(selH), pick = el.dataset.i === 'none' ? null : offer[parseInt(el.dataset.i, 10)];
             tacOpen = null;
             var res = NDC3.act.engage(selH, n, pick);
-            if (res && res.ok) { battleSfx(res.win); openBattle(res); }
+            if (res && res.ok) {
+                tapHaptic(res.win ? (res.node === D.LAIR || res.faction >= 0 ? 'heavy' : 'success') : 'light');
+                battleSfx(res.win); openBattle(res);
+            }
             return;
         }
     }

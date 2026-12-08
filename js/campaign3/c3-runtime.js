@@ -334,6 +334,13 @@
                 if (r && r.ok) { env.save(); env.render(); }
                 return r;
             },
+            onPomodoro: function(stat) { // Ф13: Помодоро 25 мин ↔ ресурс и опыт героя сферы (0 ОД)
+                if (!ensure() || typeof M.applyPomodoro !== 'function') return null;
+                var sp = D.SPHERE_OF_STAT[stat] || 'mind';
+                var r = M.applyPomodoro(state, sp);
+                if (r && r.ok) { env.save(); env.render(); }
+                return r;
+            },
 
             // Закрывает сутки (и пропущенные дни без открытия приложения) до todayKey. Вызывается из checkDailyReset.
             dayEnd: function(todayKey) {
