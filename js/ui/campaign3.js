@@ -397,7 +397,8 @@
     function row(name, val) { return '<li class="c3-frow"><span class="c3-fname">' + name + '</span><span class="c3-fstat">' + val + '</span></li>'; }
     function det(k, title, body, open) { return '<details class="c3-facs" data-k="' + k + '"' + (open ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>'; }
     function pl(n, a, b, c) { var x = Math.abs(n) % 100, y = x % 10; return (x > 10 && x < 20) ? c : y === 1 ? a : (y >= 2 && y <= 4) ? b : c; }
-    function nextDayKey(day) { return new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10); }
+    function nextDayKey(day, n) { return new Date(Date.parse(day + 'T00:00:00Z') + (n || 1) * 86400000).toISOString().slice(0, 10); }
+    var WD_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     function eotPanel(s) { // «Закончить ход» (план §1): явное завершение действий на сегодня; сутки закрывает dayEnd на смене дня, не раньше
         var ap = s.ap[0] + s.ap[1] + s.ap[2] + s.ap[3], ended = M.turnEnded(s);
         var b = ended
@@ -405,13 +406,21 @@
             : '<button type="button" class="c3-mini" data-c3="eot" title="Героям без ОД ждать нечего — подведи итог дня. Найм и стройка в городах ОД не тратят">⏭ Закончить ход</button>';
         return '<div class="c3-lz">⏭ Сегодня: ходов осталось <b>' + ap + '</b> (сгорят в полночь) · дел ' + s.deedsToday + ' · ' + b + '</div>';
     }
-    function restPanel(s) { // «объявленный отдых»: заранее обещанный день без теней (UI предлагает только завтра)
-        var tm = nextDayKey(s.day), on = M.isRestDay(s, tm), left = M.restLeft(s, tm);
+    function restPanel(s) { // «объявленный отдых»: 1–2 дня в неделю заранее, выбор на 7 дней вперёд (Ф14)
+        var tm = nextDayKey(s.day, 1), on = M.isRestDay(s, tm), left = M.restLeft(s, tm);
         var b = on
             ? '<button type="button" class="c3-mini" data-c3="rest-off" title="День снова обычный">✕ Отменить отдых на завтра</button>'
             : '<button type="button" class="c3-mini" data-c3="rest-on"' + (left > 0 ? '' : ' disabled title="Лимит недели: ' + D.C.REST_PER_WEEK + ' дня"') + '>🌙 Объявить отдых на завтра</button>';
+        var days7 = [];
+        for (var i = 1; i <= D.C.REST_AHEAD; i++) {
+            var dk = nextDayKey(s.day, i), wd = WD_SHORT[new Date(Date.parse(dk + 'T00:00:00Z')).getUTCDay()];
+            var isOn = M.isRestDay(s, dk), can = isOn || M.restLeft(s, dk) > 0;
+            days7.push('<button type="button" class="c3-rday' + (isOn ? ' is-on' : '') + '" data-c3="rest-day" data-day="' + dk + '" data-on="' + (isOn ? 1 : 0) + '"' + (can ? '' : ' disabled title="Лимит недели 2/2"') + ' aria-pressed="' + (isOn ? 'true' : 'false') + '"><span>' + wd + '</span><b>' + Number(dk.slice(8)) + '</b></button>');
+        }
+        var restCnt = Array.isArray(s.rest) ? s.rest.filter(function(k) { return k > s.day; }).length : 0;
+        var strip = '<div class="c3-restdays" role="group" aria-label="Планирование отдыха на 7 дней">' + days7.join('') + '</div>';
         var lz = '<div class="c3-lz">' + artImg('scene-lazaret', 'c3-miniimg') + '🏥 Лазарет: ' + (s.lz.on ? '<b>идёт</b>, осталось ' + s.lz.left + ' дн.' : 'запас <b>' + s.lz.left + '</b> дн. за сезон') + ' <button type="button" class="c3-mini" data-c3="lazaret" data-on="' + (s.lz.on ? 0 : 1) + '"' + (!s.lz.on && s.lz.left <= 0 ? ' disabled' : '') + ' title="Болезнь или отпуск: тени не копятся, фракции не ходят">' + (s.lz.on ? 'Выйти' : 'Объявить') + '</button></div>';
-        return det('rest', '🌙 Отдых и лазарет' + (s.lz.on ? ' · лазарет идёт' : (on ? ' · завтра отдых' : '')), '<div class="c3-lz">' + artImg('scene-rest', 'c3-miniimg') + '🌙 Отдых: объявлено <b>' + (D.C.REST_PER_WEEK - left) + '</b> из ' + D.C.REST_PER_WEEK + ' на этой неделе · ' + b + '</div>' + lz, openK.rest);
+        return det('rest', '🌙 Отдых и лазарет' + (s.lz.on ? ' · лазарет идёт' : (restCnt > 0 ? ' · отдых: ' + restCnt + ' дн.' : '')), '<div class="c3-lz">' + artImg('scene-rest', 'c3-miniimg') + '🌙 Отдых: объявлено <b>' + (D.C.REST_PER_WEEK - left) + '</b> из ' + D.C.REST_PER_WEEK + ' на этой неделе · ' + b + '</div>' + strip + lz, openK.rest);
     }
     // ---------- 3.5 Э2: планы пороков — цель на неделю видна заранее, сила растёт от срывов по дням ----------
     var VICE_ART = ['hooded-figure', 'masked-spider', 'reaper-scythe', 'drama-masks']; // лица фракций (запасной вид до арта c3-vice-*)
@@ -1100,8 +1109,14 @@
             return;
         }
         if (act === 'eot') { NDC3.act.endTurn(); return; }
-        if (act === 'rest-on') { NDC3.act.declareRest(nextDayKey(s.day)); return; }
-        if (act === 'rest-off') { NDC3.act.cancelRest(nextDayKey(s.day)); return; }
+        if (act === 'rest-on') { var ro = NDC3.act.declareRest(nextDayKey(s.day, 1)); if (ro && ro.ok) tapHaptic('light'); return; }
+        if (act === 'rest-off') { var rf = NDC3.act.cancelRest(nextDayKey(s.day, 1)); if (rf && rf.ok) tapHaptic('light'); return; }
+        if (act === 'rest-day') {
+            var dk = el.dataset.day, wasOn = el.dataset.on === '1';
+            var rd = wasOn ? NDC3.act.cancelRest(dk) : NDC3.act.declareRest(dk);
+            if (rd && rd.ok) tapHaptic('light');
+            return;
+        }
         if (act === 'lazaret') {
             var on = el.dataset.on === '1';
             if (!on || typeof dungeonConfirm !== 'function') { NDC3.act.lazaret(on); return; }

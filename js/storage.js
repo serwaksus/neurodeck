@@ -1134,8 +1134,15 @@ showToast('📋 Ссылка скопирована', 'Отправь себе �
 }
 function shareLinkNative() {
 var link = generateShareLink();
+var summary = 'NeuroDeck';
+try {
+    var s = window.NDC3 && NDC3.getState && NDC3.getState();
+    var m = window.NeuroDeckC3Model;
+    var best = (typeof FORGED !== 'undefined' && Array.isArray(FORGED)) ? FORGED.reduce(function(a, c) { return Math.max(a, (c && c.streak) || 0); }, 0) : 0;
+    if (s && m) summary = '🗺 Карта ' + (s.mp || 1) + ' · логова ' + (5 - m.lairsLeft(s)) + '/5 · ур. ' + ((typeof HERO !== 'undefined' && HERO.level) || 1) + (best > 0 ? ' · стрик ' + best + ' дн.' : '');
+} catch (e) {}
 if (navigator.share) {
-navigator.share({title: 'NeuroDeck — Мой прогресс', url: link}).catch(function() {});
+navigator.share({title: 'NeuroDeck — Королевство', text: summary, url: link}).catch(function() {});
 } else {
 copyShareLink();
 }
