@@ -131,6 +131,33 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-vet.v-2 { color: var(--ac-info); }
 .c3-vet.v-3 { color: var(--gold-bright); text-shadow: 0 0 6px color-mix(in srgb, var(--gold-bright) 55%, transparent); }
 
+/* 3.7 Grand Campaign Total War (Т8–Т14): подкрепления, способности, знамёна, черты, сезоны, торговые пути, разведка */
+.c3tw-reinf { margin-bottom: 5px; padding: 4px var(--sp-2); border-radius: var(--r-sm); font-size: var(--t-xs); background: color-mix(in srgb, var(--ac-info) 14%, var(--s2)); border: 1px solid var(--ac-info); color: var(--tx-1); }
+.c3tw-reinf.is-in { background: color-mix(in srgb, var(--ac-success) 14%, var(--s2)); border-color: var(--ac-success); }
+.c3tw-reg.is-reinf { border-color: var(--ac-info); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac-info) 35%, transparent); }
+.c3tw-bnr { flex-shrink: 0; font-size: var(--t-xs); line-height: 1; }
+.c3tw-bstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 5px; padding: 4px 6px; border-radius: var(--r-sm); background: var(--s2); border: 1px solid var(--hairline); }
+.c3tw-blbl { flex: 1 0 100%; font-size: var(--t-xs); color: var(--tx-2); }
+.c3tw-bbtn { flex: 1 1 0; min-height: 44px; padding: 4px 6px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s1); color: var(--tx-1); font: inherit; font-size: var(--t-xs); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 3px; white-space: nowrap; }
+.c3tw-bbtn.is-on { border-color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 18%, var(--s3)); color: var(--gold-bright); }
+.c3tw-bbtn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3tw-abbtn { width: 100%; min-height: 46px; margin-bottom: 6px; padding: 6px 8px; border-radius: var(--r-md); border: 1px solid var(--gold-bright); background: color-mix(in srgb, var(--gold) 16%, var(--s3)); color: var(--tx-1); font: inherit; text-align: left; cursor: pointer; display: grid; gap: 2px; }
+.c3tw-abbtn b { font-size: var(--t-xs); color: var(--gold-bright); }
+.c3tw-abbtn span { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.25; }
+.c3tw-abbtn.is-used, .c3tw-abbtn:disabled { opacity: 0.45; cursor: not-allowed; border-color: var(--hairline); background: var(--s2); }
+.c3tw-abbtn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-trait { display: inline-flex; align-items: center; gap: 2px; padding: 0 5px; border-radius: var(--r-pill); font-size: var(--t-xs); border: 1px solid var(--ac-info); background: color-mix(in srgb, var(--ac-info) 12%, var(--s2)); color: var(--tx-1); white-space: nowrap; flex-shrink: 0; }
+.c3-seasonbar { margin: 4px 0; padding: 3px 6px; border-radius: var(--r-sm); background: var(--s1); border: 1px solid var(--hairline); font-size: var(--t-xs); color: var(--tx-2); }
+.c3-seasonbar b { color: var(--gold-bright); }
+.c3-mbadge { position: absolute; right: -3px; bottom: -3px; min-width: 18px; height: 18px; padding: 0 3px; font-size: var(--t-xs); line-height: 18px; text-align: center; background: var(--ac-success); color: var(--s0); border: 1px solid var(--s0); border-radius: var(--r-pill); font-weight: bold; }
+.c3-trdlist { display: grid; gap: 4px; }
+.c3-trdrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: var(--r-sm); background: var(--s1); border: 1px solid var(--hairline); font-size: var(--t-xs); }
+.c3-trdrow.is-open { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 10%, var(--s1)); }
+.c3-trdrow .c3-mini { min-height: 44px; padding: 4px 8px; }
+.c3-scoutgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.c3-scoutcol { display: grid; gap: 2px; padding: 4px; border-radius: var(--r-sm); background: var(--s1); border: 1px solid var(--hairline); font-size: var(--t-xs); text-align: center; min-width: 0; }
+.c3-mercbox { border-color: var(--ac-success); }
+
 @media (prefers-reduced-motion: reduce) {
     .c3tw-fx, .c3tw-field.is-clash { animation: none; }
     .c3tw-bop-p, .c3tw-bar-hp, .c3tw-bar-mor { transition: none; }

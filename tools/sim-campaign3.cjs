@@ -409,5 +409,55 @@ const twVetBytes = JSON.stringify(twVet).length;
 gate('C26', twVet.ap.every((v) => v === 0) && vet1.rank === 1 && pV1 > pV0 && twVetBytes <= 4096,
   'Ветераны войск (★): 0 ОД, сила ' + pV0 + '→' + pV1 + ' (' + vet1.name + ' ' + vet1.stars + '), сейв ' + twVetBytes + ' Б');
 
+// C27 (3.7 Т8+Т14): Подкрепления, способности полководцев, знамёна трофеев и Боевой настрой дня — детерминизм и 0 лишних ОД
+const twG1 = M.newState('2026-10-05');
+M.applyDeed(twG1, { kind: 'habit', sphere: 'body', rank: 'B' });
+const apAfterDeed = twG1.ap[0];
+twG1.heroes[0].node = 5; twG1.heroes[0].army = { t1: 12, t2: 6, t3: 4 };
+twG1.heroes[1].node = 6; twG1.heroes[1].army = { t1: 12, t4: 3 };
+const btG1 = B.createBattle(twG1, 0, 7, null, [], { bossCount: 4 });
+const btG2 = B.createBattle(twG1, 0, 7, null, [], { bossCount: 4 });
+B.assignBanner(btG1, 'p0', 'fury'); B.assignBanner(btG2, 'p0', 'fury');
+B.startBattle(btG1); B.startBattle(btG2);
+B.useAbility(btG1); B.useAbility(btG2);
+['charge', 'breakthrough', 'allout'].forEach((o) => { if (btG1.phase <= 3) B.stepPhase(btG1, o); if (btG2.phase <= 3) B.stepPhase(btG2, o); });
+gate('C27', JSON.stringify(btG1.outcome) === JSON.stringify(btG2.outcome) && btG1.motivated && btG1.bannersUnlocked.length === 3 && btG1.abilityUsed && twG1.ap[0] === apAfterDeed,
+  'Grand Campaign Т8+Т14 (подкрепления/способность/знамёна/настрой): детерминизм OK, 0 лишних ОД');
+
+// C28 (3.7 Т9+Т10): Перехват авангарда (1 ОД, −2 тени, +35 💰, срыв плана) + Командирские черты (0 ОД)
+const twDef = M.newState('2026-10-05');
+twDef.fac[0].sh = [0, 0, 0, 0, 0, 1, 2];
+const defPl = M.planForecast(twDef, 0);
+twDef.heroes[0].node = defPl.node; twDef.heroes[0].army = { t1: 30, t3: 6 }; twDef.ap[0] = 2;
+const defR = M.engageDefense(twDef, 0, 0, null);
+gate('C28', defR.ok && defR.win && twDef.ap[0] === 1 && defR.removed === 2 && M.hasTrait(twDef, 0, 'guardian') && twDef.fac[0].pl[0] === M.PLAN.HOLD,
+  'Перехват Т9 + Черта Т10: списан 1 ОД, −' + defR.removed + ' теней, +' + defR.gold + ' 💰, черта «Страж рубежа»');
+
+// C29 (3.7 Т11+Т12): Осадные проекты (sap/tower), разведка (10 💰, 0 ОД) и 4 сезона года
+const twSeas = M.newState('2026-10-05');
+twSeas.res.g = 200; twSeas.heroes[0].node = 5; twSeas.ap[0] = 2;
+const scOk = M.scoutNode(twSeas, 7).ok && M.isScouted(twSeas, 7);
+const sgOk = M.startSiege(twSeas, 0, 7, 'sap').ok && M.siegeAt(twSeas, 7).eq === 'sap';
+const sSum = M.hireGold(twSeas, 't3', 2, 0);
+twSeas.wk = 3; const sAut = M.hireGold(twSeas, 't3', 2, 0);
+twSeas.wk = 6; const sWinCost = M.nodeCost(twSeas, 5);
+twSeas.wk = 9; const sSprId = M.currentSeason(twSeas).id;
+gate('C29', scOk && sgOk && sAut < sSum && sWinCost === 1 && sSprId === 'spring',
+  'Т11+Т12 (разведка/подкоп/сезоны): Осень найм ' + sSum + '→' + sAut + ' 💰, Зима топь=' + sWinCost + ' ОД, Весна OK');
+
+// C30 (3.7 Т13+C4+C6): Торговые пути, полевые наёмники и полный сейв 3.7 ≤ 4096 Б при строго 0 ОД без дел
+const twEco = M.newState('2026-10-05');
+twEco.res.g = 500;
+const trPath = M.shortestPath(D.TOWNS[0], D.TOWNS[1]).path;
+[D.TOWNS[0]].concat(trPath).forEach((nid) => { twEco.own = twEco.own.slice(0, nid) + '1' + twEco.own.slice(nid + 1); });
+const trdOk = M.openTradeRoute(twEco, '0-1').ok;
+M.weekEnd(twEco); // спавн полевых наёмников
+const mcNode = twEco.mc ? twEco.mc.n : -1;
+if (mcNode >= 0) { twEco.heroes[0].node = mcNode; M.hireMerc(twEco, 0); }
+M.awardTrait(twEco, 0, 'unbroken'); M.awardTrait(twEco, 0, 'frugal'); M.scoutNode(twEco, 7);
+const twEcoBytes = JSON.stringify(twEco).length;
+gate('C30', trdOk && mcNode >= 0 && twEco.ap.every((v) => v === 0) && twEcoBytes <= 4096,
+  'Т13 Торговля + Наёмники + сейв 3.7: 0 ОД без дел, размер сейва ' + twEcoBytes + ' Б (≤ 4096)');
+
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

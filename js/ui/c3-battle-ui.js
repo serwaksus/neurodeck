@@ -80,9 +80,12 @@
         var ico = r.side === 'p' && r.tier ? unitIcon(r.tier) : ('<span>' + e(r.icon) + '</span>');
         var cls = 'c3tw-reg ' + (r.side === 'p' ? 'is-player' : 'is-enemy') +
             (r.routed ? ' is-rout' : '') + (r.hp <= 0 ? ' is-dead' : '') +
+            (r.isReinforce ? ' is-reinf' : '') +
             (isDeploy && pickedReg === r.id ? ' is-picked' : '');
         var vetTag = (r.side === 'p' && r.vetRank > 0) ? '<span class="c3-vet v-' + r.vetRank + '">' + e(r.vetStars) + '</span>' : '';
-        var inner = '<span class="c3tw-rtop">' + ico + '<span class="c3tw-rname">' + e(r.name) + '</span>' + vetTag + '</span>' +
+        var bnrObj = r.banner ? (D.REGIMENT_BANNERS || []).filter(function(x) { return x.id === r.banner; })[0] : null;
+        var bnrTag = bnrObj ? '<span class="c3tw-bnr" title="' + e(bnrObj.name + ': ' + bnrObj.desc) + '">' + bnrObj.icon + '</span>' : '';
+        var inner = '<span class="c3tw-rtop">' + ico + '<span class="c3tw-rname">' + e(r.name) + '</span>' + vetTag + bnrTag + '</span>' +
             '<span class="c3tw-rmeta"><span>⚔ ' + r.hp + '</span><span>🚩 ' + morPct + '</span></span>' +
             '<span class="c3tw-bars">' +
                 '<span class="c3tw-bar"><span class="c3tw-bar-hp" style="width:' + hpPct + '%"></span></span>' +
@@ -109,20 +112,40 @@
         return '<div class="c3tw-tstrip" role="group" aria-label="Тактика-знамя">' + btns + '</div>';
     }
 
+    function bannerStripHtml() {
+        var list = bt.bannersUnlocked || [];
+        if (!list.length) return '';
+        var targetId = pickedReg || (bt.bannerPick && bt.bannerPick.regId) || (bt.pRegs[0] && bt.pRegs[0].id) || '';
+        var tgtReg = bt.pRegs.filter(function(r) { return r.id === targetId; })[0];
+        var btns = list.map(function(bn) {
+            var on = !!(bt.bannerPick && bt.bannerPick.bannerId === bn.id);
+            return '<button type="button" class="c3tw-bbtn' + (on ? ' is-on' : '') + '" data-tw="banner" data-bn="' + bn.id + '" title="' + e(bn.desc) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+                bn.icon + ' <b>' + e(bn.name.replace('Знамя ', '')) + '</b></button>';
+        }).join('');
+        return '<div class="c3tw-bstrip" role="group" aria-label="Полковые знамёна"><span class="c3tw-blbl">🚩 Знамя' + (tgtReg ? ' (' + e(tgtReg.name) + ')' : '') + ':</span>' + btns + '</div>';
+    }
+
     function controlsHtml(s) {
         if (bt.phase === 0) {
             var presets = B.PRESETS.map(function(p) {
                 return '<button type="button" class="c3tw-pbtn" data-tw="preset" data-p="' + p.id + '" title="' + e(p.desc) + '">' + p.icon + ' ' + e(p.name) + '</button>';
             }).join('');
-            var apCost = M.nodeCost(s, bt.node);
+            var apCost = bt.mode === 'defense' ? D.C.DEFEND_AP_COST : M.nodeCost(s, bt.node);
             return '<div class="c3tw-presets" role="group" aria-label="Построение армии">' + presets + '</div>' +
-                tacticStripHtml(s) +
+                bannerStripHtml() +
+                (bt.mode === 'defense' ? '' : tacticStripHtml(s)) +
                 '<div class="c3tw-foot">' +
-                    '<button type="button" class="demo-btn primary" data-tw="start">⚔ В бой! (' + apCost + ' ОД)</button>' +
+                    '<button type="button" class="demo-btn primary" data-tw="start">' + (bt.mode === 'defense' ? '🛡 Перехватить! (' : '⚔ В бой! (') + apCost + ' ОД)</button>' +
                     '<button type="button" class="demo-btn" data-tw="auto">⚡ Авторасчёт</button>' +
                 '</div>';
         }
         if (bt.phase >= 1 && bt.phase <= 3) {
+            var abHtml = '';
+            if (bt.ability) {
+                abHtml = '<button type="button" class="c3tw-abbtn' + (bt.abilityUsed ? ' is-used' : '') + '" data-tw="ability"' + (bt.abilityUsed ? ' disabled' : '') + '>' +
+                    '<b>' + bt.ability.icon + ' ' + e(bt.ability.name) + (bt.abilityUsed ? ' ✓' : ' (1×/бой)') + '</b>' +
+                    '<span>' + e(bt.ability.desc) + '</span></button>';
+            }
             var list = B.ORDERS[bt.phase] || [];
             var btns = list.map(function(o) {
                 var dis = (o.id === 'rally' && bt.rallyUsed);
@@ -130,7 +153,7 @@
                 return '<button type="button" class="' + cls + '" data-tw="order" data-o="' + o.id + '"' + (dis ? ' disabled' : '') + '>' +
                     '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span></button>';
             }).join('');
-            return '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>';
+            return abHtml + '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>';
         }
         // Финал боя (phase === 4)
         var out = bt.outcome || {}, gm = GRADE_META[out.grade] || GRADE_META.defeat, cr = commitRes || {};
@@ -195,14 +218,18 @@
 
         var stanceBadge = bt.heroStance && bt.heroStance !== 'normal' && D.HERO_STANCES[bt.heroStance]
             ? ' · ' + D.HERO_STANCES[bt.heroStance].icon + ' ' + e(D.HERO_STANCES[bt.heroStance].name) : '';
-        var ramBadge = bt.hasRam ? ' · 💥 Таран' : '';
+        var eqObj = bt.siegeEngine && D.SIEGE_ENGINES ? D.SIEGE_ENGINES[bt.siegeEngine] : null;
+        var siegeBadge = eqObj ? (' · ' + eqObj.icon + ' ' + e(eqObj.name)) : (bt.hasRam ? ' · 💥 Таран' : '');
+        var seasonBadge = bt.season ? (' · ' + bt.season.icon + ' ' + e(bt.season.name)) : '';
+        var motivBadge = bt.motivated ? ' · 🔥 Настрой' : '';
         var ugBadges = chevronsHtml(bt.upgrades);
+        var reinfHtml = bt.reinforce ? ('<div class="c3tw-reinf' + (bt.reinforce.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce.arrived ? ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> уже в бою!') : ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> прибудет в Фазе 2 (+' + bt.reinforce.power + ' силы)')) + '</div>') : '';
         var logHtml = bt.log.length ? ('<ul class="c3tw-log">' + bt.log.slice(-3).map(function(line) { return '<li>' + e(line) + '</li>'; }).join('') + '</ul>') : '';
         var confHtml = confirmExit ? ('<div class="c3tw-confirm">Бой уже идёт! Досрочный выход засчитается как <b>Организованный отход</b> (потери ~10%, ход спишется).<div class="c3-acts"><button type="button" class="demo-btn" data-tw="force-retreat">🏳 Отступить</button><button type="button" class="demo-btn primary" data-tw="stay">⚔ Продолжить</button></div></div>') : '';
 
         el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
             '<div class="c3tw-top">' +
-                '<div><div class="c3tw-title">⚔ ' + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + ramBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
+                '<div><div class="c3tw-title">' + (bt.mode === 'defense' ? '🛡 Перехват: ' : '⚔ ') + e(n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
                 '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>' +
             '</div>' +
             '<div class="c3tw-bop-wrap">' +
@@ -210,6 +237,7 @@
                 '<div class="c3tw-bop" role="progressbar" aria-valuenow="' + bop + '" aria-valuemin="0" aria-valuemax="100"><div class="c3tw-bop-p" style="width:' + bop + '%"></div><div class="c3tw-bop-e"></div></div>' +
             '</div>' +
             confHtml +
+            reinfHtml +
             '<div class="c3tw-phase"><b>' + e(ph.title) + '</b><span>' + e(pickedReg ? 'Выбери фланг ↪ куда перенести полк' : ph.sub) + '</span></div>' +
             (isDeploy ? '<div class="c3tw-intent">👁 Разведка: ' + e(bt.enemyIntent) + '</div>' : '') +
             '<div class="c3tw-field' + (clashFx ? ' is-clash' : '') + '">' + bgImg + '<div class="c3tw-cols">' + cols + '</div></div>' +
@@ -220,7 +248,8 @@
 
     function finishAndCommit() {
         if (!bt || !bt.outcome || commitRes) return;
-        commitRes = NDC3.act.engageManual(bt.hero, bt.node, bt.tactic, bt.outcome);
+        if (bt.mode === 'defense') commitRes = NDC3.act.engageDefense(bt.hero, bt.faction, bt.outcome);
+        else commitRes = NDC3.act.engageManual(bt.hero, bt.node, bt.tactic, bt.outcome);
         sfx(bt.outcome.win ? 'win' : 'lose');
         tapHaptic(bt.outcome.win ? 'heavy' : 'light');
     }
@@ -267,14 +296,33 @@
             B.applyPreset(bt, b.dataset.p);
             tapHaptic('light'); sfx('move'); render(); return;
         }
+        if (act === 'banner' && bt.phase === 0) {
+            var bnId = b.dataset.bn;
+            var tgtId = pickedReg || (bt.bannerPick && bt.bannerPick.regId) || (bt.pRegs[0] && bt.pRegs[0].id);
+            if (bt.bannerPick && bt.bannerPick.bannerId === bnId && bt.bannerPick.regId === tgtId) B.assignBanner(bt, tgtId, null);
+            else B.assignBanner(bt, tgtId, bnId);
+            tapHaptic('light'); sfx('move'); render(); return;
+        }
+        if (act === 'ability' && bt.phase >= 1 && bt.phase <= 3 && !bt.abilityUsed) {
+            var abRes = B.useAbility(bt);
+            if (!abRes || !abRes.ok) return;
+            triggerClash();
+            if (abRes.done) finishAndCommit();
+            else { sfx('rally'); tapHaptic('heavy'); }
+            render(); return;
+        }
         if (act === 'tac' && bt.phase === 0) {
             var pick = b.dataset.i === 'none' ? null : bt.offer[parseInt(b.dataset.i, 10)];
             B.setTactic(bt, pick, s);
             tapHaptic('light'); render(); return;
         }
         if (act === 'auto' && bt.phase === 0) {
-            var h = bt.hero, nid = bt.node, tac = bt.tactic, cb = onAutoCb;
+            var h = bt.hero, nid = bt.node, tac = bt.tactic, mode = bt.mode, fac = bt.faction, cb = onAutoCb;
             close();
+            if (mode === 'defense') {
+                NDC3.act.engageDefense(h, fac, null);
+                return;
+            }
             var res = NDC3.act.engage(h, nid, tac);
             if (res && res.ok && typeof cb === 'function') cb(res);
             return;
@@ -305,13 +353,7 @@
         }
     }
 
-    function open(h, nodeId, onAuto) {
-        var s = NDC3.getState(); if (!s) return false;
-        if (!M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId)) return false;
-        var offer = NDC3.act.offer(h);
-        var defTac = pickBestTactic(s, h, nodeId, offer);
-        bt = B.createBattle(s, h, nodeId, defTac, offer);
-        pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = onAuto || null;
+    function mountSheet() {
         if (!el) {
             el = document.createElement('div');
             el.id = 'c3TwBattle';
@@ -322,6 +364,30 @@
             el.addEventListener('click', onClick);
             document.body.appendChild(el);
         }
+    }
+
+    function open(h, nodeId, onAuto) {
+        var s = NDC3.getState(); if (!s) return false;
+        if (!M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId)) return false;
+        var offer = NDC3.act.offer(h);
+        var defTac = pickBestTactic(s, h, nodeId, offer);
+        var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
+        bt = B.createBattle(s, h, nodeId, defTac, offer, { mode: 'assault', bossCount: bossCount });
+        pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = onAuto || null;
+        mountSheet();
+        render();
+        return true;
+    }
+
+    function openDefense(h, f) {
+        var s = NDC3.getState(); if (!s) return false;
+        if (!M.canDefendPlan || !M.canDefendPlan(s, h, f) || s.ap[h] < D.C.DEFEND_AP_COST) return false;
+        var fc = M.planForecast(s, f);
+        var tgtNode = (fc && fc.node >= 0) ? fc.node : s.heroes[h].node;
+        var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
+        bt = B.createBattle(s, h, tgtNode, null, [], { mode: 'defense', defenseFac: f, bossCount: bossCount });
+        pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
+        mountSheet();
         render();
         return true;
     }
@@ -334,6 +400,7 @@
 
     window.NDC3BattleUI = {
         open: open,
+        openDefense: openDefense,
         close: close,
         isOpen: function() { return !!el; },
         getBattle: function() { return bt; }

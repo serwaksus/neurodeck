@@ -82,14 +82,19 @@
         if (vis && M.eventAt(s, n.id)) { inner += '<span class="c3-evbadge" aria-hidden="true">!</span>'; label += ' — событие'; }
         if (vis && M.siegeAt && M.siegeAt(s, n.id)) {
             var psg = M.siegeAt(s, n.id);
-            inner += '<span class="c3-sbadge" aria-hidden="true">' + (psg.ram ? '💥' : '⛺') + '</span>';
-            label += psg.ram ? ' — осада (таран готов)' : ' — идёт осада';
+            var peq = (D.SIEGE_ENGINES && D.SIEGE_ENGINES[psg.eq || 'ram']) || { icon: '💥', name: 'Таран' };
+            inner += '<span class="c3-sbadge" aria-hidden="true">' + (psg.ram ? peq.icon : '⛺') + '</span>';
+            label += psg.ram ? (' — осада (' + peq.name + ' готов)') : ' — идёт осада';
         } else if (here.length && M.heroStance) {
             var topH = here.indexOf(selH) >= 0 ? selH : here[0], hst = M.heroStance(s, topH);
             if (hst !== 'normal' && D.HERO_STANCES && D.HERO_STANCES[hst]) {
                 inner += '<span class="c3-sbadge" aria-hidden="true">' + D.HERO_STANCES[hst].icon + '</span>';
                 label += ' — стойка «' + D.HERO_STANCES[hst].name + '»';
             }
+        }
+        if (vis && M.mercAt && M.mercAt(s, n.id)) {
+            inner += '<span class="c3-mbadge" aria-hidden="true">🪙</span>';
+            label += ' — полевой лагерь наёмников';
         }
         if (sieged) { inner += '<span class="c3-fbadge c3-sg" aria-hidden="true">' + s.sg[SPH.indexOf(n.sphere)] + '/' + D.C.SIEGE_WEEKS + '</span>'; label += ' — осада'; }
         var named = vis && (n.type === 'town' || n.type === 'lair' || here.length || selN === n.id || (n.type === 'bastion' && hostile));
@@ -276,6 +281,7 @@
             html += '<div class="c3-dline c3-bmuted">🏗 Нажми на площадку в городе или в дереве ниже (1 стройка/день); для найма приведи героя.</div>';
         }
         html += armoryHtml(s);
+        html += tradeRoutesHtml(s, t);
         html += edictHtml(s, t);
         html += bTreeHtml(s, t);
         return html;
@@ -307,12 +313,13 @@
         acts += '<button type="button" class="demo-btn" data-c3="town-tree">' + (townTreeOpen ? '▲ Скрыть список' : '🏗 Все постройки (' + builtCountOf(s, t) + '/8)') + '</button>';
         return '<div class="c3-sheet-card c3-towncard" role="document">' +
             '<div class="c3-townhead"><div><div class="c3-sheet-h">🏰 ' + e(D.HALL[sp].name) + ' <span class="c3-dtype">' + e(D.SPHERE_NAME[sp]) + '</span></div>' +
-            '<div class="c3-dline">Доход <b>' + M.townIncome(s, t) + ' 💰/д</b> · Ратуша ' + lv + '/3 · Стройка дня: ' + (builtDay ? '<span class="c3-ok">✓ 1/1</span>' : '<b>0/1</b>') + '</div></div>' +
+            '<div class="c3-dline">Доход <b>' + M.townIncome(s, t) + ' 💰/д</b> · Ратуша ' + lv + '/3 · Стройка дня: ' + (builtDay ? '<span class="c3-ok">✓ 1/1</span>' : '<b>0/1</b>') + (M.currentSeason ? (' · ' + M.currentSeason(s).icon + ' ' + e(M.currentSeason(s).name)) : '') + '</div></div>' +
             '<div class="c3-stats">' + resChips(s) + '</div></div>' +
             townStageHtml(s, h, t, here, true) +
             '<div class="c3-tvroster" role="group" aria-label="Гарнизон города (7 существ)">' + roster + '</div>' +
             '<div class="c3-acts">' + acts + '</div>' +
             armoryHtml(s) +
+            tradeRoutesHtml(s, t) +
             edictHtml(s, t) +
             (townTreeOpen ? bTreeHtml(s, t) : '') + '</div>';
     }
@@ -401,14 +408,85 @@
         }).join('');
         return '<div class="c3-twbox"><div class="c3-twbox-h"><span>📜 Указ провинции (0 ОД)</span><span class="c3-bmuted">' + (cur ? 'активен — нажми снова, чтобы снять' : 'выбери 1 из 3') + '</span></div><div class="c3-edgrid" role="group" aria-label="Указ провинции">' + btns + '</div></div>';
     }
+    function traitChips(s, h) { // 3.7 Т10: командирские черты героя (0px когда черт нет)
+        if (!M.heroTraits || !D.HERO_TRAITS) return '';
+        var tr = M.heroTraits(s, h);
+        if (!tr.length) return '';
+        return ' ' + tr.map(function(id) {
+            var m = D.HERO_TRAITS[id];
+            return '<span class="c3-trait" title="' + e(m.name + ': ' + m.desc) + '">' + m.icon + ' ' + e(m.name) + '</span>';
+        }).join(' ');
+    }
+    function seasonLineHtml(s) { // 3.7 Т12: сезон года в карточке выбранного узла
+        if (!M.currentSeason) return '';
+        var se = M.currentSeason(s);
+        return '<div class="c3-seasonbar">' + se.icon + ' <b>' + e(se.name) + '</b> — ' + e(se.desc) + '</div>';
+    }
+    function tradeRoutesHtml(s, t) { // 3.7 Т13: торговые пути между соседними городами (25 💰, +4 💰/д)
+        if (!D.TRADE_ROUTES || !M.tradeConnected) return '';
+        var list = D.TRADE_ROUTES.filter(function(rt) { return rt.a === t || rt.b === t; });
+        if (!list.length) return '';
+        var items = list.map(function(rt) {
+            var other = rt.a === t ? rt.b : rt.a, otherName = D.NODES[D.TOWNS[other]].name;
+            var open = M.tradeRouteOpen(s, rt.id), conn = M.tradeConnected(s, rt.id);
+            if (open) return '<div class="c3-trdrow is-open"><span>💰 <b>' + e(rt.name) + '</b></span><span class="c3-ok">✓ +' + D.C.TRADE_GOLD_DAY + ' 💰/д</span></div>';
+            if (conn) {
+                var can = !s.done && s.res.g >= D.C.TRADE_OPEN_COST;
+                return '<div class="c3-trdrow"><span>💰 <b>' + e(rt.name) + '</b> (дорога свободна)</span>' +
+                    '<button type="button" class="c3-mini" data-c3="trade-open" data-rt="' + rt.id + '"' + (can ? '' : ' disabled title="Нужно ' + D.C.TRADE_OPEN_COST + ' 💰"') + '>Открыть (' + D.C.TRADE_OPEN_COST + '💰)</button></div>';
+            }
+            return '<div class="c3-trdrow is-lock"><span>💰 ' + e(rt.name) + '</span><span class="c3-bmuted">расчисти дорогу к «' + e(otherName) + '»</span></div>';
+        }).join('');
+        var inc = M.tradeIncome ? M.tradeIncome(s) : 0;
+        return '<div class="c3-twbox"><div class="c3-twbox-h"><span>💰 Торговые пути (0 ОД)</span><span class="c3-bmuted">' + (inc > 0 ? '+' + inc + ' 💰/д всего' : '+' + D.C.TRADE_GOLD_DAY + ' 💰/д за путь') + '</span></div><div class="c3-trdlist">' + items + '</div></div>';
+    }
+    function mercBoxHtml(s, h, nodeId, here) { // 3.7 Т13: полевой лагерь наёмников
+        if (!M.mercAt) return '';
+        var m = M.mercAt(s, nodeId);
+        if (!m) return '';
+        var ofr = m.offer, u = D.UNITS[ofr.tier], can = here && !s.done && s.res.g >= ofr.gold;
+        var act = here
+            ? btn('⛺ Нанять +' + ofr.count + ' ' + e(u.name) + ' (' + ofr.gold + '💰)', { primary: can, data: 'data-c3="merc-hire"' }, can, 'Нужно ' + ofr.gold + ' 💰')
+            : '<div class="c3-bsub">Подойди героем на узел, чтобы нанять наёмников в поле (0 ОД).</div>';
+        return '<div class="c3-twbox c3-mercbox"><div class="c3-twbox-h"><span>🪙 ' + e(ofr.name) + '</span><span class="c3-bmuted">0 ОД · до пн</span></div>' +
+            '<div class="c3-dline">' + unitIcon(ofr.tier) + ' <b>+' + ofr.count + ' ' + e(u.name) + '</b> (сила ' + (ofr.count * u.power) + ') за <b>' + ofr.gold + ' 💰</b></div>' +
+            (here ? '<div class="c3-acts">' + act + '</div>' : act) + '</div>';
+    }
+    function scoutBoxHtml(s, id) { // 3.7 Т11: разведка рельефа и полков врага на узле
+        if (!M.isScouted || !M.isScouted(s, id) || !window.NeuroDeckC3Battle || !NeuroDeckC3Battle.scoutPreview) return '';
+        var B = NeuroDeckC3Battle, pv = B.scoutPreview(s, id);
+        var cols = [0, 1, 2].map(function(fi) {
+            var ter = B.TERRAIN[pv.terrains[fi]] || B.TERRAIN.plain;
+            var rs = pv.regs.filter(function(r) { return r.flank === fi; }).map(function(r) { return r.icon + ' ' + r.hp; }).join(', ') || '—';
+            return '<div class="c3-scoutcol"><b>' + e(B.FLANKS[fi].short) + '</b><span>' + ter.icon + ' ' + e(ter.name) + '</span><span class="c3-bmuted">' + e(rs) + '</span></div>';
+        }).join('');
+        return '<div class="c3-twbox"><div class="c3-twbox-h"><span>👁 Разведка узла</span><span class="c3-bmuted">' + e(pv.profileName) + '</span></div><div class="c3-scoutgrid">' + cols + '</div></div>';
+    }
+    function siegeProjectsHtml(s, h, id) { // 3.7 Т11: выбор 1 из 3 осадных проектов Total War (1 ОД)
+        if (!M.canSiege || !M.canSiege(s, h, id) || !D.SIEGE_ENGINES) return '';
+        var okAp = s.ap[h] >= D.C.SIEGE_AP_COST;
+        var btns = (D.SIEGE_ENGINE_KEYS || ['ram', 'tower', 'sap']).map(function(k) {
+            var eq = D.SIEGE_ENGINES[k];
+            return '<button type="button" class="c3-stbtn" data-c3="siege-on" data-n="' + id + '" data-eq="' + k + '"' + (okAp ? '' : ' disabled title="Нужен 1 ход (ОД)"') + '>' +
+                '<span>' + eq.icon + ' <b>' + e(eq.name) + '</b></span><span class="c3-stsub">' + e(eq.desc) + '</span></button>';
+        }).join('');
+        return '<div class="c3-twbox"><div class="c3-twbox-h"><span>⛺ Взять в осаду (' + D.C.SIEGE_AP_COST + ' ОД)</span><span class="c3-bmuted">проект готов завтра</span></div><div class="c3-edgrid" role="group" aria-label="Выбор осадного проекта">' + btns + '</div></div>';
+    }
     function detailHtml(s) {
         var h = selH, hero = s.heroes[h];
         if (selN === null || !visible(s, selN)) return '<div class="c3-detail c3-hint">Выбери узел на карте: путь, бой, найм в городе. Каждый герой ходит на свои очки движения.</div>';
-        var n = D.NODES[selN], html = '<div class="c3-detail"><div class="c3-dname">' + e(n.name) + ' <span class="c3-dtype">' + e(TYPE_NAME[n.type] || '') + (n.sphere ? ' · ' + e(D.SPHERE_NAME[n.sphere]) : '') + '</span></div>', acts = '';
+        var n = D.NODES[selN], html = '<div class="c3-detail"><div class="c3-dname">' + e(n.name) + ' <span class="c3-dtype">' + e(TYPE_NAME[n.type] || '') + (n.sphere ? ' · ' + e(D.SPHERE_NAME[n.sphere]) : '') + '</span></div>' + seasonLineHtml(s), acts = '';
         var hereOthers = []; s.heroes.forEach(function(o, i) { if (i !== h && o.node === selN) hereOthers.push(i); });
         if (hero.node === selN) {
-            html += '<div class="c3-dline">' + e(D.HERO_NAME[SPH[h]]) + ' здесь.</div>';
+            var motivTxt = (M.heroMotivated && M.heroMotivated(s, h)) ? '<div class="c3-dline c3-ok">🔥 Боевой настрой дня (+5 духа, +5% Фаза 1)</div>' : '';
+            html += '<div class="c3-dline">' + e(D.HERO_NAME[SPH[h]]) + ' здесь.' + traitChips(s, h) + '</div>' + motivTxt;
+            var defTgt = M.defendTargetOf ? M.defendTargetOf(s, h) : null;
+            if (defTgt) {
+                var fName = D.FACTIONS[defTgt.f].name;
+                acts += btn('🛡 Перехватить «' + e(fName) + '» (' + D.C.DEFEND_AP_COST + ' ОД)', { primary: true, data: 'data-c3="defend" data-f="' + defTgt.f + '" data-h="' + h + '"' }, s.ap[h] >= D.C.DEFEND_AP_COST, 'Нужен 1 ход (ОД)');
+            }
             html += heroStanceHtml(s, h);
+            html += mercBoxHtml(s, h, selN, true);
             var evF = M.eventAt(s, selN);
             if (evF) {
                 if (evSnooze !== selN) html += eventCardHtml(s, h, evF);
@@ -425,9 +503,16 @@
             if (stObj && ctObj) html += '<div class="c3-stance">Стойка: <b>' + stObj.icon + ' ' + e(stObj.name) + '</b> — ' + e(stObj.desc) + '. Бьёт её: <b class="c3-ok">' + ctObj.icon + ' ' + e(ctObj.name) + ' (×2)</b></div>';
             var sg = M.siegeAt ? M.siegeAt(s, selN) : null;
             if (sg) {
-                html += '<div class="c3-siegebar">⛺ <b>Осада идёт (день ' + sg.d + '):</b> ' + (sg.ram ? '<span class="c3-ok">💥 Таран готов — стены пробиты, мораль врага −10!</span>' : 'таран будет готов завтра · гарнизон тает −8%/д') + ' <button type="button" class="c3-mini" data-c3="siege-off" data-n="' + selN + '">Снять</button></div>';
+                var sEq = (D.SIEGE_ENGINES && D.SIEGE_ENGINES[sg.eq || 'ram']) || { icon: '💥', name: 'Таран', desc: 'стены пробиты' };
+                html += '<div class="c3-siegebar">⛺ <b>Осада идёт (день ' + sg.d + '):</b> ' + (sg.ram ? ('<span class="c3-ok">' + sEq.icon + ' ' + e(sEq.name) + ' готов — ' + e(sEq.desc) + '!</span>') : (e(sEq.name) + ' будет готов завтра · гарнизон тает')) + ' <button type="button" class="c3-mini" data-c3="siege-off" data-n="' + selN + '">Снять</button></div>';
             }
+            var reinf = M.alliedReinforcement ? M.alliedReinforcement(s, h, selN) : null;
+            if (reinf) html += '<div class="c3-dline c3-ok">📯 Союзник рядом: <b>' + e(reinf.name) + '</b> приведёт подкрепление (+' + reinf.power + ' силы) в Фазе 2 боя!</div>';
             html += '<div class="c3-dline">Оборона <b>' + f.def + '</b> · сила ' + e(D.HERO_NAME[SPH[h]]) + ' <b>' + f.atk + '</b> · ' + (f.win ? '<span class="c3-ok">перевес ' + ratioTxt(f.ratio) + '</span>' : '<span class="c3-bad">слабее (' + ratioTxt(f.ratio) + ')</span>') + '</div>';
+            html += scoutBoxHtml(s, selN);
+            if (M.isScouted && !M.isScouted(s, selN) && !s.done) {
+                acts += btn('👁 Разведка (' + D.C.SCOUT_COST + '💰 · 0 ОД)', { data: 'data-c3="scout" data-n="' + selN + '"' }, s.res.g >= D.C.SCOUT_COST, 'Нужно ' + D.C.SCOUT_COST + ' 💰');
+            }
             if (selN === D.LAIR) {
                 var lordPic = artImg('c3-vice-lord', 'c3-lordimg');
                 html += (lordPic ? '<div class="c3-lairbox">' + lordPic + '<div class="c3-dline">' : '<div class="c3-dline">') + 'Сила цитадели растёт от срывов всех сфер: ×' + M.lairMult(s).toFixed(2) + '. Соберите армии героев в одном узле — штурм ведёт один герой. Победа — когда падут все 5 логов: 4 оплота фракций и цитадель.' + (lordPic ? '</div></div>' : '</div>');
@@ -438,7 +523,7 @@
             if (f.adjacent) {
                 if (window.NDC3BattleUI) acts += btn('⚔ Командовать боем (' + f.ap + ' ОД)', { primary: tacOpen !== selN, data: 'data-c3="tw-open" data-n="' + selN + '"' }, s.ap[h] >= f.ap, 'Не хватает очков движения');
                 acts += btn(tacOpen === selN ? '✕ Отмена' : '⚡ Авторасчёт (' + f.ap + ' ОД)', { primary: !window.NDC3BattleUI && tacOpen !== selN, data: 'data-c3="atk" data-n="' + selN + '"' }, s.ap[h] >= f.ap, 'Не хватает очков движения');
-                if (M.canSiege && M.canSiege(s, h, selN)) acts += btn('⛺ Взять в осаду (' + D.C.SIEGE_AP_COST + ' ОД)', { data: 'data-c3="siege-on" data-n="' + selN + '"' }, s.ap[h] >= D.C.SIEGE_AP_COST, 'Не хватает очков движения');
+                html += siegeProjectsHtml(s, h, selN);
                 if (tacOpen === selN) html += tacticsHtml(s, h, selN);
             }
             else {
@@ -453,6 +538,7 @@
             var r2 = M.route(s, h, selN);
             var tt = D.TOWNS.indexOf(selN), fl = tt >= 0 ? M.freedLeft(s, tt) : 0;
             html += '<div class="c3-dline">' + (s.own.charAt(selN) === '1' ? 'Твой узел. Оборона ' + M.nodeDefense(s, selN) + (fl > 0 ? ' — ослаблена после освобождения (−30%, ещё ' + fl + ' дн.)' : '') + '.' : 'Свободная земля.') + '</div>';
+            html += mercBoxHtml(s, h, selN, false);
             var evAhead = M.eventAt(s, selN);
             if (evAhead) html += '<div class="c3-dline c3-ok">✨ На узле ждёт событие «' + e(evAhead.ev.title) + '» — подойди, чтобы открыть.</div>';
             if (r2 && r2.steps.length) {
@@ -592,8 +678,12 @@
                         '<button type="button" class="c3-mini" data-c3="provoke" data-f="' + f + '"' + (okP ? '' : ' disabled title="Нужно ' + cp.g + '💰"') + '>📯 Вызов (' + cp.g + '💰)</button></div>';
                 }
             }
+            var defH = M.defendHeroFor ? M.defendHeroFor(s, f) : -1;
+            var defBtn = (defH >= 0 && !s.done)
+                ? '<div class="c3-diprow"><button type="button" class="c3-mini" data-c3="defend" data-f="' + f + '" data-h="' + defH + '"' + (s.ap[defH] >= D.C.DEFEND_AP_COST ? '' : ' disabled title="Герою «' + e(D.HERO_NAME[SPH[defH]]) + '» нужен 1 ОД"') + '>🛡 Перехватить авангард (' + e(D.HERO_NAME[SPH[defH]]) + ' · ' + D.C.DEFEND_AP_COST + ' ОД)</button></div>'
+                : '';
             return '<li class="c3-vcard" data-f="' + f + '">' + face + '<div class="c3-vbody"><div class="c3-vhead">' + name + tbtn + '</div>' + stat +
-                '<div class="c3-vplan">' + planLine(s, f, fc) + '</div>' + oath + dipHtml + planActs(s, fc) + '</div></li>';
+                '<div class="c3-vplan">' + planLine(s, f, fc) + '</div>' + oath + defBtn + dipHtml + planActs(s, fc) + '</div></li>';
         }).join('');
         var worst = -1, total = 0, alive = 0;
         s.fac.forEach(function(f, i) { if (f.dead) return; alive++; var fc = FCS[i], v = fc ? fc.T : 0; total += v; if (v > 0 && (worst < 0 || v > (FCS[worst] ? FCS[worst].T : 0))) worst = i; });
@@ -717,7 +807,7 @@
         if (Array.isArray(s.hof) && s.hof.length) {
             var hRows = s.hof.slice().reverse().map(function(r) {
                 var pObj = (r.p && D.PACTS && D.PACTS[r.p]) ? D.PACTS[r.p] : null;
-                var meta = '<b>' + r.wk + '</b> нед.' + (r.cyc > 0 ? ' · +' + Math.round(D.C.CYC_K * 100 * r.cyc) + '%' : '') + (pObj ? ' · ' + pObj.icon + ' ' + e(pObj.name) : '');
+                var meta = '<b>' + r.wk + '</b> нед.' + (r.cyc > 0 ? ' · +' + Math.round(D.C.CYC_K * 100 * r.cyc) + '%' : '') + (pObj ? ' · ' + pObj.icon + ' ' + e(pObj.name) : '') + (r.ti ? ' · 🎖 ' + e(r.ti) : '');
                 return row('Карта ' + r.mp + ' (' + e(String(r.d || '').slice(5)) + ')', meta);
             }).join('');
             hofHtml = '<div class="c3-sheet-h2">🏆 Зал Славы Королевства (' + s.hof.length + ')</div><ul class="c3-flist">' + hRows + '</ul>';
@@ -1128,7 +1218,7 @@
             '<div class="c3-mapwrap"><div class="c3-map">' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
             detailHtml(s) +
             '<div class="c3-stats">' + resChips(s) + '</div>' +
-            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
+            '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + traitChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
             bossHtml(s) +
             questsHtml() +
             eotPanel(s) +
@@ -1217,8 +1307,18 @@
             return;
         }
         if (act === 'hero-st') { var hsr = NDC3.act.heroStance(selH, el.dataset.st); if (hsr && hsr.ok) tapHaptic('light'); return; }
-        if (act === 'siege-on') { var sgr = NDC3.act.siegeStart(selH, n); if (sgr && sgr.ok) tapHaptic('medium'); return; }
+        if (act === 'siege-on') { var sgr = NDC3.act.siegeStart(selH, n, el.dataset.eq || 'ram'); if (sgr && sgr.ok) tapHaptic('medium'); return; }
         if (act === 'siege-off') { var sgf = NDC3.act.siegeCancel(n); if (sgf && sgf.ok) tapHaptic('light'); return; }
+        if (act === 'scout') { var scr = NDC3.act.scout(n); if (scr && scr.ok) tapHaptic('light'); return; }
+        if (act === 'trade-open') { var trd = NDC3.act.openTrade(el.dataset.rt); if (trd && trd.ok) { tapHaptic('success'); townSfx('build'); } return; }
+        if (act === 'merc-hire') { var mr = NDC3.act.hireMerc(selH); if (mr && mr.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
+        if (act === 'defend') {
+            var df = parseInt(el.dataset.f, 10), dh = el.dataset.h !== undefined ? parseInt(el.dataset.h, 10) : selH;
+            if (window.NDC3BattleUI && typeof NDC3BattleUI.openDefense === 'function' && NDC3BattleUI.openDefense(dh, df)) { tapHaptic('medium'); return; }
+            var defR = NDC3.act.engageDefense(dh, df, null);
+            if (defR && defR.ok) { tapHaptic(defR.win ? 'heavy' : 'light'); battleSfx(defR.win); }
+            return;
+        }
         if (act === 'edict') {
             var edVal = el.dataset.ed === 'none' ? null : el.dataset.ed;
             var edr = NDC3.act.edict(parseInt(el.dataset.r, 10), edVal);

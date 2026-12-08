@@ -602,6 +602,7 @@
                 if (!r || typeof r !== 'object') return;
                 var item = { mp: int(r.mp, 1, 999, 1), wk: int(r.wk, 1, 520, 1), cyc: int(r.cyc, 0, 99, 0), d: (typeof r.d === 'string' && DATE.test(r.d)) ? r.d : src.day };
                 if (r.p === 'frost' || r.p === 'tithe' || r.p === 'duel') item.p = r.p;
+                if (typeof r.ti === 'string' && r.ti) item.ti = safeString(r.ti, '', 60); // Т10: титул лучшего героя
                 hof.push(item);
             });
             if (hof.length) out.hof = hof;
@@ -618,7 +619,9 @@
                 if (bsN >= 4) return;
                 var nid = parseInt(k, 10), e = src.bs[k];
                 if (!(/^\d{1,2}$/.test(k)) || !(nid >= 0 && nid < N) || !e || typeof e !== 'object') return;
-                bsOut[String(nid)] = { h: int(e.h, 0, 3, 0), d: int(e.d, 0, 14, 0), ram: e.ram ? 1 : 0 };
+                var entry = { h: int(e.h, 0, 3, 0), d: int(e.d, 0, 14, 0), ram: e.ram ? 1 : 0 };
+                if (e.eq === 'tower' || e.eq === 'sap') entry.eq = e.eq;
+                bsOut[String(nid)] = entry;
                 bsN++;
             });
             if (bsN > 0) out.bs = bsOut;
@@ -666,6 +669,47 @@
                 return 0;
             });
             if (udAny) out.ud = udOut;
+        }
+        // 3.7 Grand Campaign Total War (Т10–Т13): ленивые поля tr (черты), tc (счётчики черт), sc (разведка недели), trd (торговые пути), mc (лагерь наёмников)
+        if (Array.isArray(src.tr)) {
+            var TR_OK = { siege_master: 1, flanker: 1, frugal: 1, oathkeeper: 1, unbroken: 1, guardian: 1 };
+            var trAny = false;
+            var trOut = [0, 1, 2, 3].map(function(i) {
+                var arrH = Array.isArray(src.tr[i]) ? src.tr[i] : [], seenT = {}, resH = [];
+                arrH.forEach(function(t) { if (typeof t === 'string' && TR_OK[t] && !seenT[t] && resH.length < 3) { seenT[t] = 1; resH.push(t); trAny = true; } });
+                return resH;
+            });
+            if (trAny) out.tr = trOut;
+        }
+        if (Array.isArray(src.tc)) {
+            var tcAny = false;
+            var tcOut = [0, 1, 2, 3].map(function(i) {
+                var o = {}, sH = src.tc[i];
+                if (sH && typeof sH === 'object' && !Array.isArray(sH)) {
+                    ['sg', 'fl'].forEach(function(k) { var v = int(sH[k], 0, 99, 0); if (v > 0) { o[k] = v; tcAny = true; } });
+                }
+                return o;
+            });
+            if (tcAny) out.tc = tcOut;
+        }
+        if (Array.isArray(src.sc)) {
+            var seenSc = {}, scOut = [];
+            src.sc.forEach(function(v) {
+                var n = Math.floor(Number(v));
+                if (Number.isFinite(n) && n >= 0 && n < N && !seenSc[n]) { seenSc[n] = 1; scOut.push(n); }
+            });
+            scOut.sort(function(a, b) { return a - b; });
+            if (scOut.length) out.sc = scOut;
+        }
+        if (Array.isArray(src.trd)) {
+            var TRD_OK = { '0-1': 1, '1-2': 1, '2-3': 1, '3-0': 1 };
+            var seenTrd = {}, trdOut = [];
+            src.trd.forEach(function(id) { if (typeof id === 'string' && TRD_OK[id] && !seenTrd[id]) { seenTrd[id] = 1; trdOut.push(id); } });
+            if (trdOut.length) out.trd = trdOut;
+        }
+        if (src.mc && typeof src.mc === 'object' && !Array.isArray(src.mc)) {
+            var mn = int(src.mc.n, 0, N - 1, -1), mi = int(src.mc.i, 0, 3, -1);
+            if (mn >= 0 && mi >= 0) out.mc = { n: mn, i: mi };
         }
         return out;
     }
