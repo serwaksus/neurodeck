@@ -77,6 +77,15 @@
             log: [], done: false
         };
         if (mp >= 2 && typeof opts.pact === 'string' && D.PACTS && D.PACTS[opts.pact]) s.pact = opts.pact; // Ф7: сезонный пакт Карты 2+
+        if (mp >= 2 && typeof opts.bio === 'string' && D.BIOMES && D.BIOMES[opts.bio]) { // 3.12: уникальный Биом Карт 2–4+
+            s.bio = opts.bio;
+            if (s.bio === 'iron_bastion') {
+                for (var bgi = 0; bgi < N; bgi++) if (s.gar[bgi] > 0) s.gar[bgi] = Math.round(s.gar[bgi] * 1.15);
+            } else if (s.bio === 'shattered') {
+                spawnOrRankNemesis(s, 0, FAC[0].bastion);
+                spawnOrRankNemesis(s, 2, FAC[2].bastion);
+            }
+        }
         if (legacy && typeof legacy === 'object') { // Ф5: наследие 2.0 / перенос с прошлой карты — один раз при создании карты
             s.lg = { g: legacy.g | 0, hall: legacy.hall.slice(0, 4), sk: legacy.sk.slice(0, 4), a: legacy.a | 0, l: legacy.l.slice(0, 4) };
             if (Array.isArray(legacy.th)) s.lg.th = legacy.th.slice(0, 4);
@@ -108,7 +117,7 @@
     // ---------- Ф3: реликвии и трофеи боссов (транзиентный пассив, 0 ОД, 0 байт в сейве c3) ----------
     var RELIC_KEYS = ['atk', 'attr', 'def', 'income', 'hire', 'build', 'shadow', 'loot', 'tactic'];
     function emptyRelics() {
-        return { atk: 0, attr: 0, def: 0, income: 0, hire: 0, build: 0, shadow: 0, loot: 0, tactic: 0, eqCount: 0, bossCount: 0, activeCount: 0 };
+        return { atk: 0, attr: 0, def: 0, income: 0, hire: 0, build: 0, shadow: 0, loot: 0, tactic: 0, siegeBonus: 0, upkeepCut: 0, moraleBonus: 0, sets: [], eqCount: 0, bossCount: 0, activeCount: 0 };
     }
     var _rb = emptyRelics();
     function calcRelicBonuses(equipped, bosses, totemId) {
@@ -128,6 +137,21 @@
                 if (!id || seenRel[id] || !Object.prototype.hasOwnProperty.call(rels, id)) continue;
                 seenRel[id] = true; out.eqCount++;
                 addEff(rels[id]);
+            }
+            // 3.12: 3 комплекта (сета) экипировки (все требуемые слоты заполнены предметами ранга B+, в потолках RELIC_CAPS, 0 ОД)
+            if (!Array.isArray(equipped) && D.RELIC_SETS) {
+                (D.RELIC_SET_KEYS || []).forEach(function(sid) {
+                    var set = D.RELIC_SETS[sid];
+                    if (!set || !Array.isArray(set.slots)) return;
+                    var ok = set.slots.every(function(sl) { var it = equipped[sl]; return !!(it && typeof it === 'object' && it.rank !== 'C'); });
+                    if (!ok) return;
+                    out.sets.push(sid);
+                    var ef = set.effect || {};
+                    addEff(ef);
+                    if (ef.siegeBonus > 0) out.siegeBonus = Math.min(0.15, out.siegeBonus + ef.siegeBonus);
+                    if (ef.upkeepCut > 0) out.upkeepCut = Math.min(0.15, out.upkeepCut + ef.upkeepCut);
+                    if (ef.moraleBonus > 0) out.moraleBonus = Math.min(6, out.moraleBonus + ef.moraleBonus);
+                });
             }
         }
         if (bosses && typeof bosses === 'object' && Array.isArray(bosses.defeated)) {
@@ -162,6 +186,10 @@
             var k = RELIC_KEYS[i], v = Number(rb[k]), cap = typeof caps[k] === 'number' ? caps[k] : 0;
             clean[k] = Number.isFinite(v) ? Math.round(Math.max(0, Math.min(cap, v)) * 10000) / 10000 : 0;
         }
+        clean.siegeBonus = Number.isFinite(Number(rb.siegeBonus)) ? Math.max(0, Math.min(0.15, Number(rb.siegeBonus))) : 0;
+        clean.upkeepCut = Number.isFinite(Number(rb.upkeepCut)) ? Math.max(0, Math.min(0.15, Number(rb.upkeepCut))) : 0;
+        clean.moraleBonus = Number.isFinite(Number(rb.moraleBonus)) ? Math.max(0, Math.min(6, Math.round(Number(rb.moraleBonus)))) : 0;
+        clean.sets = Array.isArray(rb.sets) ? rb.sets.filter(function(id) { return !!(D.RELIC_SETS && D.RELIC_SETS[id]); }) : [];
         clean.eqCount = Math.max(0, Math.floor(Number(rb.eqCount) || 0));
         clean.bossCount = Math.max(0, Math.floor(Number(rb.bossCount) || 0));
         clean.activeCount = clean.eqCount + clean.bossCount;
@@ -170,8 +198,19 @@
     }
     function getRelics() { return Object.assign({}, _rb); }
 
-    // ---------- Ф7/Ф12: Сезонные Пакты и черты 4 оплотов Карт 2–4 ----------
+    // ---------- Ф7/Ф12/3.12: Сезонные Пакты, черты 4 оплотов и Биомы Карт 2–4 ----------
     function activePact(s) { return (s && (s.mp || 1) >= 2 && typeof s.pact === 'string' && D.PACTS && D.PACTS[s.pact]) ? s.pact : null; }
+    function activeBiome(s) { return (s && (s.mp || 1) >= 2 && typeof s.bio === 'string' && D.BIOMES && D.BIOMES[s.bio]) ? s.bio : null; }
+    function biomeMeta(s) { var id = activeBiome(s); return id ? D.BIOMES[id] : null; }
+    function payReforge(s) { // 3.12: Кузница Реликвий — перековка 3→1 за 30 💰 + 3 ⚒ (строго 0 ОД)
+        if (!s || s.done) return { ok: false, reason: 'done' };
+        var g = C.REFORGE_GOLD || 30, st = C.REFORGE_STEEL || 3;
+        if (s.res.g < g) return { ok: false, reason: 'gold', gold: g, steel: st };
+        if (s.res.st < st) return { ok: false, reason: 'steel', gold: g, steel: st };
+        s.res.g -= g; s.res.st -= st;
+        pushLog(s, '⚒ Кузница реликвий: перековка 3→1 (−' + g + ' 💰, −' + st + ' ⚒)');
+        return { ok: true, gold: g, steel: st };
+    }
     function bastionTraitActive(s, f) { return !!(s && (s.mp || 1) >= 2 && f >= 0 && f < 4 && s.fac && s.fac[f] && !s.fac[f].dead && s.own.charAt(FAC[f].bastion) === facCode(f)); }
     function pactPowerMult(s) { return activePact(s) === 'frost' ? C.PACT_FROST_MULT : 1; }
     function nodeCost(s, id, h) {
@@ -664,6 +703,7 @@
                 gold += nemBefore.gold;
                 delete s.nem[String(id)];
                 if (!Object.keys(s.nem).length) delete s.nem;
+                s.nemk = Math.min(999, (s.nemk || 0) + 1);
                 effects.push('☠ Немезида повержена: награда +' + nemBefore.gold + ' 💰');
             }
             if (meta.manual && out.ratio < 0.90) {
@@ -1004,7 +1044,10 @@
         tickWounds(s); // 3.10: суточный счётчик ранений героев
         tickBloodContract(s, shadows, protectedDay); // 3.10: суточная проверка Кровавого контракта
         var mineYield = C.MINE_DAY + (activePact(s) === 'tithe' ? C.PACT_TITHE_MINE : 0);
-        for (var m = 0; m < 4; m++) if (s.own.charAt(D.MINES[m]) === '1') s.res[D.RES_KEY[SPHERES[m]]] += mineYield;
+        for (var m = 0; m < 4; m++) if (s.own.charAt(D.MINES[m]) === '1') {
+            var extraSteel = (m === 0 && activeBiome(s) === 'iron_bastion') ? 1 : 0; // 3.12 Осадный рубеж: +1 ⚒/д со стальной шахты
+            s.res[D.RES_KEY[SPHERES[m]]] += mineYield + extraSteel;
+        }
         for (var q = 0; q < 4; q++) s.stk[q] = s.apDay[q] > 0 ? Math.min(99, s.stk[q] + 1) : (protectedDay ? s.stk[q] : 0); // Ф5: в отдых/лазарет серия сферы заморожена
         for (var w = 0; w < 4; w++) {
             if (s.stk[w] === C.WEAKEN_STREAK && !s.fac[w].dead) pushLog(s, 'Серия ' + C.WEAKEN_STREAK + ' дней дел «' + D.SPHERE_NAME[SPHERES[w]] + '»: «' + FAC[w].name + '» ослаблена на ' + Math.round(C.WEAKEN_STREAK_PCT * 100) + '%'); // ровно 7 — событие пересечения; повторится только после обрыва и новой серии
@@ -1082,8 +1125,12 @@
         var nextCyc = s.done ? (s.cyc || 0) + 1 : (s.cyc || 0), nextMp = (s.mp || 1) + 1;
         var opts = { cyc: nextCyc, mp: nextMp };
         if (typeof pactId === 'string' && D.PACTS && D.PACTS[pactId]) opts.pact = pactId;
+        if (nextMp >= 2 && Array.isArray(D.BIOME_KEYS) && D.BIOME_KEYS.length) {
+            opts.bio = D.BIOME_KEYS[(nextMp - 2) % D.BIOME_KEYS.length]; // 3.12: Карта 2 Ледяной рубеж, Карта 3 Расколотые королевства, Карта 4 Осадный рубеж
+        }
         var n = newState(s.day, carryLegacy(s), opts);
         n.bk = s.bk || 0; n.gd = s.gd || 0; // ключи вызова переносятся; дневной потолок золота из дел новой картой не сбрасывается
+        if (s.nemk > 0) n.nemk = s.nemk; // 3.12: счётчик поверженных Немезид переходит в Летопись
         var hof = Array.isArray(s.hof) ? s.hof.slice(-8) : []; // Ф15: Зал Славы пройденных карт (≤ 8 записей)
         if (s.done) {
             var rec = { mp: s.mp || 1, wk: (s.wk || 0) + 1, cyc: s.cyc || 0, d: s.day };
@@ -1096,7 +1143,8 @@
         }
         if (hof.length) n.hof = hof;
         var pTxt = n.pact ? ' · пакт «' + D.PACTS[n.pact].name + '»' : '';
-        pushLog(n, 'Карта ' + n.mp + (n.cyc > (s.cyc || 0) ? ': пороки сильнее на ' + Math.round(C.CYC_K * 100 * n.cyc) + '%' : ': новый сезон') + pTxt);
+        var bMeta = biomeMeta(n), bTxt = bMeta ? (' · ' + bMeta.icon + ' ' + bMeta.name) : '';
+        pushLog(n, 'Карта ' + n.mp + (n.cyc > (s.cyc || 0) ? ': пороки сильнее на ' + Math.round(C.CYC_K * 100 * n.cyc) + '%' : ': новый сезон') + bTxt + pTxt);
         return n;
     }
     function seasonOver(s) { return s.done || s.wk >= C.SEASON_WEEKS; }
@@ -1855,11 +1903,12 @@
         s.ap[h] -= C.SIEGE_AP_COST;
         clearHeroSieges(s, h);
         if (!s.bs) s.bs = {};
-        var sgObj = { h: h, d: 0, ram: 0 };
+        var instantRam = activeBiome(s) === 'iron_bastion' ? 1 : 0; // 3.12 Осадный рубеж: машины готовы сразу
+        var sgObj = { h: h, d: 0, ram: instantRam };
         if (eq !== 'ram') sgObj.eq = eq;
         s.bs[String(id)] = sgObj;
         var eqMeta = (D.SIEGE_ENGINES && D.SIEGE_ENGINES[eq]) || { name: 'Таран' };
-        pushLog(s, '⛺ ' + D.HERO_NAME[SPHERES[h]] + ' осадил «' + NODES[id].name + '» (' + eqMeta.name + ' готов завтра)');
+        pushLog(s, '⛺ ' + D.HERO_NAME[SPHERES[h]] + ' осадил «' + NODES[id].name + '» (' + eqMeta.name + (instantRam ? ' готов сразу!' : ' готов завтра') + ')');
         return { ok: true, node: id, engine: eq, siege: s.bs[String(id)] };
     }
     function cancelSiege(s, id) {
@@ -1888,9 +1937,9 @@
             if (now < was) s.gar[nb] = now;
             pushLog(s, '🔥 Налёт ' + D.HERO_NAME[SPHERES[h]] + ': +' + C.STANCE_RAID_GOLD + ' 💰' + (now < was ? ', гарнизон «' + NODES[nb].name + '» −' + (was - now) : ''));
         }
-        // Осады игрока (s.bs): −8% гарнизона/день (Зимой −12%/д) до 50% исходного + готовность осадного проекта на 1-й день
+        // Осады игрока (s.bs): −8% гарнизона/день (Зимой −12%/д; Ледяной рубеж +3%; Сет Осадника +15%) до 50% исходного + готовность осадного проекта на 1-й день
         if (s.bs && typeof s.bs === 'object') {
-            var sWeak = currentSeason(s).id === 'winter' ? 0.12 : C.SIEGE_DAILY_WEAK;
+            var sWeak = (currentSeason(s).id === 'winter' ? 0.12 : C.SIEGE_DAILY_WEAK) + (activeBiome(s) === 'frost_march' ? 0.03 : 0) + (_rb.siegeBonus || 0);
             Object.keys(s.bs).forEach(function(k) {
                 var id = parseInt(k, 10), sg = s.bs[k];
                 if (!sg || !(sg.h >= 0 && sg.h < 4) || !isHostile(s, id) || ADJ[s.heroes[sg.h].node].indexOf(id) < 0) {
@@ -1902,7 +1951,7 @@
                 var orig = NODES[id].type === 'town' ? C.FAC_TOWN_GAR : NODES[id].gar;
                 var engExtra = (sg.h === 1 && heroSpec(s, 1) === 'b' && s.heroes[1].sk > 0) ? (0.04 * s.heroes[1].sk) : 0; // 3.10 Осадный инженер
                 var floor = Math.round(orig * C.WEAKEN_GAR_FLOOR), was2 = s.gar[id];
-                var now2 = Math.max(floor, Math.round(was2 * (1 - sWeak - engExtra)));
+                var now2 = Math.max(floor, Math.round(was2 * (1 - Math.min(0.45, sWeak + engExtra))));
                 if (now2 < was2) s.gar[id] = now2;
                 var eqMeta = (D.SIEGE_ENGINES && D.SIEGE_ENGINES[sg.eq || 'ram']) || { name: 'Таран' };
                 pushLog(s, '⛺ Осада «' + NODES[id].name + '» (день ' + sg.d + '): ' + (sg.ram ? (eqMeta.name + ' готов') : 'измор') + (now2 < was2 ? ', гарнизон −' + (was2 - now2) : ''));
@@ -2107,11 +2156,13 @@
     }
 
     // ---------- 3.7 Grand Campaign Total War (Т8–Т14): Сезоны, Черты, Разведка, Торговые пути, Наёмники, Подкрепления, Перехват ----------
-    // Т12: 4 сезона года (по 3 недели в 12-недельном цикле)
+    // Т12 + 3.12: 4 сезона года (по 3 недели; в биоме «Ледяной рубеж» зима длится 6 нед.: wk 3..8)
     function currentSeason(s) {
         var list = D.SEASONS || [{ id: 'spring', icon: '🌱', name: 'Весна', desc: '' }];
         var wk = (s && typeof s.wk === 'number' && s.wk >= 0) ? Math.floor(s.wk) : 0;
-        return list[Math.floor((wk % 12) / 3)] || list[0];
+        var wMod = wk % 12;
+        if (activeBiome(s) === 'frost_march' && wMod >= 3 && wMod <= 8) return list[2] || list[0];
+        return list[Math.floor(wMod / 3)] || list[0];
     }
 
     // Т10: Командирские черты полководцев (до 3 на героя, 0 ОД)
@@ -2210,13 +2261,16 @@
         pushLog(s, '💰 Открыт «' + rt.name + '» (+' + C.TRADE_GOLD_DAY + ' 💰/д)');
         return { ok: true, id: routeId, cost: C.TRADE_OPEN_COST };
     }
+    function tradePerRoute(s) {
+        return C.TRADE_GOLD_DAY + (activeBiome(s) === 'shattered' ? 2 : 0) + (heroSpec(s, 3) === 'a' ? (s.heroes[3].sk || 0) : 0);
+    }
     function tickTradeRoutes(s) {
         if (!s || !Array.isArray(s.trd) || !s.trd.length) return 0;
-        var kept = [], gold = 0;
+        var kept = [], gold = 0, perRoute = tradePerRoute(s);
         s.trd.forEach(function(rid) {
             var rt = tradeRouteById(rid);
             if (!rt) return;
-            if (tradeConnected(s, rid)) { kept.push(rid); gold += C.TRADE_GOLD_DAY; }
+            if (tradeConnected(s, rid)) { kept.push(rid); gold += perRoute; }
             else pushLog(s, '⚠ «' + rt.name + '» перерезан врагом — доход остановлен');
         });
         if (kept.length) s.trd = kept; else delete s.trd;
@@ -2224,7 +2278,7 @@
     }
     function tradeIncome(s) {
         if (!s || !Array.isArray(s.trd)) return 0;
-        var sum = 0, perRoute = C.TRADE_GOLD_DAY + (heroSpec(s, 3) === 'a' ? (s.heroes[3].sk || 0) : 0); // 3.10 Магнат: +1 💰/д за ур.
+        var sum = 0, perRoute = tradePerRoute(s);
         s.trd.forEach(function(rid) { if (tradeConnected(s, rid)) sum += perRoute; });
         return sum;
     }
@@ -2259,7 +2313,8 @@
         if (!m) return { ok: false, reason: 'away' };
         var ofr = m.offer;
         var magDisc = (heroSpec(s, 3) === 'a' && s.heroes[3].sk > 0) ? Math.max(0.65, 1 - 0.08 * s.heroes[3].sk) : 1; // 3.10 Магнат: −8%/ур. наёмникам
-        var cost = Math.ceil(ofr.gold * magDisc);
+        var bioDisc = activeBiome(s) === 'shattered' ? 0.80 : 1; // 3.12 Расколотые королевства: наёмники −20%
+        var cost = Math.ceil(ofr.gold * magDisc * bioDisc);
         if (s.res.g < cost) return { ok: false, reason: 'gold', cost: cost };
         s.res.g -= cost;
         var prevN = s.heroes[h].army[ofr.tier] || 0;
@@ -2270,38 +2325,45 @@
         return { ok: true, tier: ofr.tier, count: ofr.count, cost: cost, name: ofr.name };
     }
 
-    // Т8: Подкрепления союзного героя с соседнего узла в Фазе 2 боя
-    function alliedReinforcement(s, h, targetNode) {
-        if (!s || !(h >= 0 && h < 4) || !(targetNode >= 0 && targetNode < N)) return null;
-        var best = -1, bestP = 0;
+    // Т8 + 3.12: Подкрепления союзных героев с соседних узлов (обычно 1 в Ф2; при Гранд-штурме Цитадели node=32 — до 2: в Ф2 и Ф3!)
+    function alliedReinforcements(s, h, targetNode) {
+        if (!s || !(h >= 0 && h < 4) || !(targetNode >= 0 && targetNode < N)) return [];
+        var maxCount = targetNode === LAIR ? 2 : 1, cands = [];
         for (var o = 0; o < 4; o++) {
             if (o === h) continue;
             var on = s.heroes[o].node;
             if (on !== targetNode && ADJ[on].indexOf(targetNode) < 0) continue;
             var p = armyPower(s, o);
-            if (p > bestP) { bestP = p; best = o; }
+            if (p > 0) cands.push({ hero: o, power: p });
         }
-        if (best < 0 || bestP <= 0) return null;
-        var army = s.heroes[best].army || {}, topK = 't1', topPw = -1;
-        D.UNIT_KEYS.forEach(function(k) {
-            var cnt = army[k] || 0;
-            if (cnt > 0) {
-                var pw = cnt * D.UNITS[k].power * (1 + unitVet(s, best, k).atk);
-                if (pw > topPw) { topPw = pw; topK = k; }
-            }
+        cands.sort(function(a, b) { return b.power - a.power || a.hero - b.hero; });
+        return cands.slice(0, maxCount).map(function(c) {
+            var best = c.hero, bestP = c.power;
+            var army = s.heroes[best].army || {}, topK = 't1', topPw = -1;
+            D.UNIT_KEYS.forEach(function(k) {
+                var cnt = army[k] || 0;
+                if (cnt > 0) {
+                    var pw = cnt * D.UNITS[k].power * (1 + unitVet(s, best, k).atk);
+                    if (pw > topPw) { topPw = pw; topK = k; }
+                }
+            });
+            var u = D.UNITS[topK], vt = unitVet(s, best, topK);
+            return {
+                hero: best,
+                name: D.HERO_NAME[SPHERES[best]],
+                sphere: SPHERES[best],
+                tier: topK,
+                role: u.role || 'inf',
+                unitName: u.name,
+                icon: u.icon,
+                power: Math.max(8, Math.round(bestP * 0.35)),
+                vet: vt
+            };
         });
-        var u = D.UNITS[topK], vt = unitVet(s, best, topK);
-        return {
-            hero: best,
-            name: D.HERO_NAME[SPHERES[best]],
-            sphere: SPHERES[best],
-            tier: topK,
-            role: u.role || 'inf',
-            unitName: u.name,
-            icon: u.icon,
-            power: Math.max(8, Math.round(bestP * 0.35)),
-            vet: vt
-        };
+    }
+    function alliedReinforcement(s, h, targetNode) {
+        var list = alliedReinforcements(s, h, targetNode);
+        return list.length ? list[0] : null;
     }
 
     // Т14: Боевой настрой дня (сделано хотя бы 1 дело сферы героя сегодня → +5 духа и +5% урона в Фазе 1, 0 ОД)
@@ -2427,7 +2489,7 @@
         if (!s || !C.UNIT_UPKEEP) return 0;
         var sum = 0;
         for (var h = 0; h < 4; h++) sum += heroUpkeep(s, h) + garrisonUpkeep(s, h);
-        var disc = Math.max(0.70, 1 - 0.10 * hall(s, 'ties')); // Ярмарка снижает жалование до −30%
+        var disc = Math.max(0.70, 1 - 0.10 * hall(s, 'ties')) * (1 - (_rb.upkeepCut || 0)); // Ярмарка −30% + 3.12 Сет Стража −15%
         return Math.floor(sum * disc);
     }
     function tickUpkeep(s) {
@@ -2874,7 +2936,7 @@
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
-        activePact: activePact, bastionTraitActive: bastionTraitActive, choosePact: choosePact, nodeCost: nodeCost, planFxDef: planFxDef,
+        activePact: activePact, activeBiome: activeBiome, biomeMeta: biomeMeta, payReforge: payReforge, bastionTraitActive: bastionTraitActive, choosePact: choosePact, nodeCost: nodeCost, planFxDef: planFxDef,
         obeliskAt: obeliskAt, obeliskLeft: obeliskLeft, obeliskActivate: obeliskActivate, obeliskClaim: obeliskClaim, pushLog: pushLog, markSeen: markSeen,
         hall: hall, townHall: townHall, townIncome: townIncome, townOwned: townOwned, townsOwned: townsOwned, townBuiltToday: townBuiltToday, townFullyBuilt: townFullyBuilt, recommendBuild: recommendBuild,
         calcRelicBonuses: calcRelicBonuses, setRelics: setRelics, getRelics: getRelics, assaultOutcome: assaultOutcome,
@@ -2893,7 +2955,7 @@
         isScouted: isScouted, scoutNode: scoutNode,
         tradeConnected: tradeConnected, tradeRouteOpen: tradeRouteOpen, openTradeRoute: openTradeRoute, tradeIncome: tradeIncome,
         mercAt: mercAt, spawnMercs: spawnMercs, hireMerc: hireMerc,
-        alliedReinforcement: alliedReinforcement, heroMotivated: heroMotivated,
+        alliedReinforcement: alliedReinforcement, alliedReinforcements: alliedReinforcements, heroMotivated: heroMotivated,
         canDefendPlan: canDefendPlan, defendTargetOf: defendTargetOf, defendHeroFor: defendHeroFor, isWallDefenseTarget: isWallDefenseTarget, engageDefense: engageDefense,
         heroUpkeep: heroUpkeep, garrisonUpkeep: garrisonUpkeep, armyUpkeep: armyUpkeep,
         isNodeSupplied: isNodeSupplied, heroSupply: heroSupply, setHeroSupply: setHeroSupply, resupplyHero: resupplyHero,

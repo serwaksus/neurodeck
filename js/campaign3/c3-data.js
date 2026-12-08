@@ -295,7 +295,10 @@
         BLOOD_CONTRACT_DROP: 0.25, // −25% гарнизона Оплота при выполнении контракта
         BLOOD_CONTRACT_GOLD: 45,   // +45 💰 награда контракта
         BLOOD_CONTRACT_PEN_SHADOW: 2, // +2 тени при срыве контракта
-        BLOOD_CONTRACT_PEN_GOLD: 30   // −30 💰 при срыве контракта
+        BLOOD_CONTRACT_PEN_GOLD: 30,  // −30 💰 при срыве контракта
+        // 3.12: Кузница Реликвий (3→1, 0 ОД), Сеты экипировки и Биомы Карт 2–4
+        REFORGE_GOLD: 30,          // цена перековки 3→1 реликвий в золоте (0 ОД)
+        REFORGE_STEEL: 3           // цена перековки 3→1 реликвий в стали ⚒ (0 ОД)
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -488,11 +491,25 @@
         shadow_tide:  { id: 'shadow_tide',  icon: '🌑', name: 'Восстание теней', desc: 'Все живые пороки +15% силы, но за перехват/оборону +20 💰 сверху' },
         famine_year:  { id: 'famine_year',  icon: '🌾', name: 'Голодный год',   desc: 'Найм дороже на +20%, но оборона всех твоих узлов +20' }
     };
+    // 3.12: 3 комплекта (сета) экипировки (в потолках RELIC_CAPS, строго 0 ОД) и 3 уникальных Биома Карт 2–4+
+    var RELIC_SET_KEYS = ['sieger', 'warden', 'lord'];
+    var RELIC_SETS = {
+        sieger: { id: 'sieger', icon: '💥', name: 'Сет Осадника',   slots: ['weapon', 'shield'],          desc: '+15%/д к истощению осад и +4% к силе в штурме',      effect: { atk: 0.04, siegeBonus: 0.15 } },
+        warden: { id: 'warden', icon: '🏰', name: 'Сет Стража',     slots: ['chest', 'head'],             desc: '−15% жалования армии и +4% обороны узлов',            effect: { def: 0.04, upkeepCut: 0.15 } },
+        lord:   { id: 'lord',   icon: '👑', name: 'Сет Полководца', slots: ['amulet', 'cape', 'boots'],   desc: '+6 боевого духа полкам и +2% бонуса тактик',          effect: { tactic: 0.02, moraleBonus: 6 } }
+    };
+    var BIOME_KEYS = ['frost_march', 'shattered', 'iron_bastion'];
+    var BIOMES = {
+        frost_march:  { id: 'frost_march',  icon: '❄',  name: 'Ледяной рубеж',         desc: 'Зима длится 6 нед. (нед. 4–9); осады −15%/д; «Лагерь» даёт +20 духа' },
+        shattered:    { id: 'shattered',    icon: '⚔',  name: 'Расколотые королевства', desc: '2 стартовых Немезиды; торговые пути +6 💰/д; наёмники −20%' },
+        iron_bastion: { id: 'iron_bastion', icon: '🏰', name: 'Осадный рубеж',         desc: 'Гарнизоны врага +15%; осадные машины готовы сразу; шахта Стали +1 ⚒/д' }
+    };
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
         UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, UNIT_CLASSES: UNIT_CLASSES, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
         RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
+        RELIC_SET_KEYS: RELIC_SET_KEYS, RELIC_SETS: RELIC_SETS, BIOME_KEYS: BIOME_KEYS, BIOMES: BIOMES,
         PACT_KEYS: PACT_KEYS, PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS, HERO_STANCE_KEYS: HERO_STANCE_KEYS, HERO_STANCES: HERO_STANCES, EDICT_KEYS: EDICT_KEYS, EDICTS: EDICTS,
         ARMY_UPGRADE_KEYS: ARMY_UPGRADE_KEYS, ARMY_UPGRADES: ARMY_UPGRADES, UNIT_VET_RANKS: UNIT_VET_RANKS,
         HERO_ABILITIES: HERO_ABILITIES, HERO_TRAITS: HERO_TRAITS, HERO_TRAIT_KEYS: HERO_TRAIT_KEYS,

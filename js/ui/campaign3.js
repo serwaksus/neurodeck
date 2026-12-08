@@ -694,8 +694,9 @@
                 var sEq = (D.SIEGE_ENGINES && D.SIEGE_ENGINES[sg.eq || 'ram']) || { icon: '💥', name: 'Таран', desc: 'стены пробиты' };
                 html += '<div class="c3-siegebar">⛺ <b>Осада идёт (день ' + sg.d + '):</b> ' + (sg.ram ? ('<span class="c3-ok">' + sEq.icon + ' ' + e(sEq.name) + ' готов — ' + e(sEq.desc) + '!</span>') : (e(sEq.name) + ' будет готов завтра · гарнизон тает')) + ' <button type="button" class="c3-mini" data-c3="siege-off" data-n="' + selN + '">Снять</button></div>';
             }
-            var reinf = M.alliedReinforcement ? M.alliedReinforcement(s, h, selN) : null;
-            if (reinf) html += '<div class="c3-dline c3-ok">📯 Союзник рядом: <b>' + e(reinf.name) + '</b> приведёт подкрепление (+' + reinf.power + ' силы) в Фазе 2 боя!</div>';
+            var reinfList = M.alliedReinforcements ? M.alliedReinforcements(s, h, selN) : (M.alliedReinforcement && M.alliedReinforcement(s, h, selN) ? [M.alliedReinforcement(s, h, selN)] : []);
+            if (reinfList.length === 1) html += '<div class="c3-dline c3-ok">📯 Союзник рядом: <b>' + e(reinfList[0].name) + '</b> приведёт подкрепление (+' + reinfList[0].power + ' силы) в Фазе 2 боя!</div>';
+            else if (reinfList.length >= 2) html += '<div class="c3-dline c3-ok">📯 Гранд-штурм: <b>' + e(reinfList[0].name) + '</b> (+' + reinfList[0].power + ') в Ф2 и <b>' + e(reinfList[1].name) + '</b> (+' + reinfList[1].power + ') в Ф3!</div>';
             html += '<div class="c3-dline">Оборона <b>' + f.def + '</b> · сила ' + e(D.HERO_NAME[SPH[h]]) + ' <b>' + f.atk + '</b> · ' + (f.win ? '<span class="c3-ok">перевес ' + ratioTxt(f.ratio) + '</span>' : '<span class="c3-bad">слабее (' + ratioTxt(f.ratio) + ')</span>') + '</div>';
             html += scoutBoxHtml(s, selN);
             if (M.isScouted && !M.isScouted(s, selN) && !s.done) {
@@ -706,7 +707,7 @@
             }
             if (selN === D.LAIR) {
                 var lordPic = artImg('c3-vice-lord', 'c3-lordimg');
-                html += (lordPic ? '<div class="c3-lairbox">' + lordPic + '<div class="c3-dline">' : '<div class="c3-dline">') + 'Сила цитадели растёт от срывов всех сфер: ×' + M.lairMult(s).toFixed(2) + '. Соберите армии героев в одном узле — штурм ведёт один герой. Победа — когда падут все 5 логов: 4 оплота фракций и цитадель.' + (lordPic ? '</div></div>' : '</div>');
+                html += (lordPic ? '<div class="c3-lairbox">' + lordPic + '<div class="c3-dline">' : '<div class="c3-dline">') + '👑 <b>Гранд-штурм Цитадели:</b> Владыка меняет ауру в 3 фазах (🛡 Стена → 🔥 Ярость → 💀 Отчаяние), а до 2 союзных героев с соседних узлов приведут подкрепления в Ф2 и Ф3! Сила от срывов: ×' + M.lairMult(s).toFixed(2) + '.' + (lordPic ? '</div></div>' : '</div>');
             } else if (n.type === 'bastion' && fo2 >= 0 && M.bastionTraitActive && M.bastionTraitActive(s, fo2) && D.BASTION_TRAITS) {
                 var bt = D.BASTION_TRAITS[D.FACTIONS[fo2].id];
                 if (bt) html += '<div class="c3-dline c3-bad">⚡ Черта оплота (Карта ' + s.mp + '): <b>«' + e(bt.name) + '»</b> — ' + e(bt.desc) + '.</div>';
@@ -1222,6 +1223,12 @@
         if (rb.shadow > 0) rows.push(row('🌑 Ослабление теней', '−' + pct(rb.shadow) + ' <span class="c3-bmuted">(кап ' + pct(caps.shadow) + ')</span>'));
         if (rb.loot > 0) rows.push(row('🪙 Добыча с узлов', '+' + pct(rb.loot) + ' <span class="c3-bmuted">(кап ' + pct(caps.loot) + ')</span>'));
         if (rb.tactic > 0) rows.push(row('🎯 Бонус тактик', '+' + pct(rb.tactic) + ' <span class="c3-bmuted">(кап ' + pct(caps.tactic) + ')</span>'));
+        if (Array.isArray(rb.sets) && rb.sets.length && D.RELIC_SETS) {
+            rb.sets.forEach(function(sid) {
+                var sm = D.RELIC_SETS[sid];
+                if (sm) rows.push(row(sm.icon + ' ' + e(sm.name), e(sm.desc)));
+            });
+        }
         var body = '<ul class="c3-flist">' + rows.join('') + '</ul>' +
             '<div class="c3-relic-foot"><span>Экипировано: ' + rb.eqCount + '/9 · трофеев боссов: ' + rb.bossCount + '/11 · 0 ОД</span>' +
             '<button type="button" class="c3-mini" data-action="switch-view" data-view="inv">→ К реликвиям</button></div>';
@@ -1407,6 +1414,11 @@
             step(d3, 'Прими Приказ дня ниже', '') +
             '</div></div>';
     }
+    function biomeHtml(s) { // 3.12: Уникальный Биом Карт 2–4+ (0px на Карте 1)
+        var bm = M.biomeMeta ? M.biomeMeta(s) : null;
+        if (!bm) return '';
+        return '<div class="c3-biomebar" role="status">' + bm.icon + ' <b>Биом: «' + e(bm.name) + '»</b> — ' + e(bm.desc) + '</div>';
+    }
     function pactHtml(s) { // Ф7: Сезонные Пакты Карты 2+ (0px на Карте 1; добровольный выбор на неделе 1)
         if (!s || (s.mp || 1) < 2 || !D.PACTS) return '';
         var cur = M.activePact(s);
@@ -1439,9 +1451,12 @@
         var heroPic = artImg(HERO_IMG[SPH[selH]], 'c3-hpic');
         var curSe = (M.currentSeason && M.currentSeason(s)) ? M.currentSeason(s).id : 'summer';
         var curCrs = (M.activeCrisis && M.activeCrisis(s)) ? M.activeCrisis(s) : '';
+        var curBio = (M.activeBiome && M.activeBiome(s)) ? M.activeBiome(s) : '';
+        var bioMeta = (M.biomeMeta && M.biomeMeta(s)) ? M.biomeMeta(s) : null;
         var html = '<section class="c3" aria-label="Королевство">' +
             introHtml(s) +
-            '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
+            '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
+            biomeHtml(s) +
             pactHtml(s) +
             comebackHtml(s) +
             debtHtml(s) +
@@ -1453,7 +1468,7 @@
             '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
             (s.done ? '<div class="c3-done">' + artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.</div>' : '') +
             (M.seasonOver(s) ? '<div class="c3-done">' + (s.done ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : 'Сезон (' + D.C.SEASON_WEEKS + ' недель) закончился.') + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
-            '<div class="c3-mapwrap"><div class="c3-map" data-season="' + e(curSe) + '"' + (curCrs ? ' data-crisis="' + e(curCrs) + '"' : '') + '>' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
+            '<div class="c3-mapwrap"><div class="c3-map" data-season="' + e(curSe) + '"' + (curCrs ? ' data-crisis="' + e(curCrs) + '"' : '') + (curBio ? ' data-biome="' + e(curBio) + '"' : '') + '>' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
             detailHtml(s) +
             '<div class="c3-stats">' + resChips(s) + '</div>' +
             '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + heroRpgChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +

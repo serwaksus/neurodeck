@@ -410,3 +410,83 @@ test('Королевство 3.11: живая карта (Немезида/ра�
     expect(ov).toBeLessThanOrEqual(0);
     await page.locator('#c3TwBattle [data-tw="close"]').click();
 });
+
+test('Королевство 3.12: перековка реликвий 3→1, сеты экипировки, Военная Летопись в Дневнике, Биом Карты 2 и Гранд-штурм Цитадели на 390×844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+    const s = seedSave();
+    s.forged = [
+        { id: 101, name: 'Утренний бег', rank: 'AAA', stat: 'str', mastery: 0, masteryThreshold: 7, streak: 5, totalCompletions: 24, daysActive: 14 },
+        { id: 102, name: 'Чтение 30 мин', rank: 'AAA', stat: 'int', mastery: 0, masteryThreshold: 7, streak: 4, totalCompletions: 18, daysActive: 12 }
+    ];
+    s.inventory = {
+        backpack: [
+            { uid: 'bp_1', id: 'capeShadows', name: 'Плащ Теней', icon: '🧣', rank: 'A', slot: 'cape', type: 'Плащ', category: 'armor', reqLevel: 6, lore: 'Тест', bonuses: [{ stat: 'wil', value: 5, label: '🧘 Воля' }] },
+            { uid: 'bp_2', id: 'chestVirtue', name: 'Кираса Доблести', icon: '🧥', rank: 'A', slot: 'chest', type: 'Нагрудник', category: 'armor', reqLevel: 6, lore: 'Тест', bonuses: [{ stat: 'end', value: 8, label: '🛡 Стойкость' }] },
+            { uid: 'bp_3', id: 'ringInsight', name: 'Кольцо Прозрения', icon: '💎', rank: 'A', slot: 'ring2', type: 'Кольцо', category: 'accessory', reqLevel: 6, lore: 'Тест', bonuses: [{ stat: 'int', value: 5, label: '🧠 Интеллект' }] }
+        ],
+        equipped: {
+            head: null, amulet: null, chest: null, cape: null, ring1: null, ring2: null, boots: null,
+            weapon: { uid: 'eq_w', id: 'swordDiscipline', name: 'Меч Дисциплины', icon: '⚔', rank: 'A', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 6, lore: 'Тест', bonuses: [{ stat: 'str', value: 5, label: '⚔ Сила' }] },
+            shield: { uid: 'eq_s', id: 'shieldWill', name: 'Щит Воли', icon: '🛡', rank: 'A', slot: 'shield', type: 'Щит', category: 'armor', reqLevel: 6, lore: 'Тест', bonuses: [{ stat: 'end', value: 6, label: '🛡 Стойкость' }] }
+        },
+        maxSlots: 30
+    };
+    await page.addInitScript(initStorage, JSON.stringify(s));
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && window.NDC3.getState() && window.NDC3BattleUI && window.NeuroDeckC3Battle, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+
+    // Настраиваем Карту 2 с биомом frost_march, ресурсами для перековки, Немезидой в летописи и 3 героями у Цитадели
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.seen = '1'.repeat(st.seen.length);
+        st.nw = 0; st.mp = 2; st.bio = 'frost_march'; st.wk = 4; st.nemk = 3;
+        st.res.g = 120; st.res.st = 10;
+        st.sp = ['a', null, 'b', null];
+        st.sc2 = ['bane', null, null, null];
+        st.heroes[0].node = 7;  st.heroes[0].army = { t1: 18, t5: 4 }; st.ap[0] = 3;
+        st.heroes[1].node = 15; st.heroes[1].army = { t1: 14, t5: 3 };
+        st.heroes[2].node = 23; st.heroes[2].army = { t1: 14, t4: 3 };
+        NDC3.syncRelics(false);
+        renderCampaign3();
+    });
+
+    // 1. Кузница Реликвий (3×A → S за 30💰 3⚒) и Сет Осадника во вкладке Реликвии
+    await page.locator('.bnav-btn[data-view="inv"]').click();
+    await expect(page.locator('.c3-setpill')).toContainText('Сет Осадника');
+    await expect(page.locator('[data-action="reforge-relics"][data-rank="A"]')).toBeVisible();
+    await page.locator('[data-action="reforge-relics"][data-rank="A"]').click();
+    expect(await page.evaluate(() => INVENTORY.backpack.length)).toBe(1);
+    expect(await page.evaluate(() => INVENTORY.backpack[0].rank)).toBe('S');
+    expect(await page.evaluate(() => NDC3.getState().res.st)).toBe(7);
+
+    // 2. Военная Летопись в «Дневнике»
+    await page.locator('.bnav-btn[data-view="stats"]').click();
+    await expect(page.locator('.c3-chron-panel')).toBeVisible();
+    await expect(page.locator('.c3-chron-panel')).toContainText('Ледяной рубеж');
+    await expect(page.locator('.c3-chron-panel')).toContainText('Утренний бег');
+
+    // 3. Биом Карты 2 и Гранд-штурм Цитадели (2 подкрепления + 3 фазы Владыки) без переполнения
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    await expect(page.locator('.c3-biomebar')).toContainText('Ледяной рубеж');
+    await expect(page.locator('.c3-map[data-biome="frost_march"]')).toBeVisible();
+    await page.locator('.c3-node[data-n="32"]').click();
+    await expect(page.locator('.c3-detail')).toContainText('Гранд-штурм');
+    await page.locator('[data-c3="tw-open"][data-n="32"]').click();
+    await expect(page.locator('#c3TwBattle .c3tw-reinf')).toHaveCount(2);
+    await expect(page.locator('#c3TwBattle')).toContainText('Стена Бездны');
+    const ov = await page.evaluate(() => {
+        const c = document.querySelector('#c3TwBattle .c3tw-card');
+        return Math.max(c.scrollWidth - c.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    });
+    expect(ov).toBeLessThanOrEqual(0);
+    await page.locator('#c3TwBattle [data-tw="start"]').click();
+    for (let step = 0; step < 4; step++) {
+        if (await page.locator('#c3TwBattle [data-tw="close"]').count()) break;
+        await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    }
+    await expect(page.locator('#c3TwBattle .c3tw-break')).toBeVisible();
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
+});
