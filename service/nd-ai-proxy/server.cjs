@@ -1,0 +1,623 @@
+#!/usr/bin/env node
+'use strict';
+// NeuroDeck AI Oracle Proxy (Королевство 3.14 «Разум Твердыни»).
+// Изолированный zero-dependency прокси к NVIDIA NIM API (nemotron-3.5-lightning-30b-a3b / bolt-e4b).
+// Ключи NVIDIA и TELEGRAM_BOT_TOKEN живут ТОЛЬКО в /etc/neurodeck-ai/env (chmod 600) — никогда не попадают в браузер или репо.
+// Авторизация: либо HMAC-SHA256 подпись Telegram.WebApp.initData (+ whitelist user_id), либо личный PIN (timing-safe).
+
+const http = require('http');
+const https = require('https');
+const net = require('net');
+const tls = require('tls');
+const crypto = require('crypto');
+
+const VERSION = 1;
+const MAX_BODY_BYTES = 24 * 1024;
+const DEFAULT_SMART_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+const DEFAULT_FAST_MODEL = 'nvidia/nemotron-3.5-bolt-e4b';
+const NVIDIA_HOST = 'integrate.api.nvidia.com';
+const NVIDIA_PATH = '/v1/chat/completions';
+
+const LEGAL_ORDERS = {
+    1: ['e_volley', 'e_flank', 'e_charge', 'e_phalanx'],
+    2: ['e_rally', 'e_crush', 'e_pinch', 'e_brace'],
+    3: ['e_frenzy', 'e_iron']
+};
+const VALID_TIMES = ['утро', 'день', 'вечер', 'любое'];
+
+function sha256Buf(s) {
+    return crypto.createHash('sha256').update(String(s || ''), 'utf8').digest();
+}
+
+function timingSafeStrEq(a, b) {
+    if (!a || !b) return false;
+    return crypto.timingSafeEqual(sha256Buf(a), sha256Buf(b));
+}
+
+function verifyPin(pin, expectedPin) {
+    if (!expectedPin || String(expectedPin).trim().length < 6) return false;
+    if (!pin || typeof pin !== 'string') return false;
+    return timingSafeStrEq(pin.trim(), String(expectedPin).trim());
+}
+
+// Официальная проверка Telegram WebApp initData (HMAC-SHA256 с ключом HMAC("WebAppData", botToken)).
+function verifyTelegramInitData(initData, botToken, opts) {
+    const o = opts || {};
+    const maxAgeSec = o.maxAgeSec || 86400;
+    const nowSec = o.nowSec || Math.floor(Date.now() / 1000);
+    if (!initData || typeof initData !== 'string' || !botToken) return { ok: false, reason: 'missing' };
+    let params;
+    try { params = new URLSearchParams(initData); } catch (e) { return { ok: false, reason: 'parse' }; }
+    const hash = params.get('hash');
+    if (!hash || !/^[0-9a-f]{64}$/i.test(hash)) return { ok: false, reason: 'bad_hash' };
+    const pairs = [];
+    for (const [k, v] of params.entries()) {
+        if (k === 'hash') continue;
+        pairs.push([k, v]);
+    }
+    pairs.sort((a, b) => (a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0)));
+    const dataCheck = pairs.map(([k, v]) => k + '=' + v).join('\n');
+    const secretKey = crypto.createHmac('sha256', 'WebAppData').update(String(botToken), 'utf8').digest();
+    const expected = crypto.createHmac('sha256', secretKey).update(dataCheck, 'utf8').digest('hex');
+    const match = crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(hash.toLowerCase(), 'hex'));
+    if (!match) return { ok: false, reason: 'sig_mismatch' };
+    const authDate = parseInt(params.get('auth_date') || '0', 10);
+    if (!authDate || Math.abs(nowSec - authDate) > maxAgeSec) return { ok: false, reason: 'expired' };
+    let user = null;
+    try { user = JSON.parse(params.get('user') || 'null'); } catch (e) { user = null; }
+    const userId = user && user.id != null ? String(user.id) : '';
+    if (!userId) return { ok: false, reason: 'no_user' };
+    return { ok: true, userId, username: (user && user.username) || '' };
+}
+
+function isOriginAllowed(origin, extraOrigins) {
+    if (!origin) return false;
+    const o = String(origin).trim();
+    if (o === 'https://serwaksus.github.io') return true;
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) return true;
+    if (Array.isArray(extraOrigins) && extraOrigins.includes(o)) return true;
+    return false;
+}
+
+function clipStr(v, maxLen) {
+    if (typeof v !== 'string') return '';
+    return v.replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function extractJsonObject(raw) {
+    if (typeof raw !== 'string') return null;
+    let s = raw.trim();
+    // Снимаем markdown-ограду ```json ... ```
+    s = s.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+    try {
+        const parsed = JSON.parse(s);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch (e) {}
+    const start = s.indexOf('{');
+    if (start < 0) return null;
+    let depth = 0, inStr = false, esc = false;
+    for (let i = start; i < s.length; i++) {
+        const ch = s[i];
+        if (esc) { esc = false; continue; }
+        if (ch === '\\') { esc = true; continue; }
+        if (ch === '"') { inStr = !inStr; continue; }
+        if (inStr) continue;
+        if (ch === '{') depth++;
+        else if (ch === '}') {
+            depth--;
+            if (depth === 0) {
+                try {
+                    const obj = JSON.parse(s.slice(start, i + 1));
+                    if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
+                } catch (e2) { return null; }
+            }
+        }
+    }
+    return null;
+}
+
+// --- Промпты и строгая валидация 4 игровых ролей ---
+function buildRolePrompt(role, payload) {
+    const p = (payload && typeof payload === 'object') ? payload : {};
+    const snap = JSON.stringify(p).slice(0, 4500);
+
+    if (role === 'advisor') {
+        return {
+            tier: 'smart',
+            maxTokens: 320,
+            temperature: 0.55,
+            messages: [
+                {
+                    role: 'system',
+                    content:
+                        'Ты Верховный Военный Советник мрачной стратегии привычек NeuroDeck (стиль «Тёмная сталь»: кратко, точно, по-военному, на русском, без воды и эмодзи-спама). ' +
+                        'Ты НИКОГДА не выдумываешь несуществующие механики или бесплатные ОД — все ходы только за реальные дела. ' +
+                        'Верни СТРОГО один JSON-объект без пояснений: ' +
+                        '{"verdict":"диагноз дня до 16 слов","habitAction":"1 конкретный анти-срыв шаг на сегодня с точным названием реальной карточки из снимка, до 24 слов","mapMove":"1 конкретный тактический ход на карте/в штабе, до 22 слов","weekOrder":"личный боевой девиз недели до 12 слов","focusCardName":"точное название 1 самой важной карточки для 25-мин фокус-осады или пустая строка"}.'
+                },
+                { role: 'user', content: 'Срез кампании и привычек игрока: ' + snap }
+            ]
+        };
+    }
+
+    if (role === 'commander') {
+        return {
+            tier: 'smart',
+            maxTokens: 260,
+            temperature: 0.65,
+            messages: [
+                {
+                    role: 'system',
+                    content:
+                        'Ты ИИ-Полководец Пороков (или Немезида) в тактической битве Total War игры NeuroDeck. Стиль: мрачный, умный, проницательный русский (без мата). ' +
+                        'Проанализируй построение игрока, его слабые фланги, раны и историю срывов (Зеркало Порока). Выбери по ОДНОМУ легальному приказу на фазы 1, 2 и 3 СТРОГО из разрешённых ID:\n' +
+                        '- Фаза 1: e_volley | e_flank | e_charge | e_phalanx\n' +
+                        '- Фаза 2: e_rally | e_crush | e_pinch | e_brace\n' +
+                        '- Фаза 3: e_frenzy | e_iron\n' +
+                        'Верни СТРОГО JSON: {"taunt":"персональная реплика командира/Немезиды про реальную привычку или слабость игрока, до 18 слов","orders":{"1":"...","2":"...","3":"..."},"reason":"короткий разбор замысла врага для финала боя, до 18 слов"}.'
+                },
+                { role: 'user', content: 'Тактическая сводка боя: ' + snap }
+            ]
+        };
+    }
+
+    if (role === 'forge') {
+        const card = (p.card && typeof p.card === 'object') ? p.card : {};
+        const history = Array.isArray(p.history) ? p.history.slice(-8) : [];
+        const sys =
+            'Ты Мастер Кузни Привычек в NeuroDeck (стиль «Тёмная сталь»: жёсткий, но справедливый наставник, русский язык). ' +
+            'Игрок приносит карточку привычки, которая срывается. ' +
+            'Если игрок ещё не объяснил причину срыва (история пуста) — задай 1 короткий диагностический вопрос (ready:false, proposal:null). ' +
+            'Как только причина понятна (или игрок просит перековать) — предложи реалистичную перековку карточки (меньше трения, чёткий микро-шаг и триггер «Если X → то Y»), ставь ready:true и заполни proposal. ' +
+            'Верни СТРОГО JSON: {"reply":"ответ наставника до 40 слов","ready":true/false,"proposal":null или {"name":"короткое название до 36 символов","duration":число_минут_от_3_до_60,"timeOfDay":"утро"|"день"|"вечер"|"любое","triggerRule":"Если ..., то ... (до 20 слов)","why":"почему это сломает срывы (до 20 слов)"}}.';
+        const msgs = [
+            { role: 'system', content: sys },
+            { role: 'user', content: 'Карточка и история срывов: ' + JSON.stringify({ card, mirror: p.mirror || null }).slice(0, 1500) }
+        ];
+        for (const turn of history) {
+            if (!turn || typeof turn.text !== 'string') continue;
+            const r = turn.role === 'assistant' ? 'assistant' : 'user';
+            msgs.push({ role: r, content: turn.text.slice(0, 450) });
+        }
+        return { tier: 'smart', maxTokens: 320, temperature: 0.6, messages: msgs };
+    }
+
+    if (role === 'spirit') {
+        return {
+            tier: 'fast',
+            maxTokens: 110,
+            temperature: 0.72,
+            messages: [
+                {
+                    role: 'system',
+                    content:
+                        'Ты Дух Подземелья и Летописец NeuroDeck (стиль Dark Souls / «Тёмная сталь»: лаконичный, веский русский, без смайликов). ' +
+                        'Дай ровно ОДНУ атмосферную фразу (8–18 слов) по конкретному событию игрока. ' +
+                        'Верни СТРОГО JSON: {"line":"..."}.'
+                },
+                { role: 'user', content: 'Событие: ' + snap }
+            ]
+        };
+    }
+
+    return null;
+}
+
+function sanitizeRoleOutput(role, obj, rawText) {
+    if (role === 'advisor') {
+        if (!obj) return null;
+        const verdict = clipStr(obj.verdict, 180);
+        const habitAction = clipStr(obj.habitAction, 240);
+        const mapMove = clipStr(obj.mapMove, 220);
+        if (!verdict && !habitAction && !mapMove) return null;
+        return {
+            verdict: verdict || 'Фронт требует твёрдой руки.',
+            habitAction: habitAction || 'Закрой одну ключевую привычку сегодня, чтобы не дать тени вырасти.',
+            mapMove: mapMove || 'Укрепи слабый рубеж и береги резервы.',
+            weekOrder: clipStr(obj.weekOrder, 120),
+            focusCardName: clipStr(obj.focusCardName, 60)
+        };
+    }
+    if (role === 'commander') {
+        if (!obj) return null;
+        const rawOrd = (obj.orders && typeof obj.orders === 'object') ? obj.orders : {};
+        const orders = {};
+        [1, 2, 3].forEach((ph) => {
+            const pick = String(rawOrd[ph] || rawOrd[String(ph)] || '').trim();
+            if (LEGAL_ORDERS[ph].includes(pick)) orders[ph] = pick;
+        });
+        const taunt = clipStr(obj.taunt, 180);
+        const reason = clipStr(obj.reason, 200);
+        if (!taunt && !Object.keys(orders).length) return null;
+        return { taunt, orders, reason };
+    }
+    if (role === 'forge') {
+        if (!obj) {
+            const fallback = clipStr(rawText, 240);
+            return fallback ? { reply: fallback, ready: false, proposal: null } : null;
+        }
+        const reply = clipStr(obj.reply, 320);
+        let proposal = null;
+        if (obj.proposal && typeof obj.proposal === 'object') {
+            const name = clipStr(obj.proposal.name, 40);
+            const dur = Math.max(3, Math.min(90, Math.round(Number(obj.proposal.duration) || 10)));
+            const tod = VALID_TIMES.includes(obj.proposal.timeOfDay) ? obj.proposal.timeOfDay : 'утро';
+            if (name && /[a-zA-Zа-яА-ЯёЁ0-9]/.test(name)) {
+                proposal = {
+                    name,
+                    duration: dur,
+                    timeOfDay: tod,
+                    triggerRule: clipStr(obj.proposal.triggerRule, 180),
+                    why: clipStr(obj.proposal.why, 180)
+                };
+            }
+        }
+        return { reply: reply || 'Назови главный момент, в который эта привычка ломается.', ready: Boolean(obj.ready && proposal), proposal };
+    }
+    if (role === 'spirit') {
+        let line = obj ? clipStr(obj.line, 180) : clipStr(rawText, 180);
+        line = line.replace(/^[«"'`]+|[»"'`]+$/g, '').trim();
+        if (!line) return null;
+        return { line };
+    }
+    return null;
+}
+
+// --- Минимальный SOCKS5 CONNECT (socks5h) + HTTPS POST к NVIDIA NIM ---
+function socks5Connect(socksUrl, targetHost, targetPort, timeoutMs) {
+    return new Promise((resolve, reject) => {
+        const u = new URL(socksUrl);
+        const sock = net.connect({ host: u.hostname || '127.0.0.1', port: parseInt(u.port, 10) || 1080 });
+        const timer = setTimeout(() => { sock.destroy(); reject(new Error('socks_timeout')); }, timeoutMs || 15000);
+        const fail = (e) => { clearTimeout(timer); sock.destroy(); reject(e); };
+        sock.once('error', fail);
+        sock.once('connect', () => sock.write(Buffer.from([0x05, 0x01, 0x00])));
+        let stage = 0;
+        sock.on('data', function onData(chunk) {
+            if (stage === 0) {
+                if (chunk.length < 2 || chunk[0] !== 0x05 || chunk[1] !== 0x00) return fail(new Error('socks_handshake_fail'));
+                stage = 1;
+                const hb = Buffer.from(targetHost, 'ascii');
+                const req = Buffer.concat([
+                    Buffer.from([0x05, 0x01, 0x00, 0x03, hb.length]),
+                    hb,
+                    Buffer.from([(targetPort >> 8) & 0xff, targetPort & 0xff])
+                ]);
+                sock.write(req);
+            } else {
+                clearTimeout(timer);
+                sock.removeListener('data', onData);
+                sock.removeListener('error', fail);
+                if (chunk.length < 4 || chunk[1] !== 0x00) return reject(new Error('socks_connect_fail'));
+                sock.pause();
+                resolve(sock);
+            }
+        });
+    });
+}
+
+function httpsPostJson(hostname, reqPath, headers, bodyObj, opts) {
+    const o = opts || {};
+    const timeoutMs = o.timeoutMs || 16000;
+    const bodyBuf = Buffer.from(JSON.stringify(bodyObj), 'utf8');
+    const allHeaders = Object.assign({
+        'Host': hostname,
+        'Content-Type': 'application/json',
+        'Content-Length': String(bodyBuf.length),
+        'Accept': 'application/json',
+        'Connection': 'close'
+    }, headers || {});
+
+    const sendWithAgent = (socket) => new Promise((resolve, reject) => {
+        const reqOpts = {
+            hostname,
+            port: 443,
+            path: reqPath,
+            method: 'POST',
+            headers: allHeaders,
+            timeout: timeoutMs
+        };
+        if (socket) {
+            reqOpts.createConnection = () => tls.connect({ socket, servername: hostname });
+        }
+        const req = https.request(reqOpts, (res) => {
+            const chunks = [];
+            let total = 0;
+            res.on('data', (c) => {
+                total += c.length;
+                if (total <= 512 * 1024) chunks.push(c);
+            });
+            res.on('end', () => {
+                const text = Buffer.concat(chunks).toString('utf8');
+                resolve({ status: res.statusCode || 0, body: text });
+            });
+        });
+        req.on('timeout', () => { req.destroy(new Error('upstream_timeout')); });
+        req.on('error', reject);
+        req.write(bodyBuf);
+        req.end();
+    });
+
+    if (o.socksProxy) {
+        return socks5Connect(o.socksProxy, hostname, 443, Math.min(timeoutMs, 8000))
+            .then((sock) => sendWithAgent(sock));
+    }
+    return sendWithAgent(null);
+}
+
+async function callNvidia(cfg, spec) {
+    const keys = [cfg.nvidiaKey, cfg.nvidiaKey2].filter(Boolean);
+    if (!keys.length) throw new Error('no_nvidia_key');
+    const primaryModel = spec.tier === 'fast' ? cfg.fastModel : cfg.smartModel;
+    const fallbackModel = spec.tier === 'fast' ? cfg.smartModel : cfg.fastModel;
+    const models = primaryModel === fallbackModel ? [primaryModel] : [primaryModel, fallbackModel];
+
+    let lastErr = null;
+    for (const model of models) {
+        for (const key of keys) {
+            const payload = {
+                model,
+                messages: spec.messages,
+                max_tokens: spec.maxTokens,
+                temperature: spec.temperature
+            };
+            if (model.includes('lightning')) {
+                payload.chat_template_kwargs = { enable_thinking: false };
+            }
+            try {
+                const res = await httpsPostJson(
+                    NVIDIA_HOST,
+                    NVIDIA_PATH,
+                    { Authorization: 'Bearer ' + key },
+                    payload,
+                    { socksProxy: cfg.socksProxy, timeoutMs: cfg.upstreamTimeoutMs }
+                );
+                if (res.status >= 200 && res.status < 300) {
+                    const data = JSON.parse(res.body);
+                    const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+                    const content = (msg && typeof msg.content === 'string') ? msg.content.trim() : '';
+                    if (content) return { model, content };
+                    lastErr = new Error('empty_content');
+                } else {
+                    lastErr = new Error('upstream_http_' + res.status);
+                    if (res.status === 400 || res.status === 404) break; // модель не приняла запрос — пробуем следующую модель
+                }
+            } catch (e) {
+                lastErr = e;
+            }
+        }
+    }
+    throw lastErr || new Error('upstream_failed');
+}
+
+function createRateLimiter(perMin, perDay) {
+    let minBucket = { ts: 0, count: 0 };
+    let dayBucket = { day: '', count: 0 };
+    return {
+        take(nowMs) {
+            const now = nowMs || Date.now();
+            const minKey = Math.floor(now / 60000);
+            const dayKey = new Date(now).toISOString().slice(0, 10);
+            if (minBucket.ts !== minKey) minBucket = { ts: minKey, count: 0 };
+            if (dayBucket.day !== dayKey) dayBucket = { day: dayKey, count: 0 };
+            if (minBucket.count >= perMin) return { ok: false, reason: 'rate_min', remainingDay: Math.max(0, perDay - dayBucket.count) };
+            if (dayBucket.count >= perDay) return { ok: false, reason: 'rate_day', remainingDay: 0 };
+            minBucket.count++;
+            dayBucket.count++;
+            return { ok: true, remainingDay: Math.max(0, perDay - dayBucket.count) };
+        },
+        remainingDay(nowMs) {
+            const dayKey = new Date(nowMs || Date.now()).toISOString().slice(0, 10);
+            if (dayBucket.day !== dayKey) return perDay;
+            return Math.max(0, perDay - dayBucket.count);
+        }
+    };
+}
+
+function createHandler(userCfg) {
+    const cfg = Object.assign({
+        nvidiaKey: process.env.NVIDIA_API_KEY || '',
+        nvidiaKey2: process.env.NVIDIA2_API_KEY || '',
+        botToken: process.env.TELEGRAM_BOT_TOKEN || '',
+        pin: process.env.ND_AI_PIN || '',
+        allowedTgIds: (process.env.ND_AI_ALLOWED_TG_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
+        allowedOrigins: (process.env.ND_AI_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
+        socksProxy: process.env.ND_AI_SOCKS_PROXY || '',
+        smartModel: process.env.ND_AI_SMART_MODEL || DEFAULT_SMART_MODEL,
+        fastModel: process.env.ND_AI_FAST_MODEL || DEFAULT_FAST_MODEL,
+        ratePerMin: parseInt(process.env.ND_AI_RATE_PER_MIN || '15', 10) || 15,
+        ratePerDay: parseInt(process.env.ND_AI_RATE_PER_DAY || '150', 10) || 150,
+        upstreamTimeoutMs: parseInt(process.env.ND_AI_TIMEOUT_MS || '16000', 10) || 16000,
+        llmCall: null // тест-хук для подмены вызова NVIDIA в юнит-тестах
+    }, userCfg || {});
+
+    const limiter = createRateLimiter(cfg.ratePerMin, cfg.ratePerDay);
+
+    function setCors(req, res) {
+        const origin = req.headers.origin;
+        if (origin && isOriginAllowed(origin, cfg.allowedOrigins)) {
+            res.setHeader('Access-Control-Allow-Origin', origin);
+            res.setHeader('Vary', 'Origin');
+            res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-ND-AI-Pin, X-TG-Init-Data');
+            res.setHeader('Access-Control-Max-Age', '86400');
+        }
+    }
+
+    function sendJson(res, status, obj) {
+        const body = JSON.stringify(obj);
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.end(body);
+    }
+
+    function authenticate(req) {
+        const tgInit = req.headers['x-tg-init-data'];
+        const pin = req.headers['x-nd-ai-pin'];
+        let tgCheck = null;
+        if (tgInit && cfg.botToken) {
+            tgCheck = verifyTelegramInitData(String(tgInit), cfg.botToken);
+            if (tgCheck.ok) {
+                if (!cfg.allowedTgIds.length) {
+                    // Если whitelist ещё не задан, initData сам по себе допускает только при валидном PIN (fail-closed!)
+                    if (verifyPin(String(pin || ''), cfg.pin)) {
+                        return { ok: true, method: 'tg+pin', tgUserId: tgCheck.userId };
+                    }
+                } else if (cfg.allowedTgIds.includes(tgCheck.userId)) {
+                    return { ok: true, method: 'telegram', tgUserId: tgCheck.userId };
+                }
+            }
+        }
+        if (verifyPin(String(pin || ''), cfg.pin)) {
+            return { ok: true, method: 'pin', tgUserId: (tgCheck && tgCheck.ok) ? tgCheck.userId : null };
+        }
+        return { ok: false };
+    }
+
+    function readBody(req) {
+        return new Promise((resolve, reject) => {
+            const cl = parseInt(req.headers['content-length'] || '0', 10);
+            if (cl > MAX_BODY_BYTES) {
+                req.resume();
+                return reject(Object.assign(new Error('too_large'), { status: 413 }));
+            }
+            const chunks = [];
+            let size = 0;
+            let tooLarge = false;
+            req.on('data', (c) => {
+                size += c.length;
+                if (size > MAX_BODY_BYTES) {
+                    tooLarge = true;
+                    return;
+                }
+                chunks.push(c);
+            });
+            req.on('end', () => {
+                if (tooLarge) return reject(Object.assign(new Error('too_large'), { status: 413 }));
+                resolve(Buffer.concat(chunks).toString('utf8'));
+            });
+            req.on('error', reject);
+        });
+    }
+
+    return async function handler(req, res) {
+        const t0 = Date.now();
+        setCors(req, res);
+
+        if (req.method === 'OPTIONS') {
+            res.statusCode = 204;
+            res.end();
+            return;
+        }
+
+        const urlPath = (req.url || '/').split('?')[0].replace(/^\/nd-ai(?=\/|$)/, '') || '/';
+
+        if (req.method === 'GET' && urlPath === '/healthz') {
+            return sendJson(res, 200, {
+                ok: true,
+                service: 'nd-ai-proxy',
+                version: VERSION,
+                models: { smart: cfg.smartModel, fast: cfg.fastModel }
+            });
+        }
+
+        if (req.method !== 'POST' || urlPath !== '/v1/oracle') {
+            return sendJson(res, 404, { error: 'not_found' });
+        }
+
+        const auth = authenticate(req);
+        if (!auth.ok) {
+            return sendJson(res, 401, { error: 'unauthorized' });
+        }
+
+        let body;
+        try {
+            const raw = await readBody(req);
+            body = raw ? JSON.parse(raw) : {};
+            if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('bad_json');
+        } catch (e) {
+            return sendJson(res, e.status === 413 ? 413 : 400, { error: e.status === 413 ? 'payload_too_large' : 'invalid_json' });
+        }
+
+        const role = String(body.role || '').trim();
+        if (role === 'ping') {
+            return sendJson(res, 200, {
+                ok: true,
+                auth: auth.method,
+                tgUserId: auth.tgUserId,
+                models: { smart: cfg.smartModel, fast: cfg.fastModel },
+                remainingDay: limiter.remainingDay()
+            });
+        }
+
+        const spec = buildRolePrompt(role, body.payload);
+        if (!spec) {
+            return sendJson(res, 400, { error: 'invalid_role' });
+        }
+
+        const rl = limiter.take();
+        if (!rl.ok) {
+            return sendJson(res, 429, { error: rl.reason, remainingDay: rl.remainingDay });
+        }
+
+        try {
+            const llm = cfg.llmCall ? await cfg.llmCall(spec, role) : await callNvidia(cfg, spec);
+            const parsed = extractJsonObject(llm.content);
+            const data = sanitizeRoleOutput(role, parsed, llm.content);
+            if (!data) {
+                console.error('[nd-ai] role=' + role + ' model=' + llm.model + ' status=502 bad_output ms=' + (Date.now() - t0));
+                return sendJson(res, 502, { error: 'bad_model_output' });
+            }
+            console.log('[nd-ai] role=' + role + ' auth=' + auth.method + ' model=' + llm.model + ' status=200 ms=' + (Date.now() - t0));
+            return sendJson(res, 200, {
+                ok: true,
+                role,
+                model: llm.model,
+                remainingDay: rl.remainingDay,
+                data
+            });
+        } catch (e) {
+            console.error('[nd-ai] role=' + role + ' status=502 err=' + (e && e.message ? e.message : 'err') + ' ms=' + (Date.now() - t0));
+            return sendJson(res, 502, { error: 'upstream_error' });
+        }
+    };
+}
+
+function start() {
+    const port = parseInt(process.env.ND_AI_PORT || '8096', 10) || 8096;
+    const hosts = [process.env.ND_AI_HOST || '127.0.0.1'];
+    if (process.env.ND_AI_EXTRA_HOST) {
+        process.env.ND_AI_EXTRA_HOST.split(',').map((s) => s.trim()).filter(Boolean).forEach((h) => {
+            if (!hosts.includes(h)) hosts.push(h);
+        });
+    }
+    const handler = createHandler();
+    const servers = hosts.map((host) => {
+        const srv = http.createServer(handler);
+        srv.listen(port, host, () => {
+            console.log('[nd-ai] listening http://' + host + ':' + port);
+        });
+        return srv;
+    });
+    const stop = () => {
+        servers.forEach((s) => { try { s.close(); } catch (e) {} });
+        process.exit(0);
+    };
+    process.on('SIGTERM', stop);
+    process.on('SIGINT', stop);
+}
+
+module.exports = {
+    createHandler,
+    verifyPin,
+    verifyTelegramInitData,
+    isOriginAllowed,
+    extractJsonObject,
+    buildRolePrompt,
+    sanitizeRoleOutput,
+    LEGAL_ORDERS
+};
+
+if (require.main === module) start();

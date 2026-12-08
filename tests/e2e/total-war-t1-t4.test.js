@@ -558,3 +558,131 @@ test('Королевство 3.13: Зеркало Порока, Живая Фо�
     await expect(page.locator('.c3-chron-panel')).toContainText('Отвоёванные дни');
     await expect(page.locator('.c3-chron-panel')).toContainText('Призрак Карты 1');
 });
+
+test('Королевство 3.14: ИИ-Советник NVIDIA (все 4 роли: Настройки, Советник, Живой ИИ-враг, Кузня-перековка, ИИ-Летописец) на 390×844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+    await page.route('https://mock-nd-ai.test/nd-ai/v1/oracle', async (route) => {
+        const body = JSON.parse(route.request().postData() || '{}');
+        const role = body.role;
+        if (role === 'ping') {
+            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, auth: 'pin', remainingDay: 149 }) });
+        }
+        if (role === 'advisor') {
+            return route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    ok: true,
+                    model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+                    data: {
+                        verdict: 'Фронт Тела проседает — возьми инициативу утром.',
+                        habitAction: 'Сделай короткую версию «Утренний бег» прямо сейчас.',
+                        mapMove: 'Штурмуй Оплот Тела, пока гарнизон ослаблен.',
+                        weekOrder: 'Сталь куётся в трудные утра',
+                        focusCardName: 'Утренний бег'
+                    }
+                })
+            });
+        }
+        if (role === 'commander') {
+            return route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    ok: true,
+                    model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+                    data: {
+                        taunt: 'Ты снова бросил бег в среду — мой строй ждёт твой левый фланг.',
+                        orders: { 1: 'e_phalanx', 2: 'e_crush', 3: 'e_iron' },
+                        reason: 'Ставка на стену мрака и давление центра.'
+                    }
+                })
+            });
+        }
+        if (role === 'forge') {
+            const h = (body.payload && body.payload.history) || [];
+            if (!h.length) {
+                return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { reply: 'В какой момент утра ты ломаешься?', ready: false, proposal: null } }) });
+            }
+            return route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    ok: true,
+                    data: {
+                        reply: 'Снижаем порог входа до 7 минут и ставим жёсткий триггер.',
+                        ready: true,
+                        proposal: { name: 'Разминка 7 мин', duration: 7, timeOfDay: 'утро', triggerRule: 'Сразу после стакана воды', why: 'Ломает барьер старта' }
+                    }
+                })
+            });
+        }
+        if (role === 'spirit') {
+            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, model: 'nvidia/nemotron-3.5-bolt-e4b', data: { line: 'Оплот пал, и тень запомнила твою волю.' } }) });
+        }
+        return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'invalid_role' }) });
+    });
+
+    const s = seedSave();
+    s.forged = [
+        { id: 101, name: 'Утренний бег', rank: 'AA', stat: 'str', meta: '⚔ 30 мин · утро', mastery: 0, masteryThreshold: 7, streak: 0, totalCompletions: 10, daysActive: 5 }
+    ];
+    await page.addInitScript(initStorage, JSON.stringify(s));
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && window.NDC3.getState() && window.NDC3BattleUI && window.NDAI, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+
+    // 0. На чистом старте без настройки ИИ-элементы не рендерятся (0 px)
+    await expect(page.locator('[data-action="ai-forge-card"]')).toHaveCount(0);
+
+    // 1. Подключаем ИИ через #syncModal строкой URL|PIN
+    await page.locator('[data-action="open-sync-modal"]').click();
+    await page.fill('#ndAiUrl', 'https://mock-nd-ai.test/nd-ai|testpin123');
+    await page.locator('[data-action="ai-save-test"]').click();
+    await expect(page.locator('#ndAiStatus')).toContainText('Связь OK');
+    await page.locator('[data-action="close-sync-modal"]').first().click();
+
+    // 2. Роль 1: Совет Стратега в Штабе Королевства + 0 px переполнения
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.seen = '1'.repeat(st.seen.length);
+        st.nw = 0; st.heroes[0].node = 5; st.heroes[0].army = { t1: 45, t5: 8 }; st.ap[0] = 3;
+        renderCampaign3();
+    });
+    await expect(page.locator('.ndai-advisor')).toContainText('Фронт Тела проседает');
+    await expect(page.locator('[data-ndai="advisor-focus"]')).toContainText('Утренний бег');
+
+    // 3. Роль 2 + Роль 4: Живой ИИ-враг в Total War + Живой Дух и Летописец
+    await page.locator('.c3-node[data-n="7"]').click();
+    await page.locator('[data-c3="tw-open"][data-n="7"]').click();
+    await expect(page.locator('#c3TwBattle .c3tw-ai-taunt')).toContainText('бросил бег в среду');
+    await page.locator('#c3TwBattle [data-tw="start"]').click();
+    for (let step = 0; step < 4; step++) {
+        if (await page.locator('#c3TwBattle .c3tw-break').count()) break;
+        await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    }
+    await page.locator('#c3TwBattle .c3tw-break > summary').click();
+    await expect(page.locator('#c3TwBattle .c3tw-break-list')).toContainText('Замысел ИИ-врага');
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
+
+    // 4. Роль 3: Кузня Привычек с ИИ — диалог и перековка карточки в 1 клик
+    await page.locator('.bnav-btn[data-view="deck"]').click();
+    await page.locator('[data-action="ai-forge-card"][data-id="101"]').click();
+    await expect(page.locator('#ndAiForgeModal')).toContainText('В какой момент утра');
+    await page.locator('#ndAiForgeModal [data-ndai="forge-chip"]').first().click();
+    await expect(page.locator('#ndAiForgeModal .ndai-proposal')).toContainText('Разминка 7 мин');
+    await page.locator('#ndAiForgeModal [data-ndai="forge-apply"]').click();
+    await expect(page.locator('#ndAiForgeModal')).not.toHaveClass(/is-open/);
+    await expect(page.locator('.card-name').first()).toContainText('Разминка 7 мин');
+
+    // 5. Роль 4: Военная Летопись показывает записи ИИ-Летописца + Девиз недели + 0 px переполнения
+    await page.locator('.bnav-btn[data-view="stats"]').click();
+    await expect(page.locator('.c3-chron-panel')).toContainText('Записи ИИ-Летописца');
+    await expect(page.locator('.c3-chron-panel')).toContainText('Оплот пал');
+    await expect(page.locator('.c3-chron-panel')).toContainText('Сталь куётся в трудные утра');
+    const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(ov).toBeLessThanOrEqual(0);
+});

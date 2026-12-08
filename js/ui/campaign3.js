@@ -1584,6 +1584,7 @@
             crisisHtml(s) +
             mirrorHtml(s) +
             briefingHtml(s) +
+            ((window.NDAI && typeof NDAI.advisorCardHtml === 'function') ? NDAI.advisorCardHtml() : '') +
             ftueHtml(s) +
             orderHtml(s) + promiseHtml(s) +
             threatLine(s) +
@@ -1613,6 +1614,9 @@
         }
         syncFocusSiegeTimer(s);
         chrome(s);
+        if (window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('advisor') && !NDAI.getCachedAdvisor()) {
+            NDAI.requestAdvisor(false);
+        }
     };
 
     function noMotion() {
@@ -1651,6 +1655,28 @@
     }
 
     function onClick(ev) {
+        var aiBtn = ev.target.closest('[data-ndai]');
+        if (aiBtn && !aiBtn.disabled && window.NDAI && typeof NDAI.handleAction === 'function') {
+            if (aiBtn.dataset.ndai === 'advisor-focus') {
+                var sAi = NDC3.getState();
+                if (sAi && !M.focusSiege(sAi)) {
+                    var cidAi = parseInt(aiBtn.dataset.cid, 10);
+                    var fCardsAi = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []);
+                    var cardAi = fCardsAi.filter(function(c) { return c.id === cidAi; })[0] || fCardsAi[0] || null;
+                    var spAi = cardAi && D.SPHERE_OF_STAT ? D.SPHERE_OF_STAT[cardAi.stat] : SPH[selH];
+                    var hIdx = Math.max(0, SPH.indexOf(spAi));
+                    var hostiles = D.NODES.filter(function(nd) { return visible(sAi, nd.id) && M.isHostile(sAi, nd.id); });
+                    var tgt = hostiles.filter(function(nd) { return nd.sphere === spAi; })[0] || hostiles[0];
+                    if (tgt) {
+                        var fsrAi = NDC3.act.startFocusSiege(hIdx, tgt.id, cardAi);
+                        if (fsrAi && fsrAi.ok) { tapHaptic('medium'); openFocusSiege(true); }
+                    }
+                }
+                return;
+            }
+            NDAI.handleAction(aiBtn.dataset.ndai, aiBtn);
+            return;
+        }
         var el = ev.target.closest('[data-c3]'); if (!el || el.disabled) return;
         var act = el.dataset.c3, n = parseInt(el.dataset.n, 10), s = NDC3.getState();
         if (act === 'hero') { selH = parseInt(el.dataset.h, 10) || 0; selN = null; tacOpen = null; renderCampaign3(); return; }

@@ -1,0 +1,55 @@
+/* Королевство 3.14 «Разум Твердыни»: стили ИИ-Советника, Кузни с ИИ, реплики Немезиды и настроек (Dark Steel токены, 0 сырых hex) */
+.ndai-advisor { margin-bottom: var(--sp-2); padding: var(--sp-2); border-radius: var(--r-md); background: color-mix(in srgb, var(--ac-info) 9%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-info) 40%, var(--hairline)); border-left: 3px solid var(--ac-info); display: grid; gap: 4px; font-size: var(--t-xs); color: var(--tx-1); }
+.ndai-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.ndai-head b { color: var(--gold-bright); font-family: var(--font-display); font-size: var(--t-sm); }
+.ndai-mdl { font-family: inherit; font-weight: normal; font-size: var(--t-xs); color: var(--tx-3); }
+.ndai-mini-btn { min-height: 44px; min-width: 44px; padding: 0 var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s2); color: var(--tx-1); font: inherit; font-size: var(--t-xs); cursor: pointer; flex-shrink: 0; }
+.ndai-mini-btn:disabled { opacity: 0.55; cursor: default; }
+.ndai-verdict { color: var(--gold-bright); font-weight: bold; line-height: 1.3; }
+.ndai-row { line-height: 1.3; color: var(--tx-1); }
+.ndai-row b { color: var(--tx-2); }
+.ndai-week { color: var(--tx-2); font-size: var(--t-xs); padding-top: 2px; border-top: 1px dashed var(--hairline); }
+.ndai-muted { color: var(--tx-2); font-size: var(--t-xs); line-height: 1.3; }
+.ndai-action-btn { margin-top: 4px; min-height: 44px; padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 16%, var(--s2)); color: var(--gold-bright); font: inherit; font-size: var(--t-xs); font-weight: bold; cursor: pointer; text-align: left; }
+
+/* Реплика живого ИИ-Полководца / Немезиды в бою Total War */
+.c3tw-ai-taunt { margin-bottom: 5px; padding: 5px var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--blood-bright) 14%, var(--s1)); border: 1px solid color-mix(in srgb, var(--blood-bright) 48%, var(--hairline)); border-left: 3px solid var(--blood-bright); font-size: var(--t-xs); color: var(--tx-1); line-height: 1.3; }
+.c3tw-ai-taunt b { color: var(--blood-bright); }
+
+/* Записи ИИ-Летописца в Военной Летописи */
+.ndai-chron-box { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--hairline); }
+.ndai-chron-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: var(--t-xs); color: var(--tx-1); }
+.ndai-chron-list li { padding: 4px var(--sp-2); border-radius: var(--r-sm); background: var(--s2); border-left: 2px solid var(--gold); line-height: 1.3; }
+.ndai-ch-day { color: var(--tx-3); font-variant-numeric: tabular-nums; margin-right: 4px; }
+
+/* Настройки ИИ в #syncModal */
+.ndai-settings { display: grid; gap: 6px; margin-top: 6px; }
+.ndai-field { width: 100%; min-height: 44px; padding: 8px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s0); color: var(--tx-1); font: inherit; font-size: var(--t-xs); box-sizing: border-box; }
+.ndai-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.ndai-role-lbl { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 6px; border-radius: var(--r-sm); background: var(--s2); border: 1px solid var(--hairline); font-size: var(--t-xs); color: var(--tx-1); cursor: pointer; box-sizing: border-box; }
+.ndai-status { font-size: var(--t-xs); color: var(--tx-2); }
+.ndai-status.is-ok { color: var(--ac-success); }
+.ndai-status.is-err { color: var(--ac-threat); }
+.ndai-btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.ndai-btn-row .demo-btn { flex: 1; min-height: 44px; }
+
+/* Модалка Кузни Привычек с ИИ */
+.ndai-modal { position: fixed; inset: 0; z-index: var(--z-confirm); background: color-mix(in srgb, var(--s0) 86%, transparent); display: none; align-items: center; justify-content: center; padding: var(--sp-2); box-sizing: border-box; }
+.ndai-modal.is-open { display: flex; }
+.ndai-dialog { width: 100%; max-width: 440px; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--r-md); background: var(--s1); border: 1px solid var(--gold); box-sizing: border-box; overflow: hidden; }
+.ndai-dhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.ndai-dtitle { font-family: var(--font-display); font-size: var(--t-md); color: var(--gold-bright); }
+.ndai-dsub { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.25; }
+.ndai-chat { flex: 1; min-height: 120px; max-height: 240px; overflow-y: auto; display: grid; gap: 6px; padding: 6px; border-radius: var(--r-sm); background: var(--s0); border: 1px solid var(--hairline); align-content: start; }
+.ndai-msg { padding: 6px var(--sp-2); border-radius: var(--r-sm); font-size: var(--t-xs); line-height: 1.35; color: var(--tx-1); }
+.ndai-msg.is-assistant { background: var(--s2); border-left: 2px solid var(--gold); }
+.ndai-msg.is-user { background: color-mix(in srgb, var(--ac-info) 15%, var(--s2)); border-right: 2px solid var(--ac-info); }
+.ndai-msg.is-err { background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); color: var(--ac-threat); }
+.ndai-proposal { padding: var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--gold) 12%, var(--s2)); border: 1px solid var(--gold); display: grid; gap: 4px; font-size: var(--t-xs); }
+.ndai-prop-title { font-family: var(--font-display); font-size: var(--t-sm); color: var(--gold-bright); }
+.ndai-apply-btn { margin-top: 4px; min-height: 44px; width: 100%; }
+.ndai-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ndai-chip { min-height: 44px; padding: 4px 8px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s2); color: var(--tx-1); font: inherit; font-size: var(--t-xs); cursor: pointer; }
+.ndai-form { display: flex; gap: 6px; }
+.ndai-input { flex: 1; min-width: 0; min-height: 44px; padding: 8px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s0); color: var(--tx-1); font: inherit; font-size: var(--t-xs); }
+.ndai-send-btn { min-width: 48px; min-height: 44px; }

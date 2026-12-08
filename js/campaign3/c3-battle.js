@@ -943,8 +943,17 @@
             }
         }
 
-        // Выбор адаптивного приказа ИИ врага на фазу ph (100% детерминированно по полю боя)
+        // Выбор адаптивного приказа ИИ врага на фазу ph (100% детерминированно по полю боя; 3.14: опциональный легальный приказ ИИ-Полководца NVIDIA)
         function chooseEnemyOrder() {
+            var aiPick = bt.aiOrders && bt.aiOrders[ph];
+            var legalByPh = { 1: ['e_volley', 'e_flank', 'e_charge', 'e_phalanx'], 2: ['e_rally', 'e_crush', 'e_pinch', 'e_brace'], 3: ['e_frenzy', 'e_iron'] };
+            if (aiPick && legalByPh[ph] && legalByPh[ph].indexOf(aiPick) >= 0 && ENEMY_ORDERS[aiPick]) {
+                if (aiPick === 'e_rally') {
+                    if (!bt.enemyRallyUsed) { bt.enemyRallyUsed = true; return ENEMY_ORDERS.e_rally; }
+                } else {
+                    return ENEMY_ORDERS[aiPick];
+                }
+            }
             var eAct = allActive(bt.eRegs), pF = [0, 1, 2].map(function(f) { return activeOn(bt.pRegs, f).reduce(function(a, r) { return a + r.hp; }, 0); });
             var eF = [0, 1, 2].map(function(f) { return activeOn(bt.eRegs, f).reduce(function(a, r) { return a + r.hp; }, 0); });
             if (ph === 1) {

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <!-- Аудит 2026-10-02 (P0): CSP — GitHub Pages не умеет заголовки, поэтому <meta>. Инлайн-скрипт один (регистрация SW), разрешён по хешу;
          хеш сверяет tests/csp.test.js. Любой новый inline-скрипт/обработчик on*= без обновления политики будет заблокирован. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zGtSwB7zZfaIyCjVYrKk/G0u6/CVpSAXVqwvGl10rLI=' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' data: blob:; frame-src 'self' tg: https://telegram.org https://t.me; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zGtSwB7zZfaIyCjVYrKk/G0u6/CVpSAXVqwvGl10rLI=' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; media-src 'self' data: blob:; frame-src 'self' tg: https://telegram.org https://t.me; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover"
@@ -15,9 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=196" />
-    <link rel="stylesheet" href="css/style.css?v=196" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=196" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=197" />
+    <link rel="stylesheet" href="css/style.css?v=197" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=197" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=197" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -456,6 +457,9 @@
             </div>
           </div>
           <div class="modal-footer">
+            <button class="demo-btn" id="editCardAiForgeBtn" data-action="ai-forge-edit" hidden>
+              🧠 Перековать с ИИ
+            </button>
             <button class="demo-btn" data-action="skip-edit-card">
               Пропустить
             </button>
@@ -809,6 +813,25 @@
               </div>
               <div style="font-size: 10px; color: var(--text-dim); margin-top: 6px">
                 Время — в боте командой <b>/start 20:00</b> (МСК). Настройка применяется после «Старт» в боте.
+              </div>
+            </div>
+            <div class="sync-section" id="ndAiSettingsBox">
+              <div class="sync-section-title">🧠 ИИ-Советник (NVIDIA)</div>
+              <div class="ndai-settings">
+                <div class="ndai-status" id="ndAiStatus">Не подключён (офлайн-режим)</div>
+                <input type="url" class="ndai-field" id="ndAiUrl" placeholder="https://адрес-прокси/nd-ai (или URL|PIN)" autocomplete="off" />
+                <input type="password" class="ndai-field" id="ndAiPin" placeholder="Личный PIN (в Telegram с whitelist можно пусто)" autocomplete="off" />
+                <div class="ndai-roles">
+                  <label class="ndai-role-lbl"><input type="checkbox" id="ndAiRole_advisor" data-ai-role="advisor" checked /> Советник</label>
+                  <label class="ndai-role-lbl"><input type="checkbox" id="ndAiRole_commander" data-ai-role="commander" checked /> Живой враг</label>
+                  <label class="ndai-role-lbl"><input type="checkbox" id="ndAiRole_forge" data-ai-role="forge" checked /> Кузня ИИ</label>
+                  <label class="ndai-role-lbl"><input type="checkbox" id="ndAiRole_spirit" data-ai-role="spirit" checked /> Живой Дух</label>
+                </div>
+                <div class="ndai-btn-row">
+                  <button type="button" class="demo-btn primary" data-action="ai-save-test">⚡ Проверить и сохранить</button>
+                  <button type="button" class="demo-btn" data-action="ai-disable">🗑 Отключить</button>
+                </div>
+                <div class="ndai-muted">Адрес и PIN хранятся только на этом устройстве (в сейв и облако не попадают). Ключ NVIDIA живёт на твоём VPS.</div>
               </div>
             </div>
           </div>
@@ -1569,17 +1592,18 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=196" defer></script>
-    <script src="js/perf-compat.js?v=196" defer></script>
-    <script src="js/event-bus.js?v=196" defer></script>
-    <script src="js/audio.js?v=196" defer></script>
-    <script src="js/telemetry.js?v=196" defer></script>
-    <script src="js/bosses-data.js?v=196" defer></script>
-    <script src="js/schedule.js?v=196" defer></script>
-<script src="js/state-guards.js?v=196" defer></script>
-    <script src="js/storage.js?v=196" defer></script>
-    <script src="js/art.js?v=196" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=196" defer></script>
-    <script src="js/app.js?v=196" defer></script>
+    <script src="js/perf.js?v=197" defer></script>
+    <script src="js/perf-compat.js?v=197" defer></script>
+    <script src="js/event-bus.js?v=197" defer></script>
+    <script src="js/audio.js?v=197" defer></script>
+    <script src="js/telemetry.js?v=197" defer></script>
+    <script src="js/bosses-data.js?v=197" defer></script>
+    <script src="js/schedule.js?v=197" defer></script>
+<script src="js/state-guards.js?v=197" defer></script>
+    <script src="js/storage.js?v=197" defer></script>
+    <script src="js/art.js?v=197" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=197" defer></script>
+    <script src="js/ai-oracle.js?v=197" defer></script>
+    <script src="js/app.js?v=197" defer></script>
   </body>
 </html>

@@ -250,6 +250,9 @@
                 tick = { asked: 0, added: 0 };
                 var sig = api.signalText(r);
                 if (sig && env.signal) env.signal(sig); // одна строка на дело: UI дописывает её к отклику «✅ Выполнено», вторым тостом не идёт
+                if (r && r.mirrorBonus && typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.triggerSpirit === 'function') {
+                    window.NDAI.triggerSpirit('mirror_broken', { kind: r.mirrorBonus.kind, sphere: sphere, weekday: r.mirrorBonus.wdName || '' });
+                }
                 env.render();
                 return r;
             },
@@ -323,6 +326,7 @@
                 if (topCards.length) {
                     extra += '<div class="c3-chron-line"><b>Опора войны:</b> ' + topCards.map(function(c) { return '«' + escH(c.name) + '» (' + c.totalCompletions + ')'; }).join(' · ') + '</div>';
                 }
+                var aiChron = (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.chronicleHtml === 'function') ? window.NDAI.chronicleHtml() : '';
                 return '<div class="st-panel c3-chron-panel">' +
                     '<div class="st-panel-title">⚔ Военная Летопись Королевства</div>' +
                     '<div class="c3-chron-sub">' + metaLine + '</div>' +
@@ -331,7 +335,7 @@
                         '<div class="c3-chron-tile"><span>Неделя</span><b>' + Math.min((state.wk || 0) + 1, D.C.SEASON_WEEKS) + '/' + D.C.SEASON_WEEKS + '</b></div>' +
                         '<div class="c3-chron-tile"><span>4 Армии vs Пороки</span><b>' + totalArmy + ' / ' + totalVice + '</b></div>' +
                         '<div class="c3-chron-tile"><span>Немезиды ☠</span><b>' + (state.nemk || 0) + '</b></div>' +
-                    '</div>' + extra + '</div>';
+                    '</div>' + extra + aiChron + '</div>';
             },
             onUndoSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i] = Math.max(0, state.pend.h[i] - 1); },
             onSilentMisses: function(by) { if (ensure()) addPend(state.pend.s, by); },
@@ -456,6 +460,9 @@
                 if (weekly) {
                     lastWk = { wk: state.wk, mp: state.mp, events: weekly.events, summary: weekly.summary || null };
                     if (env.saveLastWk) env.saveLastWk(lastWk);
+                    if (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.triggerSpirit === 'function') {
+                        window.NDAI.triggerSpirit('week_end', { wk: state.wk + 1, mp: state.mp, lairsLeft: M.lairsLeft(state) });
+                    }
                 }
                 var pick = events.filter(function(e) { return e.kind === 'fall'; })[0] || events.filter(function(e) { return e.kind === 'siege'; })[0] || events.filter(function(e) { return e.kind === 'take'; })[0] || events.filter(function(e) { return e.kind === 'retreat' || e.kind === 'broken'; })[0];
                 if (pick) env.toast(pick.kind === 'fall' ? '🏚 Город пал' : (pick.kind === 'retreat' ? '🛡 Пороки отступают' : (pick.kind === 'broken' ? '🛡 План порока сорван' : '🌑 Ход фракций')), pick.text, pick.kind === 'retreat' || pick.kind === 'broken' ? 'save' : 'blood');
@@ -754,7 +761,12 @@
                     var r = M.tickFocusSiege(state, nowMs);
                     if (r && (r.done || r.milestone > 0)) {
                         env.save(); env.render();
-                        if (r.done) env.toast('⚡ Боевой прорыв Фокус-осады!', '«' + D.NODES[r.node].name + '»: гарнизон −' + r.drop + ', стены пробиты, +15 духа в штурме!', 'crit');
+                        if (r.done) {
+                            env.toast('⚡ Боевой прорыв Фокус-осады!', '«' + D.NODES[r.node].name + '»: гарнизон −' + r.drop + ', стены пробиты, +15 духа в штурме!', 'crit');
+                            if (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.triggerSpirit === 'function') {
+                                window.NDAI.triggerSpirit('focus_breakthrough', { node: D.NODES[r.node].name, drop: r.drop });
+                            }
+                        }
                         else if (r.milestone === 1) env.toast('👁 Этап 1/3 пройден', 'Разведка узла выполнена — продолжай фокус!', 'save');
                         else if (r.milestone === 2) env.toast('💥 Этап 2/3 пройден', 'Таран проломил стены! До прорыва осталось чуть-чуть!', 'save');
                     }

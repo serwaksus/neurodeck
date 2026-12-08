@@ -1,0 +1,23 @@
+[Unit]
+Description=NeuroDeck AI Oracle Proxy (NVIDIA NIM, owner-only, localhost/bridge:8096)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Изоляция (правило 17): транзиентный пользователь systemd; neurodeck-bot.service и nd-config.service не затрагиваются.
+DynamicUser=yes
+EnvironmentFile=/etc/neurodeck-ai/env
+ExecStart=/usr/bin/env node /opt/neurodeck-ai/server.cjs
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
