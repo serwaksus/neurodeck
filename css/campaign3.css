@@ -387,8 +387,9 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .onb-dim { color: var(--tx-3); }
 .onb-cta { width: 100%; }
 /* Ф14: планировщик отдыха на 7 дней вперёд */
-.c3-restdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: var(--sp-1) 0 var(--sp-2); }
-.c3-rday { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 44px; padding: 2px; font-family: inherit; font-size: var(--t-xs); color: var(--tx-2); background: var(--s2); border: 1px solid var(--hairline); border-radius: var(--r-sm); cursor: pointer; font-variant-numeric: tabular-nums; }
+.c3-restdays { display: grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); gap: 4px; margin: var(--sp-1) 0 var(--sp-2); }
+@media (max-width: 440px) { .c3-restdays { grid-template-columns: repeat(4, minmax(44px, 1fr)); } }
+.c3-rday { display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 44px; min-height: 44px; padding: 2px; font-family: inherit; font-size: var(--t-xs); color: var(--tx-2); background: var(--s2); border: 1px solid var(--hairline); border-radius: var(--r-sm); cursor: pointer; font-variant-numeric: tabular-nums; }
 .c3-rday b { color: var(--tx-1); }
 .c3-rday.is-on { color: var(--ac-info); background: color-mix(in srgb, var(--ac-info) 16%, var(--s2)); border-color: var(--ac-info); }
 .c3-rday.is-on b { color: var(--gold-bright); }
