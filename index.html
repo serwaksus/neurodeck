@@ -15,9 +15,9 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=171" />
-    <link rel="stylesheet" href="css/style.css?v=171" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=171" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=172" />
+    <link rel="stylesheet" href="css/style.css?v=172" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=172" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -90,27 +90,6 @@
         <button type="button" class="t-action" style="display:none"></button>
       </div>
       <div class="tooltip" id="tooltip"></div>
-      <div
-        class="modal-overlay"
-        role="dialog"
-        aria-modal="true"
-        id="siegeReportModal"
-      >
-        <div class="modal">
-          <div class="modal-header">
-            <h3>⚔ Итоги воскресной осады</h3>
-            <button class="modal-close" aria-label="Закрыть" data-action="close-siege-report">
-              ✕
-            </button>
-          </div>
-          <div class="modal-body" id="siegeReportBody"></div>
-          <div class="modal-footer">
-            <button class="demo-btn primary" data-action="close-siege-report">
-              К новой неделе
-            </button>
-          </div>
-        </div>
-      </div>
       <div
         class="modal-overlay"
         role="dialog"
@@ -1511,43 +1490,6 @@
       class="modal-overlay"
       role="dialog"
       aria-modal="true"
-      id="seasonModal"
-    >
-      <div class="modal">
-        <div class="modal-header">
-          <h3>🍂 Итоги сезона</h3>
-          <button class="modal-close" aria-label="Закрыть" data-action="close-season-report">
-            ✕
-          </button>
-        </div>
-        <div class="modal-body"></div>
-        <div class="modal-footer">
-          <button class="demo-btn primary" data-action="close-season-report">
-            В новый сезон
-          </button>
-        </div>
-      </div>
-    </div>
-    <div
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      id="techModal"
-    >
-      <div class="modal">
-        <div class="modal-header">
-          <h3>🔬 Технологии провинций</h3>
-          <button class="modal-close" aria-label="Закрыть" data-action="km-techs-close">
-            ✕
-          </button>
-        </div>
-        <div class="modal-body" id="techBody"></div>
-      </div>
-    </div>
-    <div
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
       id="chronicleModal"
     >
       <div class="modal">
@@ -1627,21 +1569,17 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=171" defer></script>
-    <script src="js/perf-compat.js?v=171" defer></script>
-    <script src="js/event-bus.js?v=171" defer></script>
-    <script src="js/audio.js?v=171" defer></script>
-    <script src="js/telemetry.js?v=171" defer></script>
-    <script src="js/stronghold-data.js?v=171" defer></script>
-    <script src="js/schedule.js?v=171" defer></script>
-<script src="js/state-guards.js?v=171" defer></script>
-    <script src="js/storage.js?v=171" defer></script>
-    <script src="js/stronghold-model.js?v=171" defer></script>
-    <script src="js/state/store.js?v=171" defer></script>
-    <script src="js/remote-config.js?v=171" defer></script>
-    <script src="js/art.js?v=171" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=171" defer></script>
-    <script src="js/ui/strongholds.js?v=171" defer></script>
-    <script src="js/app.js?v=171" defer></script>
+    <script src="js/perf.js?v=172" defer></script>
+    <script src="js/perf-compat.js?v=172" defer></script>
+    <script src="js/event-bus.js?v=172" defer></script>
+    <script src="js/audio.js?v=172" defer></script>
+    <script src="js/telemetry.js?v=172" defer></script>
+    <script src="js/bosses-data.js?v=172" defer></script>
+    <script src="js/schedule.js?v=172" defer></script>
+<script src="js/state-guards.js?v=172" defer></script>
+    <script src="js/storage.js?v=172" defer></script>
+    <script src="js/art.js?v=172" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=172" defer></script>
+    <script src="js/app.js?v=172" defer></script>
   </body>
 </html>

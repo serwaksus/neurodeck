@@ -2,9 +2,9 @@
 // Время и случайность приходят снаружи: dayKey и сидированный mulberry32 — модель детерминирована (гейт C7).
 // ИНВАРИАНТ C4: очки движения (state.ap[]) растут ТОЛЬКО в applyDeed. Любая другая функция ap лишь тратит или обнуляет.
 (function(root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./c3-data.js'), require('../stronghold-model.js'));
-    else root.NeuroDeckC3Model = factory(root.NeuroDeckC3Data, root.NeuroDeckStrongholdModel);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function(D, SM) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./c3-data.js'));
+    else root.NeuroDeckC3Model = factory(root.NeuroDeckC3Data);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function(D) {
     'use strict';
 
     var C = D.C, NODES = D.NODES, LAIR = D.LAIR, N = NODES.length, SPHERES = D.SPHERES, FAC = D.FACTIONS, LAIR_CH = '6';
@@ -368,9 +368,30 @@
         if (_rb.attr > 0) attrMult = Math.max(0.1, attrMult * (1 - _rb.attr));
         return { atk: atk, def: def, baseAtk: baseAtk, baseDef: baseDef, attrMult: attrMult, tactic: t, effP: effP, stance: stance, countered: countered, relicAtk: _rb.atk, relicAttr: _rb.attr, relicTactic: t ? _rb.tactic : 0 };
     }
+    // Боевая формула (инлайн из удалённого stronghold-model.js в Ф4): победа при ratio > 1; потери с учётом attritionMult.
+    function assaultOutcome(armyPowerVal, defensePowerVal, opts) {
+        opts = opts || {};
+        var atk = Number(armyPowerVal); if (!isFinite(atk) || atk < 0) atk = 0;
+        var def = Number(defensePowerVal); if (!isFinite(def) || def < 0) def = 0;
+        var ratio = def > 0 ? atk / def : Infinity;
+        var win = ratio > 1;
+        var attritionPct;
+        if (win) {
+            attritionPct = Math.max(0.08, Math.min(0.30, 0.30 / ratio));
+            var agi = Number(opts.agi); if (!isFinite(agi) || agi < 0) agi = 0;
+            attritionPct *= 1 - Math.min(0.50, 0.01 * agi);
+            if (opts.banner === true) attritionPct *= 0.8;
+        } else {
+            var rand = typeof opts.rand === 'function' ? opts.rand : Math.random;
+            attritionPct = (10 + rand() * 20) / 100;
+        }
+        var am = Number(opts.attritionMult);
+        if (isFinite(am) && am > 0 && am !== 1) attritionPct = Math.max(0.01, Math.min(3, attritionPct * am));
+        return { win: win, ratio: ratio, attritionPct: attritionPct };
+    }
     function forecast(s, h, id, tactic) {
         var adjacent = ADJ[s.heroes[h].node].indexOf(id) >= 0, b = battleParams(s, h, id, tactic);
-        var out = SM.assaultOutcome(b.atk, b.def, { rand: function() { return 0.5; }, attritionMult: b.attrMult }); // прогноз: средний исход
+        var out = assaultOutcome(b.atk, b.def, { rand: function() { return 0.5; }, attritionMult: b.attrMult }); // прогноз: средний исход
         return { adjacent: adjacent, hostile: isHostile(s, id), atk: b.atk, def: b.def, baseAtk: b.baseAtk, baseDef: b.baseDef, ratio: out.ratio, win: out.win, attritionPct: out.attritionPct, ap: NODES[id].cost, stance: b.stance, countered: b.countered, effP: b.effP };
     }
     function applyLoss(army, pct) {
@@ -418,7 +439,7 @@
         var prevOwner = s.own.charAt(id), pf = facOf(prevOwner);
         var hadRaid = raidActive(s);
         var b = battleParams(s, h, id, tactic);
-        var out = SM.assaultOutcome(b.atk, b.def, { rand: mulberry32(hashStr(s.day + '|' + s.bc)), attritionMult: b.attrMult });
+        var out = assaultOutcome(b.atk, b.def, { rand: mulberry32(hashStr(s.day + '|' + s.bc)), attritionMult: b.attrMult });
         if (hadRaid && s.ord) s.ord.f = 1; // «Вылазка»: первый бой дня потрачен
         s.bc++;
         var losses = applyLoss(hero.army, out.attritionPct);
@@ -1319,7 +1340,7 @@
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
         obeliskAt: obeliskAt, obeliskLeft: obeliskLeft, obeliskActivate: obeliskActivate, obeliskClaim: obeliskClaim, pushLog: pushLog, markSeen: markSeen,
         hall: hall, townHall: townHall, townIncome: townIncome, townOwned: townOwned, townsOwned: townsOwned, townBuiltToday: townBuiltToday, townFullyBuilt: townFullyBuilt, recommendBuild: recommendBuild,
-        calcRelicBonuses: calcRelicBonuses, setRelics: setRelics, getRelics: getRelics,
+        calcRelicBonuses: calcRelicBonuses, setRelics: setRelics, getRelics: getRelics, assaultOutcome: assaultOutcome,
         facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp,
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
         rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,

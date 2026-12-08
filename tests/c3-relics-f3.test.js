@@ -13,7 +13,7 @@ const ROOT = path.join(__dirname, '..');
 const D = require('../js/campaign3/c3-data.js');
 const M = require('../js/campaign3/c3-model.js');
 const RT = require('../js/campaign3/c3-runtime.js');
-const SD = require('../js/stronghold-data.js');
+const SD = require('../js/bosses-data.js');
 const appSrc = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
 
 const ALL_RELIC_IDS = Object.keys(D.RELIC_EFFECTS);

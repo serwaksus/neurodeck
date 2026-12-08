@@ -22,8 +22,8 @@ for (const rel of process.argv.slice(2)) {
         }
     } else if (rel.endsWith('.html')) {
         const pins = (src.match(/v=\d+/g) || []);
-        fileOk = fileOk && pins.length === 19 && new Set(pins).size === 1 && !src.includes('?v=80'); // Ф2: +1 пин (js/schedule.js); 18 в Э2.5, 17 в Э1, 15 в P21
-        checks.push('pins x' + pins.length + '/19 unique=' + new Set(pins).size);
+        fileOk = fileOk && pins.length === 15 && new Set(pins).size === 1 && !src.includes('?v=80'); // Ф4: −4 пина (удалены stronghold-model, state/store, remote-config, ui/strongholds; 19→15)
+        checks.push('pins x' + pins.length + '/15 unique=' + new Set(pins).size);
         const totem = src.includes('id="totemCard"');
         fileOk = fileOk && totem;
         checks.push('totemCard ' + (totem ? 'ok' : 'MISSING'));

@@ -3,9 +3,7 @@
 // (board2/factory/saves.cjs — временная, живёт в /tmp; эта копия переживает очистку /tmp).
 // Только validSave v6..v10: достаточно для регресс-тестов миграции (QA3-H1).
 
-const path = require('path');
-const SH = require(path.join(__dirname, '..', '..', 'js', 'stronghold-data.js'));
-const STRONGHOLDS = SH.STRONGHOLDS;
+const STRONGHOLDS = Array.from({ length: 20 }, (_, i) => ({ id: 'sh' + (i < 9 ? '0' : '') + (i + 1) }));
 const UNIT_TIERS = ['t1', 't2', 't3', 't4', 't5', 't6', 't7'];
 
 function makeCard(i) {

@@ -27,7 +27,7 @@ function buildIn({ decls = [], stubs = {}, body }) {
     return new Function(...keys, src)(...keys.map((k) => stubs[k]));
 }
 
-const LEDGER_IDS = ['streak', 'heroInt', 'combo', 'prestige', 'dayPair', 'bloodmoon', 'holiday', 'totem', 'doctrine', 'bossArtifact', 'techIdea', 'tech', 'comboDay'];
+const LEDGER_IDS = ['streak', 'heroInt', 'combo', 'prestige', 'dayPair', 'bloodmoon', 'holiday', 'totem', 'bossArtifact', 'comboDay'];
 
 test('XP ledger: состав множителей заморожен, округление одно — после prestige', () => {
     const src = extractFn('cardXpLedger');
@@ -44,15 +44,12 @@ test('XP ledger: математика эквивалентна историче�
             HERO: { comboDayXp: 1.1 },
             holidayRewardMult: () => 1.5,
             totemXpMult: () => 1.1,
-            doctrineXpMult: () => 1.25,
-            bossArtifactMult: () => 0.9,
-            techIdeaXpMult: () => 1.15,
-            techXpMult: () => 1.1
+            bossArtifactMult: () => 0.9
         },
         body: '(card, dayMult, bloodMult, s, h, c, p) => applyXpLedger(15, cardXpLedger(card, dayMult, bloodMult, s, h, c, p))'
     });
     const got = calc({}, 2, 2, 1.2, 1.05, 1.3, 1.1);
-    const ref = Math.round(15 * 1.2 * 1.05 * 1.3 * 1.1) * 2 * 2 * 1.5 * 1.1 * 1.25 * 0.9 * 1.15 * 1.1 * 1.1;
+    const ref = Math.round(15 * 1.2 * 1.05 * 1.3 * 1.1) * 2 * 2 * 1.5 * 1.1 * 0.9 * 1.1;
     assert.equal(got, ref);
 });
 

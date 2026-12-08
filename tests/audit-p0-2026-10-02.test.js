@@ -13,7 +13,6 @@ const root = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 const app = read('js', 'app.js');
 const storage = read('js', 'storage.js');
-const strongholds = read('js', 'ui', 'strongholds.js');
 const SG = require('../js/state-guards.js');
 const noComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
@@ -97,14 +96,10 @@ test('1.1 источник: checkBloodOathDaily не сверяется с lastD
     assert.ok(/86400000/.test(src), 'вчерашний ключ дня');
 });
 
-// ---------------------------------------------------------------- 1.4 эндгейм
-test('1.4 эндгейм: ни одного неохраняемого STRONGHOLDS[frontIdx()] (при 20/20 frontIdx() = −1)', () => {
-    for (const [name, src] of [['js/app.js', app], ['js/ui/strongholds.js', strongholds]]) {
-        const unguarded = noComments(src).replace(/frontIdx\(\)\s*>=\s*0\s*&&\s*STRONGHOLDS\[\s*frontIdx\(\)\s*\]/g, ''); // «frontIdx() >= 0 && …» — охраняемое
-        const hits = unguarded.match(/STRONGHOLDS\[\s*frontIdx\(\)\s*\]\.[a-z]+/g) || [];
-        assert.deepEqual(hits, [], name + ': разыменование STRONGHOLDS[frontIdx()] без проверки на −1');
-    }
-    assert.ok(/_frontI\s*>=\s*0/.test(strongholds), 'осадная тревога: проверка _frontI >= 0');
+// ---------------------------------------------------------------- 1.4 эндгейм (код 2.0 удалён в Ф4; проверка отсутствия разыменований STRONGHOLDS[frontIdx()])
+test('1.4 эндгейм: в app.js нет разыменований STRONGHOLDS[frontIdx()]', () => {
+    const hits = noComments(app).match(/STRONGHOLDS\[\s*frontIdx\(\)\s*\]\.[a-z]+/g) || [];
+    assert.deepEqual(hits, [], 'js/app.js: разыменование STRONGHOLDS[frontIdx()]');
 });
 
 // ---------------------------------------------------------------- 1.5 санитайзеры импорта/облака
@@ -183,11 +178,10 @@ test('1.5 applySyncData: статы — только числа (без Object.a
     assert.ok(/buildDailyEvents\(\)/.test(src), 'дневное событие — запись каталога, а не объект из импорта');
 });
 
-test('1.5 спрайты: нет inline onerror — запасной эмодзи через data-nd-fb + делегированный обработчик', () => {
-    const src = noComments(strongholds);
-    assert.ok(!/onerror\s*=/i.test(src), 'inline-обработчик режется CSP (script-src без unsafe-inline)');
-    assert.ok(/data-nd-fb/.test(src), 'запасной эмодзи в data-атрибуте');
-    assert.ok(/addEventListener\(\s*'error'[\s\S]{0,400}true\s*\)/.test(src), 'error не всплывает — слушатель в фазе захвата');
+test('1.5 спрайты: нет inline onerror в app.js и ui/campaign3.js', () => {
+    for (const src of [noComments(app), noComments(read('js', 'ui', 'campaign3.js'))]) {
+        assert.ok(!/onerror\s*=/i.test(src), 'inline-обработчик режется CSP (script-src без unsafe-inline)');
+    }
 });
 
 // ---------------------------------------------------------------- 1.2 база облака

@@ -139,7 +139,7 @@ test('index.html loads perf-compat right after perf.js, both before state-guards
 
 test('index.html cache-bust is uniform across all JS files (single version, no literal)', () => {
     var versions = {};
-    ['js/state-guards.js', 'js/perf.js', 'js/storage.js', 'js/stronghold-model.js', 'js/app.js']
+    ['js/state-guards.js', 'js/perf.js', 'js/storage.js', 'js/bosses-data.js', 'js/app.js']
         .forEach(function(rel) {
             var re = new RegExp(rel.replace(/\./g, '\\.') + '\\?v=(\\d+)');
             var m = html.match(re);
@@ -278,8 +278,8 @@ test('perf.js file size is reasonable (<300 lines)', () => {
 // его загрузки. Бюджет — регрессионный гейт: превысил — режь/выноси, а не поднимай порог
 // молча (репин бюджета = осознанный коммит с комментарием, как у parity-эталонов).
 
-// Бюджет прекэша 1310 КБ / модули Королевства 298 КБ (2026-12-08: осознанный репин 1295→1310 / 285→298 КБ на Ф3 «Реликвии ↔ Королевство» — каталог 9 реликвий + 11 трофеев боссов, калькулятор с потолками, 9 пассивных каналов в c3-model и сводка в UI; после Ф4 удаления 2.0 прекэш опустится ниже 1235 КБ). Картинки assets/art/*.webp в прекэш не входят и грузятся лениво.
-const P22_BUDGET_KB = { appJs: 520, styleCss: 200, precacheJsCss: 1310, c3JsCss: 298 };
+// Бюджет прекэша 1020 КБ / app.js 320 КБ / модули Королевства 298 КБ (2026-12-08: Ф4 удаление кода «Твердынь 2.0» — прекэш снижен 1303→983 КБ [−320 КБ], app.js 518→300 КБ [−218 КБ], репин порогов вниз как регрессионный замок). Картинки assets/art/*.webp в прекэш не входят и грузятся лениво.
+const P22_BUDGET_KB = { appJs: 320, styleCss: 200, precacheJsCss: 1020, c3JsCss: 298 };
 
 function precacheLocalEntries() {
     const sw = read('sw.js');

@@ -1086,7 +1086,7 @@ body::before {
 
 /* Квесты — крупнее и заметнее */
 .sh-quest-board { border: 1px solid rgba(212,165,116,0.3); background: linear-gradient(180deg, rgba(30,20,10,0.6), rgba(10,10,15,0.8)); }
-.sh-quest { font-size: 13px !important; padding: 8px 10px !important; }
+.sh-quest { font-size: 13px !important; padding: 8px 10px !important; min-height: 44px; display: flex; align-items: center; }
 
 /* Панель твердыни — глубина */
 .sh-panel-head { background: linear-gradient(180deg, rgba(30,20,10,0.5), transparent); padding: 12px; margin: -12px -12px 12px; border-bottom: 1px solid rgba(212,165,116,0.15); }

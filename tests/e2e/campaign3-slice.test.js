@@ -30,26 +30,14 @@ async function boot(page, flag, cards, over) {
     await page.addInitScript(SEED_IN_PAGE, { flag, save: JSON.stringify(s) });
     await page.goto('/');
     await page.waitForSelector('.app-wrap');
-    if (flag) await page.waitForFunction(() => window.renderCampaign3 && window.NDC3, null, { timeout: 8000 }); // модули c3 грузятся лениво
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 }); // Ф4: Королевство всегда активно
+    await page.waitForTimeout(1200);
     await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((m) => m.classList.remove('show')); });
 }
 const complete = (page, id) => page.evaluate((i) => completeCard({ stopPropagation() {}, target: document.body }, i), id);
 const openStrongholds = async (page) => { await page.click('.bnav-btn[data-view="strongholds"]'); await page.waitForTimeout(300); };
 const c3 = (page) => page.evaluate(() => JSON.parse(JSON.stringify(NDC3.getState())));
 const patch = (page, fn) => page.evaluate((src) => { const f = new Function('s', src); f(NDC3.getState()); renderCampaign3(); }, fn);
-
-test('флаг выключен (nd_c3=0): панели нет, состояние не создаётся, ключа c3 нет, выбор сферы задачи скрыт, отметка дела ничего не меняет', async ({ page }) => {
-    await boot(page, false);
-    await openStrongholds(page);
-    await expect(page.locator('#c3Root')).toBeHidden();
-    await complete(page, 1);
-    expect(await page.evaluate(() => typeof NDC3)).toBe('undefined'); // модули не загружены вовсе
-    const saved = await page.evaluate(() => { saveGameState(); return JSON.parse(localStorage.getItem('neurodeck_full_save')); });
-    expect('c3' in saved).toBe(false);
-    await page.evaluate(() => openTaskModal());
-    await expect(page.locator('#taskSphereRow')).toBeHidden();
-});
 
 test('флаг включён: панель с 4 вкладками героев; каждое дело двигает героя СВОЕЙ сферы и копит ресурс своей сферы', async ({ page }) => {
     await boot(page, true);
@@ -297,64 +285,28 @@ test('дни без открытия приложения: молчание сч
     expect(r.body).toBeGreaterThanOrEqual(2); expect(r.mind).toBeGreaterThanOrEqual(2); expect(r.spirit).toBe(0);
 });
 
-test('ленивая загрузка: при nd_c3=0 модули c3 не запрашиваются, с флагом — подгружаются по порядку', async ({ page }) => {
+test('загрузка модулей Королевства: c3-loader подгружает campaign3.css и модули c3 строго по порядку', async ({ page }) => {
     const urls = [];
     page.on('request', (r) => { const u = r.url(); if (/(?:campaign3|c3-)[^/]*\.(?:js|css)(?:\?|$)/.test(u)) urls.push(u.split('/').pop().split('?')[0]); });
-    await boot(page, false);
-    expect(urls.filter((u) => u !== 'c3-loader.js'), 'без флага грузится только лоадер').toEqual([]);
-    expect(await page.evaluate(() => typeof window.NDC3)).toBe('undefined');
-    const p2 = await page.context().newPage();
-    await p2.route('**/telegram-web-app.js', (r) => r.abort());
-    const urls2 = [];
-    p2.on('request', (r) => { const u = r.url(); if (/(?:campaign3|c3-)[^/]*\.(?:js|css)(?:\?|$)/.test(u)) urls2.push(u.split('/').pop().split('?')[0]); });
-    await p2.addInitScript(SEED_IN_PAGE, { flag: true, save: JSON.stringify(seedSave({})) });
-    await p2.goto('/');
-    await p2.waitForFunction(() => window.renderCampaign3 && window.NDC3, null, { timeout: 8000 });
-    expect(urls2).toEqual(['c3-loader.js', 'campaign3.css', 'c3-data.js', 'c3-model.js', 'c3-runtime.js', 'campaign3.js']);
+    await page.addInitScript(SEED_IN_PAGE, { flag: 'default', save: JSON.stringify(seedSave({})) });
+    await page.goto('/');
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
+    expect(urls).toEqual(['c3-loader.js', 'campaign3.css', 'c3-data.js', 'c3-model.js', 'c3-runtime.js', 'campaign3.js']);
 });
 
-test('тумблера беты в «Синхронизации» больше нет (3.5 Э1): режим наследия включается только служебным ?c3=0 и снимается ?c3=1', async ({ page }) => {
+test('Ф4: тумблера беты в «Синхронизации» нет; старый localStorage nd_c3=0 и ?c3=0 всё равно открывают «Королевство»', async ({ page }) => {
     await boot(page, false);
     await page.evaluate(() => openSyncModal());
     await expect(page.locator('#syncModal')).toHaveClass(/show/);
     await expect(page.locator('#c3ToggleBtn, #c3Section, [data-action="toggle-c3"]')).toHaveCount(0);
     await expect(page.locator('#syncModal')).not.toContainText('Кампания 3.0');
-    await page.goto('/?c3=1');
-    await page.waitForSelector('.app-wrap');
-    expect(await page.evaluate(() => localStorage.getItem('nd_c3'))).toBe('1');
-    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3, null, { timeout: 8000 });
-    await page.waitForTimeout(800);
-    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((m) => m.classList.remove('show')); });
+    await page.evaluate(() => closeSyncModal());
     await openStrongholds(page);
     await expect(page.locator('#c3Root .c3')).toBeVisible();
-});
-
-test('выключение беты не стирает прогресс c3: сейв хранит его, пока модули не загружены', async ({ page }) => {
-    await boot(page, true);
-    await complete(page, 1);
-    await page.evaluate(() => saveGameState());
-    await page.evaluate(() => localStorage.setItem('nd_c3', '0'));
-    await page.evaluate(() => sessionStorage.setItem('__ndSeeded', '1'));
-    await page.reload();
-    await page.waitForSelector('.app-wrap');
-    await page.waitForTimeout(1500);
-    expect(await page.evaluate(() => typeof window.NDC3)).toBe('undefined');
-    const kept = await page.evaluate(() => { saveGameState(); const c = JSON.parse(localStorage.getItem('neurodeck_full_save')).c3; return c ? c.ap : null; });
-    expect(kept).toEqual([2, 0, 0, 0]);
-});
-
-test('по умолчанию (ключа nd_c3 нет) кампания 3.0 включена; ?c3=0 выключает и запоминает', async ({ page }) => {
-    await boot(page, 'default');
-    expect(await page.evaluate(() => localStorage.getItem('nd_c3'))).toBeNull();
-    expect(await page.evaluate(() => typeof window.NDC3)).toBe('object');
-    const p2 = await page.context().newPage();
-    await p2.route('**/telegram-web-app.js', (r) => r.abort());
-    await p2.addInitScript(SEED_IN_PAGE, { flag: 'default', save: JSON.stringify(seedSave({})) });
-    await p2.goto('/?c3=0');
-    await p2.waitForSelector('.app-wrap');
-    await p2.waitForTimeout(1500);
-    expect(await p2.evaluate(() => localStorage.getItem('nd_c3'))).toBe('0');
-    expect(await p2.evaluate(() => typeof window.NDC3)).toBe('undefined');
+    await page.goto('/?c3=0');
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
+    await openStrongholds(page);
+    await expect(page.locator('#c3Root .c3')).toBeVisible();
 });
 
 test('наследие твердынь 2.0: при создании карты бонусы применяются, панель «Наследие» показывает их', async ({ page }) => {

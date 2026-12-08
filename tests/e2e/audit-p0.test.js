@@ -10,7 +10,6 @@
 // Облако — in-memory мок CloudStorage; SDK отдаётся через route() (с задержкой) — как настоящий синхронный <script>.
 // ============================================================
 const { test, expect } = require('@playwright/test');
-require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 const seedSave = require('./seed.cjs');
 
 test.use({ serviceWorkers: 'block' }); // route() на SDK/картинки не должен обходиться service worker-ом
@@ -83,22 +82,23 @@ const confirmTitle = (page) => page.evaluate(() => {
     return o && o.classList.contains('show') ? document.getElementById('confirmTitle').textContent : null;
 });
 
-// ------------------------------------------------------------ 1.4 эндгейм в «осадные» дни
-test('1.4 эндгейм 20/20 в пятницу (осадная тревога): вкладка твердынь рендерится, ошибок нет', async ({ page }) => {
+// ------------------------------------------------------------ 1.4 эндгейм 20/20 → Королевство и Летопись
+test('1.4 эндгейм 20/20 в пятницу: вкладка Королевства и Летопись рендерятся, ошибок нет', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route('**/telegram-web-app.js', (r) => r.abort());
-    const NOW = '2026-10-02T09:00:00Z'; // пятница 12:00 МСК → до осады 2 дня → ветка siegeAlarm (до фикса: STRONGHOLDS[-1].prov → TypeError)
+    const NOW = '2026-10-02T09:00:00Z';
     const s = seedAt(NOW, { throne: 5 });
     s.strongholds.forEach((x) => { x.captured = true; });
     await page.clock.setFixedTime(new Date(NOW));
     await page.addInitScript(SEED_IN_PAGE, { save: JSON.stringify(s) });
     await page.goto('/');
-    await page.waitForTimeout(2000);
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
+    await page.waitForTimeout(500);
     await page.locator('.bnav-btn[data-view="strongholds"]').click();
-    await expect(page.locator('#view-strongholds .sh-treasury')).toBeVisible();
-    await expect(page.locator('#view-strongholds .sh-context-anchor')).toContainText('Фронт: —');
-    await expect(page.locator('#view-strongholds .siege-alarm')).toBeVisible(); // ветка с _frontI действительно выполнена
+    await expect(page.locator('#c3Root .c3')).toBeVisible();
+    await page.click('[data-c3="chron"]');
+    await expect(page.locator('#c3Chronicle')).toContainText('20/20');
     expect(errors).toEqual([]);
 });
 
@@ -202,25 +202,25 @@ test('CSP: загрузка, обход всех вкладок и тверды�
     expect(errors).toEqual([]);
 });
 
-test('1.5 спрайты: упавшая картинка заменяется эмодзи из data-nd-fb без inline onerror', async ({ page }) => {
+test('1.5 арт-хелпер: ndArt.img экранирует атрибуты без inline onerror', async ({ page }) => {
     await page.route('**/telegram-web-app.js', (r) => r.abort());
-    await page.route('**/img/__missing__/*', (r) => r.fulfill({ status: 404, body: 'nope' }));
     await page.addInitScript(SEED_IN_PAGE, { save: JSON.stringify(seedSave()) });
     await page.goto('/');
     await page.waitForTimeout(1500);
-    await page.evaluate(() => {
-        const d = document.createElement('div');
-        d.id = '__spriteProbe';
-        d.innerHTML = shSpriteImg('img/__missing__/a.png', '🏰') + shSpriteImg('img/__missing__/b.png', '<b>&"\'');
-        document.body.appendChild(d);
-    });
-    await expect(page.locator('#__spriteProbe img')).toHaveCount(0);
     const probe = await page.evaluate(() => {
-        const d = document.getElementById('__spriteProbe');
-        return { text: d.textContent, children: d.children.length };
+        const html = ndArt.img('hero-body', 'cls" onerror="window.__xssArt=1', '<b>&"\'');
+        const d = document.createElement('div');
+        d.innerHTML = html;
+        const img = d.querySelector('img');
+        return {
+            hasOnAttr: img ? [...img.attributes].some((a) => /^on/i.test(a.name)) : false,
+            xss: window.__xssArt !== undefined,
+            alt: img ? img.getAttribute('alt') : '',
+        };
     });
-    expect(probe.text).toBe('🏰<b>&"\''); // эмодзи — текстовым узлом (textContent), а не разметкой
-    expect(probe.children).toBe(0);
+    expect(probe.hasOnAttr).toBe(false);
+    expect(probe.xss).toBe(false);
+    if (probe.alt) expect(probe.alt).toBe('<b>&"\'');
 });
 
 // ------------------------------------------------------------ 1.2 устаревшее устройство не затирает облако

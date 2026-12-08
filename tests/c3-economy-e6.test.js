@@ -9,15 +9,15 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const D = require(path.join(ROOT, 'js', 'campaign3', 'c3-data.js'));
 const M = require(path.join(ROOT, 'js', 'campaign3', 'c3-model.js'));
-const SD = require(path.join(ROOT, 'js', 'stronghold-data.js'));
 const G = require(path.join(ROOT, 'js', 'state-guards.js'));
+const LEGACY_UNIT_POWER = { t1: 2, t2: 6, t3: 16, t4: 45, t5: 140, t6: 450, t7: 1400 };
 
 const BODY = 0, MIND = 1, SPIRIT = 2, TIES = 3;
 
 test('П6.1 существа t1..t7: сила совпадает с UNIT_TIERS, цены с соседним и противоположным ресурсами', () => {
     assert.deepEqual(D.UNIT_KEYS, ['t1', 't2', 't3', 't4', 't5', 't6', 't7']);
     D.UNIT_KEYS.forEach((k) => {
-        assert.equal(D.UNITS[k].power, SD.UNIT_TIERS[k].power, k + ' power parity');
+        assert.equal(D.UNITS[k].power, LEGACY_UNIT_POWER[k], k + ' power parity');
     });
     // T6 в городе Тела (0): 10 стали (own), 5 знаний (nb=1), 2 воли (opp=2)
     assert.deepEqual(M.resNeed(D.UNITS.t6, 1, BODY), { st: 10, kn: 5, wl: 2 });

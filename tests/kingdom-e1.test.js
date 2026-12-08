@@ -69,12 +69,12 @@ test('П1.3 рантайм: onGold / onSpend ведут казну кампан�
 
 test('П1.3 app.js: золото и штрафы идут через единую казну, а не в HERO.gold', () => {
     const fn = (name) => { const i = app.indexOf('function ' + name + '('); assert.ok(i >= 0, name); return app.slice(i, app.indexOf('\nfunction ', i + 10)); };
-    assert.ok(/if \(ndC3On\(\)\) ndGold\(n\); else \{/.test(fn('goldGain')), 'goldGain → казна кампании');
+    assert.ok(/ndGold\(n\);/.test(fn('goldGain')), 'goldGain → казна кампании');
     assert.ok(fn('goldGain').includes("dqProgress('gold', n)"), 'счётчик квестов считает номинал');
-    ['applySilentMisses', 'failCard', 'expireGhostTasks', 'checkGoalDeadlines', 'rerollDailyEvent', 'checkDailyGoldGoal'].forEach((name) => {
+    ['applySilentMisses', 'failCard', 'expireGhostTasks', 'checkGoalDeadlines', 'checkDailyGoldGoal'].forEach((name) => {
         assert.ok(/ndGold\(/.test(fn(name)), name + ' работает с единой казной');
     });
-    assert.ok(/function ndGold\(d\) \{ if \(ndC3On\(\)\) ndC3Pend\(d > 0 \? 'onGold' : 'onSpend', Math\.abs\(d\)\); else HERO\.gold = Math\.max\(0, \(HERO\.gold \|\| 0\) \+ d\); \}/.test(app), 'ndGold: режим «Королевство» не меняет HERO.gold');
+    assert.ok(/function ndGold\(d\) \{ ndC3Pend\(d > 0 \? 'onGold' : 'onSpend', Math\.abs\(d\)\); \}/.test(app), 'ndGold: «Королевство» не меняет HERO.gold');
 });
 
 // ---------------------------------------------------------------- П1.4: заморозка 2.0 при смене суток и понедельника
@@ -130,27 +130,17 @@ test('П1.4 «Королевство»: смена суток и понедел�
     assert.ok(r.calls.expireGhostTasks >= 1, 'просроченные задачи считаются');
 });
 
-test('П1.4 режим наследия (nd_c3=0): та же смена суток ведёт 2.0 как раньше — харнесс действительно видит тики', () => {
-    const r = runDailyReset(false);
-    TICKS_20.forEach((name) => assert.ok((r.calls[name] || 0) >= 1, name + ' должен вызываться в режиме наследия'));
-    assert.equal(r.changed, true);
-    assert.equal(r.state20.siege.assaultDay, null, 'новый день — новый штурм');
-    assert.equal(r.state20.siege.wkSkips, 0, 'понедельник обнуляет гнев недели');
-    assert.equal(r.state20.siege.approach, 'assault');
-    assert.equal(r.state20.HERO.scouts, null, 'истёкшая тень разведки сброшена');
-});
-
-test('П1.4 интерфейс: вкладка 2.0 не рисуется, шапка 2.0 не обновляется', () => {
-    const sh = fs.readFileSync(path.join(root, 'js', 'ui', 'strongholds.js'), 'utf8');
-    const head = sh.slice(sh.indexOf('function renderStrongholds() {'), sh.indexOf('ensureStrongholdState();', sh.indexOf('function renderStrongholds() {')));
-    assert.ok(/ndC3On\(\)\) \{ if \(typeof renderCampaign3 === 'function'\) renderCampaign3\(\); return; \}/.test(head), 'renderStrongholds выходит до работы с состоянием 2.0');
+test('П1.4 интерфейс (Ф4): код 2.0 удалён, renderStrongholds ведёт в Королевство', () => {
+    assert.equal(fs.existsSync(path.join(root, 'js', 'ui', 'strongholds.js')), false, 'ui/strongholds.js удалён в Ф4');
+    assert.equal(fs.existsSync(path.join(root, 'js', 'stronghold-model.js')), false, 'stronghold-model.js удалён в Ф4');
+    assert.equal(fs.existsSync(path.join(root, 'js', 'stronghold-data.js')), false, 'stronghold-data.js удалён в Ф4');
+    assert.ok(/function renderStrongholds\(\) \{ if \(typeof renderCampaign3 === 'function'\) renderCampaign3\(\); \}/.test(app), 'renderStrongholds ведёт прямо в renderCampaign3');
     const prog = extractFn('updateStrongholdProgress');
-    assert.ok(prog.indexOf('if (ndC3On()) return;') < prog.indexOf("getElementById('siegePill')"), 'осадная плашка и сезон 2.0 в шапке не трогаются');
+    assert.ok(!prog.includes('siegePill'), 'осадная плашка 2.0 в шапке не обновляется');
     const css = fs.readFileSync(path.join(root, 'css', 'campaign3.css'), 'utf8');
     assert.ok(/html\.nd-kingdom #strongholdsRoot, html\.nd-kingdom #siegePill \{ display: none !important; \}/.test(css));
     assert.ok(app.indexOf("shardEl.textContent = '💰 ' + ndGoldNow();") > 0, 'рюкзак показывает казну, а не HERO.gold');
-    assert.ok(app.indexOf('if (!ndC3On()) weatherMorningBrief();') > 0, 'утренний тост «Погода недели» 2.0 в «Королевстве» не показывается');
-    assert.ok(extractFn('completeTask').indexOf("if (!_ok && !ndC3On()) { showToast('🔥 Мятеж ещё бушует'") > 0, 'старая задача «Восстание» в «Королевстве» закрывается как обычная (строить в 2.0 уже нельзя)');
+    assert.ok(!app.includes('weatherMorningBrief'), 'погода 2.0 удалена');
     assert.ok(!/c3Section|c3ToggleBtn|toggle-c3/.test(fs.readFileSync(path.join(root, 'index.html'), 'utf8') + app), 'переключатель «Кампания 3.0 (бета)» убран');
 });
 
@@ -318,11 +308,11 @@ test('аудит: storage.js не теряет __ndC3Raw при saveGameState/э
     assert.equal(hits.length, 2, 'оба пути сериализации (saveGameState и экспорт) откатываются на window.__ndC3Raw, если NDC3.serialize() ещё undefined');
 });
 
-test('аудит: в Королевстве события дня 2.0 (caravan/wanderer/reroll 50💰) не сжигают дневной кап и не тратят казну; дельта недели использует ndGoldNow()', () => {
+test('аудит: в Королевстве событий дня 2.0 нет; дельта недели использует ndGoldNow()', () => {
     const r = runDailyReset(true);
-    assert.equal(r.vars.dailyEvent, null, 'в режиме Королевства dailyEvent 2.0 не выкатывается');
-    assert.ok(/function rerollDailyEvent\([\s\S]*?if \(ndC3On\(\) \|\| !dailyEvent\) return;/.test(app), 'rerollDailyEvent заблокирован в Королевстве');
-    assert.ok(/if \(dailyEvent && !ndC3On\(\)\)/.test(app), 'чип и кнопка реролла 2.0 скрыты на дашборде в Королевстве');
+    assert.equal(r.vars.dailyEvent, null, 'dailyEvent 2.0 не выкатывается');
+    assert.ok(!app.includes('function rerollDailyEvent('), 'rerollDailyEvent 2.0 удалён в Ф4');
+    assert.ok(!app.includes('function buildDailyEvents('), 'buildDailyEvents 2.0 удалён в Ф4');
     assert.ok(/function ndDeedGoldLeft\(\)/.test(app) && /function ndGoldCredit\(/.test(app), 'хелперы честного показа остатка капа золота на месте');
     assert.ok(/предела дня|предел дня/.test(extractFn('claimTaskChest')) && /предел дня/.test(extractFn('completeDailyQuest')), 'сундук задачи и квест дня честно сообщают о срезе капом 10/день');
     assert.ok(/typeof ndGoldNow === 'function'/.test(extractFn('weeklyDeltaHtml')) && /typeof ndGoldNow === 'function'/.test(extractFn('saveWeeklySnapshot')), 'дельта дайджеста недели опирается на ndGoldNow()');

@@ -14,7 +14,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 // --- харнес как в storage-v8.test.js (порядок важен) ---
-globalThis.StrongholdData = require('../js/stronghold-data.js');
+globalThis.StrongholdData = null;
 globalThis.STATE_GUARDS = require('../js/state-guards.js');
 globalThis.window = globalThis;
 // app-глобалы, которые applySyncData мутирует (в браузере это top-level var из app.js)

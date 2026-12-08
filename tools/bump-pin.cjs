@@ -9,7 +9,7 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const cur = Number((html.match(/\?v=(\d+)/) || [])[1]);
 if (!cur) { console.error('пин ?v= не найден в index.html'); process.exit(1); }
 const next = process.argv[2] ? Number(process.argv[2]) : cur + 1;
-const files = ['index.html', 'sw.js', 'tests/state-store.test.js', 'tests/audio-mixer.test.js', 'tests/event-bus.test.js', 'tests/verify-ui-assets.cjs', 'tests/wave3.test.js'];
+const files = ['index.html', 'sw.js', 'tests/audio-mixer.test.js', 'tests/event-bus.test.js', 'tests/verify-ui-assets.cjs'];
 let changed = 0;
 for (const f of files) {
   const p = path.join(root, f);

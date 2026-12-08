@@ -393,13 +393,15 @@
             return out;
         }
         function sanitizeBuildingMap(map) {
-            var defs = (catalog && catalog.BUILDINGS && typeof catalog.BUILDINGS === 'object') ? catalog.BUILDINGS : {};
+            var defs = (catalog && catalog.BUILDINGS && typeof catalog.BUILDINGS === 'object') ? catalog.BUILDINGS : null;
             var src = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
-            var out = {};
+            var out = {}, count = 0;
             Object.keys(src).forEach(function(id) {
-                if (!Object.prototype.hasOwnProperty.call(defs, id)) return;
+                if (defs ? !Object.prototype.hasOwnProperty.call(defs, id) : !/^[a-z]{2}\d{1,2}$/.test(id)) return;
+                if (count >= 20) return;
                 var b = src[id];
                 if (!b || typeof b !== 'object') return;
+                count++;
                 if (b.built !== true) { out[id] = { built: false, corruptionStage: 'ok', debtDays: 0 }; return; }
                 out[id] = {
                     built: true,
@@ -410,7 +412,11 @@
             });
             return out;
         }
-        var defs = (catalog && Array.isArray(catalog.STRONGHOLDS)) ? catalog.STRONGHOLDS : [];
+        var defs = (catalog && Array.isArray(catalog.STRONGHOLDS)) ? catalog.STRONGHOLDS : null;
+        if (!defs) {
+            defs = [];
+            for (var fi = 1; fi <= 20; fi++) defs.push({ id: 'sh' + (fi < 10 ? '0' : '') + fi });
+        }
         var byId = Object.create(null);
         (Array.isArray(input) ? input : []).forEach(function(s) {
             if (s && typeof s === 'object' && typeof s.id === 'string') byId[s.id] = s;

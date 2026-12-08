@@ -23,7 +23,7 @@ function extractBlock(src, anchor) {
     return src.slice(start, end + 1);
 }
 const extractFn = (name) => extractBlock(app, 'function ' + name + '(');
-const LEGACY_MODE = 'function ndC3On() { return false; } function ndT(a) { return a; }'; // панель 2.0 проверяется в режиме наследия (nd_c3=0)
+const KINGDOM_MODE = 'function ndC3On() { return true; } function ndT(a, k) { return k === "foot" ? "Загляни в Королевство — потрать ходы героев." : ""; }';
 const mkPicker = () => new Function(extractFn('pickTodayCard') + '; return pickTodayCard;')();
 // dayKey-стаб: lastCompletedAt=1 → выполнено сегодня; 2 → вчера
 const TODAY = '1';
@@ -64,29 +64,14 @@ test('pickTodayCard: все выполнены → card:null; пустая ко�
     assert.equal(mkPicker()(null, TODAY, keyStub), null);
 });
 
-test('todayKingdomLine: долг содержания важнее осадного календаря', () => {
-    const fn = new Function(extractFn('todayKingdomLine') + '; return todayKingdomLine;')();
-    const sh = [{ corruption: { stage: 'worn', debtDays: 3 } }, { corruption: { stage: 'ok', debtDays: 0 } }];
-    const line = fn(sh, 2);
-    assert.match(line, /Долг содержания: 3/);
-    assert.match(line, /ветшает построек: 1/);
-    assert.ok(!line.includes('Осада'), 'при долге осадный календарь не показывается');
-    assert.equal(fn([{ corruption: { stage: 'ok', debtDays: 0 } }], 0).includes('Осада — сегодня ночью'), true);
-    assert.equal(fn([], 1).includes('Осада — завтра'), true);
-    assert.equal(fn([], 5).includes('До осады: 5'), true);
-    assert.equal(fn([], -1), '');
-});
-
-test('renderTodayPriority: кнопка переиспользует complete-card, контекст королевства присутствует', () => {
-    const harness = new Function('FORGED', 'getMSKDayKey', 'STATS', 'esc', 'strongholds', 'daysToSiegeNow',
-        [LEGACY_MODE, extractFn('pickTodayCard'), extractFn('todayKingdomLine'), extractFn('renderTodayPriority')].join('\n') +
+test('renderTodayPriority: кнопка переиспользует complete-card, контекст дня присутствует', () => {
+    const harness = new Function('FORGED', 'getMSKDayKey', 'STATS', 'esc',
+        [KINGDOM_MODE, extractFn('pickTodayCard'), extractFn('renderTodayPriority')].join('\n') +
         '; return renderTodayPriority;')(
         [{ id: 7, name: 'Зарядка', rank: 'C', streak: 3, mastery: 2, masteryThreshold: 5, stat: 'str', lastCompletedAt: 2 }],
         () => '1',
         { str: { icon: '⚔', name: 'Сила' } },
-        (s) => String(s),
-        [{ corruption: { stage: 'ok', debtDays: 0 } }],
-        () => 5
+        (s) => String(s)
     );
     const html = harness();
     assert.ok(html.includes('ПРИОРИТЕТ ДНЯ'), 'заголовок панели');
@@ -95,30 +80,17 @@ test('renderTodayPriority: кнопка переиспользует complete-ca
     assert.ok(html.includes('Зарядка'), 'имя карточки');
     assert.ok(html.includes('🔥 3 дн.'), 'стрик под угрозой подсвечен');
     assert.ok(html.includes('ранг-ап') || html.includes('ранг-апа'), 'награда-next видна');
-    assert.ok(html.includes('До осады'), 'осадный календарь от daysToSiegeMonday');
 });
 
 test('renderTodayPriority: пустая колода и закрытый день — без кнопки действия', () => {
-    // getMSKDayKey-стаб должен совпадать с дефолтной конверсией pickTodayCard (ts → MSK-дата):
-    // renderTodayPriority зовёт pickTodayCard без третьего параметра, как в проде
     const realKey = (ts) => new Date((ts || Date.now()) + 3 * 3600000).toISOString().slice(0, 10);
-    const mk = (forged) => new Function('FORGED', 'getMSKDayKey', 'STATS', 'esc', 'strongholds', 'daysToSiegeNow',
-        [LEGACY_MODE, extractFn('pickTodayCard'), extractFn('todayKingdomLine'), extractFn('renderTodayPriority')].join('\n') +
-        '; return renderTodayPriority;')(forged, realKey, {}, (s) => String(s), [], () => -1);
+    const mk = (forged) => new Function('FORGED', 'getMSKDayKey', 'STATS', 'esc',
+        [KINGDOM_MODE, extractFn('pickTodayCard'), extractFn('renderTodayPriority')].join('\n') +
+        '; return renderTodayPriority;')(forged, realKey, {}, (s) => String(s));
     assert.ok(mk([])().includes('Колода пуста'));
     const closed = mk([{ id: 1, streak: 1, mastery: 0, masteryThreshold: 5, stat: 'str', lastCompletedAt: Date.now() }])(); // сегодня по реальному MSK-ключу
     assert.ok(closed.includes('День закрыт'), 'все выполнено — поздравление');
     assert.ok(!closed.includes('data-action="complete-card"'), 'выполнять нечего — кнопки нет');
-});
-
-test('daysToSiegeNow: штурм = воскресная ночь; Вс→0, Сб→1, Вт→5 (ревизия 30.09: суббота больше не 7)', () => {
-    const fn = new Function(extractFn('daysToSiegeNow') + '; return daysToSiegeNow;')();
-    const day = (utcNoon) => fn(utcNoon - 3 * 3600000); // ts уже внутренне +3ч → подаём UTC-полдень нужного дня
-    // 2026-09-27 — воскресенье, 2026-10-03 — суббота, 2026-09-29 — вторник
-    assert.equal(day(Date.UTC(2026, 8, 27, 12)), 0, 'воскресенье → осада сегодня ночью');
-    assert.equal(day(Date.UTC(2026, 9, 3, 12)), 1, 'суббота → осада завтра');
-    assert.equal(day(Date.UTC(2026, 8, 29, 12)), 5, 'вторник → 5 дней');
-    assert.equal(day(Date.UTC(2026, 8, 25, 12)), 2, 'пятница → 2 дня (Осадная тревога)');
 });
 
 test('renderDashboard интегрирует панель до beginner/veteran-ветвления (контракт ux-first-day не тронут)', () => {

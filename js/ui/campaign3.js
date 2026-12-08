@@ -579,11 +579,11 @@
     // «Летопись Твердынь»: лист только для просмотра — итоги прежней игры (состояние 2.0 заморожено) и что из неё перешло наследием
     function chronicleHtml(s) {
         var cap = 0, total = 20, sn = 1, thr = 0, gold = 0, units = [], bi = NDC3.bossInfo();
-        try { strongholds.forEach(function(x) { if (x && x.captured) cap++; }); total = STRONGHOLDS.length; } catch (err) {}
+        try { if (Array.isArray(strongholds)) { strongholds.forEach(function(x) { if (x && x.captured) cap++; }); if (strongholds.length > 0) total = strongholds.length; } } catch (err) {}
         try { if (season && season.num) sn = season.num; } catch (err) {}
         try { thr = Number(throne) || 0; } catch (err) {}
         try { gold = Math.max(0, Math.floor(HERO.gold || 0)); } catch (err) {}
-        try { Object.keys(UNIT_TIERS).forEach(function(k) { var n = (army && army.units && army.units[k]) || 0; if (n > 0) units.push(UNIT_TIERS[k].icon + ' ' + e(UNIT_TIERS[k].name) + ' ' + n); }); } catch (err) {}
+        try { D.UNIT_KEYS.forEach(function(k) { var n = (army && army.units && army.units[k]) || 0; if (n > 0) units.push(D.UNITS[k].icon + ' ' + e(D.UNITS[k].name) + ' ' + n); }); } catch (err) {}
         var lg = legacyRows(s);
         return '<div class="c3-sheet-card" role="document"><div class="c3-sheet-h">📜 Летопись Твердынь</div>' +
             '<div class="c3-sheet-sub">Прежняя игра завершена и хранится здесь. Только просмотр: твердыни, осады и налоги больше не идут.</div>' +
@@ -800,7 +800,9 @@
             document.body.appendChild(chronEl);
         }
         chronEl.innerHTML = chronicleHtml(s);
-        var b = chronEl.querySelector('button'); if (b) b.focus();
+        var b = chronEl.querySelector('button');
+        if (b) { try { b.focus({ preventScroll: true }); } catch (e) { b.focus(); } }
+        var box = chronEl.querySelector('.c3-sheet-box'); if (box) box.scrollTop = 0;
     }
 
     // ---------- обвязка вне вкладки: шапка, число ходов на кнопке вкладки, строка ходов на «Колоде» ----------

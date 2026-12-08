@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const D = require('../js/campaign3/c3-data.js');
 const M = require('../js/campaign3/c3-model.js');
 const turn = (s) => { M.planWeek(s); return M.weekEnd(s); }; // 3.5 Э2: цель хода — план, объявленный в начале недели; сценарий теста = карта на начало недели
-const SD = require('../js/stronghold-data.js');
+const LEGACY_UNIT_POWER = { t1: 2, t2: 6, t3: 16, t4: 45, t5: 140, t6: 450, t7: 1400 };
 
 const fresh = () => M.newState('2026-10-05');
 const clone = (s) => JSON.parse(JSON.stringify(s));
@@ -13,7 +13,7 @@ const deed = (sphere, rank) => ({ kind: 'habit', sphere: sphere, rank: rank || '
 const BODY = 0, MIND = 1, SPIRIT = 2, TIES = 3;
 
 test('данные: единицы совпадают по силе с UNIT_TIERS; 33 узла, граф связный и симметричный; города и шахты по сферам', () => {
-    D.UNIT_KEYS.forEach((k) => assert.equal(D.UNITS[k].power, SD.UNIT_TIERS[k].power, 'сила ' + k));
+    D.UNIT_KEYS.forEach((k) => assert.equal(D.UNITS[k].power, LEGACY_UNIT_POWER[k], 'сила ' + k));
     assert.equal(D.NODES.length, 33);
     D.NODES.forEach((n, i) => { assert.equal(n.id, i); assert.ok(M.shortestPath(0, i), 'узел ' + i + ' достижим'); });
     D.SPHERES.forEach((sp, k) => {
@@ -727,7 +727,7 @@ test('C17 (П3.2 Э3): среди пограничных боёв реально
 
 // ---------- Ф5: наследие 2.0 ----------
 test('наследие: данные совпадают с UNIT_TIERS; пустой источник даёт нули', () => {
-    Object.keys(D.LEGACY_POWER).forEach((k) => assert.equal(D.LEGACY_POWER[k], SD.UNIT_TIERS[k].power));
+    Object.keys(D.LEGACY_POWER).forEach((k) => assert.equal(D.LEGACY_POWER[k], LEGACY_UNIT_POWER[k]));
     assert.deepEqual(M.legacyFromV14(), { g: 0, hall: [0, 0, 0, 0], sk: [0, 0, 0, 0], a: 0, l: [1, 1, 1, 1] });
     assert.deepEqual(M.legacyFromV14({ stats: 'x', units: null, captured: -5, seasonNum: 'a' }), M.legacyFromV14());
 });

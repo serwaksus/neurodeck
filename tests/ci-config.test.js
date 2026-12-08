@@ -11,7 +11,7 @@ const yml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), '
 
 test('M9: каждый шаг `npm run ci` (кроме визуального и e2e-обёртки) исполняется в GitHub CI', () => {
     const steps = pkg.scripts.ci.split('&&').map((x) => x.trim()).filter((x) => x.startsWith('npm run ') || x === 'npm test');
-    assert.ok(steps.length >= 10, 'цепочка ci распознана: ' + steps.length);
+    assert.ok(steps.length >= 7, 'цепочка ci распознана: ' + steps.length);
     for (const st of steps) {
         const cmd = st === 'npm test' ? 'npm test' : st;
         assert.ok(yml.includes(cmd), 'шаг `' + st + '` отсутствует в ci.yml');

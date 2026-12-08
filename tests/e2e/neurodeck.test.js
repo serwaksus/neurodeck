@@ -1,5 +1,4 @@
 const { test, expect } = require('@playwright/test');
-require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/telegram-web-app.js', route => route.abort());

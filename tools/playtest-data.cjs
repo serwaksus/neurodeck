@@ -51,8 +51,7 @@ function mulberry32(seed) {
 
 async function nodePhase() {
   const SG = require(ROOT + '/js/state-guards.js');
-  const DATA = require(ROOT + '/js/stronghold-data.js');
-  globalThis.StrongholdData = DATA;
+  const SH_IDS = Array.from({ length: 20 }, (_, i) => 'sh' + String(i + 1).padStart(2, '0'));
   globalThis.STATE_GUARDS = SG;
   globalThis.window = globalThis;
   const S = require(ROOT + '/js/storage.js');
@@ -79,7 +78,7 @@ async function nodePhase() {
         goals: [{ id: 1, type: 'short', name: 'Цель', deadline: Date.now() + 86400000, steps: [{ text: 'шаг', done: false }], stat: 'wil', failed: false }],
         inventory: { backpack: [], equipped: {}, maxSlots: 30 },
         xpHistory: [{ date: '2026-09-14', xp: 55 }],
-        strongholds: DATA.STRONGHOLDS.map((d) => ({ id: d.id, captured: false, garrison: [{ tier: 't1', count: 3 }], buildings: { zh1: { built: true, builtAt: 1726000000000, corruptionStage: 'worn', debtDays: 3 } }, corruption: { stage: 'ok', debtDays: 0 } })),
+        strongholds: SH_IDS.map((id) => ({ id, captured: false, garrison: [{ tier: 't1', count: 3 }], buildings: { zh1: { built: true, builtAt: 1726000000000, corruptionStage: 'worn', debtDays: 3 } }, corruption: { stage: 'ok', debtDays: 0 } })),
         army: { units: { t1: 5, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 }, week: 3 },
         siege: { week: 4, lastResult: { won: true }, assaultDay: '2026-09-14', wkSkips: 1, wkTaskFails: 2 },
         hirePool: { t1: 14, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 },
@@ -108,8 +107,8 @@ async function nodePhase() {
         const goals = SG.sanitizeGoals(c.goals);
         if (goals.some((g) => !['short', 'medium', 'long'].includes(g.type))) badShape++;
         if (c.strongholds !== undefined) {
-          const shs = SG.sanitizeStrongholds(Array.isArray(c.strongholds) ? c.strongholds : c.strongholds, DATA);
-          if (shs.length !== DATA.STRONGHOLDS.length) { badShape++; if (firstErr.length < 3) firstErr.push(i + ':sh len ' + shs.length); }
+          const shs = SG.sanitizeStrongholds(Array.isArray(c.strongholds) ? c.strongholds : c.strongholds, null);
+          if (shs.length !== SH_IDS.length) { badShape++; if (firstErr.length < 3) firstErr.push(i + ':sh len ' + shs.length); }
           if (shs.some((s) => !/^(ok|worn|ruin)$/.test(s.corruption.stage))) badShape++;
         }
         const army = SG.sanitizeArmy(c.army);
@@ -148,7 +147,7 @@ async function nodePhase() {
     if (!Array.isArray(d.strongholds) || d.strongholds.length !== 20) throw new Error('strongholds: ' + (d.strongholds || []).length);
     const cap = d.strongholds.filter((s) => s.captured).length;
     if (cap !== 7) throw new Error('captured: ' + cap);
-    d.strongholds.forEach((s, i) => { if (s.id !== DATA.STRONGHOLDS[i].id) throw new Error('id[' + i + ']: ' + s.id + ' ≠ ' + DATA.STRONGHOLDS[i].id); });
+    d.strongholds.forEach((s, i) => { if (s.id !== SH_IDS[i]) throw new Error('id[' + i + ']: ' + s.id + ' ≠ ' + SH_IDS[i]); });
     if (d.hero.gold !== 4321) throw new Error('золото мигранта: ' + d.hero.gold);
     if (d.tasks.length !== 1 || d.tasks[0].name !== 'Тест-задача') throw new Error('задачи потеряны');
     if (!d.army || d.army.units.t1 !== 0) throw new Error('army не создан');
@@ -224,7 +223,6 @@ async function nodePhase() {
   try {
     b = await chromium.launch();
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-    await require('../tests/e2e/legacy-mode.cjs')(ctx); // «Твердыни 2.0» — в служебном режиме nd_c3=0 (3.5 Э1: по умолчанию игра — «Королевство»)
     pg = await ctx.newPage(); // общий контекст: вкладки (B12) должны видеть общий localStorage
     pg._ctx = ctx;
   } catch (e) {
@@ -485,7 +483,7 @@ async function nodePhase() {
         gold: typeof HERO.gold === 'number' && Number.isFinite(HERO.gold) && HERO.gold >= 0,
         modalStuck: !!(document.getElementById('confirmOverlay') || {}).classList || false,
       }));
-      if (!st.header || !/^\d+\/20$/.test(st.header)) throw new Error(kind + ': прогресс-хедер не отрендерился: "' + st.header + '"');
+      if (!st.header || !/^\d+\/5$/.test(st.header)) throw new Error(kind + ': прогресс-хедер не отрендерился: "' + st.header + '"');
       if (!st.gold) throw new Error(kind + ': золото вне инварианта');
       if (errors.length > errsBefore) throw new Error(kind + ': JS-ошибки: ' + errors.slice(errsBefore).join(' | ').slice(0, 200));
       await shot(pg, 'b7_broken_' + kind);
@@ -533,7 +531,7 @@ async function nodePhase() {
     }));
     if (st.starter) throw new Error('старт-колода показана при ever_saved (должна быть только на чистом онбординге)');
     if (st.onboard) throw new Error('онбординг-оверлей застрял');
-    if (!/^\d+\/20$/.test(st.header)) throw new Error('дашборд не жив: ' + st.header);
+    if (!/^\d+\/5$/.test(st.header)) throw new Error('дашборд не жив: ' + st.header);
     if (!st.interactive) throw new Error('навигация недоступна');
     if (errors.length > errsBefore) throw new Error('JS-ошибки: ' + errors.slice(errsBefore).join(' | ').slice(0, 200));
     await shot(pg, 'b9_eversaved_noblock');
@@ -678,13 +676,11 @@ async function nodePhase() {
     if (st.cards !== 3) throw new Error('карточки потеряны при keep-cards: ' + st.cards);
     if (st.cap !== 0 || st.tasks !== 0) throw new Error('прогресс не вычищен: ' + JSON.stringify(st));
     if (!st.saved) throw new Error('после сброса сейв не перезаписан');
-    // НАБЛЮДЕНИЕ (нахдока, не гейт): хедер прогресса может остаться stale — newGameKeepCards
-    // вызывает renderStrongholds(), но НЕ updateStrongholdProgress()
-    const afterRender = await ev(() => { updateStrongholdProgress(); return document.getElementById('progressVal').textContent; });
-    if (st.header !== '0/20' && afterRender === '0/20') {
-      findings.push({ sev: 'P2', text: 'newGameKeepCards() сбрасывает данные твердынь (captured=0, сейв 0/20), но НЕ обновляет хедер прогресса: в render-списке нет updateStrongholdProgress() — сразу после операции показывается stale «' + st.header + '». Данные корректны, дисплей — нет.', evidence: 'B14: header сразу=' + st.header + ', после updateStrongholdProgress()=' + afterRender });
+    const afterRender = await ev(() => { renderStrongholds(); return document.getElementById('progressVal').textContent; });
+    if (st.header !== '0/5' && afterRender === '0/5') {
+      findings.push({ sev: 'P2', text: 'newGameKeepCards() сбрасывает прогресс, но хедер прогресса обновился только после повторного renderStrongholds() — сразу «' + st.header + '».', evidence: 'B14: header сразу=' + st.header + ', после renderStrongholds()=' + afterRender });
     }
-    if (afterRender !== '0/20') throw new Error('после явного рендера хедер всё ещё ' + afterRender + ' — данные реально не сброшены');
+    if (afterRender !== '0/5') throw new Error('после явного рендера хедер всё ещё ' + afterRender + ' — данные реально не сброшены');
     await shot(pg, 'b14_keep_cards');
   });
 

@@ -1,16 +1,9 @@
-// «Королевство» (3.5 Э1) включено по умолчанию; nd_c3=0 / ?c3=0 — служебный режим «Твердынь 2.0». Грузится до app.js: класс nd-kingdom,
-// подписи и ранние тексты для app.js (ndT → ndKt). Модули кампании грузятся лениво: данные → модель → рантайм → UI (в прекэше только этот файл).
+// «Королевство» — единственная кампания NeuroDeck (Ф4: код «Твердынь 2.0» удалён, «Летопись» — только просмотр).
+// Грузится до app.js: класс nd-kingdom, подписи и ранние тексты для app.js (ndT → ndKt).
 (function() {
     'use strict';
     var cur = document.currentScript, ver = '';
     try { ver = (cur && cur.src.split('?')[1]) || ''; } catch (e) {}
-    var on = false;
-    try {
-        var m = /[?&]c3=([01])\b/.exec(location.search || '');
-        if (m) localStorage.setItem('nd_c3', m[1]);
-        on = localStorage.getItem('nd_c3') !== '0';
-    } catch (e) { on = true; }
-    if (!on) return;
 
     // тексты, нужные до загрузки модулей; остальные ключи отдаёт рантайм (NDC3.txt)
     var T = {

@@ -1,4 +1,4 @@
-// Аудит 2026-10-02 R2: M6 (remote-config в проде не находил fetch), M8 (навигация SW без таймаута), L12.
+// Аудит 2026-10-02 R2: M8 (навигация SW без таймаута), L12, config/*.json сеть-первая. (remote-config 2.0 удалён в Ф4.)
 // SW исполняется в vm с фейковыми self/caches/fetch — поведение, а не grep по исходнику.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -7,33 +7,6 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
-
-// ---------- M6 ----------
-test('M6: loadWeeklyConfig без opts.fetch берёт globalThis.fetch (раньше root.fetch → всегда no-fetch)', async () => {
-    const SD = require('../js/stronghold-data.js');
-    globalThis.StrongholdData = SD;
-    const RC = require('../js/remote-config.js');
-    const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'weekly-modifiers.v1.json'), 'utf8'));
-    const saved = globalThis.fetch;
-    let asked = null;
-    globalThis.fetch = (url) => { asked = url; return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify(cfg)) }); };
-    try {
-        const r = await RC.loadWeeklyConfig({ now: Date.parse('2026-10-02T12:00:00Z') });
-        assert.equal(r.applied, true, JSON.stringify(r));
-        assert.equal(asked, 'config/weekly-modifiers.v1.json');
-        assert.ok(Array.isArray(SD.WEEKLY_MODS_REMOTE) && SD.WEEKLY_MODS_REMOTE.length === cfg.modifiers.length);
-    } finally { globalThis.fetch = saved; RC.resetWeeklyModifiers(); delete globalThis.StrongholdData; }
-});
-
-test('M6: «висящий» fetch не держит лоадер вечно — timeout → fallback', async () => {
-    globalThis.StrongholdData = require('../js/stronghold-data.js');
-    const RC = require('../js/remote-config.js');
-    const r = await RC.loadWeeklyConfig({ fetch: () => new Promise(() => {}), timeout: 30 });
-    assert.equal(r.applied, false);
-    assert.equal(r.reason, 'network');
-    assert.match(r.detail, /timeout/);
-    delete globalThis.StrongholdData;
-});
 
 // ---------- SW в песочнице ----------
 function loadSw({ fetchImpl, cacheEntries = {}, addImpl, initialCaches = [] }) {
@@ -132,12 +105,12 @@ test('M8: редирект навигации (opaqueredirect) не подмен
 
 test('M6: config/*.json — сеть первая (cache-first закрепил бы первую версию навсегда), офлайн — кэш', async () => {
     let online = true;
-    const sw = loadSw({ fetchImpl: async () => { if (!online) throw new Error('offline'); return { body: online === true ? 'NEW' : '', ok: true, clone() { return this; } }; }, cacheEntries: { 'https://x.test/config/weekly-modifiers.v1.json': { body: 'OLD', ok: true } } });
-    let ev = fetchEvent(asset('https://x.test/config/weekly-modifiers.v1.json'));
+    const sw = loadSw({ fetchImpl: async () => { if (!online) throw new Error('offline'); return { body: online === true ? 'NEW' : '', ok: true, clone() { return this; } }; }, cacheEntries: { 'https://x.test/config/c3-events.v1.json': { body: 'OLD', ok: true } } });
+    let ev = fetchEvent(asset('https://x.test/config/c3-events.v1.json'));
     sw.listeners.fetch(ev);
     assert.equal((await ev.promise).body, 'NEW', 'при сети — свежий');
     online = false;
-    ev = fetchEvent(asset('https://x.test/config/weekly-modifiers.v1.json'));
+    ev = fetchEvent(asset('https://x.test/config/c3-events.v1.json'));
     sw.listeners.fetch(ev);
     assert.equal((await ev.promise).body, 'NEW', 'офлайн — последний закэшированный');
 });

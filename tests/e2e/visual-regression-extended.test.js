@@ -75,7 +75,6 @@ const MODALS = [
   ['sync', () => openSyncModal(), null],
   ['goal', () => openGoalModal(), null],
   ['task', () => openTaskModal(), null],
-  ['siegeReport', () => showSiegeReport([['Понедельник', 'Победа', '120 урона'], ['Понедельник', 'Поражение', '30 урона']], 3), null],
   ['weekly', () => showWeeklyReport(), null],
   ['return', () => showReturnScreen(), (seed) => { seed.hero.lastSessionAt = Date.parse('2026-09-10T10:00:00Z'); }],
 ];

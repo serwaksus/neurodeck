@@ -17,7 +17,6 @@
 // ============================================================
 
 const { test, expect } = require('@playwright/test');
-require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 
 // --- сид сейва (v10): общий хелпер tests/e2e/seed.cjs (Fix-A, Round 2) ---
 const seedSave = require('./seed.cjs');
@@ -37,24 +36,22 @@ test.beforeEach(async ({ page }) => {
 });
 
 // ------------------------------------------------------------
-// T2-H1: эндгейм (20/20) — вкладка твердынь рендерится, якорь «Фронт» есть
+// T2-H1: легаси-эндгейм (20/20) — Королевство и Летопись Твердынь рендерятся без ошибок
 // ------------------------------------------------------------
-test('T2-H1: endgame 20/20 — strongholds tab renders, Фронт anchor present', async ({ page }) => {
+test('T2-H1: endgame 20/20 — Kingdom tab and Chronicle render cleanly', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
   const endgame = seedSave({ throne: 5 });
   endgame.strongholds = endgame.strongholds.map(s => Object.assign(s, { captured: true }));
   await page.addInitScript(SEED_IN_PAGE, JSON.stringify(endgame));
   await page.goto('/');
-  await page.waitForTimeout(2500);
+  await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
+  await page.waitForTimeout(500);
   await page.locator('.bnav-btn[data-view="strongholds"]').click();
-  // (а) вкладка реально отрендерилась: казна на месте (рендер дошёл дальше якоря)
-  await expect(page.locator('#view-strongholds .sh-treasury')).toBeVisible();
-  // (б) якорь «Фронт» присутствует; при 20/20 frontIdx()=-1 → «Фронт: —» (фикс тернарника)
-  const anchor = page.locator('#view-strongholds .sh-context-anchor');
-  await expect(anchor).toBeVisible();
-  await expect(anchor).toContainText('Фронт: —');
-  // (в) renderStrongholds не упал (до фикса: TypeError … reading 'name')
+  await expect(page.locator('#c3Root .c3')).toBeVisible();
+  await page.click('[data-c3="chron"]');
+  await expect(page.locator('#c3Chronicle')).toBeVisible();
+  await expect(page.locator('#c3Chronicle')).toContainText('20/20');
   expect(errors).toEqual([]);
 });
 

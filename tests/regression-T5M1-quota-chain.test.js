@@ -61,7 +61,7 @@ test('T5-M1: quota на full_save — backup/IDB/cloud записаны, тос�
     const sandbox = {
         localStorage, indexedDB, Telegram,
         document: { getElementById: () => null }, // updateSyncBadge: бейджа нет → ранний return
-        StrongholdData: require('../js/stronghold-data.js'),
+        StrongholdData: null,
         STATE_GUARDS: require('../js/state-guards.js'),
         showToast: (t, d, kind) => toasts.push({ t, kind: kind || '' }),
         saveGoals: function () { try { localStorage.setItem('neurodeck_goals', JSON.stringify({ goals: GOALS, counter: goalIdCounter })); } catch (e) {} }, // mimic app.js:1052

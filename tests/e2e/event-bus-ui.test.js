@@ -1,5 +1,4 @@
 const { test, expect } = require('@playwright/test');
-require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 
 // Регрессия на P0 (аудит 30.09): шина была экспортирована как NDBus, а storage/app
 // использовали NDDBus — applySyncData не обновлял UI в браузере (typeof-гварды молча глотали).

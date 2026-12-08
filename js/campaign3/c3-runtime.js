@@ -25,13 +25,7 @@
 
     function browserEnv(w) {
         return {
-            getFlag: function() {
-                try {
-                    var m = /[?&]c3=([01])\b/.exec(w.location.search || '');
-                    if (m) w.localStorage.setItem(FLAG_KEY, m[1]);
-                    return w.localStorage.getItem(FLAG_KEY) !== '0'; // по умолчанию включена; явное выключение — '0'
-                } catch (e) { return true; }
-            },
+            getFlag: function() { return true; },
             dayKey: function() { return w.getMSKDayKey(); },
             takeStash: function() { var r = w.__ndC3Raw; w.__ndC3Raw = undefined; return r; },
             takeEarly: function() { var r = w.__ndC3Early; w.__ndC3Early = null; return r; }, // срывы вчерашних суток, посчитанные до загрузки модулей
@@ -54,6 +48,13 @@
                 return out;
             },
             sanitize: function(raw) { return w.STATE_GUARDS ? w.STATE_GUARDS.sanitizeC3(raw) : null; },
+            canBootSave: function() {
+                try {
+                    if (w.localStorage.getItem('neurodeck_full_save')) return true;
+                    if (typeof FORGED !== 'undefined' && FORGED && FORGED.length > 0) return true;
+                    return false;
+                } catch (e) { return false; }
+            },
             save: function() { if (typeof w.saveGameState === 'function') w.saveGameState(); },
             render: function() { if (typeof w.renderCampaign3 === 'function') w.renderCampaign3(); },
             toast: function(t, b, k) { if (typeof w.showToast === 'function') w.showToast(t, b, k || 'save'); },
@@ -176,7 +177,7 @@
                         needEventsOnCatalog = false;
                         env.save();
                     }
-                    if ((fresh && !hadState) || unsavedFresh || replayedEarly) {
+                    if (replayedEarly || (((fresh && !hadState) || unsavedFresh) && (!env.canBootSave || env.canBootSave()))) {
                         unsavedFresh = false;
                         replayedEarly = false;
                         env.save();

@@ -78,7 +78,7 @@ function batchText(list, optList) {
 // ---------- сверка с данными игры ----------
 function expectedKeys() {
     const C3 = require(path.join(ROOT, 'js/campaign3/c3-data.js'));
-    const SH = require(path.join(ROOT, 'js/stronghold-data.js'));
+    const BD = require(path.join(ROOT, 'js/bosses-data.js'));
     const app = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
     const exp = [];
     C3.SPHERES.forEach(s => exp.push('hero:' + s, 'town:' + s, 'mine:' + s, 'bastion:' + s, 'townview:' + s, 'battle:' + s));
@@ -87,10 +87,9 @@ function expectedKeys() {
     const types = Array.from(new Set(C3.NODES.map(n => n.type))).filter(t => ['town', 'mine', 'bastion', 'path'].indexOf(t) < 0); // path — точка в CSS, токен не нужен
     types.forEach(t => exp.push('type:' + t));
     C3.UNIT_KEYS.forEach(k => exp.push('unit:' + k));
-    Object.keys(SH.UNIT_TIERS).forEach(k => exp.push('unit:' + k));
     C3.TACTIC_KEYS.forEach(k => exp.push('tactic:' + k));
-    SH.BOSSES.forEach(b => exp.push('boss:' + b.num, 'bossart:' + b.num));
-    Object.keys(SH.PROVINCES).forEach(k => exp.push('prov:' + k));
+    BD.BOSSES.forEach(b => exp.push('boss:' + b.num, 'bossart:' + b.num));
+    [1, 2, 3, 4].forEach(k => exp.push('prov:' + k));
     Object.keys(C3.SPHERE_OF_STAT).forEach(k => exp.push('stat:' + k));
     const block = app.slice(app.indexOf('const ARTIFACTS = {'), app.indexOf('const ICON_PATHS'));
     (block.match(/^\w+(?=: \{ id: ')/gm) || []).forEach(id => exp.push('art:' + id));

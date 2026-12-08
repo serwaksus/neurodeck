@@ -12,8 +12,8 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 const html = read('index.html');
-const jsFiles = ['app.js', 'storage.js', 'audio.js', 'perf.js', 'perf-compat.js', 'event-bus.js', 'telemetry.js', 'stronghold-data.js',
-    'stronghold-model.js', 'schedule.js', 'state-guards.js', 'remote-config.js', path.join('state', 'store.js'), path.join('ui', 'strongholds.js')];
+const jsFiles = ['app.js', 'storage.js', 'audio.js', 'perf.js', 'perf-compat.js', 'event-bus.js', 'telemetry.js', 'bosses-data.js',
+    'schedule.js', 'state-guards.js', 'art.js', path.join('campaign3', 'c3-data.js'), path.join('campaign3', 'c3-model.js'), path.join('campaign3', 'c3-runtime.js'), path.join('ui', 'campaign3.js')];
 const noComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
 
 const m = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);

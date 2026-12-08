@@ -56,7 +56,7 @@ const recordToasts = (page) => page.evaluate(() => {
         if (!last || last.t !== t || last.b !== b) window.__seen.push({ t, b, act: a && a.style.display !== 'none' ? a.textContent : '' });
     }).observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
 });
-const snapshot20 = (page) => page.evaluate(() => JSON.stringify({ strongholds, army, siege, season, throne, hirePool, TECHS, TECH_PTS, TECH_IDEA, gold: HERO.gold, scouts: HERO.scouts || null }));
+const snapshot20 = (page) => page.evaluate(() => JSON.stringify({ strongholds, army, siege, season, throne, hirePool, gold: HERO.gold, scouts: HERO.scouts || null }));
 
 test('П1.1: по умолчанию на вкладке только «Королевство» — содержимого 2.0 нет, высота ≤ 2110 px, «Летопись» только для просмотра', async ({ page }) => {
     await boot(page, { strongholds: seedSave().strongholds.map((x, i) => Object.assign({}, x, { captured: i < 3 })) });
@@ -327,25 +327,23 @@ test('П1.6: сейв с кампанией v6 → свежая карта v7 с
     await a.ctx.close(); await b.ctx.close();
 });
 
-test('служебный режим ?c3=0: «Твердыни 2.0» работают как раньше — класса nd-kingdom нет, вкладка и золото прежние', async ({ page }) => {
+test('Ф4: параметр ?c3=0 больше не возвращает «Твердыни 2.0» — «Королевство» всегда активно без ошибок', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
     const s = seedSave();
     await page.addInitScript(SEED_IN_PAGE, { save: JSON.stringify(s) });
     await page.goto('/?c3=0');
     await page.waitForSelector('.app-wrap');
-    await page.waitForTimeout(1200);
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
+    await page.waitForTimeout(500);
     await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((m) => m.classList.remove('show')); });
-    expect(await page.evaluate(() => localStorage.getItem('nd_c3'))).toBe('0');
-    await expect(page.locator('html')).not.toHaveClass(/nd-kingdom/);
-    expect(await page.evaluate(() => typeof NDC3)).toBe('undefined');
-    await expect(page.locator('.bnav-btn[data-view="strongholds"]')).toContainText('Твердыни');
+    await expect(page.locator('html')).toHaveClass(/nd-kingdom/);
+    expect(await page.evaluate(() => typeof NDC3)).toBe('object');
+    await expect(page.locator('.bnav-btn[data-view="strongholds"]')).toContainText('Королевство');
     await page.click('.bnav-btn[data-view="strongholds"]');
-    await expect(page.locator('#strongholdsRoot')).toBeVisible();
-    await expect(page.locator('#strongholdsRoot .sh-treasury')).toBeVisible();
-    await expect(page.locator('#c3Root')).toBeHidden();
-    await expect(page.locator('#c3Moves')).toHaveCount(0);
-    const g0 = await page.evaluate(() => HERO.gold);
-    await page.evaluate(() => goldGain(25, 'test'));
-    expect(await page.evaluate(() => HERO.gold)).toBeGreaterThanOrEqual(g0 + 25); // золото 2.0 — в HERO.gold, потолка нет
+    await expect(page.locator('#c3Root .c3')).toBeVisible();
+    await expect(page.locator('#strongholdsRoot')).toBeHidden();
+    expect(errors).toEqual([]);
 });
 
 // ---------- Аудит 2026-12-07: браузерные регрессии P0 и P1 ----------

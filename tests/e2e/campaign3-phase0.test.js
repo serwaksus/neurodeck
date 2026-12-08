@@ -4,7 +4,6 @@
 // Тот же паттерн, что в audit-r2-data: сид одним аргументом, один раз на вкладку.
 // ============================================================
 const { test, expect } = require('@playwright/test');
-require('./legacy-mode.cjs').use(test); // «Твердыни 2.0» проверяются в служебном режиме nd_c3=0 (3.5 Э1)
 const seedSave = require('./seed.cjs');
 
 test.use({ serviceWorkers: 'block' });
@@ -29,12 +28,13 @@ async function boot(page, over, cards) {
     await page.addInitScript(SEED_IN_PAGE, { save: JSON.stringify(s) });
     await page.goto('/');
     await page.waitForSelector('.app-wrap');
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
+    await page.waitForTimeout(800);
     await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((m) => m.classList.remove('show')); });
 }
 const card = (id, extra) => Object.assign({ id, name: 'Дело ' + id, rank: 'C', stat: 'str', streak: 3, mastery: 0, masteryThreshold: 7, totalCompletions: 5, progress: 0, prestige: 0, evolutionPath: 'depth', daysActive: 10, meta: '⚔ 15 мин · день', firstCompletedAt: Date.now() - 20 * 86400000, lastCompletedAt: Date.now() - 3 * 86400000, lastFailDay: null }, extra || {});
 
-test('Ф0.1: молчаливые пропуски вчера — гнев и золото; честная отметка и выполнение не наказываются', async ({ page }) => {
+test('Ф0.1: молчаливые пропуски вчера — тени и золото; честная отметка и выполнение не наказываются', async ({ page }) => {
     await boot(page, {}, [
         card(1),                                                                   // молчание
         card(2, { lastFailDay: day(-1) }),                                          // честный пропуск вчера
@@ -42,45 +42,50 @@ test('Ф0.1: молчаливые пропуски вчера — гнев и з
         card(4, { firstCompletedAt: null, lastCompletedAt: null }),                 // не начата — не наказываем
     ]);
     const r = await page.evaluate(() => {
-        HERO.gold = 50; siege.wkSkips = 0; siege.wkHonest = 0; const _o = applySilentMisses; let d = null; applySilentMisses = function(k) { const g = HERO.gold; const n = _o(k); d = g - HERO.gold; return n; };
-        lastWeekReset = getThisMondayKey(); lastDayReset = getMSKDayKey(Date.now() - 86400000); // неделя не меняется — иначе недельный сброс обнулит счётчики
+        const s = NDC3.getState(); s.res.g = 50; s.day = getMSKDayKey(Date.now() - 86400000);
+        const _o = applySilentMisses; let d = null, nSilent = 0;
+        applySilentMisses = function(k, opts) { const g = ndGoldNow(); nSilent = _o(k, opts); d = g - ndGoldNow(); return nSilent; };
+        lastWeekReset = getThisMondayKey(); lastDayReset = getMSKDayKey(Date.now() - 86400000);
         checkDailyReset();
-        return { skips: siege.wkSkips, gold: d };
+        return { nSilent, gold: d, bodyShadow: NDC3.getState().fac[0].sh.slice(-1)[0] };
     });
-    expect(r.skips, 'одна молчаливая карточка = 1 гнев').toBe(1);
-    expect(r.gold, 'и −1 💰').toBe(1);
+    expect(r.nSilent, 'одна молчаливая карточка').toBe(1);
+    expect(r.gold, 'и −1 💰 из казны').toBe(1);
+    expect(r.bodyShadow, '1 тень фракции Тела').toBe(1);
 });
 
 test('Ф0.1: молчание ограничено 3 карточками в сутки', async ({ page }) => {
     await boot(page, {}, [1, 2, 3, 4, 5, 6].map((i) => card(i)));
     const r = await page.evaluate(() => {
-        HERO.gold = 50; siege.wkSkips = 0; const _o = applySilentMisses; let d = null; applySilentMisses = function(k) { const g = HERO.gold; const n = _o(k); d = g - HERO.gold; return n; };
-        lastWeekReset = getThisMondayKey(); lastDayReset = getMSKDayKey(Date.now() - 86400000); // неделя не меняется — иначе недельный сброс обнулит счётчики
+        const s = NDC3.getState(); s.res.g = 50; s.day = getMSKDayKey(Date.now() - 86400000);
+        const _o = applySilentMisses; let d = null, nSilent = 0;
+        applySilentMisses = function(k, opts) { const g = ndGoldNow(); nSilent = _o(k, opts); d = g - ndGoldNow(); return nSilent; };
+        lastWeekReset = getThisMondayKey(); lastDayReset = getMSKDayKey(Date.now() - 86400000);
         checkDailyReset();
-        return { skips: siege.wkSkips, gold: d };
+        return { nSilent, gold: d, bodyShadow: NDC3.getState().fac[0].sh.slice(-1)[0] };
     });
-    expect(r.skips).toBe(3);
+    expect(r.nSilent).toBe(3);
     expect(r.gold, '−1 💰 за каждую, но не больше 3').toBe(3);
+    expect(r.bodyShadow, 'не больше 3 теней').toBe(3);
 });
 
-test('Ф0.1: честный пропуск весит вдвое меньше молчаливого в гневе осады, откат возвращает счётчик', async ({ page }) => {
+test('Ф0.1: честный пропуск весит вдвое меньше молчаливого в тенях Королевства, откат возвращает счётчик', async ({ page }) => {
     await boot(page, {}, [card(1), card(2), card(3)]);
     const r = await page.evaluate(() => {
-        siege.wkSkips = 0; siege.wkHonest = 0;
-        const base = wkSkipWrath();
-        failCard(null, 1); const one = wkSkipWrath();
-        failCard(null, 2); const two = wkSkipWrath();
-        failCard(null, 3); const three = wkSkipWrath();
-        return { base, one, two, three, honest: siege.wkHonest, silent: siege.wkSkips };
+        const s = NDC3.getState(); s.pend.h = [0, 0, 0, 0]; s.pend.s = [0, 0, 0, 0];
+        failCard(null, 1);
+        failCard(null, 2);
+        failCard(null, 3);
+        const after3 = { h: s.pend.h[0], s: s.pend.s[0] };
+        undoSkip(3, { streak: 3, shields: 0, gold: 0 });
+        return { after3, afterUndo: s.pend.h[0] };
     });
-    expect(r.base).toBe(0);
-    expect(r.two, 'два честных пропуска = 1 гнев (половина от двух молчаливых)').toBe(1);
-    expect(r.three, 'три честных = 1 (округление вниз)').toBe(1);
-    expect(r.honest).toBe(3);
-    expect(r.silent, 'честные не попадают в молчаливый счётчик').toBe(0);
+    expect(r.after3.h, 'три честных пропуска в pend.h').toBe(3);
+    expect(r.after3.s, 'честные не попадают в молчаливый счётчик').toBe(0);
+    expect(r.afterUndo, 'откат уменьшил pend.h').toBe(2);
 });
 
-test('Ф0.1: недельный сброс обнуляет честные пропуски; сейв хранит wkHonest', async ({ page }) => {
+test('Ф0.1: сейв хранит legacy wkHonest без потери', async ({ page }) => {
     await boot(page, { siege: { week: 4, lastResult: null, assaultDay: null, wkSkips: 0, wkTaskFails: 0, wkHonest: 4 } }, [card(1, { lastCompletedAt: Date.now() })]);
     expect(await page.evaluate(() => siege.wkHonest), 'wkHonest пережил загрузку').toBe(4);
     const saved = await page.evaluate(() => { saveGameState(); return JSON.parse(localStorage.getItem('neurodeck_full_save')).siege.wkHonest; });
@@ -127,13 +132,14 @@ test('Ф0.4: награда ежедневного квеста берётся �
         const q = DQ_POOL[0];
         dailyQuests = { day: getMSKDayKey(), quests: [q], done: {}, progress: {} };
         dailyQuests.progress[q.counter] = q.goal;
-        const g0 = HERO.gold;
+        NDC3.getState().gd = 0;
+        const g0 = ndGoldNow();
         completeDailyQuest(q.id, 999999); // подделанный второй аргумент (data-reward) игнорируется
-        return { gain: HERO.gold - g0, expect: q.reward };
+        return { gain: ndGoldNow() - g0, logged: dailyQuests.progress.gold || 0, expect: q.reward };
     });
-    expect(r.gain).toBeLessThan(1000);
-    expect(r.gain).toBeGreaterThanOrEqual(r.expect);
-    expect(r.gain, 'не больше награды каталога с множителями дохода').toBeLessThanOrEqual(r.expect * 3);
+    expect(r.logged, 'в goldGain ушла награда каталога, а не 999999').toBe(r.expect);
+    expect(r.gain, 'в казну зачислено с потолком дня (≤10)').toBeLessThanOrEqual(10);
+    expect(r.gain).toBeGreaterThan(0);
 });
 
 test('Ф0.5: флаги суток (реролл, цель дня) в сейве — очистка localStorage не даёт повторить', async ({ page }) => {
@@ -157,9 +163,9 @@ test('Ф0.6: одна карточка — одно выполнение в су
     const r = await page.evaluate(() => {
         const ev = { stopPropagation() {}, target: document.body };
         completeCard(ev, 1);
-        const s1 = { xp: HERO.totalXp, gold: HERO.gold, n: FORGED[0].totalCompletions, st: FORGED[0].streak };
+        const s1 = { xp: HERO.totalXp, gold: ndGoldNow(), n: FORGED[0].totalCompletions, st: FORGED[0].streak };
         completeCard(ev, 1); completeCard(ev, 1);
-        const s2 = { xp: HERO.totalXp, gold: HERO.gold, n: FORGED[0].totalCompletions, st: FORGED[0].streak };
+        const s2 = { xp: HERO.totalXp, gold: ndGoldNow(), n: FORGED[0].totalCompletions, st: FORGED[0].streak };
         return { s1, s2 };
     });
     expect(r.s2).toEqual(r.s1);
