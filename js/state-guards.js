@@ -601,6 +601,36 @@
             });
             if (hof.length) out.hof = hof;
         }
+        // 3.6 Total War (Т3–Т4): ленивые поля st (стойки), bs (осады), ed (указы), dp (дипломатия недели)
+        if (Array.isArray(src.st)) {
+            var ST_OK = { normal: 1, camp: 1, ambush: 1, raid: 1 };
+            var stArr = [0, 1, 2, 3].map(function(i) { var v = src.st[i]; return (typeof v === 'string' && ST_OK[v]) ? v : 'normal'; });
+            if (stArr.some(function(v) { return v !== 'normal'; })) out.st = stArr;
+        }
+        if (src.bs && typeof src.bs === 'object' && !Array.isArray(src.bs)) {
+            var bsOut = {}, bsN = 0;
+            Object.keys(src.bs).forEach(function(k) {
+                if (bsN >= 4) return;
+                var nid = parseInt(k, 10), e = src.bs[k];
+                if (!(/^\d{1,2}$/.test(k)) || !(nid >= 0 && nid < N) || !e || typeof e !== 'object') return;
+                bsOut[String(nid)] = { h: int(e.h, 0, 3, 0), d: int(e.d, 0, 14, 0), ram: e.ram ? 1 : 0 };
+                bsN++;
+            });
+            if (bsN > 0) out.bs = bsOut;
+        }
+        if (Array.isArray(src.ed)) {
+            var ED_OK = { tax: 1, levy: 1, guard: 1 };
+            var edArr = [0, 1, 2, 3].map(function(i) { var v = src.ed[i]; return (typeof v === 'string' && ED_OK[v]) ? v : null; });
+            if (edArr.some(Boolean)) out.ed = edArr;
+        }
+        if (src.dp && typeof src.dp === 'object' && !Array.isArray(src.dp)) {
+            var dpOut = {}, dpN = 0;
+            [0, 1, 2, 3].forEach(function(fi) {
+                var v = src.dp[fi];
+                if (v === 'sabotage' || v === 'provoke') { dpOut[fi] = v; dpN++; }
+            });
+            if (dpN > 0) out.dp = dpOut;
+        }
         return out;
     }
 

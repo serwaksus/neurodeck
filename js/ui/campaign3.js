@@ -75,6 +75,17 @@
             label += ' — бой' + (st ? ', стойка «' + st.name + '»' : '');
         }
         if (vis && M.eventAt(s, n.id)) { inner += '<span class="c3-evbadge" aria-hidden="true">!</span>'; label += ' — событие'; }
+        if (vis && M.siegeAt && M.siegeAt(s, n.id)) {
+            var psg = M.siegeAt(s, n.id);
+            inner += '<span class="c3-sbadge" aria-hidden="true">' + (psg.ram ? '💥' : '⛺') + '</span>';
+            label += psg.ram ? ' — осада (таран готов)' : ' — идёт осада';
+        } else if (here.length && M.heroStance) {
+            var topH = here.indexOf(selH) >= 0 ? selH : here[0], hst = M.heroStance(s, topH);
+            if (hst !== 'normal' && D.HERO_STANCES && D.HERO_STANCES[hst]) {
+                inner += '<span class="c3-sbadge" aria-hidden="true">' + D.HERO_STANCES[hst].icon + '</span>';
+                label += ' — стойка «' + D.HERO_STANCES[hst].name + '»';
+            }
+        }
         if (sieged) { inner += '<span class="c3-fbadge c3-sg" aria-hidden="true">' + s.sg[SPH.indexOf(n.sphere)] + '/' + D.C.SIEGE_WEEKS + '</span>'; label += ' — осада'; }
         var named = vis && (n.type === 'town' || n.type === 'lair' || here.length || selN === n.id || (n.type === 'bastion' && hostile));
         if (named) {
@@ -255,6 +266,7 @@
         } else {
             html += '<div class="c3-dline c3-bmuted">🏗 Нажми на площадку в городе или в дереве ниже (1 стройка/день); для найма приведи героя.</div>';
         }
+        html += edictHtml(s, t);
         html += bTreeHtml(s, t);
         return html;
     }
@@ -286,6 +298,7 @@
             townStageHtml(s, h, t, here, true) +
             '<div class="c3-tvroster" role="group" aria-label="Гарнизон города (7 существ)">' + roster + '</div>' +
             '<div class="c3-acts">' + acts + '</div>' +
+            edictHtml(s, t) +
             (townTreeOpen ? bTreeHtml(s, t) : '') + '</div>';
     }
     function openTown(t) {
@@ -325,6 +338,29 @@
         var baseFx = (base.win ? '<span class="c3-ok">победа ' + ratioTxt(base.ratio) + '</span>' : '<span class="c3-bad">' + ratioTxt(base.ratio) + '</span>') + ' · потери ≈ ' + Math.round(base.attritionPct * 100) + '%';
         return '<div class="c3-tactics"><div class="c3-dline">Выбери тактику (сила — от рангов карточек сферы' + (CT ? '; ответ <b>' + CT.icon + ' ' + e(CT.name) + '</b> даёт ×2' : '') + '):</div><div class="c3-tacrow">' + cards + '<button type="button" class="c3-tac" data-c3="tac" data-n="' + id + '" data-i="none"><span class="c3-tacbody"><span class="c3-tacname">Без тактики</span><span class="c3-tacsrc">стойка врага действует</span><span class="c3-tacfx">' + baseFx + '</span></span></button></div></div>';
     }
+    function heroStanceHtml(s, h) { // 3.6 Т3: 4 походные стойки армии Total War (0 ОД)
+        if (!D.HERO_STANCES || !M.heroStance) return '';
+        var cur = M.heroStance(s, h), node = s.heroes[h].node, isTown = D.NODES[node].type === 'town', hasFoe = M.adjEnemyFac(s, node) >= 0;
+        var btns = (D.HERO_STANCE_KEYS || []).map(function(id) {
+            var st = D.HERO_STANCES[id], on = cur === id;
+            var dis = (id === 'ambush' && isTown) || (id === 'raid' && !hasFoe);
+            var why = id === 'ambush' ? 'Засада недоступна в городе' : (id === 'raid' ? 'Встань рядом с владением живой фракции' : '');
+            return '<button type="button" class="c3-stbtn' + (on ? ' is-on' : '') + '" data-c3="hero-st" data-st="' + id + '"' + (dis ? ' disabled title="' + e(why) + '"' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '">' +
+                '<span>' + st.icon + ' <b>' + e(st.name) + '</b></span><span class="c3-stsub">' + e(st.plus) + '</span></button>';
+        }).join('');
+        return '<div class="c3-twbox"><div class="c3-twbox-h"><span>⚑ Стойка армии (0 ОД)</span><span class="c3-bmuted">' + e(D.HERO_STANCES[cur].minus) + '</span></div><div class="c3-stgrid" role="group" aria-label="Стойка армии">' + btns + '</div></div>';
+    }
+    function edictHtml(s, regIdx) { // 3.6 Т4: указы провинции Total War (0 ОД)
+        if (!D.EDICTS || !M.edictUnlocked) return '';
+        var unl = M.edictUnlocked(s, regIdx), cur = M.regionEdict(s, regIdx);
+        if (!unl) return '<div class="c3-twbox"><div class="c3-twbox-h"><span>📜 Указ провинции</span><span class="c3-bmuted">закрыт</span></div><div class="c3-bsub">Возьми шахту или 4 узла региона «' + e(D.SPHERE_NAME[SPH[regIdx]]) + '», чтобы издавать указы (0 ОД).</div></div>';
+        var btns = (D.EDICT_KEYS || []).map(function(id) {
+            var ed = D.EDICTS[id], on = cur === id;
+            return '<button type="button" class="c3-stbtn' + (on ? ' is-on' : '') + '" data-c3="edict" data-r="' + regIdx + '" data-ed="' + (on ? 'none' : id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+                '<span>' + ed.icon + ' <b>' + e(ed.name) + '</b></span><span class="c3-stsub">' + e(ed.plus) + ' · ' + e(ed.minus) + '</span></button>';
+        }).join('');
+        return '<div class="c3-twbox"><div class="c3-twbox-h"><span>📜 Указ провинции (0 ОД)</span><span class="c3-bmuted">' + (cur ? 'активен — нажми снова, чтобы снять' : 'выбери 1 из 3') + '</span></div><div class="c3-edgrid" role="group" aria-label="Указ провинции">' + btns + '</div></div>';
+    }
     function detailHtml(s) {
         var h = selH, hero = s.heroes[h];
         if (selN === null || !visible(s, selN)) return '<div class="c3-detail c3-hint">Выбери узел на карте: путь, бой, найм в городе. Каждый герой ходит на свои очки движения.</div>';
@@ -332,6 +368,7 @@
         var hereOthers = []; s.heroes.forEach(function(o, i) { if (i !== h && o.node === selN) hereOthers.push(i); });
         if (hero.node === selN) {
             html += '<div class="c3-dline">' + e(D.HERO_NAME[SPH[h]]) + ' здесь.</div>';
+            html += heroStanceHtml(s, h);
             var evF = M.eventAt(s, selN);
             if (evF) {
                 if (evSnooze !== selN) html += eventCardHtml(s, h, evF);
@@ -346,6 +383,10 @@
             var stObj = D.STANCES[f.stance], ctObj = stObj ? D.TACTICS[stObj.counter] : null;
             if (fo2 >= 0) html += '<div class="c3-dline c3-bad">Под властью «' + e(D.FACTIONS[fo2].name) + '»' + (n.type === 'town' ? ' — освободи город: он снова растит армию' : (selN === D.FACTIONS[fo2].bastion ? ' — разгром оплота обезвредит фракцию' : '')) + '.</div>';
             if (stObj && ctObj) html += '<div class="c3-stance">Стойка: <b>' + stObj.icon + ' ' + e(stObj.name) + '</b> — ' + e(stObj.desc) + '. Бьёт её: <b class="c3-ok">' + ctObj.icon + ' ' + e(ctObj.name) + ' (×2)</b></div>';
+            var sg = M.siegeAt ? M.siegeAt(s, selN) : null;
+            if (sg) {
+                html += '<div class="c3-siegebar">⛺ <b>Осада идёт (день ' + sg.d + '):</b> ' + (sg.ram ? '<span class="c3-ok">💥 Таран готов — стены пробиты, мораль врага −10!</span>' : 'таран будет готов завтра · гарнизон тает −8%/д') + ' <button type="button" class="c3-mini" data-c3="siege-off" data-n="' + selN + '">Снять</button></div>';
+            }
             html += '<div class="c3-dline">Оборона <b>' + f.def + '</b> · сила ' + e(D.HERO_NAME[SPH[h]]) + ' <b>' + f.atk + '</b> · ' + (f.win ? '<span class="c3-ok">перевес ' + ratioTxt(f.ratio) + '</span>' : '<span class="c3-bad">слабее (' + ratioTxt(f.ratio) + ')</span>') + '</div>';
             if (selN === D.LAIR) {
                 var lordPic = artImg('c3-vice-lord', 'c3-lordimg');
@@ -355,7 +396,9 @@
                 if (bt) html += '<div class="c3-dline c3-bad">⚡ Черта оплота (Карта ' + s.mp + '): <b>«' + e(bt.name) + '»</b> — ' + e(bt.desc) + '.</div>';
             }
             if (f.adjacent) {
-                acts += btn(tacOpen === selN ? '✕ Отмена' : '⚔ Штурм (' + f.ap + ' ОД)', { primary: tacOpen !== selN, data: 'data-c3="atk" data-n="' + selN + '"' }, s.ap[h] >= f.ap, 'Не хватает очков движения');
+                if (window.NDC3BattleUI) acts += btn('⚔ Командовать боем (' + f.ap + ' ОД)', { primary: tacOpen !== selN, data: 'data-c3="tw-open" data-n="' + selN + '"' }, s.ap[h] >= f.ap, 'Не хватает очков движения');
+                acts += btn(tacOpen === selN ? '✕ Отмена' : '⚡ Авторасчёт (' + f.ap + ' ОД)', { primary: !window.NDC3BattleUI && tacOpen !== selN, data: 'data-c3="atk" data-n="' + selN + '"' }, s.ap[h] >= f.ap, 'Не хватает очков движения');
+                if (M.canSiege && M.canSiege(s, h, selN)) acts += btn('⛺ Взять в осаду (' + D.C.SIEGE_AP_COST + ' ОД)', { data: 'data-c3="siege-on" data-n="' + selN + '"' }, s.ap[h] >= D.C.SIEGE_AP_COST, 'Не хватает очков движения');
                 if (tacOpen === selN) html += tacticsHtml(s, h, selN);
             }
             else {
@@ -496,8 +539,21 @@
             var tbtn = '<button type="button" class="c3-mini" data-c3="truce" data-f="' + f + '" data-on="' + (fs.truce ? 0 : 1) + '"' + (can ? '' : ' disabled') + ' title="Обет: неделя без срывов в сфере «' + e(D.SPHERE_NAME[F.sphere]) + '». Соблюдёшь — фракция отступит, нарушишь — ударит сильнее.">' + (fs.truce ? '🕊 Обет дан ✕' : '🕊 Перемирие') + '</button>';
             var stat = '<div class="c3-fstat">сила сейчас <b>' + fc.power + '</b> · тени недели ' + tn(fc.T) + ' · узлов ' + nodes + '</div>';
             var oath = fs.truce ? '<div class="c3-dline c3-oath">🕊 Обет: соблюдёшь — отступит, нарушишь — ударит в полтора раза сильнее.</div>' : '';
+            var dipHtml = '';
+            if (M.diploState && M.diploCost && !s.done) {
+                var ds = M.diploState(s, f);
+                if (ds === 'sabotage') dipHtml = '<div class="c3-dline c3-ok">🕵 Саботаж проведён: натиск −20% до понедельника</div>';
+                else if (ds === 'provoke') dipHtml = '<div class="c3-dline c3-ok">📯 Вызов брошен: стойка фракции — Натиск</div>';
+                else {
+                    var cs = M.diploCost(s, 'sabotage'), cp = M.diploCost(s, 'provoke');
+                    var okS = s.res.g >= cs.g && s.res['in'] >= cs['in'], okP = s.res.g >= cp.g;
+                    dipHtml = '<div class="c3-diprow">' +
+                        '<button type="button" class="c3-mini" data-c3="sabotage" data-f="' + f + '"' + (okS ? '' : ' disabled title="Нужно ' + cs.g + '💰 и ' + cs['in'] + '🤝"') + '>🕵 Саботаж (' + cs.g + '💰 ' + cs['in'] + '🤝)</button>' +
+                        '<button type="button" class="c3-mini" data-c3="provoke" data-f="' + f + '"' + (okP ? '' : ' disabled title="Нужно ' + cp.g + '💰"') + '>📯 Вызов (' + cp.g + '💰)</button></div>';
+                }
+            }
             return '<li class="c3-vcard" data-f="' + f + '">' + face + '<div class="c3-vbody"><div class="c3-vhead">' + name + tbtn + '</div>' + stat +
-                '<div class="c3-vplan">' + planLine(s, f, fc) + '</div>' + oath + planActs(s, fc) + '</div></li>';
+                '<div class="c3-vplan">' + planLine(s, f, fc) + '</div>' + oath + dipHtml + planActs(s, fc) + '</div></li>';
         }).join('');
         var worst = -1, total = 0, alive = 0;
         s.fac.forEach(function(f, i) { if (f.dead) return; alive++; var fc = FCS[i], v = fc ? fc.T : 0; total += v; if (v > 0 && (worst < 0 || v > (FCS[worst] ? FCS[worst].T : 0))) worst = i; });
@@ -938,7 +994,16 @@
             if (!queued) { queued = true; setTimeout(function() { queued = false; if (document.getElementById('c3Root')) renderCampaign3(); }, 0); }
             return r;
         };
-        document.addEventListener('keydown', function(ev) { if (ev.key === 'Escape') { if (battleEl) openBattle(null); else if (townEl) openTown(null); else if (chronEl) chronicle(false); } });
+        document.addEventListener('keydown', function(ev) {
+            if (ev.key === 'Escape') {
+                if (window.NDC3BattleUI && NDC3BattleUI.isOpen()) {
+                    var xb = document.querySelector('#c3TwBattle [data-tw="x"]');
+                    if (xb) xb.click(); else NDC3BattleUI.close();
+                } else if (battleEl) openBattle(null);
+                else if (townEl) openTown(null);
+                else if (chronEl) chronicle(false);
+            }
+        });
         // подписи 2.0 вне вкладки, не нужные в первый кадр (ранние — в c3-loader.js)
         var d = document, el;
         if ((el = d.getElementById('progressSlider'))) el.setAttribute('aria-label', 'Взято логов пороков');
@@ -1084,10 +1149,34 @@
         if (act === 'go') {
             var fromN = s ? s.heroes[selH].node : -1;
             var tr = NDC3.act.travel(selH, n);
+            if (tr && tr.stopped === 'camp') {
+                selN = fromN; renderCampaign3();
+                if (typeof showToast === 'function') showToast('🏕 Армия в лагере', 'Переключи стойку героя на «Поход», чтобы двинуться', 'save');
+                return;
+            }
             if (tr && tr.stopped === 'event' && tr.eventNode !== null) { selN = tr.eventNode; evSnooze = null; renderCampaign3(); }
             if (tr && tr.moved && tr.moved.length && fromN >= 0) { tapHaptic('light'); walkHero(selH, [fromN].concat(tr.moved)); }
             return;
         }
+        if (act === 'tw-open') {
+            tacOpen = null;
+            if (window.NDC3BattleUI && NDC3BattleUI.open(selH, n, function(res) {
+                tapHaptic(res.win ? (res.node === D.LAIR || res.faction >= 0 ? 'heavy' : 'success') : 'light');
+                battleSfx(res.win); openBattle(res);
+            })) tapHaptic('medium');
+            return;
+        }
+        if (act === 'hero-st') { var hsr = NDC3.act.heroStance(selH, el.dataset.st); if (hsr && hsr.ok) tapHaptic('light'); return; }
+        if (act === 'siege-on') { var sgr = NDC3.act.siegeStart(selH, n); if (sgr && sgr.ok) tapHaptic('medium'); return; }
+        if (act === 'siege-off') { var sgf = NDC3.act.siegeCancel(n); if (sgf && sgf.ok) tapHaptic('light'); return; }
+        if (act === 'edict') {
+            var edVal = el.dataset.ed === 'none' ? null : el.dataset.ed;
+            var edr = NDC3.act.edict(parseInt(el.dataset.r, 10), edVal);
+            if (edr && edr.ok) tapHaptic('medium');
+            return;
+        }
+        if (act === 'sabotage') { var sbr = NDC3.act.sabotage(parseInt(el.dataset.f, 10)); if (sbr && sbr.ok) tapHaptic('medium'); return; }
+        if (act === 'provoke') { var pvr = NDC3.act.provoke(parseInt(el.dataset.f, 10)); if (pvr && pvr.ok) tapHaptic('medium'); return; }
         if (act === 'hire') { var hr = NDC3.act.hire(selH, el.dataset.t, parseInt(el.dataset.k, 10) || 1); if (hr && hr.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
         if (act === 'hire-all') { var ha = NDC3.act.hireAll(selH); if (ha && ha.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
         if (act === 'town-open') { openTown(parseInt(el.dataset.town, 10)); return; }

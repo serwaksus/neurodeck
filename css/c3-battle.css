@@ -1,0 +1,119 @@
+/* Кампания 3.6, Т2 (Total War): театр 3-флангового фазового боя — Dark Steel токены, 390x844, 0 сырых hex */
+.c3tw-card { max-width: 560px; width: 100%; max-height: calc(100dvh - 16px); overflow-y: auto; padding: 8px; box-sizing: border-box; overflow-x: hidden; }
+.c3tw-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: 4px; }
+.c3tw-title { font-family: var(--font-display); font-size: var(--t-md); color: var(--gold-bright); line-height: 1.2; min-width: 0; }
+.c3tw-sub { font-size: var(--t-xs); color: var(--tx-2); }
+.c3tw-x { min-width: 44px; min-height: 44px; border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--s2); color: var(--tx-1); font: inherit; font-size: var(--t-sm); cursor: pointer; flex-shrink: 0; }
+.c3tw-x:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+
+/* Полоса баланса сил Total War */
+.c3tw-bop-wrap { margin-bottom: 6px; }
+.c3tw-bop-lbl { display: flex; justify-content: space-between; font-size: var(--t-xs); color: var(--tx-2); margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+.c3tw-bop-lbl b { color: var(--tx-1); }
+.c3tw-bop { display: flex; height: 10px; border-radius: var(--r-pill); overflow: hidden; background: var(--s0); border: 1px solid var(--border-hi); }
+.c3tw-bop-p { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--ac-success)); transition: width 0.35s ease; }
+.c3tw-bop-e { display: block; height: 100%; background: linear-gradient(90deg, var(--ac-threat), var(--blood-bright)); flex: 1; }
+
+/* Фаза и подтверждение выхода */
+.c3tw-phase { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1); margin-bottom: 5px; padding: 4px var(--sp-2); background: var(--s2); border: 1px solid var(--hairline); border-radius: var(--r-sm); font-size: var(--t-xs); }
+.c3tw-phase b { color: var(--gold-bright); }
+.c3tw-intent { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.25; margin-bottom: 5px; padding: 3px var(--sp-2); background: color-mix(in srgb, var(--ac-threat) 10%, var(--s1)); border-left: 2px solid var(--ac-threat); border-radius: var(--r-sm); }
+.c3tw-confirm { margin-bottom: var(--sp-2); padding: var(--sp-2); background: color-mix(in srgb, var(--ac-threat) 14%, var(--s2)); border: 1px solid var(--ac-threat); border-radius: var(--r-md); font-size: var(--t-xs); color: var(--tx-1); }
+.c3tw-confirm .c3-acts { margin-top: var(--sp-1); }
+
+/* Живое 3-фланговое поле боя */
+.c3tw-field { position: relative; overflow: hidden; border: 1px solid var(--border-hi); border-radius: var(--r-md); padding: var(--sp-1); margin-bottom: var(--sp-2); background: var(--s0); }
+.c3tw-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.28; pointer-events: none; }
+.c3tw-cols { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.c3tw-col { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--s1) 76%, transparent); border: 1px solid var(--hairline); min-width: 0; }
+.c3tw-col.is-drop { border-color: var(--gold-bright); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold-bright) 55%, transparent); }
+.c3tw-fhead { display: flex; flex-direction: column; gap: 2px; align-items: center; text-align: center; padding: 3px 2px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--s2) 85%, transparent); border: 1px solid transparent; font-size: var(--t-xs); color: var(--tx-1); width: 100%; min-height: 44px; justify-content: center; font-family: inherit; }
+button.c3tw-fhead { cursor: pointer; border-color: var(--hairline); }
+button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 22%, var(--s2)); }
+.c3tw-ter { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.c3tw-verd { font-size: var(--t-xs); font-weight: bold; line-height: 1.1; }
+.c3tw-verd.is-win { color: var(--ac-success); }
+.c3tw-verd.is-even { color: var(--gold-bright); }
+.c3tw-verd.is-risk, .c3tw-verd.is-empty { color: var(--ac-threat); }
+
+/* Карточки полков */
+.c3tw-stack { display: flex; flex-direction: column; gap: 4px; min-height: 48px; }
+.c3tw-empty { font-size: var(--t-xs); color: var(--tx-3); text-align: center; padding: 10px 2px; border: 1px dashed var(--hairline); border-radius: var(--r-sm); }
+.c3tw-reg { display: grid; gap: 2px; width: 100%; padding: 4px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: color-mix(in srgb, var(--s2) 92%, transparent); text-align: left; font-family: inherit; color: var(--tx-1); box-sizing: border-box; min-width: 0; }
+.c3tw-reg.is-enemy { border-color: color-mix(in srgb, var(--ac-threat) 45%, var(--hairline)); }
+.c3tw-reg.is-player { border-color: color-mix(in srgb, var(--gold) 45%, var(--hairline)); min-height: 44px; cursor: pointer; }
+.c3tw-reg.is-player:disabled { cursor: default; }
+.c3tw-reg.is-picked { border-color: var(--gold-bright); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold-bright) 50%, transparent); background: color-mix(in srgb, var(--gold) 14%, var(--s3)); }
+.c3tw-reg.is-rout { opacity: 0.48; border-style: dashed; }
+.c3tw-reg.is-dead { opacity: 0.30; filter: grayscale(0.9); }
+.c3tw-rtop { display: flex; align-items: center; gap: 3px; font-size: var(--t-xs); line-height: 1.15; min-width: 0; }
+.c3tw-rtop .c3-uimg { width: 18px; height: 18px; flex-shrink: 0; }
+.c3tw-rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; }
+.c3tw-rmeta { display: flex; justify-content: space-between; font-size: var(--t-xs); color: var(--tx-2); font-variant-numeric: tabular-nums; }
+.c3tw-bars { display: grid; gap: 2px; width: 100%; }
+.c3tw-bar { display: block; width: 100%; height: 5px; border-radius: 3px; background: var(--s0); border: 1px solid var(--hairline); overflow: hidden; box-sizing: border-box; }
+.c3tw-bar-hp { display: block; height: 100%; background: var(--ac-success); transition: width 0.3s ease; }
+.c3tw-reg.is-enemy .c3tw-bar-hp { background: var(--ac-threat); }
+.c3tw-bar-mor { display: block; height: 100%; background: var(--ac-info); transition: width 0.3s ease; }
+.c3tw-bar-mor.is-low { background: var(--gold-bright); }
+.c3tw-bar-mor.is-crit { background: var(--ac-threat); }
+.c3tw-rstat { font-size: var(--t-xs); line-height: 1.1; color: var(--tx-2); }
+.c3tw-rstat.is-rout { color: var(--ac-threat); font-weight: bold; }
+
+/* Линия столкновения и вспышки */
+.c3tw-mid { min-height: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; border-top: 1px dashed var(--hairline); border-bottom: 1px dashed var(--hairline); padding: 2px 0; }
+.c3tw-fx { font-size: var(--t-xs); font-weight: bold; padding: 1px 4px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--gold) 22%, var(--s0)); color: var(--gold-bright); animation: c3twPop 0.35s ease; }
+.c3tw-fx.is-e { background: color-mix(in srgb, var(--ac-threat) 22%, var(--s0)); color: var(--blood-bright); }
+.c3tw-fx.is-rout { background: var(--ac-threat); color: var(--tx-1); }
+.c3tw-field.is-clash { animation: c3twShake 0.24s ease; }
+@keyframes c3twPop { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+@keyframes c3twShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+/* Панель приказов, пресетов и тактик */
+.c3tw-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 5px; }
+.c3tw-pbtn { min-height: 44px; padding: 4px; border-radius: var(--r-sm); border: 1px solid var(--border-hi); background: var(--s2); color: var(--tx-1); font: inherit; font-size: var(--t-xs); cursor: pointer; }
+.c3tw-pbtn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3tw-tstrip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+.c3tw-tbtn { min-height: 44px; padding: 4px 6px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s2); color: var(--tx-1); font: inherit; font-size: var(--t-xs); text-align: left; cursor: pointer; display: grid; gap: 1px; }
+.c3tw-tbtn.is-on { border-color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 14%, var(--s3)); }
+.c3tw-tbtn.is-counter { border-color: var(--ac-success); }
+.c3tw-orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: var(--sp-2); }
+.c3tw-obtn { min-height: 52px; padding: 6px 8px; border-radius: var(--r-md); border: 1px solid var(--border-hi); background: var(--s3); color: var(--tx-1); font: inherit; text-align: left; cursor: pointer; display: grid; gap: 2px; align-content: start; }
+.c3tw-obtn:disabled { opacity: 0.42; cursor: not-allowed; }
+.c3tw-obtn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3tw-obtn b { font-size: var(--t-xs); color: var(--gold-bright); }
+.c3tw-obtn span { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.25; }
+.c3tw-obtn.is-retreat { grid-column: 1 / -1; border-color: color-mix(in srgb, var(--ac-info) 45%, var(--hairline)); background: var(--s2); }
+
+/* Лог боя и экран итога Total War */
+.c3tw-log { margin: 0 0 var(--sp-2); padding: 6px 8px; background: var(--s1); border: 1px solid var(--hairline); border-radius: var(--r-sm); font-size: var(--t-xs); color: var(--tx-1); line-height: 1.35; list-style: none; display: grid; gap: 3px; }
+.c3tw-grade { text-align: center; font-family: var(--font-display); font-size: var(--t-lg); margin: var(--sp-1) 0; }
+.c3tw-grade.is-win { color: var(--ac-success); }
+.c3tw-grade.is-retreat { color: var(--ac-info); }
+.c3tw-grade.is-lose { color: var(--ac-threat); }
+.c3tw-savebadge { text-align: center; font-size: var(--t-xs); padding: 4px 8px; margin-bottom: var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--ac-success) 14%, var(--s2)); border: 1px solid var(--ac-success); color: var(--ac-success); }
+.c3tw-foot { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: stretch; }
+.c3tw-foot .demo-btn { flex: 1 1 130px; min-height: 44px; }
+
+/* Стойки армий, осады, указы и дипломатия (Т3–Т4) в campaign3 */
+.c3-twbox { margin: var(--sp-2) 0; padding: var(--sp-2); background: var(--s2); border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.c3-twbox-h { font-size: var(--t-xs); font-weight: bold; color: var(--gold-bright); margin-bottom: var(--sp-1); display: flex; justify-content: space-between; align-items: center; gap: var(--sp-1); }
+.c3-stgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.c3-stbtn { min-height: 44px; padding: 5px 6px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s1); color: var(--tx-1); font: inherit; font-size: var(--t-xs); text-align: left; cursor: pointer; display: grid; gap: 1px; }
+.c3-stbtn.is-on { border-color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 14%, var(--s3)); }
+.c3-stbtn:disabled { opacity: 0.42; cursor: not-allowed; }
+.c3-stbtn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-stsub { color: var(--tx-2); font-size: var(--t-xs); line-height: 1.2; }
+.c3-edgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
+@media (max-width: 440px) { .c3-edgrid { grid-template-columns: 1fr; } }
+.c3-diprow { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.c3-diprow .c3-mini { min-height: 44px; padding: 4px 8px; }
+.c3-siegebar { margin: var(--sp-1) 0; padding: 5px 8px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--gold) 12%, var(--s2)); border: 1px solid var(--gold); font-size: var(--t-xs); color: var(--tx-1); }
+.c3-sbadge { position: absolute; left: -3px; top: -3px; min-width: 18px; height: 18px; padding: 0 3px; font-size: var(--t-xs); line-height: 18px; text-align: center; background: var(--gold-bright); color: var(--s0); border: 1px solid var(--s0); border-radius: var(--r-pill); font-weight: bold; }
+
+@media (prefers-reduced-motion: reduce) {
+    .c3tw-fx, .c3tw-field.is-clash { animation: none; }
+    .c3tw-bop-p, .c3tw-bar-hp, .c3tw-bar-mor { transition: none; }
+}
+:root.perf-eco .c3tw-fx, :root.perf-eco .c3tw-field.is-clash { animation: none; }
+:root.perf-eco .c3tw-bop-p, :root.perf-eco .c3tw-bar-hp, :root.perf-eco .c3tw-bar-mor { transition: none; }

@@ -1,0 +1,670 @@
+// Кампания 3.6, Т1 (Total War): чистый детерминированный движок фазового тактического боя на 3 флангах.
+// 0 DOM, 100% детерминизм (mulberry32), 7 родов войск (t1..t7), рельеф, мораль/бегство, фланговый охват и 3 фазы приказов.
+(function(root, factory) {
+    var D = (typeof module === 'object' && module.exports) ? require('./c3-data.js') : root.NeuroDeckC3Data;
+    var M = (typeof module === 'object' && module.exports) ? require('./c3-model.js') : root.NeuroDeckC3Model;
+    var api = factory(D, M);
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else if (root) root.NeuroDeckC3Battle = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function(D, M) {
+    'use strict';
+
+    var FLANKS = [
+        { id: 0, name: 'Левый фланг',  short: 'Левый',  loc: 'на левом фланге' },
+        { id: 1, name: 'Центр',        short: 'Центр',  loc: 'в центре' },
+        { id: 2, name: 'Правый фланг', short: 'Правый', loc: 'на правом фланге' }
+    ];
+
+    var TERRAIN = {
+        plain:  { id: 'plain',  icon: '🌾', name: 'Равнина',         desc: 'Конница +15% натиска' },
+        hill:   { id: 'hill',   icon: '⛰',  name: 'Холм',            desc: 'Стрелки +25%, защита +15%' },
+        woods:  { id: 'woods',  icon: '🌲', name: 'Лес',             desc: 'Стрелы −25%, конница −20%, пехота/копья +15%' },
+        walls:  { id: 'walls',  icon: '🧱', name: 'Стены',           desc: 'Оборона врага +25% (снимает таран)' },
+        breach: { id: 'breach', icon: '💥', name: 'Пролом в стенах', desc: 'Таран пробил стены · мораль врага −10' },
+        swamp:  { id: 'swamp',  icon: '🌫', name: 'Топь',            desc: 'Конница −25%, мораль падает быстрее' }
+    };
+
+    // Контр-матрица Total War (атакующий → защитник): >1 перевес, <1 уязвимость
+    var COUNTER = {
+        inf:   { sword: 0.80, cav: 0.80, guard: 0.80, titan: 0.80 },
+        spear: { cav: 1.40, sword: 0.80, arch: 0.80 },
+        arch:  { spear: 1.30, inf: 1.25, cav: 0.65, sword: 0.75 },
+        sword: { spear: 1.30, inf: 1.30 },
+        cav:   { arch: 1.45, inf: 1.25, spear: 0.65 },
+        guard: { inf: 1.25, sword: 1.20 },
+        titan: { inf: 1.20, spear: 1.20, arch: 1.20, sword: 1.20, cav: 1.20, guard: 1.15 }
+    };
+
+    var ENEMY_PROFILES = {
+        sloth:    { name: 'Легион Лени',        roles: ['spear', 'guard', 'sword', 'inf'],   intent: 'Стена копий и стражей держит центр — руби их мечниками и залпами' },
+        distract: { name: 'Засада Рассеянности', roles: ['arch', 'cav', 'arch', 'inf'],       intent: 'Стрелки и наездники бьют с флангов — закрывайся копьями и бей лучников конницей' },
+        gloom:    { name: 'Орда Уныния',        roles: ['sword', 'guard', 'spear', 'arch'],  intent: 'Тяжёлый строй давит боевой дух — береги мораль и обходи с фланга' },
+        estrange: { name: 'Натиск Отчуждения',  roles: ['cav', 'sword', 'cav', 'spear'],     intent: 'Ударная конница рвёт края — встреть фланги копьями' },
+        lair:     { name: 'Гвардия Цитадели',   roles: ['guard', 'titan', 'cav', 'arch'],    intent: 'Элита Цитадели и Архонты — сокруши фланги и обрушь боевой дух' },
+        neutral:  { name: 'Гарнизон рубежа',    roles: ['spear', 'arch', 'sword', 'inf'],    intent: 'Сбалансированный гарнизон — используй рельеф и контр-связи флангов' }
+    };
+
+    var ENEMY_NAMES = {
+        inf:   'Тени-пехотинцы',
+        spear: 'Копейщики мрака',
+        arch:  'Мрачные лучники',
+        sword: 'Клинки порока',
+        cav:   'Всадники мглы',
+        guard: 'Стражи бездны',
+        titan: 'Архонт скверны'
+    };
+
+    var PRESETS = [
+        { id: 'line',    icon: '🛡', name: 'Линия щитов', desc: 'Равномерно по всем 3 флангам' },
+        { id: 'wedge',   icon: '⚔',  name: 'Клин',        desc: 'Ударный кулак в центр' },
+        { id: 'envelop', icon: '🐎', name: 'Охват',       desc: 'Усилить левый и правый фланги' }
+    ];
+
+    var PHASE_INFO = {
+        0: { title: 'Расстановка',       sub: 'Расставь полки по флангам и оцени рельеф' },
+        1: { title: 'Фаза 1 · Сближение', sub: 'Залпы стрелков, первый натиск и стена копий' },
+        2: { title: 'Фаза 2 · Стычка',    sub: 'Главная схватка, прорыв и удары во фланг' },
+        3: { title: 'Фаза 3 · Развязка',  sub: 'Решающий удар по морали или отход строем' }
+    };
+
+    var ORDERS = {
+        1: [
+            { id: 'volley',     icon: '🏹', name: 'Залп по врагу',     desc: 'Стрелки +35% урона и −12 морали врагу в Фазе 1' },
+            { id: 'charge',     icon: '🐎', name: 'Стремительный натиск', desc: 'Все полки +25% урона (+10% ответного)' },
+            { id: 'shieldwall', icon: '🛡', name: 'Стена щитов',       desc: '−30% входящего урона, +10 морали (урон −15%)' },
+            { id: 'outflank',   icon: '🦊', name: 'Фланговый охват',   desc: 'Левый и правый фланги +35% урона и −12 морали' }
+        ],
+        2: [
+            { id: 'breakthrough', icon: '⚔',  name: 'Прорыв центра',    desc: 'Центр +30% урона и −14 морали врагу' },
+            { id: 'anvil',        icon: '🐎', name: 'Молот и наковальня', desc: 'Фланги и обходы +35% урона по морали' },
+            { id: 'rally',        icon: '📯', name: 'Боевой клич',      desc: '+25 морали всем полкам (раз за бой), гасит панику' },
+            { id: 'hold',         icon: '🛡', name: 'Выдержка строя',   desc: '−35% потерь в этой фазе, +8 морали' }
+        ],
+        3: [
+            { id: 'allout',  icon: '🔥', name: 'Всеобщий натиск',      desc: '+30% урона и удара по морали (+15% риск потерь)' },
+            { id: 'secure',  icon: '🛡', name: 'Закрепить победу',     desc: '−35% потерь, удержание строя (+10 морали)' },
+            { id: 'retreat', icon: '🏳', name: 'Организованный отход', desc: 'Вывести армию с поля (потери всего 8–12%)' }
+        ]
+    };
+
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function counterMult(attRole, defRole) {
+        var row = COUNTER[attRole];
+        return (row && row[defRole]) ? row[defRole] : 1;
+    }
+    function roleInfo(role) {
+        return (D.UNIT_CLASSES && D.UNIT_CLASSES[role]) || { name: 'Пехота', icon: '🗡', morale: 60, perk: '' };
+    }
+    function moraleState(m, routed) {
+        if (routed || m <= 0) return { code: 'rout', label: '🏳 Бегство', atkMult: 0 };
+        if (m < 25) return { code: 'wavering', label: '⚠ Паника', atkMult: 0.72 };
+        if (m < 50) return { code: 'shaken', label: '⚡ Потрясён', atkMult: 0.86 };
+        return { code: 'steady', label: '● Стойкий', atkMult: 1.0 };
+    }
+
+    function genTerrains(s, nodeId, hasRam) {
+        var n = D.NODES[nodeId] || { type: 'camp' };
+        var rnd = M.mulberry32(M.hashStr((s.mp || 1) + '|' + (s.wk || 0) + '|' + nodeId + '|ter'));
+        var pool = ['plain', 'hill', 'woods'];
+        var pick = function() { return pool[Math.floor(rnd() * pool.length)]; };
+        var t0 = pick(), t1 = pick(), t2 = pick();
+        if (n.type === 'swamp') { t1 = 'swamp'; if (rnd() < 0.5) t0 = 'swamp'; else t2 = 'swamp'; }
+        else if (n.type === 'bastion' || n.type === 'town' || n.type === 'lair') {
+            t1 = hasRam ? 'breach' : 'walls';
+        }
+        return [t0, t1, t2];
+    }
+
+    function buildPlayerRegiments(s, h, atkTotal, baseMoraleShift) {
+        var hero = s.heroes[h], army = hero.army || {};
+        var raw = [], rawSum = 0;
+        D.UNIT_KEYS.forEach(function(k) {
+            var cnt = Math.max(0, Math.floor(army[k] || 0));
+            if (cnt > 0) {
+                var u = D.UNITS[k], pw = cnt * u.power;
+                raw.push({ tier: k, role: u.role || 'inf', name: u.name, icon: u.icon, count: cnt, rawPower: pw });
+                rawSum += pw;
+            }
+        });
+        if (!raw.length) raw.push({ tier: 't1', role: 'inf', name: D.UNITS.t1.name, icon: D.UNITS.t1.icon, count: 1, rawPower: 2 }), rawSum = 2;
+
+        // Если у игрока 1–2 тира (ранняя неделя), делим крупнейший стек до 3 полков, чтобы работали все 3 фланга Total War
+        while (raw.length < 3) {
+            var bestIdx = -1, bestCnt = 1;
+            for (var i = 0; i < raw.length; i++) if (raw[i].count > bestCnt) { bestCnt = raw[i].count; bestIdx = i; }
+            if (bestIdx < 0) break;
+            var it = raw[bestIdx], half = Math.floor(it.count / 2), rest = it.count - half;
+            var uDef = D.UNITS[it.tier];
+            it.count = rest; it.rawPower = rest * uDef.power;
+            raw.push({ tier: it.tier, role: it.role, name: it.name, icon: it.icon, count: half, rawPower: half * uDef.power });
+        }
+        // Не более 6 полков для чистоты экрана 390×844 (если все 7 тиров — самый слабый t1 сливается с t2)
+        if (raw.length > 6) {
+            raw.sort(function(a, b) { return b.rawPower - a.rawPower; });
+            var extra = raw.pop();
+            raw[raw.length - 1].rawPower += extra.rawPower;
+            raw[raw.length - 1].count += extra.count;
+        }
+        raw.sort(function(a, b) { return b.rawPower - a.rawPower; });
+
+        var scale = rawSum > 0 ? (atkTotal / rawSum) : 1;
+        var out = raw.map(function(r, idx) {
+            var hp = Math.max(4, Math.round(r.rawPower * scale));
+            var rc = roleInfo(r.role);
+            var mor = clamp(rc.morale + (baseMoraleShift || 0), 25, 100);
+            return {
+                id: 'p' + idx, side: 'p', tier: r.tier, role: r.role, name: r.name, icon: r.icon,
+                count: r.count, maxHp: hp, hp: hp, maxMorale: 100, morale: mor, routed: false, flank: idx % 3
+            };
+        });
+        return out;
+    }
+
+    function buildEnemyRegiments(s, nodeId, defTotal, facIdx, hasRam) {
+        var n = D.NODES[nodeId] || { type: 'camp' };
+        var profKey = nodeId === D.LAIR ? 'lair' : (facIdx >= 0 && D.FACTIONS[facIdx] ? D.FACTIONS[facIdx].id : 'neutral');
+        var prof = ENEMY_PROFILES[profKey] || ENEMY_PROFILES.neutral;
+        var rnd = M.mulberry32(M.hashStr((s.mp || 1) + '|' + (s.wk || 0) + '|' + nodeId + '|' + (s.bc || 0) + '|en'));
+        var regCount = defTotal >= 400 ? 5 : (defTotal >= 90 ? 4 : 3);
+        var weights = [], wSum = 0;
+        for (var i = 0; i < regCount; i++) {
+            var w = (i === 0 ? 1.35 : (i === 1 ? 1.15 : 0.85)) + rnd() * 0.25;
+            weights.push(w); wSum += w;
+        }
+        var flankOrder = regCount === 3 ? [1, 0, 2] : (regCount === 4 ? [1, 0, 2, 1] : [1, 0, 2, 0, 2]);
+        var morPen = hasRam ? -10 : 0;
+        var out = [];
+        for (var j = 0; j < regCount; j++) {
+            var role = prof.roles[j % prof.roles.length];
+            var hp = Math.max(4, Math.round(defTotal * weights[j] / wSum));
+            var rc = roleInfo(role);
+            var mor = clamp(rc.morale + morPen + (nodeId === D.LAIR ? 10 : 0), 30, 100);
+            out.push({
+                id: 'e' + j, side: 'e', role: role, name: ENEMY_NAMES[role] || rc.name, icon: rc.icon,
+                maxHp: hp, hp: hp, maxMorale: 100, morale: mor, routed: false, flank: flankOrder[j]
+            });
+        }
+        return { regs: out, profileName: prof.name, intent: prof.intent };
+    }
+
+    function smartInitialPlacement(pRegs, eRegs, terrains) {
+        // Умная стартовая расстановка: элита/копья в центр, стрелки на холм, конница против стрелков или на свободный край
+        var flankLoad = [0, 0, 0];
+        pRegs.forEach(function(r) {
+            var bestF = 1, bestScore = -1e9;
+            for (var f = 0; f < 3; f++) {
+                var sc = -flankLoad[f] * 0.45;
+                if (r.role === 'arch' && terrains[f] === 'hill') sc += 35;
+                if (r.role === 'cav' && (terrains[f] === 'plain' || f !== 1)) sc += 20;
+                if ((r.role === 'guard' || r.role === 'titan' || r.role === 'sword') && f === 1) sc += 18;
+                var enemiesHere = eRegs.filter(function(er) { return er.flank === f; });
+                enemiesHere.forEach(function(er) {
+                    var cm = counterMult(r.role, er.role);
+                    sc += (cm - 1) * 60;
+                });
+                if (sc > bestScore) { bestScore = sc; bestF = f; }
+            }
+            r.flank = bestF;
+            flankLoad[bestF] += r.hp;
+        });
+    }
+
+    function heroStanceOf(s, h) {
+        return (typeof M.heroStance === 'function') ? M.heroStance(s, h) : 'normal';
+    }
+    function siegeInfoOf(s, nodeId) {
+        return (typeof M.siegeAt === 'function') ? M.siegeAt(s, nodeId) : null;
+    }
+
+    function createBattle(s, h, nodeId, tactic, offerList) {
+        var facIdx = M.facOf(s.own.charAt(nodeId));
+        var sg = siegeInfoOf(s, nodeId);
+        var hasRam = !!(sg && sg.ram);
+        var hStance = heroStanceOf(s, h);
+        var terrains = genTerrains(s, nodeId, hasRam);
+        var autoBase = M.forecast(s, h, nodeId, tactic);
+        var b = M.battleParams(s, h, nodeId, tactic);
+        var morShift = (b.countered ? 15 : 0) + (hStance === 'camp' ? 15 : 0) + (hStance === 'raid' ? -10 : 0);
+        var atkEffective = Math.max(4, Math.round(b.atk * (hStance === 'raid' ? D.C.STANCE_RAID_ATK : 1)));
+        var defEffective = Math.max(4, b.def);
+        var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift);
+        var en = buildEnemyRegiments(s, nodeId, defEffective, facIdx, hasRam);
+        smartInitialPlacement(pRegs, en.regs, terrains);
+
+        return {
+            hero: h,
+            node: nodeId,
+            faction: facIdx,
+            tactic: tactic || null,
+            offer: Array.isArray(offerList) ? offerList.slice() : [],
+            stance: b.stance,
+            countered: b.countered,
+            heroStance: hStance,
+            hasRam: hasRam,
+            terrains: terrains,
+            enemyProfile: en.profileName,
+            enemyIntent: en.intent,
+            pRegs: pRegs,
+            eRegs: en.regs,
+            pStartPower: pRegs.reduce(function(a, r) { return a + r.maxHp; }, 0),
+            eStartPower: en.regs.reduce(function(a, r) { return a + r.maxHp; }, 0),
+            autoForecast: autoBase,
+            battleParams: b,
+            phase: 0, // 0 расстановка, 1..3 фазы, 4 завершено
+            rallyUsed: false,
+            log: [],
+            lastEvents: [],
+            outcome: null
+        };
+    }
+
+    function setTactic(bt, tactic, s) {
+        if (!bt || bt.phase !== 0) return false;
+        bt.tactic = tactic || null;
+        if (s) {
+            var b = M.battleParams(s, bt.hero, bt.node, bt.tactic);
+            var autoBase = M.forecast(s, bt.hero, bt.node, bt.tactic);
+            var oldFlanks = {};
+            bt.pRegs.forEach(function(r) { oldFlanks[r.id] = r.flank; });
+            var morShift = (b.countered ? 15 : 0) + (bt.heroStance === 'camp' ? 15 : 0) + (bt.heroStance === 'raid' ? -10 : 0);
+            var atkEff = Math.max(4, Math.round(b.atk * (bt.heroStance === 'raid' ? D.C.STANCE_RAID_ATK : 1)));
+            var defEff = Math.max(4, b.def);
+            var pNew = buildPlayerRegiments(s, bt.hero, atkEff, morShift);
+            pNew.forEach(function(r) { if (oldFlanks[r.id] !== undefined) r.flank = oldFlanks[r.id]; });
+            var enNew = buildEnemyRegiments(s, bt.node, defEff, bt.faction, bt.hasRam);
+            bt.pRegs = pNew;
+            bt.eRegs = enNew.regs;
+            bt.pStartPower = pNew.reduce(function(a, r) { return a + r.maxHp; }, 0);
+            bt.eStartPower = enNew.regs.reduce(function(a, r) { return a + r.maxHp; }, 0);
+            bt.battleParams = b;
+            bt.autoForecast = autoBase;
+            bt.countered = b.countered;
+            bt.stance = b.stance;
+        }
+        return true;
+    }
+
+    function moveRegiment(bt, regId, flank) {
+        if (!bt || bt.phase !== 0 || !(flank >= 0 && flank <= 2)) return false;
+        for (var i = 0; i < bt.pRegs.length; i++) {
+            if (bt.pRegs[i].id === regId) { bt.pRegs[i].flank = flank; return true; }
+        }
+        return false;
+    }
+
+    function applyPreset(bt, presetId) {
+        if (!bt || bt.phase !== 0) return false;
+        var regs = bt.pRegs.slice().sort(function(a, b) { return b.hp - a.hp; });
+        if (presetId === 'wedge') {
+            regs.forEach(function(r, i) { r.flank = i < Math.ceil(regs.length * 0.6) ? 1 : (i % 2 === 0 ? 0 : 2); });
+        } else if (presetId === 'envelop') {
+            regs.forEach(function(r, i) { r.flank = i === regs.length - 1 ? 1 : (i % 2 === 0 ? 0 : 2); });
+        } else {
+            regs.forEach(function(r, i) { r.flank = [1, 0, 2][i % 3]; });
+        }
+        return true;
+    }
+
+    function activeOn(regs, flank) {
+        return regs.filter(function(r) { return r.flank === flank && r.hp > 0 && !r.routed; });
+    }
+    function allActive(regs) {
+        return regs.filter(function(r) { return r.hp > 0 && !r.routed; });
+    }
+
+    function terrainMod(terrainId, role, isDefender) {
+        var atk = 1, def = 1, morLoss = 1;
+        if (terrainId === 'plain' && role === 'cav') atk *= 1.15;
+        if (terrainId === 'hill') {
+            if (role === 'arch') atk *= 1.25;
+            def *= 1.15;
+        }
+        if (terrainId === 'woods') {
+            if (role === 'arch') atk *= 0.75;
+            if (role === 'cav') atk *= 0.80;
+            if (role === 'inf' || role === 'spear') atk *= 1.15;
+        }
+        if (terrainId === 'walls' && isDefender) def *= 1.25;
+        if (terrainId === 'swamp') {
+            if (role === 'cav') atk *= 0.75;
+            morLoss *= 1.20;
+        }
+        return { atk: atk, def: def, morLoss: morLoss };
+    }
+
+    function flankAssess(bt) {
+        return [0, 1, 2].map(function(f) {
+            var ps = activeOn(bt.pRegs, f), es = activeOn(bt.eRegs, f), ter = bt.terrains[f];
+            var pEff = 0, eEff = 0, good = false, warn = false;
+            ps.forEach(function(r) {
+                var tm = terrainMod(ter, r.role, false);
+                var cm = 1;
+                if (es.length) {
+                    cm = es.reduce(function(acc, er) { return acc + counterMult(r.role, er.role); }, 0) / es.length;
+                    if (cm >= 1.2) good = true;
+                    if (cm <= 0.82) warn = true;
+                }
+                pEff += r.hp * tm.atk * cm * moraleState(r.morale, r.routed).atkMult;
+            });
+            es.forEach(function(er) {
+                var tm = terrainMod(ter, er.role, true);
+                var cm = 1;
+                if (ps.length) cm = ps.reduce(function(acc, r) { return acc + counterMult(er.role, r.role); }, 0) / ps.length;
+                eEff += er.hp * tm.atk * tm.def * cm * moraleState(er.morale, er.routed).atkMult;
+            });
+            var ratio = eEff > 0 ? pEff / eEff : (pEff > 0 ? 9 : 1);
+            var verdict = !ps.length && es.length ? 'empty' : (ratio >= 1.15 ? 'win' : (ratio >= 0.85 ? 'even' : 'risk'));
+            return { flank: f, terrain: ter, pPower: Math.round(pEff), ePower: Math.round(eEff), verdict: verdict, good: good, warn: warn };
+        });
+    }
+
+    function balancePct(bt) {
+        var p = allActive(bt.pRegs).reduce(function(a, r) { return a + r.hp * (0.5 + 0.5 * r.morale / 100); }, 0);
+        var e = allActive(bt.eRegs).reduce(function(a, r) { return a + r.hp * (0.5 + 0.5 * r.morale / 100); }, 0);
+        if (p + e <= 0) return 50;
+        return clamp(Math.round(p / (p + e) * 100), 4, 96);
+    }
+
+    function startBattle(bt) {
+        if (!bt || bt.phase !== 0) return false;
+        bt.phase = 1;
+        bt.log.push('📯 Рог протрубил! Войска сошлись на поле боя.');
+        return true;
+    }
+
+    function adjacentFlanks(f) { return f === 1 ? [0, 2] : [1]; }
+
+    function applyMoraleHit(reg, delta, flankHit, events, log) {
+        if (reg.hp <= 0 || reg.routed) return false;
+        reg.morale = clamp(Math.round(reg.morale - delta), 0, 100);
+        var threshold = flankHit ? 15 : 0;
+        if (reg.morale <= threshold) {
+            reg.routed = true;
+            reg.morale = 0;
+            events.push({ flank: reg.flank, kind: 'rout', side: reg.side, regId: reg.id, text: '🏳 Бегство!' });
+            log.push('🏳 ' + (reg.side === 'e' ? (reg.name + ' врага обратились в бегство!') : ('Полк «' + reg.name + '» дрогнул и обратился в бегство!')));
+            return true;
+        }
+        return false;
+    }
+
+    function finalizeBattle(bt, forcedRetreat) {
+        bt.phase = 4;
+        var pRem = allActive(bt.pRegs).reduce(function(a, r) { return a + r.hp; }, 0);
+        var eRem = allActive(bt.eRegs).reduce(function(a, r) { return a + r.hp; }, 0);
+        var pScore = allActive(bt.pRegs).reduce(function(a, r) { return a + r.hp * (0.6 + 0.4 * r.morale / 100); }, 0);
+        var eScore = allActive(bt.eRegs).reduce(function(a, r) { return a + r.hp * (0.6 + 0.4 * r.morale / 100); }, 0);
+        var pRemainAll = bt.pRegs.reduce(function(a, r) { return a + r.hp; }, 0);
+        var rawLoss = bt.pStartPower > 0 ? clamp(1 - pRemainAll / bt.pStartPower, 0, 1) : 0.2;
+        var win = !forcedRetreat && (eRem <= 0 || (pRem > 0 && pScore > eScore));
+
+        var attr;
+        if (forcedRetreat) {
+            attr = clamp(0.08 + rawLoss * 0.10, 0.08, 0.12);
+        } else if (win) {
+            attr = clamp(rawLoss * 0.62, 0.03, 0.32);
+        } else {
+            attr = clamp(0.12 + rawLoss * 0.40, 0.12, 0.30);
+        }
+        // Модификаторы потерь кампании (Вылазка, реликвии, стойка Лагерь, тактика Строй)
+        var b = bt.battleParams || {};
+        if (b.attrMult && b.attrMult < 1) attr = clamp(attr * b.attrMult, 0.03, 0.32);
+        if (bt.heroStance === 'camp') attr = clamp(attr * D.C.STANCE_CAMP_ATTR, 0.03, 0.30);
+        attr = Math.round(attr * 1000) / 1000;
+
+        var autoAttr = bt.autoForecast ? bt.autoForecast.attritionPct : attr;
+        var savedPct = Math.round((autoAttr - attr) * 100);
+        var routCount = bt.eRegs.filter(function(r) { return r.routed; }).length;
+        var grade;
+        if (forcedRetreat) grade = 'retreat';
+        else if (!win) grade = 'defeat';
+        else if (attr <= 0.09 || (bt.autoForecast && !bt.autoForecast.win)) grade = 'heroic';
+        else if (attr <= 0.18) grade = 'decisive';
+        else grade = 'pyrrhic';
+
+        bt.outcome = {
+            win: win,
+            retreated: !!forcedRetreat,
+            grade: grade,
+            attritionPct: attr,
+            autoAttritionPct: autoAttr,
+            autoWin: !!(bt.autoForecast && bt.autoForecast.win),
+            savedPct: savedPct,
+            pRemainPct: bt.pStartPower > 0 ? Math.round(pRemainAll / bt.pStartPower * 100) : 0,
+            eRemainPct: bt.eStartPower > 0 ? Math.round(eRem / bt.eStartPower * 100) : 0,
+            routCount: routCount,
+            ratio: bt.eStartPower > 0 ? Math.round((bt.pStartPower / bt.eStartPower) * 100) / 100 : Infinity
+        };
+        return bt.outcome;
+    }
+
+    function stepPhase(bt, orderId, targetFlank) {
+        if (!bt || bt.phase < 1 || bt.phase > 3) return { ok: false, reason: 'phase' };
+        var ph = bt.phase;
+        var valid = (ORDERS[ph] || []).some(function(o) { return o.id === orderId; });
+        if (!valid) return { ok: false, reason: 'order' };
+        if (orderId === 'rally' && bt.rallyUsed) return { ok: false, reason: 'used' };
+
+        var events = [], phLog = [];
+        if (ph === 3 && orderId === 'retreat') {
+            phLog.push('🏳 Герой дал сигнал к организованному отходу — строй сохранён.');
+            bt.lastEvents = [{ flank: 1, kind: 'retreat', side: 'p', text: '🏳 Отход строем' }];
+            bt.log = bt.log.concat(phLog);
+            finalizeBattle(bt, true);
+            return { ok: true, done: true, events: bt.lastEvents, log: phLog, outcome: bt.outcome };
+        }
+
+        // 1. Ауры элиты и боевой клич
+        if (orderId === 'rally') {
+            bt.rallyUsed = true;
+            bt.pRegs.forEach(function(r) {
+                if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + 25, 0, 100);
+            });
+            events.push({ flank: 1, kind: 'rally', side: 'p', text: '📯 Клич +25 духа!' });
+            phLog.push('📯 Боевой клич полководца поднял дух всей армии (+25 морали)!');
+        }
+        // Хранители Терна (guard): +12 морали союзникам на соседних флангах; Архонт (titan): −15 морали врагам напротив
+        function applyAuras(myRegs, oppRegs) {
+            myRegs.forEach(function(r) {
+                if (r.hp <= 0 || r.routed) return;
+                if (r.role === 'guard') {
+                    adjacentFlanks(r.flank).forEach(function(af) {
+                        activeOn(myRegs, af).forEach(function(ally) { ally.morale = clamp(ally.morale + 12, 0, 100); });
+                    });
+                }
+                if (r.role === 'titan') {
+                    activeOn(oppRegs, r.flank).forEach(function(foe) { foe.morale = clamp(foe.morale - 15, 0, 100); });
+                }
+            });
+        }
+        applyAuras(bt.pRegs, bt.eRegs);
+        applyAuras(bt.eRegs, bt.pRegs);
+
+        // 2. Модификаторы приказа игрока
+        var pAtk = [1, 1, 1], pDef = [1, 1, 1], pMorHit = [1, 1, 1], pMorSelf = 0;
+        if (orderId === 'volley') {
+            var tf = (targetFlank >= 0 && targetFlank <= 2) ? targetFlank : 1;
+            pAtk[tf] *= 1.12;
+            events.push({ flank: tf, kind: 'volley', side: 'p', text: '🏹 Залп!' });
+        } else if (orderId === 'charge') {
+            pAtk = [1.25, 1.25, 1.25]; pDef = [0.91, 0.91, 0.91];
+        } else if (orderId === 'shieldwall') {
+            pAtk = [0.85, 0.85, 0.85]; pDef = [1.42, 1.42, 1.42]; pMorSelf = 10;
+        } else if (orderId === 'outflank') {
+            pAtk[0] *= 1.35; pAtk[2] *= 1.35; pMorHit[0] *= 1.35; pMorHit[2] *= 1.35;
+        } else if (orderId === 'breakthrough') {
+            pAtk[1] *= 1.30; pMorHit[1] *= 1.35;
+        } else if (orderId === 'anvil') {
+            pMorHit[0] *= 1.40; pMorHit[2] *= 1.40; pAtk[0] *= 1.15; pAtk[2] *= 1.15;
+        } else if (orderId === 'hold') {
+            pDef = [1.50, 1.50, 1.50]; pAtk = [0.90, 0.90, 0.90]; pMorSelf = 8;
+        } else if (orderId === 'allout') {
+            pAtk = [1.30, 1.30, 1.30]; pMorHit = [1.35, 1.35, 1.35]; pDef = [0.87, 0.87, 0.87];
+        } else if (orderId === 'secure') {
+            pDef = [1.50, 1.50, 1.50]; pMorSelf = 10;
+        }
+        if (pMorSelf > 0) bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + pMorSelf, 0, 100); });
+
+        // Стойка героя на карте: Засада даёт внезапный удар в Фазе 1 (кроме штурма стен)
+        var ambushBonus = (ph === 1 && bt.heroStance === 'ambush' && bt.terrains[1] !== 'walls');
+        var wallAmbushPen = (bt.heroStance === 'ambush' && bt.terrains[1] === 'walls');
+        if (ambushBonus) {
+            pAtk = pAtk.map(function(v) { return v * (1 + D.C.STANCE_AMBUSH_ATK); });
+            pMorHit = pMorHit.map(function(v) { return v * 1.25; });
+            phLog.push('🌲 Засада сработала! Первый удар нанесён врасплох (+20% урона).');
+        }
+
+        // 3. Фаза 1 — приоритетный залп стрелков (arch) ДО рукопашной
+        function doArchVolley(attackers, defenders, isPlayer) {
+            attackers.forEach(function(r) {
+                if (r.hp <= 0 || r.routed || r.role !== 'arch') return;
+                var f = r.flank;
+                var targets = activeOn(defenders, f);
+                if (!targets.length) {
+                    var adj = adjacentFlanks(f);
+                    for (var ai = 0; ai < adj.length && !targets.length; ai++) targets = activeOn(defenders, adj[ai]);
+                }
+                if (!targets.length) return;
+                var tgt = targets[0];
+                var tm = terrainMod(bt.terrains[f], 'arch', !isPlayer);
+                var cm = counterMult('arch', tgt.role);
+                var ordMult = (isPlayer && orderId === 'volley') ? 1.35 : 1;
+                var dmg = Math.max(1, Math.round(r.hp * 0.28 * tm.atk * cm * ordMult * moraleState(r.morale, r.routed).atkMult));
+                tgt.hp = Math.max(0, tgt.hp - dmg);
+                var mHit = (dmg / Math.max(1, tgt.maxHp)) * 45 + (isPlayer && orderId === 'volley' ? 12 : 4);
+                applyMoraleHit(tgt, mHit, false, events, phLog);
+                events.push({ flank: tgt.flank, kind: 'volley', side: isPlayer ? 'p' : 'e', dmg: dmg, text: '🏹 −' + dmg });
+            });
+        }
+        if (ph === 1) {
+            doArchVolley(bt.pRegs, bt.eRegs, true);
+            doArchVolley(bt.eRegs, bt.pRegs, false);
+        }
+
+        // 4. Основной обмен ударами по 3 флангам (+ фланговый обход «молот и наковальня», если напротив пусто!)
+        var BASE_LETHALITY = ph === 1 ? 0.34 : (ph === 2 ? 0.42 : 0.48);
+        var pDmgToE = {}, eDmgToP = {}, pMorToE = {}, eMorToP = {}, flankedE = {}, flankedP = {};
+        function acc(map, id, v) { map[id] = (map[id] || 0) + v; }
+
+        function findFlankTarget(oppRegs, myFlank) {
+            var adj = adjacentFlanks(myFlank);
+            for (var i = 0; i < adj.length; i++) {
+                var list = activeOn(oppRegs, adj[i]);
+                if (list.length) return { flank: adj[i], list: list };
+            }
+            for (var j = 0; j < 3; j++) {
+                var list2 = activeOn(oppRegs, j);
+                if (list2.length) return { flank: j, list: list2 };
+            }
+            return null;
+        }
+
+        function resolveSide(attRegs, defRegs, isPlayer) {
+            for (var f = 0; f < 3; f++) {
+                var atts = activeOn(attRegs, f);
+                if (!atts.length) continue;
+                var defs = activeOn(defRegs, f);
+                var isFlankStrike = false, tgtFlank = f;
+                if (!defs.length) {
+                    var ft = findFlankTarget(defRegs, f);
+                    if (!ft) continue;
+                    defs = ft.list; tgtFlank = ft.flank; isFlankStrike = true;
+                }
+                var enemyHasSpear = defs.some(function(d) { return d.role === 'spear'; });
+                atts.forEach(function(a) {
+                    var tmA = terrainMod(bt.terrains[f], a.role, !isPlayer);
+                    var msA = moraleState(a.morale, a.routed).atkMult;
+                    var rawShare = a.hp * BASE_LETHALITY * tmA.atk * msA;
+                    if (isPlayer) rawShare *= pAtk[f];
+                    var chargeBonus = (ph === 1 && a.role === 'cav' && !enemyHasSpear);
+                    if (chargeBonus) rawShare *= 1.30;
+                    if (ph === 1 && a.role === 'cav' && enemyHasSpear) {
+                        rawShare *= 0.65;
+                        events.push({ flank: tgtFlank, kind: 'spearwall', side: isPlayer ? 'e' : 'p', text: '🔱 Стена копий!' });
+                    }
+                    if (isFlankStrike) {
+                        rawShare *= (a.role === 'cav' ? 1.45 : 1.35);
+                        events.push({ flank: tgtFlank, kind: 'flank', side: isPlayer ? 'p' : 'e', text: '↪ Удар во фланг!' });
+                    }
+                    var perTarget = rawShare / defs.length;
+                    defs.forEach(function(d) {
+                        var tmD = terrainMod(bt.terrains[tgtFlank], d.role, isPlayer);
+                        var cm = counterMult(a.role, d.role);
+                        var defFactor = tmD.def * (isPlayer ? 1 : pDef[tgtFlank]) * (wallAmbushPen && !isPlayer ? 0.90 : 1);
+                        var dmg = Math.max(1, Math.round(perTarget * cm / Math.max(0.5, defFactor)));
+                        var morDmg = (dmg / Math.max(1, d.maxHp)) * 78 * tmD.morLoss;
+                        if (chargeBonus) morDmg += 18;
+                        if (isFlankStrike) morDmg += 20;
+                        if (isPlayer) morDmg *= pMorHit[f];
+                        if (isPlayer) { acc(pDmgToE, d.id, dmg); acc(pMorToE, d.id, morDmg); if (isFlankStrike) flankedE[d.id] = true; }
+                        else { acc(eDmgToP, d.id, dmg); acc(eMorToP, d.id, morDmg); if (isFlankStrike) flankedP[d.id] = true; }
+                    });
+                });
+            }
+        }
+
+        resolveSide(bt.pRegs, bt.eRegs, true);
+        resolveSide(bt.eRegs, bt.pRegs, false);
+
+        // 5. Применение урона, морали и цепной паники (chain rout)
+        var pRoutedNow = 0, eRoutedNow = 0, totDmgE = 0, totDmgP = 0;
+        bt.eRegs.forEach(function(r) {
+            var d = pDmgToE[r.id] || 0;
+            if (d > 0) {
+                r.hp = Math.max(0, r.hp - d);
+                totDmgE += d;
+                events.push({ flank: r.flank, kind: flankedE[r.id] ? 'flank' : 'hit', side: 'p', dmg: d, text: '−' + d });
+                if (r.hp === 0) phLog.push('⚔ ' + r.name + ' разбиты ' + FLANKS[r.flank].loc + '!');
+                else if (applyMoraleHit(r, pMorToE[r.id] || 0, !!flankedE[r.id], events, phLog)) eRoutedNow++;
+            }
+        });
+        bt.pRegs.forEach(function(r) {
+            var d = eDmgToP[r.id] || 0;
+            if (d > 0) {
+                r.hp = Math.max(0, r.hp - d);
+                totDmgP += d;
+                events.push({ flank: r.flank, kind: flankedP[r.id] ? 'flank' : 'hit', side: 'e', dmg: d, text: '−' + d });
+                if (r.hp === 0) phLog.push('💢 Полк «' + r.name + '» смят ' + FLANKS[r.flank].loc + '.');
+                else if (applyMoraleHit(r, eMorToP[r.id] || 0, !!flankedP[r.id], events, phLog)) pRoutedNow++;
+            }
+        });
+        // Цепная паника: бегство союзного полка бьёт по морали остальной армии (−10)
+        if (eRoutedNow > 0) bt.eRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, eRoutedNow * 10, false, events, phLog); });
+        if (pRoutedNow > 0) bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, pRoutedNow * 8, false, events, phLog); });
+
+        if (!phLog.length) {
+            phLog.push('⚔ Фаза ' + ph + ': враг потерял ' + totDmgE + ' силы, твои полки — ' + totDmgP + '.');
+        }
+        bt.lastEvents = events;
+        bt.log = bt.log.concat(phLog);
+
+        var pAlive = allActive(bt.pRegs).length, eAlive = allActive(bt.eRegs).length;
+        if (eAlive === 0 || pAlive === 0 || ph >= 3) {
+            finalizeBattle(bt, false);
+            return { ok: true, done: true, events: events, log: phLog, outcome: bt.outcome };
+        }
+        bt.phase = ph + 1;
+        return { ok: true, done: false, phase: bt.phase, events: events, log: phLog };
+    }
+
+    return {
+        FLANKS: FLANKS,
+        TERRAIN: TERRAIN,
+        COUNTER: COUNTER,
+        PRESETS: PRESETS,
+        PHASE_INFO: PHASE_INFO,
+        ORDERS: ORDERS,
+        ENEMY_PROFILES: ENEMY_PROFILES,
+        counterMult: counterMult,
+        roleInfo: roleInfo,
+        moraleState: moraleState,
+        createBattle: createBattle,
+        setTactic: setTactic,
+        moveRegiment: moveRegiment,
+        applyPreset: applyPreset,
+        flankAssess: flankAssess,
+        balancePct: balancePct,
+        startBattle: startBattle,
+        stepPhase: stepPhase
+    };
+});

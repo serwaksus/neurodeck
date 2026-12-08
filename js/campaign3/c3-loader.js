@@ -44,8 +44,10 @@
     try { chrome(); } catch (e) {}
 
     var q = ver ? '?' + ver : '';
-    var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'css/campaign3.css' + q; document.head.appendChild(link);
-    var files = ['c3-data.js', 'c3-model.js', 'c3-runtime.js', '../ui/campaign3.js'], i = 0;
+    ['css/campaign3.css', 'css/c3-battle.css'].forEach(function(href) {
+        var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = href + q; document.head.appendChild(link);
+    });
+    var files = ['c3-data.js', 'c3-model.js', 'c3-battle.js', 'c3-runtime.js', '../ui/c3-battle-ui.js', '../ui/campaign3.js'], i = 0;
     // 3.5 Э4: каталог приказов и событий (config/c3-events.v1.json) грузим параллельно скриптам — до boot()
     var domReady = document.readyState === 'complete', loaded = false, catReady = false, catData = null;
     function boot() {

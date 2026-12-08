@@ -77,13 +77,23 @@
     // 3.5 Э6: 7 видов существ; сила совпадает с UNIT_TIERS (stronghold-data.js), цена золота ×2.
     // own — ресурс сферы города, nb — соседней (+1 по кольцу), opp — противоположной (+2).
     var UNITS = {
-        t1: { icon: '🗡', name: 'Ополченец',       power: 2,    cost: 2,    own: 0,  nb: 0, opp: 0 },
-        t2: { icon: '🔱', name: 'Копейщик',        power: 6,    cost: 10,   own: 1,  nb: 0, opp: 0 },
-        t3: { icon: '🏹', name: 'Тень-Лучник',     power: 16,   cost: 30,   own: 2,  nb: 0, opp: 0 },
-        t4: { icon: '⚔',  name: 'Заревый Мечник',  power: 45,   cost: 100,  own: 4,  nb: 1, opp: 0 },
-        t5: { icon: '🐎', name: 'Всадник Пепла',   power: 140,  cost: 320,  own: 6,  nb: 3, opp: 0 },
-        t6: { icon: '🛡', name: 'Хранитель Терна', power: 450,  cost: 1050, own: 10, nb: 5, opp: 2 },
-        t7: { icon: '👑', name: 'Архонт Угасания', power: 1400, cost: 3600, own: 16, nb: 8, opp: 4 }
+        t1: { icon: '🗡', name: 'Ополченец',       role: 'inf',   power: 2,    cost: 2,    own: 0,  nb: 0, opp: 0 },
+        t2: { icon: '🔱', name: 'Копейщик',        role: 'spear', power: 6,    cost: 10,   own: 1,  nb: 0, opp: 0 },
+        t3: { icon: '🏹', name: 'Тень-Лучник',     role: 'arch',  power: 16,   cost: 30,   own: 2,  nb: 0, opp: 0 },
+        t4: { icon: '⚔',  name: 'Заревый Мечник',  role: 'sword', power: 45,   cost: 100,  own: 4,  nb: 1, opp: 0 },
+        t5: { icon: '🐎', name: 'Всадник Пепла',   role: 'cav',   power: 140,  cost: 320,  own: 6,  nb: 3, opp: 0 },
+        t6: { icon: '🛡', name: 'Хранитель Терна', role: 'guard', power: 450,  cost: 1050, own: 10, nb: 5, opp: 2 },
+        t7: { icon: '👑', name: 'Архонт Угасания', role: 'titan', power: 1400, cost: 3600, own: 16, nb: 8, opp: 4 }
+    };
+    // 3.6 Т1 (Total War): 7 родов войск с базовой моралью, специализацией и контр-связями (используются в ручном бою)
+    var UNIT_CLASSES = {
+        inf:   { name: 'Пехота',       icon: '🗡', morale: 55, perk: 'Дёшевый заслон фланга' },
+        spear: { name: 'Копья',        icon: '🔱', morale: 70, perk: 'Стена копий: бьёт конницу (+40%) и гасит её чардж' },
+        arch:  { name: 'Стрелки',      icon: '🏹', morale: 60, perk: 'Залп в Фазе 1 до рукопашной; сильны против пехоты и копий' },
+        sword: { name: 'Тяж. пехота',  icon: '⚔',  morale: 80, perk: 'Щиты (−25% от стрел); рубит пехоту и копья (+30%)' },
+        cav:   { name: 'Кавалерия',    icon: '🐎', morale: 75, perk: 'Фланговый чардж (−18 морали); громит лучников (+45%)' },
+        guard: { name: 'Элита',        icon: '🛡', morale: 95, perk: 'Якорь духа: +12 морали союзным флангам рядом' },
+        titan: { name: 'Сокрушитель',  icon: '👑', morale: 100, perk: 'Ужас: −15 морали всем врагам напротив' }
     };
     var UNIT_KEYS = ['t1', 't2', 't3', 't4', 't5', 't6', 't7'];
     var DWELLING_KEYS = ['t2', 't3', 't4', 't5', 't6', 't7'];
@@ -206,7 +216,31 @@
         PACT_DUEL_ATK: 0.85,
         PACT_DUEL_ATTR: 1.45,
         TRAIT_GLOOM_MULT: 1.05,    // Ф12 Карты 2+: черта Оплота Уныния (+5% натиска, пока оплот стоит)
-        TRAIT_ESTRANGE_HIRE: 0.05  // Ф12 Карты 2+: черта Оплота Отчуждения (+5% цены найма, пока оплот стоит)
+        TRAIT_ESTRANGE_HIRE: 0.05, // Ф12 Карты 2+: черта Оплота Отчуждения (+5% цены найма, пока оплот стоит)
+        // 3.6 Total War (Т3–Т4): стойки армий, осады, указы провинций и дипломатия (строго 0 ОД без дел)
+        STANCE_CAMP_DEF: 0.25,     // Т3 «Лагерь»: +25% обороны узла героя, −15% потерь и +15 морали в бою; движение заблокировано
+        STANCE_CAMP_ATTR: 0.85,
+        STANCE_AMBUSH_ATK: 0.20,   // Т3 «Засада»: +20% урона и −15 морали врагу в Фазе 1 (не на стенах); −10% защиты на штурме стен
+        STANCE_RAID_GOLD: 4,       // Т3 «Налёт»: +4 💰/день у рубежа живой фракции (до 1 раза на фракцию/день) + −5% гарнизона врага; усталость −10% атаки
+        STANCE_RAID_WEAK: 0.05,
+        STANCE_RAID_ATK: 0.90,
+        SIEGE_AP_COST: 1,          // Т3 «Осада»: 1 ОД за взятие укреплённого узла в осаду; −8% гарнизона/день до WEAKEN_GAR_FLOOR; таран готов за 1 день
+        SIEGE_DAILY_WEAK: 0.08,
+        SIEGE_RAM_DAYS: 1,
+        EDICT_TAX_GOLD: 4,         // Т4 «Военный налог»: +4 💰/день городу, −15% прироста
+        EDICT_TAX_GROW: 0.85,
+        EDICT_LEVY_GROW: 1.25,     // Т4 «Всеобщий призыв»: +25% прироста, −10% цены найма, −3 💰/день городу
+        EDICT_LEVY_DISC: 0.10,
+        EDICT_LEVY_GOLD: 3,
+        EDICT_GUARD_DEF: 20,       // Т4 «Осадное положение»: +20 обороны узлам и городу региона, −10% натиска фракции, −2 💰/день
+        EDICT_GUARD_FAC: 0.90,
+        EDICT_GUARD_GOLD: 2,
+        DIPLO_SAB_GOLD: 30,        // Т4 «Саботаж»: 30 💰 + 2 Влияния (скидка −20%/ур. Дипломатии Посла) → −20% натиска на неделю и −5% оплота
+        DIPLO_SAB_IN: 2,
+        DIPLO_SAB_MULT: 0.80,
+        DIPLO_SAB_WEAK: 0.05,
+        DIPLO_PROV_GOLD: 20,       // Т4 «Вызов»: 20 💰 (скидка Посла) → цель фракции на ближайший узел героя + стойка Натиск
+        DIPLO_SKILL_DISC: 0.20
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -268,11 +302,24 @@
         gloom:    { name: 'Тяжёлый гнёт',   desc: 'натиск Уныния +5%, пока оплот стоит' },
         estrange: { name: 'Холодный рынок', desc: 'цена найма воинов +5%, пока оплот стоит' }
     };
+    var HERO_STANCE_KEYS = ['normal', 'camp', 'ambush', 'raid'];
+    var HERO_STANCES = { // 3.6 Т3: 4 походные стойки армии на карте Total War (0 ОД на смену)
+        normal: { id: 'normal', icon: '🚶', name: 'Поход',   plus: 'Обычное движение и бой', minus: 'без особых бонусов' },
+        camp:   { id: 'camp',   icon: '🏕', name: 'Лагерь',  plus: '+25% обороны узла, +15 морали и −15% потерь', minus: 'армия не двигается, пока в лагере' },
+        ambush: { id: 'ambush', icon: '🌲', name: 'Засада',  plus: 'Фаза 1: +20% урона, −15 морали врагу, снимает засаду', minus: 'только вне стен; на штурме стен −10% защиты' },
+        raid:   { id: 'raid',   icon: '🔥', name: 'Налёт',   plus: 'У рубежа фракции: +4 💰/д и −5% гарнизона врага', minus: 'усталость: −10% атаки и −10 морали в бою' }
+    };
+    var EDICT_KEYS = ['tax', 'levy', 'guard'];
+    var EDICTS = { // 3.6 Т4: 3 указа провинций (открываются при контроле города + шахты или ≥4 узлов региона, 0 ОД)
+        tax:   { id: 'tax',   icon: '💰', name: 'Военный налог',     plus: '+4 💰/д дохода города', minus: '−15% прироста существ в регионе' },
+        levy:  { id: 'levy',  icon: '⚔',  name: 'Всеобщий призыв',   plus: '+25% прироста и −10% цены найма', minus: '−3 💰/д дохода города' },
+        guard: { id: 'guard', icon: '🛡', name: 'Осадное положение', plus: '+20 обороны узлам и −10% натиска фракции', minus: '−2 💰/д дохода города' }
+    };
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
-        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
+        UNITS: UNITS, UNIT_KEYS: UNIT_KEYS, UNIT_CLASSES: UNIT_CLASSES, DWELLING: DWELLING, DWELLING_KEYS: DWELLING_KEYS, TOWN_HALL: TOWN_HALL, FACTIONS: FACTIONS, OBELISK: OBELISK, LEGACY_POWER: LEGACY_POWER, LEGACY: LEGACY, RANKS: RANKS, TACTICS: TACTICS, TACTIC_KEYS: TACTIC_KEYS, STANCES: STANCES, STANCE_KEYS: STANCE_KEYS, SKILL: SKILL,
         RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
-        PACT_KEYS: PACT_KEYS, PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS,
+        PACT_KEYS: PACT_KEYS, PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS, HERO_STANCE_KEYS: HERO_STANCE_KEYS, HERO_STANCES: HERO_STANCES, EDICT_KEYS: EDICT_KEYS, EDICTS: EDICTS,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });
