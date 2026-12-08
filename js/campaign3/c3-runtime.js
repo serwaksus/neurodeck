@@ -316,6 +316,24 @@
                 if (r && r.ok) { env.save(); env.render(); }
                 return r;
             },
+            isProtectedDay: function(dayKey) { // Ф9: объявленный отдых или лазарет защищают Клятву на крови
+                loadFromStash();
+                if (!state) return false;
+                return M.isRestDay(state, dayKey) || !!(state.lz && state.lz.on);
+            },
+            onBloodOathComplete: function(stat) { // Ф9: Клятва на крови ↔ Королевство (0 ОД)
+                if (!ensure() || typeof M.applyBloodOathComplete !== 'function') return null;
+                var sp = D.SPHERE_OF_STAT[stat] || 'body';
+                var r = M.applyBloodOathComplete(state, sp);
+                if (r && r.ok) { env.save(); env.render(); }
+                return r;
+            },
+            onDailyQuest: function(resAmt) { // Ф9: Задания дня ↔ дефицитный ресурс Королевства (0 ОД)
+                if (!ensure() || typeof M.applyDailyQuestReward !== 'function') return null;
+                var r = M.applyDailyQuestReward(state, resAmt);
+                if (r && r.ok) { env.save(); env.render(); }
+                return r;
+            },
 
             // Закрывает сутки (и пропущенные дни без открытия приложения) до todayKey. Вызывается из checkDailyReset.
             dayEnd: function(todayKey) {

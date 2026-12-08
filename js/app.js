@@ -2106,12 +2106,12 @@ function ensureSeason() {
     return season;
 }
 var DQ_POOL = [
-    { id: 'dq_cards', icon: '📖', text: 'Выполни 2 карточки', goal: 2, reward: 20, counter: 'cards' },
-    { id: 'dq_gold', icon: '💰', text: 'Заработай 30 💰', goal: 30, reward: 15, counter: 'gold' },
-    { id: 'dq_hire', icon: '⚔', text: 'Найми 3 существа', goal: 3, reward: 15, counter: 'hire' },
-    { id: 'dq_build', icon: '🏗', text: 'Построй что-нибудь', goal: 1, reward: 20, counter: 'build' },
-    { id: 'dq_quest', icon: '📜', text: 'Выполни задачу', goal: 1, reward: 10, counter: 'quest' },
-    { id: 'dq_assault', icon: '⚔', text: 'Штурмуй узел на карте', goal: 1, reward: 25, counter: 'assault' }
+    { id: 'dq_cards', icon: '📖', text: 'Выполни 2 карточки', goal: 2, reward: 20, res: 2, counter: 'cards' },
+    { id: 'dq_gold', icon: '💰', text: 'Заработай 10 💰', goal: 10, reward: 10, res: 1, counter: 'gold' },
+    { id: 'dq_hire', icon: '⚔', text: 'Найми 3 существа', goal: 3, reward: 15, res: 1, counter: 'hire' },
+    { id: 'dq_build', icon: '🏗', text: 'Построй что-нибудь', goal: 1, reward: 20, res: 2, counter: 'build' },
+    { id: 'dq_quest', icon: '📜', text: 'Выполни задачу', goal: 1, reward: 10, res: 1, counter: 'quest' },
+    { id: 'dq_assault', icon: '⚔', text: 'Штурмуй узел на карте', goal: 1, reward: 25, res: 2, counter: 'assault' }
 ];
 function dqProgress(counter, n) {
     if (!dailyQuests) return;
@@ -2168,7 +2168,9 @@ if (_p < _q.goal) { showToast('📋 Ещё не выполнено', 'Прогр
 dailyQuests.done[qid] = true;
 bossProgressTick(); // Г2-1: quests-фазы боссов
 var _got = ndGoldCredit(reward, 'quest');
-showToast('📋 Квест выполнен!', (ndC3On() && _got < reward) ? '+' + _got + ' из ' + reward + ' 💰 (предел дня)' : '+' + reward + ' 💰', 'save');
+var _dqRes = (window.NDC3 && typeof NDC3.onDailyQuest === 'function') ? NDC3.onDailyQuest(_cat.res || 1) : null;
+var _dqExtra = (_dqRes && _dqRes.ok) ? (' · +' + _dqRes.res + ' ' + _dqRes.resIcon + ' ' + _dqRes.resName) : '';
+showToast('📋 Квест выполнен!', ((ndC3On() && _got < reward) ? '+' + _got + ' из ' + reward + ' 💰 (предел дня)' : '+' + reward + ' 💰') + _dqExtra, 'save');
 sfxGoalComplete(); haptic('success');
 burstParticles(window.innerWidth/2, 120, 40, { color: '#fbbf24', speed: 8, decay: 0.012, size: 3, shape: 'star', gravity: 0.08 });
 saveGameState(); renderStrongholds();
@@ -2740,6 +2742,9 @@ function checkBloodOathDaily() {
             !NeuroDeckSchedule.isRequiredForOath(card, yesterdayKey, (typeof HERO !== 'undefined' && HERO && HERO.cardHistory) || null)) {
             return;
         }
+        if (typeof NDC3 === 'object' && NDC3 && typeof NDC3.isProtectedDay === 'function' && NDC3.isProtectedDay(yesterdayKey)) {
+            return; // Ф9: объявленный отдых или лазарет защищают Клятву на крови
+        }
         var cardDoneLastDay = bloodOath.lastCompletedDay === yesterdayKey;
         if (!cardDoneLastDay) {
             failBloodOath('Карточка клятвы не была выполнена! Контракт нарушен.');
@@ -2773,11 +2778,13 @@ function completeBloodOath() {
     var reward = BLOOD_OATH_BONUS_XP * ((RANK_PROGRESSION.indexOf(card && card.rank) + 1) || 1);
     bloodOath.status = 'completed';
     addXpReward(reward);
+    var _c3o = (window.NDC3 && typeof NDC3.onBloodOathComplete === 'function') ? NDC3.onBloodOathComplete(card && card.stat) : null;
+    var _oExtra = (_c3o && _c3o.ok) ? (' · +' + _c3o.res + ' ' + _c3o.resIcon + (_c3o.cleared > 0 ? ' · тени сняты' : '') + (_c3o.drop > 0 ? ' · логово −' + _c3o.drop : '')) : '';
     sfxBossDefeated(); haptic('success');
     burstParticles(window.innerWidth / 2, window.innerHeight / 2, 150, { color: '#fbbf24', speed: 12, decay: 0.008, size: 4, shape: 'star', gravity: 0.08, life: 1.3 });
     burstParticles(window.innerWidth / 2, window.innerHeight / 2, 80, { color: '#c73e4d', speed: 8, decay: 0.01, size: 3, shape: 'spark', gravity: 0.05 });
     screenShake(12, 600);
-    showToast('🩸⚠️ КЛЯТВА ВЫПОЛНЕНА!', '+' + reward + ' XP! «' + cardName + '» — ты выстоял!', 'crit');
+    showToast('🩸⚠️ КЛЯТВА ВЫПОЛНЕНА!', '+' + reward + ' XP' + _oExtra + '! «' + cardName + '» — ты выстоял!', 'crit');
     spiritSay('«Кровь высохла на клинке. Ты прошёл испытание. ' + cardName + ' — теперь это часть твоей сути.»');
     bloodOath = null;
      saveGameState();

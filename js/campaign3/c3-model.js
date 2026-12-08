@@ -508,6 +508,37 @@
         pushLog(s, '🏆 Цель достигнута («' + D.SPHERE_NAME[sp] + '»): +' + cfg.res + ' ' + D.RES_ICON[rk] + (drop > 0 ? ' · гарнизон «' + NODES[node].name + '» −' + drop : ''));
         return { ok: true, sphere: sp, res: cfg.res, resKey: rk, resIcon: D.RES_ICON[rk], drop: drop, node: node };
     }
+    // Ф9: Клятва на крови выполнена ↔ Королевство (снятие теней фракции +3 ресурса + −10% логова, строго 0 ОД)
+    function applyBloodOathComplete(s, sphere) {
+        if (!s) return { ok: false, reason: 'state' };
+        var sp = SPHERES.indexOf(sphere) >= 0 ? sphere : 'body';
+        var f = SPHERES.indexOf(sp), rk = D.RES_KEY[sp], resAdd = 3;
+        s.res[rk] = (s.res[rk] || 0) + resAdd;
+        var cleared = (!s.fac[f].dead) ? reduceShadow(s, f, 999) : 0;
+        var drop = 0, node = -1;
+        if (!s.done) {
+            var id = (!s.fac[f].dead && s.own.charAt(FAC[f].bastion) === facCode(f)) ? FAC[f].bastion : (s.own.charAt(LAIR) !== '1' ? LAIR : -1);
+            if (id >= 0) {
+                var was = s.gar[id], floor = Math.round(NODES[id].gar * C.WEAKEN_GAR_FLOOR);
+                var now = Math.max(floor, Math.round(was * 0.9));
+                if (now < was) { s.gar[id] = now; drop = was - now; node = id; }
+            }
+        }
+        pushLog(s, '🩸 Клятва на крови («' + D.SPHERE_NAME[sp] + '»): +' + resAdd + ' ' + D.RES_ICON[rk] + (cleared > 0 ? ' · снято теней ' + cleared : '') + (drop > 0 ? ' · «' + NODES[node].name + '» −' + drop : ''));
+        return { ok: true, sphere: sp, res: resAdd, resKey: rk, resIcon: D.RES_ICON[rk], cleared: cleared, drop: drop, node: node };
+    }
+    // Ф9: Задание дня ↔ Королевство (+1..2 самого дефицитного ресурса сферы, строго 0 ОД, не обходит кап золота)
+    function applyDailyQuestReward(s, resAmt) {
+        if (!s) return { ok: false, reason: 'state' };
+        var amt = Math.max(1, Math.min(3, Math.floor(Number(resAmt) || 1)));
+        var bestK = 'st', bestV = Infinity;
+        ['st', 'kn', 'wl', 'in'].forEach(function(k) {
+            var v = s.res[k] || 0;
+            if (v < bestV) { bestV = v; bestK = k; }
+        });
+        s.res[bestK] = (s.res[bestK] || 0) + amt;
+        return { ok: true, res: amt, resKey: bestK, resIcon: D.RES_ICON[bestK], resName: D.RES_NAME[bestK] };
+    }
     function engage(s, h, id, tactic) { // бой героя h с соседним враждебным узлом (tactic — по желанию); {ok, win?, reason?}
         if (s.done) return { ok: false, reason: 'done' };
         var hero = s.heroes[h];
@@ -1522,7 +1553,7 @@
         obeliskAt: obeliskAt, obeliskLeft: obeliskLeft, obeliskActivate: obeliskActivate, obeliskClaim: obeliskClaim, pushLog: pushLog, markSeen: markSeen,
         hall: hall, townHall: townHall, townIncome: townIncome, townOwned: townOwned, townsOwned: townsOwned, townBuiltToday: townBuiltToday, townFullyBuilt: townFullyBuilt, recommendBuild: recommendBuild,
         calcRelicBonuses: calcRelicBonuses, setRelics: setRelics, getRelics: getRelics, assaultOutcome: assaultOutcome,
-        facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp, applyCombo: applyCombo, applyGoalComplete: applyGoalComplete,
+        facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp, applyCombo: applyCombo, applyGoalComplete: applyGoalComplete, applyBloodOathComplete: applyBloodOathComplete, applyDailyQuestReward: applyDailyQuestReward,
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
         rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,
         shortestPath: shortestPath, route: route, travel: travel,

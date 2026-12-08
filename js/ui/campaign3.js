@@ -589,10 +589,10 @@
     function questsHtml() {
         var dq = questsToday(); if (!dq) return '';
         return '<div class="sh-quest-board c3-quests"><div class="sh-quest-title">📋 Задания дня</div>' + dq.quests.map(function(q) {
-            var text = e(QUEST_TXT[q.id] || q.text);
-            if (dq.done && dq.done[q.id]) return '<div class="sh-quest done">✓ ' + text + ' (+' + q.reward + ' 💰)</div>';
+            var text = e(QUEST_TXT[q.id] || q.text), rTag = q.res ? (' · +' + q.res + ' рес.') : '';
+            if (dq.done && dq.done[q.id]) return '<div class="sh-quest done">✓ ' + text + ' (+' + q.reward + ' 💰' + rTag + ')</div>';
             var p = (dq.progress || {})[q.counter] || 0;
-            return '<div class="sh-quest" role="button" tabindex="0" data-action="sh-daily-quest" data-qid="' + e(q.id) + '" data-reward="' + q.reward + '">☐ ' + q.icon + ' ' + text + ' (' + Math.min(p, q.goal) + '/' + q.goal + ') → +' + q.reward + ' 💰</div>';
+            return '<div class="sh-quest" role="button" tabindex="0" data-action="sh-daily-quest" data-qid="' + e(q.id) + '" data-reward="' + q.reward + '">☐ ' + q.icon + ' ' + text + ' (' + Math.min(p, q.goal) + '/' + q.goal + ') → +' + q.reward + ' 💰' + rTag + '</div>';
         }).join('') + '</div>';
     }
     // «Летопись Твердынь»: лист только для просмотра — итоги прежней игры (состояние 2.0 заморожено) и что из неё перешло наследием
