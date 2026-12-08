@@ -258,7 +258,17 @@
         VET_XP_HEROIC: 3,          // Героическая победа в ручном бою
         VET_XP_LOSS: 1,            // отход/поражение в ручном бою (выжившие закаляются)
         VET_DRILL_COST: 45,        // цена Муштры армии в городе (скидка Кузни −10%/ур., 0 ОД, 1 раз/день на героя)
-        VET_DRILL_XP: 2
+        VET_DRILL_XP: 2,
+        // 3.7 Grand Campaign Total War (Т8–Т14): строго 0 ОД без дел
+        DEFEND_AP_COST: 1,         // Т9 «Перехват авангарда»: 1 ОД → при победе −2 тени фракции и +35 💰
+        DEFEND_SHADOW_DROP: 2,
+        DEFEND_GOLD: 35,
+        TRAIT_MAX: 3,              // Т10: до 3 командирских черт на героя
+        SCOUT_COST: 10,            // Т11 «Разведка узла»: 10 💰, 0 ОД (до понедельника)
+        TRADE_OPEN_COST: 25,       // Т13 «Торговый путь»: 25 💰, +4 💰/д пока дорога между городами твоя
+        TRADE_GOLD_DAY: 4,
+        MOTIV_MORALE: 5,           // Т14 «Боевой настрой дня»: +5 духа и +5% урона в Фазе 1, если сегодня сделано дело сферы
+        MOTIV_ATK: 0.05
     };
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
@@ -346,6 +356,56 @@
         { rank: 2, name: 'Ветераны',   stars: '★★',  xp: 10, atk: 0.10, def: 0.10, morale: 12 },
         { rank: 3, name: 'Гвардия',    stars: '★★★', xp: 18, atk: 0.16, def: 0.16, morale: 18 }
     ];
+    // 3.7 Т8: 4 фирменные способности полководцев в ручном бою (1 раз за бой, 0 ОД)
+    var HERO_ABILITIES = {
+        body:   { id: 'smash',  icon: '💥', name: 'Сокрушительный прорыв', desc: 'Удар по центру врага (−22% силы, −18 духа)' },
+        mind:   { id: 'trap',   icon: '🧠', name: 'Ловушка стратега',      desc: 'Ослабляет сильнейший фланг врага (−20% урона, снимает рельеф)' },
+        spirit: { id: 'vow',    icon: '🕯', name: 'Несокрушимый обет',     desc: 'Возвращает бежавший полк в строй (+45 духа) или +20 духа всем' },
+        ties:   { id: 'dread',  icon: '🎭', name: 'Смятение в рядах',      desc: '−28 духа слабейшему флангу врага (провоцирует бегство)' }
+    };
+    // 3.7 Т10: 6 командирских черт полководцев (до 3 на героя, копятся от поступков, 0 ОД)
+    var HERO_TRAITS = {
+        siege_master: { id: 'siege_master', icon: '💥', name: 'Гроза осад',       desc: '+10% урона по стенам и оплотам' },
+        flanker:      { id: 'flanker',      icon: '🐎', name: 'Мастер флангов',   desc: '+15% урона при фланговом обходе' },
+        frugal:       { id: 'frugal',       icon: '🛡', name: 'Бережливый',       desc: '−10% потерь полков в бою' },
+        oathkeeper:   { id: 'oathkeeper',   icon: '🕊', name: 'Хранитель обета',  desc: '+10 стартового боевого духа армии' },
+        unbroken:     { id: 'unbroken',     icon: '🔥', name: 'Несломленный',     desc: '+5% силы армии героя' },
+        guardian:     { id: 'guardian',     icon: '🏰', name: 'Страж рубежа',     desc: '+15 обороны узла, на котором стоит герой' }
+    };
+    var HERO_TRAIT_KEYS = ['siege_master', 'flanker', 'frugal', 'oathkeeper', 'unbroken', 'guardian'];
+    // 3.7 Т11: 3 осадных проекта (выбираются при начале осады, строятся за 1 день)
+    var SIEGE_ENGINE_KEYS = ['ram', 'tower', 'sap'];
+    var SIEGE_ENGINES = {
+        ram:   { id: 'ram',   icon: '💥', name: 'Таран',         desc: 'Пробивает стены в центре и снижает мораль врага на −10' },
+        tower: { id: 'tower', icon: '🗼', name: 'Осадная башня', desc: '−30% входящего урона по твоим полкам в Фазах 1–2' },
+        sap:   { id: 'sap',   icon: '⛏',  name: 'Подкоп',        desc: '−25% силы вражескому центру до боя и прорыв во фланг' }
+    };
+    // 3.7 Т12: 4 сезона года (цикл 12 недель по 3 недели на сезон: Лето → Осень → Зима → Весна)
+    var SEASONS = [
+        { id: 'summer', icon: '☀',  name: 'Лето',  desc: 'Ясно: стрелки и конница +10% урона на поле боя' },
+        { id: 'autumn', icon: '🍂', name: 'Осень', desc: 'Урожай: доход городов +15%' },
+        { id: 'winter', icon: '❄',  name: 'Зима',  desc: 'Топи промёрзли (1 ОД), осады −12%/д; без Лагеря −5 духа в бою' },
+        { id: 'spring', icon: '🌱', name: 'Весна', desc: 'Оттепель: прирост рекрутов +8% в городах' }
+    ];
+    // 3.7 Т13: 4 торговых маршрута между соседними городами и пул полевых наёмников
+    var TRADE_ROUTES = [
+        { id: '0-1', a: 0, b: 1, name: 'Путь Стали и Знаний' },
+        { id: '1-2', a: 1, b: 2, name: 'Путь Знаний и Воли' },
+        { id: '2-3', a: 2, b: 3, name: 'Путь Воли и Влияния' },
+        { id: '3-0', a: 3, b: 0, name: 'Путь Влияния и Стали' }
+    ];
+    var MERC_POOL = [
+        { tier: 't2', count: 5, gold: 65,  name: 'Отряд вольных копейщиков' },
+        { tier: 't3', count: 3, gold: 105, name: 'Вольные стрелки-следопыты' },
+        { tier: 't4', count: 2, gold: 210, name: 'Наёмные клинки рассвета' },
+        { tier: 't5', count: 1, gold: 340, name: 'Вольный всадник степей' }
+    ];
+    // 3.7 Т14: 3 полковых знамени из трофеев Поверенных Тьмы (крепятся к 1 полку на расстановке боя)
+    var REGIMENT_BANNERS = [
+        { id: 'valor',  icon: '🦁', name: 'Знамя Стойкости', needBosses: 1, desc: 'Выбранный полк: +25 морали и −30% урона морали' },
+        { id: 'fury',   icon: '🔥', name: 'Знамя Ярости',    needBosses: 2, desc: 'Выбранный полк: +20% урона в бою' },
+        { id: 'aegis',  icon: '🛡', name: 'Знамя Эгиды',     needBosses: 4, desc: 'Выбранный полк: +25% защиты от всех ударов' }
+    ];
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
@@ -353,5 +413,8 @@
         RELIC_CAPS: RELIC_CAPS, RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS, GOAL_C3_REWARD: GOAL_C3_REWARD,
         PACT_KEYS: PACT_KEYS, PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS, HERO_STANCE_KEYS: HERO_STANCE_KEYS, HERO_STANCES: HERO_STANCES, EDICT_KEYS: EDICT_KEYS, EDICTS: EDICTS,
         ARMY_UPGRADE_KEYS: ARMY_UPGRADE_KEYS, ARMY_UPGRADES: ARMY_UPGRADES, UNIT_VET_RANKS: UNIT_VET_RANKS,
+        HERO_ABILITIES: HERO_ABILITIES, HERO_TRAITS: HERO_TRAITS, HERO_TRAIT_KEYS: HERO_TRAIT_KEYS,
+        SIEGE_ENGINES: SIEGE_ENGINES, SIEGE_ENGINE_KEYS: SIEGE_ENGINE_KEYS, SEASONS: SEASONS,
+        TRADE_ROUTES: TRADE_ROUTES, MERC_POOL: MERC_POOL, REGIMENT_BANNERS: REGIMENT_BANNERS,
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
 });

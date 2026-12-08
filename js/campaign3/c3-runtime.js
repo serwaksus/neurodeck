@@ -281,6 +281,15 @@
                 return s;
             },
             bossInfo: function() { return (enabled() && env.bossInfo) ? env.bossInfo() : null; },
+            bossDefeatedCount: function() { // 3.7 Т14: число побеждённых Поверенных Тьмы для полковых знамён
+                try {
+                    var bi = api.bossInfo();
+                    if (bi && Array.isArray(bi.defeated)) return bi.defeated.length;
+                    var rs = env.relicSource ? env.relicSource() : null;
+                    if (rs && rs.bosses && Array.isArray(rs.bosses.defeated)) return rs.bosses.defeated.length;
+                } catch (e) {}
+                return 0;
+            },
             weekPlans: function() { return lastWk ? lastWk.events : null; }, // 3.5 Э2: события последнего понедельника (массив для обратной совместимости)
             weekSummary: function() { return lastWk ? (lastWk.summary || null) : null; }, // 3.5 Э2: точный итог по каждой из 4 фракций (переживает перезагрузку)
             moves: function() { // ходы героев: получено сегодня по сферам и не потрачено всего
@@ -398,12 +407,51 @@
                     }
                     return r;
                 },
-                siegeStart: function(h, node) {
+                siegeStart: function(h, node, engine) {
                     if (!ensure()) return null;
-                    var r = M.startSiege(state, h, node);
+                    var r = M.startSiege(state, h, node, engine);
+                    if (r && r.ok) {
+                        var eq = (D.SIEGE_ENGINES && D.SIEGE_ENGINES[r.engine || 'ram']) || { icon: '💥', name: 'Таран' };
+                        env.save(); env.render();
+                        env.toast('⛺ Осада начата', '«' + D.NODES[node].name + '»: ' + eq.icon + ' ' + eq.name + ' готов завтра, гарнизон тает', 'save');
+                    }
+                    return r;
+                },
+                scout: function(node) {
+                    if (!ensure()) return null;
+                    var r = M.scoutNode(state, node);
                     if (r && r.ok) {
                         env.save(); env.render();
-                        env.toast('⛺ Осада начата', '«' + D.NODES[node].name + '»: таран будет готов завтра, гарнизон тает −8%/д', 'save');
+                        env.toast('👁 Разведка выполнена', '«' + D.NODES[node].name + '»: рельеф и полки врага видны до пн', 'save');
+                    }
+                    return r;
+                },
+                openTrade: function(routeId) {
+                    if (!ensure()) return null;
+                    var r = M.openTradeRoute(state, routeId);
+                    if (r && r.ok) {
+                        env.save(); env.render();
+                        env.toast('💰 Торговый путь открыт', '+' + D.C.TRADE_GOLD_DAY + ' 💰/д, пока дорога между городами твоя', 'save');
+                    }
+                    return r;
+                },
+                hireMerc: function(h) {
+                    if (!ensure()) return null;
+                    var r = M.hireMerc(state, h);
+                    if (r && r.ok) {
+                        if (env.quest) env.quest('hire', r.count);
+                        env.save(); env.render();
+                        env.toast('⛺ Наёмники в строю', '+' + r.count + ' ' + D.UNITS[r.tier].name + ' (−' + r.cost + ' 💰)', 'save');
+                    }
+                    return r;
+                },
+                engageDefense: function(h, f, manualOut) {
+                    if (!ensure()) return null;
+                    var r = M.engageDefense(state, h, f, manualOut);
+                    if (r && r.ok) {
+                        if (env.quest) env.quest('assault', 1);
+                        env.save(); env.render();
+                        if (r.win) env.toast('🛡 Авангард перехвачен!', '«' + D.FACTIONS[f].name + '»: план сорван, −' + r.removed + ' теней, +' + r.gold + ' 💰', 'save');
                     }
                     return r;
                 },

@@ -55,10 +55,15 @@ test('Total War Т1–Т4: стойки, осада, 3-фланговый фаз
     await expect(page.locator('[data-c3="hero-st"][data-st="ambush"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.c3-node[data-n="5"] .c3-sbadge')).toContainText('🌲');
 
-    // 3. Т3 Осада Оплота Лени (7) → 1 ОД, затем «⚔ Командовать боем»
+    // 3. Т3/Т11 Разведка + Осада Оплота Лени (7) с выбором проекта «Таран» → 1 ОД, затем «⚔ Командовать боем»
     await page.locator('.c3-node[data-n="7"]').click();
-    await expect(page.locator('[data-c3="siege-on"]')).toBeVisible();
-    await page.locator('[data-c3="siege-on"]').click();
+    await expect(page.locator('[data-c3="scout"][data-n="7"]')).toBeVisible();
+    await page.locator('[data-c3="scout"][data-n="7"]').click();
+    await expect(page.locator('.c3-scoutgrid')).toBeVisible();
+    await expect(page.locator('[data-c3="siege-on"][data-eq="ram"]')).toBeVisible();
+    await expect(page.locator('[data-c3="siege-on"][data-eq="tower"]')).toBeVisible();
+    await expect(page.locator('[data-c3="siege-on"][data-eq="sap"]')).toBeVisible();
+    await page.locator('[data-c3="siege-on"][data-eq="ram"]').click();
     await expect(page.locator('.c3-siegebar')).toBeVisible();
 
     // 4. Т1–Т2 Открываем интерактивный театр Total War
@@ -84,8 +89,11 @@ test('Total War Т1–Т4: стойки, осада, 3-фланговый фаз
     await page.locator('#c3TwBattle [data-tw="drop"][data-f="2"]').click();
     await page.locator('#c3TwBattle [data-tw="preset"][data-p="envelop"]').click();
 
-    // Старт боя и проход фаз до завершения
+    // Старт боя, применение фирменной способности полководца (Т8) и проход фаз до завершения
     await page.locator('#c3TwBattle [data-tw="start"]').click();
+    await expect(page.locator('#c3TwBattle [data-tw="ability"]')).toBeVisible();
+    await page.locator('#c3TwBattle [data-tw="ability"]').click();
+    await expect(page.locator('#c3TwBattle [data-tw="ability"]')).toBeDisabled();
     for (let step = 0; step < 3; step++) {
         const closeBtn = page.locator('#c3TwBattle [data-tw="close"]');
         if (await closeBtn.count()) break;
@@ -122,4 +130,58 @@ test('Total War Т1–Т4: стойки, осада, 3-фланговый фаз
     await expect(page.locator('[data-c3="sabotage"][data-f="1"]')).toBeVisible();
     await page.locator('[data-c3="sabotage"][data-f="1"]').click();
     await expect(page.locator('.c3-vcard[data-f="1"]')).toContainText('Саботаж проведён');
+
+    // 7. Т8–Т14 Grand Campaign UI: Торговый путь, Наёмники, Черты, Знамёна трофеев, Подкрепление и Перехват авангарда
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        // Соединяем города 0 и 8 дорогой игрока + ставим лагерь наёмников на узел 1 + добавляем черту + побеждённых боссов
+        const path = NeuroDeckC3Model.shortestPath(0, 8).path;
+        [0].concat(path).forEach((nid) => { st.own = st.own.slice(0, nid) + '1' + st.own.slice(nid + 1); });
+        st.res.g = 500;
+        st.mc = { n: 1, i: 0 };
+        st.tr = [['unbroken'], [], [], []];
+        st.dc = [1, 0, 0, 0];
+        st.heroes[0].node = 0;
+        if (typeof HERO !== 'undefined' && HERO.bosses) HERO.bosses.defeated = [1, 2];
+        renderCampaign3();
+    });
+    await expect(page.locator('.c3-hline')).toContainText('Несломленный');
+    // Узел 0 уже выбран на шаге 5 — кнопка открытия торгового пути 0-1 сразу видна в карточке города
+    await expect(page.locator('[data-c3="trade-open"][data-rt="0-1"]')).toBeVisible();
+    await page.locator('[data-c3="trade-open"][data-rt="0-1"]').click();
+    await expect(page.locator('.c3-trdrow.is-open')).toContainText('+4 💰/д');
+
+    // Наёмники на узле 1
+    await page.evaluate(() => { NDC3.getState().heroes[0].node = 1; renderCampaign3(); });
+    await page.locator('.c3-node[data-n="1"]').click();
+    await expect(page.locator('[data-c3="merc-hire"]')).toBeVisible();
+    await page.locator('[data-c3="merc-hire"]').click();
+    await expect(page.locator('[data-c3="merc-hire"]')).toHaveCount(0);
+
+    // Перехват авангарда (Т9) + знамёна трофеев (Т14) + подкрепление (Т8) в театре боя
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.fac[1].sh = [0, 0, 0, 0, 0, 1, 2];
+        const fc = NeuroDeckC3Model.planForecast(st, 1);
+        st.heroes[0].node = fc.node;
+        st.heroes[1].node = NeuroDeckC3Model.ADJ[fc.node][0];
+        st.heroes[0].army = { t1: 24, t2: 8, t3: 4 };
+        st.ap[0] = 3;
+        renderCampaign3();
+    });
+    await page.locator('.c3-node[data-n="' + (await page.evaluate(() => NDC3.getState().heroes[0].node)) + '"]').click();
+    await expect(page.locator('.c3-detail [data-c3="defend"][data-f="1"]')).toBeVisible();
+    await page.locator('.c3-detail [data-c3="defend"][data-f="1"]').click();
+    await expect(page.locator('#c3TwBattle')).toBeVisible();
+    await expect(page.locator('#c3TwBattle .c3tw-reinf')).toBeVisible();
+    await expect(page.locator('#c3TwBattle [data-tw="banner"][data-bn="valor"]')).toBeVisible();
+    await page.locator('#c3TwBattle [data-tw="banner"][data-bn="valor"]').click();
+    await page.locator('#c3TwBattle [data-tw="start"]').click();
+    for (let step = 0; step < 3; step++) {
+        const closeBtn = page.locator('#c3TwBattle [data-tw="close"]');
+        if (await closeBtn.count()) break;
+        await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    }
+    await expect(page.locator('#c3TwBattle .c3tw-grade')).toBeVisible();
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
 });
