@@ -15,10 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=197" />
-    <link rel="stylesheet" href="css/style.css?v=197" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=197" />
-    <link rel="stylesheet" href="css/ai-oracle.css?v=197" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=198" />
+    <link rel="stylesheet" href="css/style.css?v=198" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=198" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=198" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -818,9 +818,7 @@
             <div class="sync-section" id="ndAiSettingsBox">
               <div class="sync-section-title">🧠 ИИ-Советник (NVIDIA)</div>
               <div class="ndai-settings">
-                <div class="ndai-status" id="ndAiStatus">Не подключён (офлайн-режим)</div>
-                <input type="url" class="ndai-field" id="ndAiUrl" placeholder="https://адрес-прокси/nd-ai (или URL|PIN)" autocomplete="off" />
-                <input type="password" class="ndai-field" id="ndAiPin" placeholder="Личный PIN (в Telegram с whitelist можно пусто)" autocomplete="off" />
+                <div class="ndai-status" id="ndAiStatus">✅ Встроенный ИИ активен</div>
                 <div class="ndai-roles">
                   <label class="ndai-role-lbl"><input type="checkbox" id="ndAiRole_advisor" data-ai-role="advisor" checked /> Советник</label>
                   <label class="ndai-role-lbl"><input type="checkbox" id="ndAiRole_commander" data-ai-role="commander" checked /> Живой враг</label>
@@ -828,10 +826,17 @@
                   <label class="ndai-role-lbl"><input type="checkbox" id="ndAiRole_spirit" data-ai-role="spirit" checked /> Живой Дух</label>
                 </div>
                 <div class="ndai-btn-row">
-                  <button type="button" class="demo-btn primary" data-action="ai-save-test">⚡ Проверить и сохранить</button>
-                  <button type="button" class="demo-btn" data-action="ai-disable">🗑 Отключить</button>
+                  <button type="button" class="demo-btn primary" data-action="ai-save-test">⚡ Проверить связь</button>
+                  <button type="button" class="demo-btn" id="ndAiToggleBtn" data-action="ai-disable">⏸ Выключить ИИ</button>
                 </div>
-                <div class="ndai-muted">Адрес и PIN хранятся только на этом устройстве (в сейв и облако не попадают). Ключ NVIDIA живёт на твоём VPS.</div>
+                <details class="ndai-adv">
+                  <summary>⚙ Свой прокси / PIN (необязательно)</summary>
+                  <div class="ndai-settings">
+                    <input type="url" class="ndai-field" id="ndAiUrl" placeholder="По умолчанию: встроенный прокси NVIDIA" autocomplete="off" />
+                    <input type="password" class="ndai-field" id="ndAiPin" placeholder="Личный PIN (не требуется в нативном режиме)" autocomplete="off" />
+                  </div>
+                </details>
+                <div class="ndai-muted">Встроено нативно: ключ NVIDIA хранится только на сервере, в офлайне игра работает без сбоев.</div>
               </div>
             </div>
           </div>
@@ -1592,18 +1597,18 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=197" defer></script>
-    <script src="js/perf-compat.js?v=197" defer></script>
-    <script src="js/event-bus.js?v=197" defer></script>
-    <script src="js/audio.js?v=197" defer></script>
-    <script src="js/telemetry.js?v=197" defer></script>
-    <script src="js/bosses-data.js?v=197" defer></script>
-    <script src="js/schedule.js?v=197" defer></script>
-<script src="js/state-guards.js?v=197" defer></script>
-    <script src="js/storage.js?v=197" defer></script>
-    <script src="js/art.js?v=197" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=197" defer></script>
-    <script src="js/ai-oracle.js?v=197" defer></script>
-    <script src="js/app.js?v=197" defer></script>
+    <script src="js/perf.js?v=198" defer></script>
+    <script src="js/perf-compat.js?v=198" defer></script>
+    <script src="js/event-bus.js?v=198" defer></script>
+    <script src="js/audio.js?v=198" defer></script>
+    <script src="js/telemetry.js?v=198" defer></script>
+    <script src="js/bosses-data.js?v=198" defer></script>
+    <script src="js/schedule.js?v=198" defer></script>
+<script src="js/state-guards.js?v=198" defer></script>
+    <script src="js/storage.js?v=198" defer></script>
+    <script src="js/art.js?v=198" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=198" defer></script>
+    <script src="js/ai-oracle.js?v=198" defer></script>
+    <script src="js/app.js?v=198" defer></script>
   </body>
 </html>

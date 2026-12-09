@@ -9,20 +9,27 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 
 // ---------- SW в песочнице ----------
-function loadSw({ fetchImpl, cacheEntries = {}, addImpl, initialCaches = [] }) {
+function loadSw({ fetchImpl, cacheEntries = {}, addImpl, initialCaches = [], initialCacheStores = {} }) {
     const listeners = {};
     const store = new Map(Object.entries(cacheEntries));
-    const cacheNames = new Set(initialCaches);
+    const namedStores = new Map();
+    Object.entries(initialCacheStores).forEach(([k, entries]) => {
+        namedStores.set(k, new Map(Object.entries(entries)));
+    });
+    const cacheNames = new Set([...initialCaches, ...namedStores.keys()]);
     let skippedWaiting = false;
     const deletedCaches = [];
-    const cache = {
-        put: async (k, v) => { store.set(typeof k === 'string' ? k : k.url, v); },
-        add: async (req) => {
-            const url = typeof req === 'string' ? req : req.url;
-            if (addImpl) return addImpl(url);
-            store.set(url, { body: 'PRECACHE:' + url, ok: true });
-        },
-        match: async (k) => store.get(typeof k === 'string' ? k : k.url),
+    const makeCache = (name) => {
+        const s = namedStores.get(name) || store;
+        return {
+            put: async (k, v) => { s.set(typeof k === 'string' ? k : k.url, v); },
+            add: async (req) => {
+                const url = typeof req === 'string' ? req : req.url;
+                if (addImpl) return addImpl(url);
+                s.set(url, { body: 'PRECACHE:' + url, ok: true });
+            },
+            match: async (k) => s.get(typeof k === 'string' ? k : k.url),
+        };
     };
     const ctx = {
         self: {
@@ -33,10 +40,14 @@ function loadSw({ fetchImpl, cacheEntries = {}, addImpl, initialCaches = [] }) {
         },
         location: { origin: 'https://x.test' },
         caches: {
-            open: async (name) => { cacheNames.add(name); return cache; },
+            open: async (name) => {
+                cacheNames.add(name);
+                if (namedStores.has(name)) return makeCache(name);
+                return makeCache(name);
+            },
             match: async (k) => store.get(typeof k === 'string' ? k : k.url),
             keys: async () => [...cacheNames],
-            delete: async (name) => { deletedCaches.push(name); return cacheNames.delete(name); },
+            delete: async (name) => { deletedCaches.push(name); namedStores.delete(name); return cacheNames.delete(name); },
         },
         fetch: fetchImpl,
         Request: class { constructor(u) { this.url = u; } },
@@ -47,7 +58,7 @@ function loadSw({ fetchImpl, cacheEntries = {}, addImpl, initialCaches = [] }) {
     };
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), ctx);
-    return { listeners, store, cacheNames, deletedCaches, get skippedWaiting() { return skippedWaiting; } };
+    return { listeners, store, namedStores, cacheNames, deletedCaches, cachesApi: ctx.caches, get skippedWaiting() { return skippedWaiting; } };
 }
 const fetchEvent = (req) => { let p; return { request: req, respondWith: (x) => { p = x; }, get promise() { return p; } }; };
 const nav = (url) => ({ method: 'GET', mode: 'navigate', url });
@@ -150,4 +161,26 @@ test('Аудит 2026-12-07 P1: промах необязательного ас
     sw.listeners.install({ waitUntil: (p) => { waitP = p; } });
     await waitP;
     assert.equal(sw.skippedWaiting, true, 'при полном критическом shell обновление активируется');
+});
+
+test('QA 2026-12-08 P2: activate SW чистит только старые nd-shell-*, чужой кеш того же origin и его запись остаются читаемыми', async () => {
+    const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    const curVer = (swSrc.match(/VERSION = '(nd-shell-[^']+)'/) || [])[1];
+    assert.ok(curVer, 'VERSION найден в sw.js');
+    const sw = loadSw({
+        initialCaches: ['nd-shell-v190', curVer],
+        initialCacheStores: {
+            'other-app-v1': { 'https://x.test/neighbor/data.json': { body: 'FOREIGN_OK', ok: true } },
+        },
+    });
+    let waitP;
+    sw.listeners.activate({ waitUntil: (p) => { waitP = p; } });
+    await waitP;
+    assert.equal(sw.cacheNames.has('nd-shell-v190'), false, 'старый nd-shell-* кеш удалён');
+    assert.equal(sw.cacheNames.has(curVer), true, 'текущий nd-shell-* кеш сохранён');
+    assert.equal(sw.cacheNames.has('other-app-v1'), true, 'посторонний кеш того же origin сохранён');
+    assert.deepEqual(sw.deletedCaches, ['nd-shell-v190'], 'удалён строго старый nd-shell-*');
+    const foreignCache = await sw.cachesApi.open('other-app-v1');
+    const entry = await foreignCache.match('https://x.test/neighbor/data.json');
+    assert.equal(entry && entry.body, 'FOREIGN_OK', 'запись из соседнего кеша осталась читаемой');
 });

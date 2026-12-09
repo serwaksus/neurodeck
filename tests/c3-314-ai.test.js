@@ -155,6 +155,62 @@ test('3.14 Proxy HTTP: healthz, CORS, auth (PIN + TG whitelist), роли, 413 �
     }
 });
 
+test('3.14 Proxy Native Mode: 0-клик доступ с официального Origin, защита от подделки TG и per-IP лимит', async () => {
+    const botToken = '999999:NATIVE_TEST_TOKEN';
+    const handler = proxy.createHandler({
+        botToken,
+        pin: 'fallback-pin-99',
+        nativeOpen: true,
+        ratePerMin: 20,
+        ratePerDay: 100,
+        rateIpMin: 2,
+        rateIpDay: 10,
+        llmCall: async () => ({ model: 'nvidia/nemotron-3.5-bolt-e4b', content: JSON.stringify({ line: 'Тьма отступает.' }) })
+    });
+    const srv = http.createServer(handler);
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
+    try {
+        // 1. Без Origin (чужой curl) → 401
+        const noOrig = await httpReq(port, 'POST', '/v1/oracle', {}, { role: 'ping' });
+        assert.equal(noOrig.status, 401);
+
+        // 2. Чужой Origin → 401
+        const badOrig = await httpReq(port, 'POST', '/v1/oracle', { Origin: 'https://evil.example' }, { role: 'ping' });
+        assert.equal(badOrig.status, 401);
+
+        // 3. Официальный Origin без PIN → 200 (native)
+        const okNative = await httpReq(port, 'POST', '/v1/oracle', { Origin: 'https://serwaksus.github.io', 'X-Real-IP': '10.0.0.1' }, { role: 'ping' });
+        assert.equal(okNative.status, 200);
+        assert.equal(okNative.json.auth, 'native');
+
+        // 4. Официальный Origin + валидная подпись Telegram → 200 (telegram-native)
+        const goodTg = makeTgInitData(botToken, { id: 555666 });
+        const okTg = await httpReq(port, 'POST', '/v1/oracle', { Origin: 'https://serwaksus.github.io', 'X-TG-Init-Data': goodTg, 'X-Real-IP': '10.0.0.1' }, { role: 'ping' });
+        assert.equal(okTg.status, 200);
+        assert.equal(okTg.json.auth, 'telegram-native');
+        assert.equal(okTg.json.tgUserId, '555666');
+
+        // 5. Поддельный X-TG-Init-Data даже с официальным Origin → 401!
+        const forgedTg = makeTgInitData('wrong-bot-token', { id: 555666 });
+        const rejTg = await httpReq(port, 'POST', '/v1/oracle', { Origin: 'https://serwaksus.github.io', 'X-TG-Init-Data': forgedTg }, { role: 'ping' });
+        assert.equal(rejTg.status, 401);
+
+        // 6. Per-IP лимит (rateIpMin=2): 3-й запрос с того же IP → 429, другой IP → 200
+        const r1 = await httpReq(port, 'POST', '/v1/oracle', { Origin: 'https://serwaksus.github.io', 'X-Real-IP': '1.2.3.4' }, { role: 'spirit', payload: {} });
+        const r2 = await httpReq(port, 'POST', '/v1/oracle', { Origin: 'https://serwaksus.github.io', 'X-Real-IP': '1.2.3.4' }, { role: 'spirit', payload: {} });
+        const r3 = await httpReq(port, 'POST', '/v1/oracle', { Origin: 'https://serwaksus.github.io', 'X-Real-IP': '1.2.3.4' }, { role: 'spirit', payload: {} });
+        const rOther = await httpReq(port, 'POST', '/v1/oracle', { Origin: 'https://serwaksus.github.io', 'X-Real-IP': '5.6.7.8' }, { role: 'spirit', payload: {} });
+        assert.equal(r1.status, 200);
+        assert.equal(r2.status, 200);
+        assert.equal(r3.status, 429);
+        assert.equal(r3.json.error, 'rate_ip_min');
+        assert.equal(rOther.status, 200);
+    } finally {
+        await new Promise((r) => srv.close(r));
+    }
+});
+
 test('3.14 Client NDAI: чистый старт 0 px, URL|PIN парсер, строгий HTTPS и кэш всех ролей', async () => {
     const store = {};
     global.localStorage = {

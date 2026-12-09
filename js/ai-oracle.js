@@ -10,6 +10,7 @@
 
     var CFG_KEY = 'nd_ai_cfg_v1';
     var CACHE_KEY = 'nd_ai_cache_v1';
+    var DEFAULT_PROXY_URL = 'https://mail.finance-uchet.ru/nd-ai';
     var ROLES = ['advisor', 'commander', 'forge', 'spirit'];
     var LEGAL_ORDERS = {
         1: ['e_volley', 'e_flank', 'e_charge', 'e_phalanx'],
@@ -153,9 +154,25 @@
         } catch (e) { return ''; }
     }
 
+    function isNativeRuntime() {
+        try {
+            if (!root || !root.location) return false;
+            if (root.navigator && root.navigator.webdriver) return false;
+            return root.location.origin === 'https://serwaksus.github.io' || Boolean(getTgInitData());
+        } catch (e) { return false; }
+    }
+
+    function effectiveUrl(cfg) {
+        var c = cfg || getConfig();
+        if (c.url) return c.url;
+        return isNativeRuntime() ? DEFAULT_PROXY_URL : '';
+    }
+
     function isConfigured() {
         var cfg = getConfig();
-        return Boolean(cfg.enabled && cfg.url && (cfg.pin || getTgInitData()));
+        if (!cfg.enabled) return false;
+        if (cfg.url) return Boolean(cfg.pin || getTgInitData() || cfg.url === DEFAULT_PROXY_URL);
+        return isNativeRuntime();
     }
 
     function isEnabled(role) {
@@ -167,9 +184,11 @@
     function postOracle(role, payload, opts) {
         var o = opts || {};
         var cfg = o.config || getConfig();
-        if (!cfg.url) return Promise.reject(new Error('not_configured'));
+        var url = effectiveUrl(cfg);
+        if (!url) return Promise.reject(new Error('not_configured'));
         var tgInit = getTgInitData();
-        if (!cfg.pin && !tgInit) return Promise.reject(new Error('no_auth'));
+        var isNative = (url === DEFAULT_PROXY_URL);
+        if (!cfg.pin && !tgInit && !isNative) return Promise.reject(new Error('no_auth'));
         var fetchFn = o.fetch || (root && root.fetch);
         if (typeof fetchFn !== 'function') return Promise.reject(new Error('no_fetch'));
 
@@ -183,7 +202,7 @@
             timer = setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, o.timeoutMs);
         }
 
-        return fetchFn(cfg.url + '/v1/oracle', {
+        return fetchFn(url + '/v1/oracle', {
             method: 'POST',
             headers: headers,
             body: JSON.stringify({ role: role, payload: payload || {} }),
@@ -660,19 +679,25 @@
         var urlEl = doc.getElementById('ndAiUrl');
         var pinEl = doc.getElementById('ndAiPin');
         var stEl = doc.getElementById('ndAiStatus');
+        var disBtn = doc.getElementById('ndAiToggleBtn');
         if (urlEl) urlEl.value = cfg.url || '';
         if (pinEl) pinEl.value = cfg.pin || '';
         ROLES.forEach(function(r) {
             var cb = doc.getElementById('ndAiRole_' + r);
             if (cb) cb.checked = cfg.roles[r] !== false;
         });
+        if (disBtn) disBtn.textContent = cfg.enabled ? '⏸ Выключить ИИ' : '▶ Включить ИИ';
         if (stEl) {
-            if (isConfigured()) {
+            if (!cfg.enabled) {
+                stEl.textContent = 'Отключён пользователем (офлайн-режим)';
+                stEl.className = 'ndai-status';
+            } else if (isConfigured()) {
                 var tgBadge = getTgInitData() ? ' · Telegram' : '';
-                stEl.textContent = 'Подключён' + tgBadge;
+                var modeLbl = cfg.url ? 'Свой прокси' : 'Встроенный ИИ активен';
+                stEl.textContent = '✅ ' + modeLbl + tgBadge;
                 stEl.className = 'ndai-status is-ok';
             } else {
-                stEl.textContent = 'Не подключён (офлайн-режим)';
+                stEl.textContent = 'Встроенный ИИ доступен на боевом адресе (или задай свой прокси ниже)';
                 stEl.className = 'ndai-status';
             }
         }
@@ -684,8 +709,9 @@
         var urlEl = doc.getElementById('ndAiUrl');
         var pinEl = doc.getElementById('ndAiPin');
         var stEl = doc.getElementById('ndAiStatus');
-        var parsed = parseSetupInput(urlEl ? urlEl.value : '', pinEl ? pinEl.value : '');
-        if (!parsed.url) {
+        var rawUrl = urlEl ? urlEl.value.trim() : '';
+        var parsed = parseSetupInput(rawUrl, pinEl ? pinEl.value : '');
+        if (rawUrl && !parsed.url) {
             if (stEl) { stEl.textContent = 'Нужен корректный https:// адрес прокси'; stEl.className = 'ndai-status is-err'; }
             return;
         }
@@ -697,15 +723,17 @@
             roles[r] = cb ? Boolean(cb.checked) : true;
         });
         var nextCfg = setConfig({ url: parsed.url, pin: parsed.pin, enabled: true, roles: roles });
+        var targetUrl = effectiveUrl(nextCfg) || DEFAULT_PROXY_URL;
         if (stEl) { stEl.textContent = '⏳ Проверка связи с NVIDIA…'; stEl.className = 'ndai-status'; }
-        ping(nextCfg).then(function(res) {
+        ping(Object.assign({}, nextCfg, { url: targetUrl })).then(function(res) {
+            syncSettingsUI();
             if (stEl) {
                 var tgInfo = res.tgUserId ? (' · TG ID ' + res.tgUserId) : '';
                 var rem = typeof res.remainingDay === 'number' ? (' · лимит ' + res.remainingDay + '/д') : '';
                 stEl.textContent = '✅ Связь OK (' + (res.auth || 'ok') + tgInfo + rem + ')';
                 stEl.className = 'ndai-status is-ok';
             }
-            if (hooks.toast) hooks.toast('🧠 ИИ подключён', 'NVIDIA NIM готов · активны выбранные роли.', 'crit');
+            if (hooks.toast) hooks.toast('🧠 ИИ готов', 'NVIDIA NIM активен · все выбранные роли включены.', 'crit');
             if (hooks.rerender) hooks.rerender();
         }).catch(function(err) {
             if (stEl) {
@@ -719,9 +747,17 @@
     function handleAction(act, el) {
         if (act === 'ai-save-test') { handleSettingsSaveTest(); return true; }
         if (act === 'ai-disable') {
-            clearConfig();
+            var cur = getConfig();
+            if (cur.enabled) {
+                setConfig({ enabled: false });
+                storageDel(CACHE_KEY);
+                lastAdvisorErr = '';
+                if (hooks.toast) hooks.toast('🧠 ИИ выключен', 'Игра перешла в чистый офлайн-режим.', 'info');
+            } else {
+                setConfig({ enabled: true });
+                if (hooks.toast) hooks.toast('🧠 ИИ включён', 'Встроенный ИИ NVIDIA снова активен.', 'save');
+            }
             syncSettingsUI();
-            if (hooks.toast) hooks.toast('🧠 ИИ отключён', 'Ключ доступа и кэш очищены с устройства.', 'info');
             if (hooks.rerender) hooks.rerender();
             return true;
         }
@@ -769,6 +805,8 @@
         normalizeUrl: normalizeUrl,
         parseSetupInput: parseSetupInput,
         isConfigured: isConfigured,
+        isNativeRuntime: isNativeRuntime,
+        DEFAULT_PROXY_URL: DEFAULT_PROXY_URL,
         isEnabled: isEnabled,
         ping: ping,
         postOracle: postOracle,
