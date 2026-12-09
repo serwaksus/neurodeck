@@ -277,6 +277,11 @@
                 }
                 var sp = D.SPHERE_OF_STAT[stat], h = sp ? D.SPHERES.indexOf(sp) : -1;
                 if (h >= 0) {
+                    if (M.isHeroCaptive && M.isHeroCaptive(state, h)) {
+                        var ciB = M.captiveInfo(state);
+                        var toNm = D.HERO_NAME[D.SPHERES[ciB ? ciB.to : 0]];
+                        return { cls: 'is-bad', text: '⛓ В плену → ОД: ' + toNm, tip: 'Карточка засчитывается как обычно; на время плена её ОД получает ' + toNm };
+                    }
                     var w = M.heroWound ? M.heroWound(state, h) : null;
                     if (w) return { cls: 'is-heal', text: '💚 Лечит: ' + w.name + ' (' + w.need + ')', tip: 'Закрой ' + w.need + ' дела сферы, чтобы исцелить героя «' + D.HERO_NAME[sp] + '»' };
                     if (state.amb && !state.amb.brk && state.amb.f === h) {
@@ -358,8 +363,9 @@
                 if (!r || !state) return '';
                 var cap = D.C.AP_CAP_DAY;
                 if (r.gained > 0) {
-                    var sp = D.SPHERES[r.hero], k = D.RES_KEY[sp];
-                    return HERO_ICON[sp] + ' ' + D.HERO_NAME[sp] + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '') + (r.mirrorBonus ? (r.mirrorBonus.kind === 'ambush' ? ' · 🪞 Слом Проклятия!' : ' · 🛡 Домино сорвано!') : '');
+                    var sp = D.SPHERES[r.hero], origSp = (typeof r.redirectedFrom === 'number') ? D.SPHERES[r.redirectedFrom] : sp, k = D.RES_KEY[origSp];
+                    var pref = (typeof r.redirectedFrom === 'number') ? ('⛓ ' + D.HERO_NAME[origSp] + ' в плену → ' + HERO_ICON[sp] + ' ' + D.HERO_NAME[sp]) : (HERO_ICON[sp] + ' ' + D.HERO_NAME[sp]);
+                    return pref + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '') + (r.mirrorBonus ? (r.mirrorBonus.kind === 'ambush' ? ' · 🪞 Слом Проклятия!' : ' · 🛡 Домино сорвано!') : '');
                 }
                 if (r.reason !== 'cap') return '';
                 if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': ходы дня собраны (' + cap + '/' + cap + ') · дело растит ранг и серию';
@@ -805,6 +811,24 @@
                     if (r && r.ok) {
                         env.save(); env.render();
                         if (r.win) env.toast('👑 Призрак повержен!', 'Ты превзошёл самого себя: +' + r.loot.g + ' 💰 и +3 XP полкам!', 'crit');
+                    }
+                    return r;
+                },
+                interceptCaptive: function(h) {
+                    if (!ensure() || !M.interceptCaptive) return null;
+                    var r = M.interceptCaptive(state, h);
+                    if (r && r.ok) {
+                        env.save(); env.render();
+                        env.toast(r.win ? '⚔ Мудрец освобождён!' : '💢 Перехват отбит', r.win ? (D.HERO_NAME[D.SPHERES[h]] + ' разбил конвой (потери ' + Math.round(r.attritionPct * 100) + '%) — Мудрец в Академии') : ('Эскорт выстоял (' + r.atk + ' vs ' + r.def + ', потери ' + Math.round(r.attritionPct * 100) + '%) — можно повторить, обменять через Посла или дождаться побега'), r.win ? 'save' : 'blood');
+                    }
+                    return r;
+                },
+                exchangeCaptive: function() {
+                    if (!ensure() || !M.exchangeCaptive) return null;
+                    var r = M.exchangeCaptive(state);
+                    if (r && r.ok) {
+                        env.save(); env.render();
+                        env.toast('🤝 Обмен состоялся', 'Мудрец вернулся в Академию (−' + r.costIn + ' 🤝, −' + r.costGold + ' 💰, дипломатия Рассеянности на неделю занята)', 'save');
                     }
                     return r;
                 }

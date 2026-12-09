@@ -635,7 +635,7 @@
             var dpOut = {}, dpN = 0;
             [0, 1, 2, 3].forEach(function(fi) {
                 var v = src.dp[fi];
-                if (v === 'sabotage' || v === 'provoke') { dpOut[fi] = v; dpN++; }
+                if (v === 'sabotage' || v === 'provoke' || v === 'exchange') { dpOut[fi] = v; dpN++; }
             });
             if (dpN > 0) out.dp = dpOut;
         }
@@ -869,6 +869,15 @@
         if (ghw > 0) out.ghw = ghw;
         var cb = int(src.cb, 0, 31, 0); // 3.14.2: битовая маска подготовки штурма Цитадели (4/5) — ленивая (0 B до 4/5)
         if (cb > 0) out.cb = cb;
+        if (src.cap && typeof src.cap === 'object' && !Array.isArray(src.cap)) {
+            var ch = int(src.cap.h, 0, 3, -1), cto = int(src.cap.to, 0, 3, 0);
+            var crt = (Array.isArray(src.cap.rt) ? src.cap.rt : []).slice(0, 4).map(function(v) { return int(v, 0, N - 1, -1); }).filter(function(v) { return v >= 0; });
+            if (ch >= 0 && crt.length) {
+                if (cto === ch) cto = ch === 0 ? 1 : 0;
+                out.cap = { h: ch, n: int(src.cap.n, 0, N - 1, crt[0]), rt: crt, st: int(src.cap.st, 0, crt.length - 1, 0), left: int(src.cap.left, 1, 7, 1), to: cto };
+            }
+        }
+        if (src.capd) out.capd = 1;
         return out;
     }
 

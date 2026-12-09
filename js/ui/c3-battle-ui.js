@@ -479,6 +479,7 @@
 
     function open(h, nodeId, onAuto) {
         var s = NDC3.getState(); if (!s) return false;
+        if (M.isHeroCaptive && M.isHeroCaptive(s, h)) return false;
         if (!M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId)) return false;
         var offer = NDC3.act.offer(h);
         var defTac = pickBestTactic(s, h, nodeId, offer);

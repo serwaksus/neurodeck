@@ -96,7 +96,7 @@
             s.heroes.forEach(function(h, i) { h.lvl = s.lg.l[i]; h.sk = s.lg.sk[i]; h.army.t1 += s.lg.a; s.towns[i].hall = s.lg.hall[i]; if (s.lg.th && s.lg.th[i]) s.towns[i].th = s.lg.th[i]; });
         }
         markSeen(s);
-        for (var f = 0; f < 4; f++) s.fac[f].pl = choosePlan(s, f); // 3.5 Э2: планы пороков объявлены с первого дня карты (уже с cyc/mp/pact)
+        for (var f = 0; f < 4; f++) s.fac[f].pl = choosePlan(s, f);
         return s;
     }
     function pushLog(s, text) {
@@ -194,7 +194,6 @@
     }
     function getRelics() { return Object.assign({}, _rb); }
 
-    // ---------- Ф7/Ф12/3.12: Сезонные Пакты, черты 4 оплотов и Биомы Карт 2–4 ----------
     function activePact(s) { return (s && (s.mp || 1) >= 2 && typeof s.pact === 'string' && D.PACTS && D.PACTS[s.pact]) ? s.pact : null; }
     function activeBiome(s) { return (s && (s.mp || 1) >= 2 && typeof s.bio === 'string' && D.BIOMES && D.BIOMES[s.bio]) ? s.bio : null; }
     function biomeMeta(s) { var id = activeBiome(s); return id ? D.BIOMES[id] : null; }
@@ -214,12 +213,12 @@
         if (!n) return 1;
         var w = (typeof h === 'number' && h >= 0 && h < 4) ? heroWound(s, h) : null;
         var lame = !!(w && w.id === 'lame');
-        if (!lame && (activePact(s) === 'frost' || currentSeason(s).id === 'winter') && n.type === 'swamp') return 1; // Холодный фронт или Зима замораживают топи до 1 ОД (если нет Хромоты)
+        if (!lame && (activePact(s) === 'frost' || currentSeason(s).id === 'winter') && n.type === 'swamp') return 1;
         var base = n.cost;
-        if (id === 5 && bastionTraitActive(s, 0)) base += 1; // Ф12 «Вязкие топи» (Оплот Лени на Карте 2+)
+        if (id === 5 && bastionTraitActive(s, 0)) base += 1;
         return base;
     }
-    function planFxDef(s) { return Math.round((C.NODE_DEF + C.PLAN_FX_DEF) * cycMult(s) - C.NODE_DEF); } // на Карте 1 = 20, на Картах 2–4 сохраняет порог 1 тени
+    function planFxDef(s) { return Math.round((C.NODE_DEF + C.PLAN_FX_DEF) * cycMult(s) - C.NODE_DEF); }
     function choosePact(s, pactId) {
         if (!s || s.done) return { ok: false, reason: 'done' };
         if ((s.mp || 1) < 2) return { ok: false, reason: 'map' };
@@ -245,24 +244,24 @@
         else if (ed === 'guard') base = Math.max(1, base - C.EDICT_GUARD_GOLD);
         return _rb.income > 0 ? Math.round(base * (1 + _rb.income)) : base;
     }
-    function hall(s, sphere) { var t = SPHERES.indexOf(sphere); return townOwned(s, t) ? s.towns[t].hall : 0; } // потерянный город не даёт эффекта зала
+    function hall(s, sphere) { var t = SPHERES.indexOf(sphere); return townOwned(s, t) ? s.towns[t].hall : 0; }
     function facSum(s, f) { var t = 0; s.fac[f].sh.forEach(function(v) { t += v; }); return t; }
     function shadowSum(s) { var t = 0; for (var f = 0; f < 4; f++) t += facSum(s, f); return t; }
     function shadowK(s) { var k = 1 - C.HALL_SHADOW * hall(s, 'spirit'); return C.SHADOW_K * (_rb.shadow > 0 ? Math.max(0.55, k - _rb.shadow) : k); }
     function facMult(s, f) { return Math.min(C.SHADOW_CAP, 1 + shadowK(s) * facSum(s, f)); }
     function lairMult(s) { return Math.min(C.SHADOW_CAP, 1 + shadowK(s) * shadowSum(s) / C.LAIR_DIV); }
-    function shadowMult(s) { return lairMult(s); } // совместимость: множитель цитадели
+    function shadowMult(s) { return lairMult(s); }
     function playerShare(s) { var n = 0; for (var i = 0; i < N; i++) if (s.own.charAt(i) === '1') n++; return n / N; }
     function rubber(s) { return playerShare(s) < C.RUBBER_SHARE ? C.RUBBER_MULT : 1; }
     function cycMult(s) { return 1 + C.CYC_K * (s.cyc || 0); } // сложность следующих карт
-    function streakWeak(s, f) { return s.stk[f] >= C.WEAKEN_STREAK ? 1 - C.WEAKEN_STREAK_PCT : 1; } // серия дел сферы ≥7 дней держит натиск фракции ниже, обрыв — возвращает силу
+    function streakWeak(s, f) { return s.stk[f] >= C.WEAKEN_STREAK ? 1 - C.WEAKEN_STREAK_PCT : 1; }
     function powerAt(s, f, T, truceBroken, stk) {
         var edMult = regionEdict(s, f) === 'guard' ? C.EDICT_GUARD_FAC : 1;
-        var spyExtra = (heroSpec(s, 3) === 'b') ? (0.05 * (s.heroes[3].sk || 0)) : 0; // 3.10 Тайный советник: Саботаж сильнее на −5%/ур.
+        var spyExtra = (heroSpec(s, 3) === 'b') ? (0.05 * (s.heroes[3].sk || 0)) : 0;
         var sabMult = (s && s.dp && s.dp[f] === 'sabotage') ? Math.max(0.55, C.DIPLO_SAB_MULT - spyExtra) : 1;
         var crsMult = activeCrisis(s) === 'shadow_tide' ? 1.15 : 1; // 3.10 Кризис «Восстание теней»
         return Math.round(C.FAC_BASE * Math.min(C.SHADOW_CAP, 1 + shadowK(s) * T) * (stk === undefined ? streakWeak(s, f) : (stk >= C.WEAKEN_STREAK ? 1 - C.WEAKEN_STREAK_PCT : 1)) * rubber(s) * cycMult(s) * pactPowerMult(s) * edMult * sabMult * crsMult * ((f === 2 && bastionTraitActive(s, 2)) ? C.TRAIT_GLOOM_MULT : 1) * (truceBroken ? C.TRUCE_BREAK_MULT : 1));
-    } // сила натиска при T тенях сферы (3.5 Э2 + 3.6 Т4 + 3.10)
+    }
     function facPower(s, f, truceBroken) { return powerAt(s, f, facSum(s, f), truceBroken); }
     function armyPower(s, h) {
         var hero = s.heroes[h], p = 0;
@@ -270,12 +269,12 @@
         D.UNIT_KEYS.forEach(function(k) {
             var cnt = hero.army[k] || 0;
             if (cnt > 0) {
-                var oathMult = (po && po.h === h && po.tier === k && po.miss === 0) ? 1.10 : 1; // 3.10 Присяга полка: +10% силы при верности карточке
+                var oathMult = (po && po.h === h && po.tier === k && po.miss === 0) ? 1.10 : 1;
                 p += cnt * D.UNITS[k].power * (1 + unitVet(s, h, k).atk) * oathMult; // 3.6 Т7: опыт ветеранства тира
             }
         });
-        var wpnMult = 1 + C.UPG_WPN_ATK * upgradeLvl(s, 'wpn'); // 3.6 Т6 «Оружие»: +6% силы армий за уровень
-        var traitMult = hasTrait(s, h, 'unbroken') ? 1.05 : 1; // 3.7 Т10 «Несломленный»: +5% силы армии героя
+        var wpnMult = 1 + C.UPG_WPN_ATK * upgradeLvl(s, 'wpn');
+        var traitMult = hasTrait(s, h, 'unbroken') ? 1.05 : 1;
         var specMult = (h === 0 && heroSpec(s, 0) === 'a' && hero.sk > 0) ? (1 + 0.06 * hero.sk) : 1; // 3.10 Штурмовик: +6%/ур. силы
         var wnd = heroWound(s, h);
         var woundMult = (wnd && wnd.id === 'concuss') ? 0.90 : 1; // 3.10 Ранение «Контузия»: −10% силы
@@ -294,7 +293,7 @@
     function nodeDefense(s, id, atDay) { // atDay — оборона на другой день (прогноз плана: «освобождение» к понедельнику истекает)
         var o = s.own.charAt(id);
         if (o === '1') {
-            var wd = s.wd ? C.ORD_WATCH_DEF : 0; // 3.5 Э4 «Дозор»: +10 обороны всем своим узлам до понедельника
+            var wd = s.wd ? C.ORD_WATCH_DEF : 0;
             var regIdx = NODES[id].sphere ? SPHERES.indexOf(NODES[id].sphere) : -1;
             var edDef = (regIdx >= 0 && regionEdict(s, regIdx) === 'guard') ? C.EDICT_GUARD_DEF : 0; // 3.6 Т4 «Осадное положение»
             var campMult = 1, guardDef = 0;
@@ -304,15 +303,15 @@
                     if (hasTrait(s, ch, 'guardian')) guardDef = Math.max(guardDef, 15); // 3.7 Т10 «Страж рубежа»
                 }
             }
-            var crsDef = activeCrisis(s) === 'famine_year' ? 20 : 0; // 3.10 Кризис «Голодный год»: +20 обороны своих узлов
+            var crsDef = activeCrisis(s) === 'famine_year' ? 20 : 0;
             if (NODES[id].type !== 'town') {
                 var nd = Math.round((C.NODE_DEF + C.HALL_DEF * hall(s, 'spirit') + (fxOn(s, id) ? planFxDef(s) : 0) + wd + edDef + guardDef + crsDef) * campMult); // 3.5 Э2 + Ф7 + 3.6 Т3/Т4 + 3.7 Т10 + 3.10
                 return _rb.def > 0 ? Math.round(nd * (1 + _rb.def)) : nd;
             }
             var t = SPHERES.indexOf(NODES[id].sphere), def = C.TOWN_DEF + C.TOWN_HALL_DEF * townHall(s, t) + C.HALL_DEF * hall(s, 'spirit') + townGar(s, t) + Math.round(townGarrisonPower(s, t) * (C.GARRISON_DEF_MULT || 0.6)) + wd + edDef + guardDef + crsDef;
-            for (var hh = 0; hh < 4; hh++) if (s.heroes[hh].node === id) def += heroDefPower(s, hh); // герой в городе складывается с гарнизоном, а не заменяет его
+            for (var hh = 0; hh < 4; hh++) if (s.heroes[hh].node === id) def += heroDefPower(s, hh);
             if (campMult > 1) def = Math.round(def * campMult);
-            if (freedLeft(s, t, atDay) > 0) def = Math.round(def * C.FREE_DEF); // «освобождение»: первые FREE_DAYS дней оборона −30%
+            if (freedLeft(s, t, atDay) > 0) def = Math.round(def * C.FREE_DEF);
             return _rb.def > 0 ? Math.round(def * (1 + _rb.def)) : def;
         }
         if (id === LAIR) return Math.round(s.gar[id] * lairMult(s) * cycMult(s) * pactPowerMult(s));
@@ -326,7 +325,6 @@
     }
     function nodeSphere(id) { return NODES[id].sphere; }
 
-    // ---------- дела → очки движения (единственный источник ОД) ----------
     function rankBonus(rank) {
         var r = String(rank || '');
         if (r === 'SS' || r === 'SSS') return 2;
@@ -341,7 +339,8 @@
         if (!deed || (deed.kind !== 'habit' && deed.kind !== 'task')) return { gained: 0, reason: 'kind' };
         var sphere = deed.sphere;
         if (SPHERES.indexOf(sphere) < 0) { if (deed.kind === 'task') sphere = 'mind'; else return { gained: 0, reason: 'sphere' }; }
-        var h = SPHERES.indexOf(sphere);
+        var origH = SPHERES.indexOf(sphere), capRedir = isHeroCaptive(s, origH);
+        var h = capRedir ? captiveInfo(s).to : origH;
         if (deed.kind === 'task') {
             if (s.tasksToday >= C.TASK_CAP_DAY) return { gained: 0, reason: 'cap' };
             s.tasksToday++;
@@ -350,17 +349,18 @@
         var comeback = s.idle >= C.COMEBACK_IDLE && s.deedsToday === 0;
         if (comeback) amount *= 2;
         amount = Math.min(amount, C.AP_CAP_DAY - s.apDay[h]);
-        if (amount <= 0) return { gained: 0, reason: 'cap', hero: h };
-        s.ap[h] += amount; s.apDay[h] += amount; s.apWeek[h] += amount; s.deedsToday++; s.dc[h]++;
+        if (amount <= 0) return { gained: 0, reason: 'cap', hero: h, origHero: origH };
+        s.ap[h] += amount; s.apDay[h] += amount; s.apWeek[h] += amount; s.deedsToday++; s.dc[origH]++;
         s.res[D.RES_KEY[sphere]] += 1;
         addXp(s, h, amount);
-        var ordDone = onOrderDeed(s, h), promDone = onPromiseDeed(s, h); // 3.5 Э4: приказ дня и ждущее обещание
-        var woundHealed = onWoundDeed(s, h); // 3.10: 2 реальных дела сферы исцеляют ранение досрочно
-        var oathBonus = (deed.cardId && onOathCardDone(s, deed.cardId)) || null; // 3.10: присяга ветеранского полка к карточке
-        var mirrorBonus = onMirrorDeed(s, h); // 3.13: Зеркало Порока — контрзасада в слабый день / срыв Охоты на домино (0 ОД)
-        return { gained: amount, hero: h, sphere: sphere, comeback: comeback, orderDone: ordDone, promiseDone: promDone, woundHealed: woundHealed, oathBonus: oathBonus, mirrorBonus: mirrorBonus };
+        var ordDone = onOrderDeed(s, origH), promDone = onPromiseDeed(s, origH);
+        var woundHealed = onWoundDeed(s, origH);
+        var oathBonus = (deed.cardId && onOathCardDone(s, deed.cardId)) || null;
+        var mirrorBonus = onMirrorDeed(s, origH);
+        var resObj = { gained: amount, hero: h, sphere: sphere, comeback: comeback, orderDone: ordDone, promiseDone: promDone, woundHealed: woundHealed, oathBonus: oathBonus, mirrorBonus: mirrorBonus };
+        if (capRedir) resObj.redirectedFrom = origH;
+        return resObj;
     }
-    // ---------- единая казна («Королевство», 3.5 Э1) ----------
     function deedGoldLeft(s) { return Math.max(0, C.DEED_GOLD_CAP_DAY - (s.gd || 0)); }
     function addDeedGold(s, n) {
         n = Math.floor(Number(n));
@@ -389,7 +389,7 @@
     }
 
     // ---------- карта и движение ----------
-    var HOSTILE_DETOUR = 30; // обход врага выгоднее боя: вражеский узел «стоит» как 30 лишних ОД (если он не цель)
+    var HOSTILE_DETOUR = 30;
     function shortestPath(from, to, s, h) { // Дейкстра по стоимости входа; детерминированный тай-брейк по id; со state — обходит врагов
         var dist = NODES.map(function() { return Infinity; }), prev = NODES.map(function() { return -1; }), done = {};
         dist[from] = 0;
@@ -421,6 +421,7 @@
         return { steps: steps, cost: cost, battleNode: battleNode, eventNode: eventNode, total: sp.cost };
     }
     function travel(s, h, to) { // идёт, пока хватает ОД героя и путь свободен; останавливается на узле события (или в стойке «Лагерь»)
+        if (isHeroCaptive(s, h)) return { moved: [], stopped: 'captive', battleNode: null, eventNode: null };
         if (heroStance(s, h) === 'camp') return { moved: [], stopped: 'camp', battleNode: null, eventNode: null };
         var r = route(s, h, to);
         if (!r) return { moved: [], stopped: 'noroute', battleNode: null, eventNode: null };
@@ -437,6 +438,7 @@
         return { moved: moved, stopped: st, battleNode: r.battleNode, eventNode: r.eventNode };
     }
     function travelPreview(s, h, to) {
+        if (isHeroCaptive(s, h)) return null;
         var r = route(s, h, to);
         if (!r) return null;
         var ap = (s.ap && s.ap[h]) || 0, camp = heroStance(s, h) === 'camp', cs = [], cc = 0;
@@ -502,15 +504,15 @@
         var inqAtk = (isLairNode && h === 2 && heroSpec(s, 2) === 'a' && s.heroes[2].sk > 0) ? (1 + 0.08 * s.heroes[2].sk) : 1; // 3.10 Инквизитор
         var rawAtk = baseAtk * scarAtk * inqAtk * (!countered && stance === 'ambush' ? sAtk : 1) * (t && t.kind === 'rush' ? (1 + effP) : 1) * (heroSupply(s, h) === 0 ? (C.STARVE_P1_MULT || 0.92) : 1);
         var atk = Math.round(rawAtk);
-        var nemWeak = nemesisExposed(s, id) ? 0.80 : 1; // 3.10: серия 3+ дней сферы вскрывает уязвимость Немезиды (−20%)
+        var nemWeak = nemesisExposed(s, id) ? 0.80 : 1;
         var rawDef = baseDef > 0 ? Math.max(1, baseDef * nemWeak * (!countered && stance === 'wall' ? sDef : 1) * (t && t.kind === 'cunning' ? Math.max(0.1, 1 - effP) : 1)) : 0;
         var def = baseDef > 0 ? Math.max(1, Math.round(rawDef)) : 0;
         var attrMult = (!countered && stance === 'onslaught' ? sAttr : 1) * (t && t.kind === 'formation' ? Math.max(0.1, 1 - 1.5 * effP) : 1) * (raidActive(s) ? C.ORD_RAID_MULT : 1);
-        var armLvl = upgradeLvl(s, 'arm'); // 3.6 Т6 «Щиты и латы»: −8% потерь за уровень
+        var armLvl = upgradeLvl(s, 'arm');
         if (armLvl > 0) attrMult = Math.max(0.1, attrMult * (1 - C.UPG_ARM_ATTR * armLvl));
-        if (hasTrait(s, h, 'frugal')) attrMult = Math.max(0.1, attrMult * 0.90); // 3.7 Т10 «Бережливый»: −10% потерь в бою
+        if (hasTrait(s, h, 'frugal')) attrMult = Math.max(0.1, attrMult * 0.90);
         if (h === 0 && heroSpec(s, 0) === 'b' && s.heroes[0].sk > 0) attrMult = Math.max(0.1, attrMult * (1 - 0.04 * s.heroes[0].sk)); // 3.10 Маршал: −4%/ур. потерь
-        if (heroScar(s, h) === 'fearless') attrMult = Math.min(3, attrMult * 1.08); // 3.10 Шрам Бесстрашного: +8% риск потерь
+        if (heroScar(s, h) === 'fearless') attrMult = Math.min(3, attrMult * 1.08);
         if (_rb.attr > 0) attrMult = Math.max(0.1, attrMult * (1 - _rb.attr));
         return { atk: atk, def: def, rawAtk: Math.round(rawAtk * 100) / 100, rawDef: Math.round(rawDef * 100) / 100, baseAtk: baseAtk, baseDef: baseDef, attrMult: attrMult, tactic: t, effP: effP, stance: stance, countered: countered, pact: activePact(s), relicAtk: _rb.atk, relicAttr: _rb.attr, relicTactic: t ? _rb.tactic : 0, upgWpn: upgradeLvl(s, 'wpn'), upgArm: armLvl };
     }
@@ -531,13 +533,13 @@
         var win = ratio > 1;
         var attritionPct;
         if (win) {
-            attritionPct = Math.max(0.10, Math.min(0.36, 0.36 / ratio)); // 3.8 Хардкор: автобой жёстче (10–36%), поощряет ручной бой
+            attritionPct = Math.max(0.10, Math.min(0.36, 0.36 / ratio));
             var agi = Number(opts.agi); if (!isFinite(agi) || agi < 0) agi = 0;
             attritionPct *= 1 - Math.min(0.50, 0.01 * agi);
             if (opts.banner === true) attritionPct *= 0.8;
         } else {
             var rand = typeof opts.rand === 'function' ? opts.rand : Math.random;
-            attritionPct = (22 + rand() * 24) / 100; // 3.8 Хардкор: разгром стоит 22–46% армии
+            attritionPct = (22 + rand() * 24) / 100;
         }
         var am = Number(opts.attritionMult);
         if (isFinite(am) && am > 0 && am !== 1) attritionPct = Math.max(0.01, Math.min(3, attritionPct * am));
@@ -561,7 +563,7 @@
             if (k === 't1') {
                 d = Math.min(n, Math.ceil(n * tp));
             } else if (n === 1) {
-                d = ((wiped && wiped[k]) || tp >= soloThr) ? 1 : 0; // одиночный t2..t7 больше не бессмертен!
+                d = ((wiped && wiped[k]) || tp >= soloThr) ? 1 : 0;
             } else {
                 d = Math.min(n, Math.ceil(n * tp));
                 if (d === n && !(wiped && wiped[k]) && tp < 0.45) d = n - 1;
@@ -599,7 +601,6 @@
         pushLog(s, 'Ранг карточки «' + D.SPHERE_NAME[SPHERES[f]] + '» растёт: гарнизон «' + NODES[id].name + '» −' + (was - now) + ' (осталось ' + now + ')');
         return { ok: true, node: id, was: was, now: now };
     }
-    // Ф6: Гримуар связей ↔ Королевство (0 ОД, 0 обхода капа золота)
     function applyCombo(s, comboId) {
         if (!s || s.done) return { ok: false, reason: 'state' };
         if (comboId === 'axis') {
@@ -625,7 +626,6 @@
         if (comboId === 'dawn') { s.res.wl += 1; s.res.st += 1; pushLog(s, '🌅 Страж рассвета: +1 🕯 Воля и +1 ⚒ Сталь'); return { ok: true, kind: 'dawn', res: { wl: 1, st: 1 } }; }
         return { ok: false, reason: 'unknown' };
     }
-    // Ф6: Закрытие Цели ↔ Королевство (ресурс сферы + ослабление логова, 0 ОД)
     function applyGoalComplete(s, sphere, goalType) {
         if (!s) return { ok: false, reason: 'state' };
         var sp = SPHERES.indexOf(sphere) >= 0 ? sphere : 'mind';
@@ -688,7 +688,7 @@
     function commitBattle(s, h, id, b, out, meta) { // общая фиксация боя (авторасчёт и ручной Total War бой Т1)
         meta = meta || {};
         var hero = s.heroes[h], prevOwner = s.own.charAt(id), pf = facOf(prevOwner), hadRaid = raidActive(s);
-        if (hadRaid && s.ord) s.ord.f = 1; // «Вылазка»: первый бой дня потрачен
+        if (hadRaid && s.ord) s.ord.f = 1;
         s.bc++;
         var losses = applyLoss(hero.army, out.attritionPct, { regLoss: meta.regLoss, wipedTiers: meta.wipedTiers });
         var xpDrop = (h === 2 && heroSpec(s, 2) === 'b') ? 1 : 2;
@@ -701,17 +701,17 @@
         });
         var n = NODES[id], lootOut = { g: 0, r: 0, rKey: null }, effects = [];
         var nemBefore = nemesisAt(s, id);
-        if (s.fsb === id) delete s.fsb; // 3.13: одноразовый «Прорыв Фокус-осады» на узле расходуется в бою
+        if (s.fsb === id) delete s.fsb;
         if (out.win) {
             var sgBefore = siegeAt(s, id);
             var hadSiegeEngine = !!(sgBefore && sgBefore.ram);
             clearSiegeAt(s, id);
-            if (pf >= 0 && id !== FAC[pf].bastion) (s.fac[pf].lost = s.fac[pf].lost || []).push(id); // фракция ответит контратакой на этой неделе
+            if (pf >= 0 && id !== FAC[pf].bastion) (s.fac[pf].lost = s.fac[pf].lost || []).push(id);
             s.own = strSet(s.own, id, '1'); s.gar[id] = 0; hero.node = id;
             onHeroMoved(s, h);
-            if (pf >= 0 && id !== FAC[pf].bastion) planCounter(s, pf); // 3.5 Э2, правило 3: видимая причина смены плана — с записью в журнал
+            if (pf >= 0 && id !== FAC[pf].bastion) planCounter(s, pf);
             var loot = D.LOOT[n.type] || {}, lm = D.SKILL[SPHERES[h]].kind === null ? 1 + C.DIPLO_LOOT * hero.sk : 1;
-            var crsGoldMult = activeCrisis(s) === 'black_winter' ? 1.50 : 1; // 3.10 Чёрная зима: +50% золота за победы
+            var crsGoldMult = activeCrisis(s) === 'black_winter' ? 1.50 : 1;
             var gold = Math.round((loot.g || 0) * (_rb.loot > 0 ? lm + _rb.loot : lm) * crsGoldMult);
             if (nemBefore) {
                 gold += nemBefore.gold;
@@ -728,7 +728,6 @@
                 gold += C.PACT_DUEL_GOLD;
                 effects.push('⚔ Клятва реванша: +' + C.PACT_DUEL_GOLD + ' 💰 за ответ ×2');
             }
-            // 3.7 Т10: командирские черты за боевые подвиги (0 ОД)
             if (hadSiegeEngine && bumpTraitStat(s, h, 'sg') >= 2 && awardTrait(s, h, 'siege_master')) {
                 effects.push('🎖 Черта «' + D.HERO_TRAITS.siege_master.name + '»: ' + D.HERO_TRAITS.siege_master.desc);
             }
@@ -754,7 +753,7 @@
                 effects.push('🏰 Город освобождён (оборона −30% ещё ' + C.FREE_DAYS + ' дн.)');
             }
             if (id === LAIR || (pf >= 0 && id === FAC[pf].bastion)) {
-                s.bk = Math.min(C.BOSS_KEYS_MAX, (s.bk || 0) + 1); // логово пало — ключ вызова Поверенного Тьмы
+                s.bk = Math.min(C.BOSS_KEYS_MAX, (s.bk || 0) + 1);
                 effects.push('🗝 Получен ключ вызова Поверенного Тьмы');
             }
             if (id === LAIR) {
@@ -770,8 +769,14 @@
             else pushLog(s, D.HERO_NAME[SPHERES[h]] + (n.type === 'town' ? ' освободил город: ' : ' взял: ') + n.name + (n.type === 'town' ? ' (оборона −30% ещё ' + C.FREE_DAYS + ' дн.)' : '') + (gold ? ' (+' + gold + ' 💰)' : ''));
             markSeen(s);
         } else {
-            if (!meta.retreated && out.attritionPct >= 0.25) {
-                var infW = inflictWound(s, h); // 3.10: разгром ≥25% наносит 3-дн. ранение (лечится 2 делами сферы!)
+            var captiveTriggered = false;
+            if (!meta.retreated && (s.mp || 1) === 1 && h === CAP_HERO && id === CAP_NODE && !s.cap && !s.capd && !s.done) {
+                startSageCaptivity(s);
+                captiveTriggered = true;
+                effects.push('⛓ Мудрец попал в плен! Конвой ведёт его к Оплоту Рассеянности (3 дн.) · ОД Разума получает Воитель');
+            }
+            if (!captiveTriggered && !meta.retreated && out.attritionPct >= 0.25) {
+                var infW = inflictWound(s, h);
                 if (infW) effects.push(infW.icon + ' Ранение «' + infW.name + '» (' + infW.desc + ') — вылечат ' + C.WOUND_DEEDS + ' дела сферы');
             }
             if (!meta.retreated && pf >= 0 && id !== LAIR) {
@@ -783,7 +788,7 @@
                 var nemRes = spawnOrRankNemesis(s, pf, id);
                 if (nemRes) effects.push('☠ ' + (nemRes.ranked ? 'Немезида возвысилась (ур. ' + nemRes.lvl + ')' : 'Появился Капитан-Немезида') + ' на «' + n.name + '»');
             }
-            pushLog(s, D.HERO_NAME[SPHERES[h]] + (meta.retreated ? ': отход от «' + n.name + '»' : ': штурм «' + n.name + '» отбит') + ' (потери ' + Math.round(out.attritionPct * 100) + '%)');
+            if (!captiveTriggered) pushLog(s, D.HERO_NAME[SPHERES[h]] + (meta.retreated ? ': отход от «' + n.name + '»' : ': штурм «' + n.name + '» отбит') + ' (потери ' + Math.round(out.attritionPct * 100) + '%)');
         }
         var xpGain = meta.manual
             ? (out.win ? (meta.grade === 'heroic' ? C.VET_XP_HEROIC : C.VET_XP_MANUAL_WIN) : (meta.retreated || out.attritionPct < 0.25 ? C.VET_XP_LOSS : 0))
@@ -803,6 +808,7 @@
     }
     function engage(s, h, id, tactic) { // бой героя h с соседним враждебным узлом (авторасчёт); {ok, win?, reason?}
         if (s.done) return { ok: false, reason: 'done' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var hero = s.heroes[h];
         if (ADJ[hero.node].indexOf(id) < 0) return { ok: false, reason: 'far' };
         if (!isHostile(s, id)) return { ok: false, reason: 'peace' };
@@ -815,6 +821,7 @@
     }
     function engageManual(s, h, id, tactic, manualOut) { // 3.6 Т1: фиксация фазового боя Total War (строго те же проверки ОД и единый commitBattle)
         if (s.done) return { ok: false, reason: 'done' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var hero = s.heroes[h];
         if (ADJ[hero.node].indexOf(id) < 0) return { ok: false, reason: 'far' };
         if (!isHostile(s, id)) return { ok: false, reason: 'peace' };
@@ -833,10 +840,9 @@
         return resM;
     }
 
-    // ---------- города: найм, жилища, залы, передача армий ----------
     function townAt(s, h) { // индекс города (= сферы), в котором стоит герой h, иначе -1
         var t = D.TOWNS.indexOf(s.heroes[h].node);
-        return (t >= 0 && townOwned(s, t)) ? t : -1; // в захваченном фракцией городе ни нанять, ни построить
+        return (t >= 0 && townOwned(s, t)) ? t : -1;
     }
     function resNeed(unit, n, townIdx) { // ресурсы за n существ: свой, соседний (+1) и противоположный (+2) по кольцу
         var own = D.RES_KEY[SPHERES[townIdx]], nb = D.RES_KEY[SPHERES[(townIdx + 1) % 4]], opp = D.RES_KEY[SPHERES[(townIdx + 2) % 4]], out = {};
@@ -860,6 +866,7 @@
     }
     function hireGold(s, tier, n, townIdx) { return Math.ceil(n * D.UNITS[tier].cost * hireDiscount(s, townIdx)); }
     function hire(s, h, tier, n) {
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         n = Math.floor(Number(n));
         var u = D.UNITS[tier];
         if (!u || !(n >= 1)) return { ok: false, reason: 'arg' };
@@ -873,10 +880,11 @@
         pay(s, gold, need);
         var prevN = s.heroes[h].army[tier] || 0;
         town.pool[tier] = (town.pool[tier] || 0) - n; s.heroes[h].army[tier] = prevN + n;
-        blendUnitXp(s, h, tier, prevN, n, 0); // 3.6 Т7: свежие новобранцы честно усредняют опыт стека
+        blendUnitXp(s, h, tier, prevN, n, 0);
         return { ok: true, cost: gold };
     }
     function hireAll(s, h) { // 3.5 Э4/Э6: «Нанять всех» — одним действием нанимает максимум доступных t7 → ... → t1
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive', total: 0, hired: {} };
         var t = townAt(s, h);
         if (t < 0) return { ok: false, reason: 'away', total: 0, hired: {} };
         var town = s.towns[t], hired = {}, total = 0, cost = 0;
@@ -1007,6 +1015,7 @@
         return nextOpen;
     }
     function transfer(s, from, to, tier, n) { // герои на одном узле передают войска (сбор армии перед штурмом)
+        if (isHeroCaptive(s, from) || isHeroCaptive(s, to)) return { ok: false, reason: 'captive' };
         n = Math.floor(Number(n));
         if (from === to || !(n >= 1) || !D.UNITS[tier]) return { ok: false, reason: 'arg' };
         if (s.heroes[from].node !== s.heroes[to].node) return { ok: false, reason: 'apart' };
@@ -1019,6 +1028,7 @@
         return { ok: true };
     }
     function transferAll(s, from, to) {
+        if (isHeroCaptive(s, from) || isHeroCaptive(s, to)) return { ok: false, reason: 'captive' };
         if (from === to || s.heroes[from].node !== s.heroes[to].node) return { ok: false, reason: 'apart' };
         D.UNIT_KEYS.forEach(function(k) {
             var n = s.heroes[from].army[k] || 0;
@@ -1037,52 +1047,52 @@
     function dayEnd(s, nextDay, input) {
         input = input || {};
         var sl = perSphere(input.silent), hn = perSphere(input.honest), ov = perSphere(input.overdue), shadows = zeros(4);
-        var rest = isRestDay(s, s.day); // закрываем объявленный отдых: теней нет (молчание, честный пропуск и просрочка)
-        var protectedDay = rest || !!s.lz.on; // Ф5: день в отдыхе или лазарете замораживает серию сферы (как Ф2 для привычек)
+        var rest = isRestDay(s, s.day);
+        var protectedDay = rest || !!s.lz.on;
         for (var f = 0; f < 4; f++) {
             shadows[f] = protectedDay ? 0 : sl[f] + 0.5 * hn[f] + ov[f]; // лазарет и отдых: срывы не копятся
             s.fac[f].sh.push(shadows[f]); while (s.fac[f].sh.length > 7) s.fac[f].sh.shift();
         }
         if (s.lz.on) { s.lz.left = Math.max(0, s.lz.left - 1); if (s.lz.left === 0) s.lz.on = 0; }
         if (s.deedsToday === 0) s.idle++; else s.idle = 0;
-        for (var i = 0; i < 4; i++) s.ap[i] = Math.min(C.AP_CARRY, s.ap[i]); // сгорает; перенос ≤ AP_CARRY на героя (ОД не прибавляются)
-        var inc = 0; // доход — по городам: Ратуша 0..3 + золото зала Связей; осаждённый (sg>0) платит SIEGE_TOLL
+        for (var i = 0; i < 4; i++) s.ap[i] = Math.min(C.AP_CARRY, s.ap[i]);
+        var inc = 0;
         for (var gt = 0; gt < 4; gt++) if (townOwned(s, gt))
             inc += (townIncome(s, gt) + (SPHERES[gt] === 'ties' ? C.HALL_GOLD * s.towns[gt].hall : 0)) * (s.sg[gt] > 0 ? C.SIEGE_TOLL : 1);
-        inc += tickTradeRoutes(s); // 3.7 Т13: доход активных торговых путей (+4 💰/д пока дорога твоя)
+        inc += tickTradeRoutes(s);
         s.res.g += Math.round(inc);
-        tickUpkeep(s); // 3.8 Хардкор: ежедневное жалование элите t3–t7 (при пустой казне — долг, упадок духа и дезертирство)
-        tickSupply(s); // 3.9: линии снабжения героев (3/3 припасов; в отрыве от своих дорог — голод и зимнее истощение)
-        tickWounds(s); // 3.10: суточный счётчик ранений героев
-        tickBloodContract(s, shadows, protectedDay); // 3.10: суточная проверка Кровавого контракта
-        recordMirrorDayEnd(s, nextDay, shadows, protectedDay); // 3.13: Зеркало Порока — учёт слабого дня недели и засада/домино на завтра (0 ОД)
+        tickUpkeep(s);
+        tickSupply(s);
+        tickWounds(s);
+        tickBloodContract(s, shadows, protectedDay);
+        recordMirrorDayEnd(s, nextDay, shadows, protectedDay);
         var mineYield = C.MINE_DAY + (activePact(s) === 'tithe' ? C.PACT_TITHE_MINE : 0);
         for (var m = 0; m < 4; m++) if (s.own.charAt(D.MINES[m]) === '1') {
-            var extraSteel = (m === 0 && activeBiome(s) === 'iron_bastion') ? 1 : 0; // 3.12 Осадный рубеж: +1 ⚒/д со стальной шахты
+            var extraSteel = (m === 0 && activeBiome(s) === 'iron_bastion') ? 1 : 0;
             s.res[D.RES_KEY[SPHERES[m]]] += mineYield + extraSteel;
         }
-        for (var q = 0; q < 4; q++) s.stk[q] = s.apDay[q] > 0 ? Math.min(99, s.stk[q] + 1) : (protectedDay ? s.stk[q] : 0); // Ф5: в отдых/лазарет серия сферы заморожена
+        for (var q = 0; q < 4; q++) s.stk[q] = (s.apDay[q] > 0 || s.dc[q] > 0) ? Math.min(99, s.stk[q] + 1) : (protectedDay ? s.stk[q] : 0);
         for (var w = 0; w < 4; w++) {
-            if (s.stk[w] === C.WEAKEN_STREAK && !s.fac[w].dead) pushLog(s, 'Серия ' + C.WEAKEN_STREAK + ' дней дел «' + D.SPHERE_NAME[SPHERES[w]] + '»: «' + FAC[w].name + '» ослаблена на ' + Math.round(C.WEAKEN_STREAK_PCT * 100) + '%'); // ровно 7 — событие пересечения; повторится только после обрыва и новой серии
+            if (s.stk[w] === C.WEAKEN_STREAK && !s.fac[w].dead) pushLog(s, 'Серия ' + C.WEAKEN_STREAK + ' дней дел «' + D.SPHERE_NAME[SPHERES[w]] + '»: «' + FAC[w].name + '» ослаблена на ' + Math.round(C.WEAKEN_STREAK_PCT * 100) + '%');
             if (s.stk[w] >= C.WEAKEN_STREAK) awardTrait(s, w, 'unbroken'); // 3.7 Т10 «Несломленный»
         }
         s.apDay = zeros(4); s.tasksToday = 0; s.deedsToday = 0; s.dc = zeros(4); s.gd = 0;
-        for (var o = 0; o < 4; o++) if (s.ob[o] === 1) { s.ob[o] = 0; s.obb[o] = 0; } // непринятый за сутки челлендж обелиска сгорает; взятая награда (2) остаётся
+        for (var o = 0; o < 4; o++) if (s.ob[o] === 1) { s.ob[o] = 0; s.obb[o] = 0; }
         s.day = String(nextDay);
-        delete s.eot; // «Закончить ход» живёт до смены суток; новый день — новый ход
-        delete s.ord; // 3.5 Э4: приказ дня сбрасывается на смене суток
-        delete s.evp; // 3.5 Э4: невыполненное обещание события сгорает в полночь без штрафа
-        delete s.ud; // 3.6 Т7: дневной лимит муштры армии сбрасывается на смене суток
+        delete s.eot;
+        delete s.ord;
+        delete s.evp;
+        delete s.ud;
         for (var bti = 0; bti < 4; bti++) delete s.towns[bti].bd; // 3.5 Э6: 1 стройка в день на город
-        var curWeek = DAY_RE.test(String(nextDay)) ? weekKey(String(nextDay)) : String(nextDay); // аудит 2026-12-07: прошедшие дни отдыха текущей недели храним до понедельника, чтобы лимит REST_PER_WEEK (2/нед) не обнулялся каждый день
+        var curWeek = DAY_RE.test(String(nextDay)) ? weekKey(String(nextDay)) : String(nextDay);
         if (restArr(s).some(function(k) { return k < curWeek; })) s.rest = restArr(s).filter(function(k) { return k >= curWeek; });
         if (Array.isArray(s.lib)) for (var ft = 0; ft < 4; ft++) { var fd = s.lib[ft]; if (fd && dayDiff(fd, nextDay) >= C.FREE_DAYS) s.lib[ft] = 0; } // «освобождение» истекло
-        tickRaidAndSiege(s); // 3.6 Т3: фуражировка в стойке «Налёт» и суточный прогресс осад/тарана
+        tickRaidAndSiege(s);
+        tickCaptivity(s, protectedDay);
         return { shadows: shadows };
     }
 
-    // ---------- обелиски: реальные челленджи ----------
-    function obeliskAt(s, h) { var id = s.heroes[h].node; return NODES[id].type === 'obelisk' ? SPHERES.indexOf(NODES[id].sphere) : -1; } // индекс обелиска (= сфера региона) под героем, иначе -1
+    function obeliskAt(s, h) { var id = s.heroes[h].node; return NODES[id].type === 'obelisk' ? SPHERES.indexOf(NODES[id].sphere) : -1; }
     function obeliskLeft(s, k) { return Math.max(0, D.OBELISK.NEED - (s.dc[k] - s.obb[k])); }
     function obeliskActivate(s, h) {
         var k = obeliskAt(s, h);
@@ -1138,11 +1148,11 @@
         var opts = { cyc: nextCyc, mp: nextMp };
         if (typeof pactId === 'string' && D.PACTS && D.PACTS[pactId]) opts.pact = pactId;
         if (nextMp >= 2 && Array.isArray(D.BIOME_KEYS) && D.BIOME_KEYS.length) {
-            opts.bio = D.BIOME_KEYS[(nextMp - 2) % D.BIOME_KEYS.length]; // 3.12: Карта 2 Ледяной рубеж, Карта 3 Расколотые королевства, Карта 4 Осадный рубеж
+            opts.bio = D.BIOME_KEYS[(nextMp - 2) % D.BIOME_KEYS.length];
         }
         var n = newState(s.day, carryLegacy(s), opts);
-        n.bk = s.bk || 0; n.gd = s.gd || 0; // ключи вызова переносятся; дневной потолок золота из дел новой картой не сбрасывается
-        if (s.nemk > 0) n.nemk = s.nemk; // 3.12: счётчик поверженных Немезид переходит в Летопись
+        n.bk = s.bk || 0; n.gd = s.gd || 0;
+        if (s.nemk > 0) n.nemk = s.nemk;
         if (Array.isArray(s.mw)) n.mw = s.mw.map(function(row) { return row.slice(); });
         if (s.mww > 0) n.mww = s.mww;
         if (s.ghw > 0) n.ghw = s.ghw;
@@ -1150,13 +1160,13 @@
         var prevGh = (s.gh && typeof s.gh === 'object') ? Object.assign({}, s.gh, { beaten: 0 }) : null;
         if (candGh && (!prevGh || s.done || candGh.pow > prevGh.pow)) n.gh = candGh;
         else if (prevGh) n.gh = prevGh;
-        var hof = Array.isArray(s.hof) ? s.hof.slice(-8) : []; // Ф15: Зал Славы пройденных карт (≤ 8 записей)
+        var hof = Array.isArray(s.hof) ? s.hof.slice(-8) : [];
         if (s.done) {
             var rec = { mp: s.mp || 1, wk: (s.wk || 0) + 1, cyc: s.cyc || 0, d: s.day };
             var ap = activePact(s);
             if (ap) rec.p = ap;
             var title = bestHeroTitle(s);
-            if (title) rec.ti = title; // 3.7 Т10: титул лучшего полководца в Зале Славы
+            if (title) rec.ti = title;
             hof.push(rec);
             if (hof.length > 8) hof = hof.slice(-8);
         }
@@ -1191,7 +1201,7 @@
     function dayAdd(day, n) { return new Date(msOfDay(day) + n * 86400000).toISOString().slice(0, 10); }
     function dayDiff(a, b) { return Math.round((msOfDay(b) - msOfDay(a)) / 86400000); }
     function weekKey(day) { return dayAdd(day, -((new Date(msOfDay(day)).getUTCDay() + 6) % 7)); } // понедельник недели дня
-    function restArr(s) { return Array.isArray(s.rest) ? s.rest : []; } // поле необязательное: старые сейвы без него — пустой список
+    function restArr(s) { return Array.isArray(s.rest) ? s.rest : []; }
     function isRestDay(s, dayKey) { return restArr(s).indexOf(String(dayKey)) >= 0; }
     function restInWeek(s, dayKey) { var wk = weekKey(String(dayKey)); return restArr(s).filter(function(k) { return weekKey(k) === wk; }).length; }
     function restLeft(s, dayKey) { return Math.max(0, C.REST_PER_WEEK - restInWeek(s, dayKey)); }
@@ -1205,7 +1215,7 @@
         if (restLeft(s, day) <= 0) return { ok: false, reason: 'cap' };
         if (!Array.isArray(s.rest)) s.rest = [];
         s.rest.push(day); s.rest.sort();
-        while (s.rest.length > C.REST_MAX) s.rest.shift(); // при мусорном переполнении выпадают старые (уже прошедшие) дни
+        while (s.rest.length > C.REST_MAX) s.rest.shift();
         pushLog(s, '🌙 Отдых ' + day + ' объявлен: день пройдёт без теней');
         return { ok: true };
     }
@@ -1218,15 +1228,14 @@
         return { ok: true };
     }
 
-    // ---------- «Закончить ход» (план §1) ----------
     function turnEnded(s) { return s.eot === s.day; }
     function endTurn(s) {
         if (s.done) return { ok: false, reason: 'done' };
         var f, apLeft = 0, pendSh = 0;
         for (f = 0; f < 4; f++) apLeft += s.ap[f];
-        var rest = isRestDay(s, s.day); // прогноз теней зеркалит dayEnd: лазарет и объявленный отдых срывов не копят
+        var rest = isRestDay(s, s.day);
         if (!s.lz.on && !rest) for (f = 0; f < 4; f++) pendSh += s.pend.s[f] + 0.5 * s.pend.h[f] + s.pend.o[f];
-        var taken = 0; // захвачено сегодня — по журналу этого дня (взят узел/город, оплот, логово)
+        var taken = 0;
         s.log.forEach(function(l) { if (l.d === s.day && /взял: |освободил город|оплот взят|пала/.test(l.t)) taken++; });
         s.eot = s.day;
         return { ok: true, apLeft: apLeft, deeds: s.deedsToday, taken: taken, shadows: Math.round(pendSh * 10) / 10 };
@@ -1237,7 +1246,6 @@
         return (typeof d === 'string' && DAY_RE.test(d) && DAY_RE.test(day)) ? Math.max(0, C.FREE_DAYS - dayDiff(d, day)) : 0;
     }
 
-    // ---------- ход фракций (большой ход недели) ----------
     function factionNodes(s, f) { var out = [], code = facCode(f); for (var i = 0; i < N; i++) if (s.own.charAt(i) === code) out.push(i); return out; }
     function fogAround(s, id, keep) { // «Рассеянность» наводит туман вокруг взятого узла (кроме видимого героями/своими)
         var seen = s.seen;
@@ -1249,18 +1257,15 @@
         for (var h = 0; h < 4; h++) if (s.heroes[h].node === i || ADJ[s.heroes[h].node].indexOf(i) >= 0) return true;
         return false;
     }
-    // ближайший к угрозе узел («усиление ближайшего оплота»), иначе оплот фракции.
-    // развязываются сидированным mulberry32 (детерминизм C7).
-    // и наводит туман (fogAround), Уныние первым делом осаждает Монастырь.
     function factionTargets(s, f) { // соседние с владениями фракции нейтральные узлы и узлы игрока (узел с героем недосягаем)
         var code = facCode(f), out = [], seenC = {}, occ = {};
-        s.heroes.forEach(function(h) { occ[h.node] = true; });
+        s.heroes.forEach(function(h, hi) { if (!isHeroCaptive(s, hi)) occ[h.node] = true; });
         factionNodes(s, f).forEach(function(o) {
             ADJ[o].forEach(function(c) {
                 if (seenC[c] || occ[c] || s.own.charAt(c) === code || c === LAIR) return;
                 seenC[c] = true;
                 var oc = s.own.charAt(c);
-                if (oc !== '0' && oc !== '1') return; // чужие фракции и цитадель не трогаем
+                if (oc !== '0' && oc !== '1') return;
                 out.push(c);
             });
         });
@@ -1302,7 +1307,7 @@
         }
         var wasMine = s.own.charAt(id) === '1';
         s.own = strSet(s.own, id, facCode(f)); s.gar[id] = C.FAC_NODE_GAR;
-        if (wasMine && !hasNemesisForFac(s, f)) spawnOrRankNemesis(s, f, id); // 3.10: при захвате твоего узла поднимается Капитан-Немезида
+        if (wasMine && !hasNemesisForFac(s, f)) spawnOrRankNemesis(s, f, id);
         if (FAC[f].id === 'distract') fogAround(s, id, function(i) { return playerSees(s, i); });
         ev.push({ f: f, kind: 'take', node: id, text: '«' + FAC[f].name + '» ' + (counter ? 'возвращает «' + n.name + '» (ответ на угрозу)' : 'заняла «' + n.name + '»') });
     }
@@ -1315,7 +1320,7 @@
             owned.forEach(function(o) {
                 var sp = shortestPath(h.node, o);
                 if (!sp) return;
-                var cost = (ADJ[h.node].indexOf(o) >= 0 ? 0 : 10) + sp.cost + (o === FAC[f].bastion ? -0.5 : 0); // прямой сосед героя под ударом важнее тылового узла; при равенстве — оплот
+                var cost = (ADJ[h.node].indexOf(o) >= 0 ? 0 : 10) + sp.cost + (o === FAC[f].bastion ? -0.5 : 0);
                 if (cost < bestCost) { bestCost = cost; best = o; }
             });
         });
@@ -1326,7 +1331,7 @@
         if (FAC[f].id === 'gloom' && mine.indexOf(D.TOWNS[2]) >= 0) pick = D.TOWNS[2]; // Уныние осаждает Монастырь
         else if (FAC[f].id === 'distract') {
             var negl = mine.filter(function(id) { return NODES[id].sphere === SPHERES[neglectedSphere(apWk)]; });
-            if (negl.length > 0) pick = weakestOf(s, negl, rnd); // Рассеянность бьёт по самой запущенной сфере
+            if (negl.length > 0) pick = weakestOf(s, negl, rnd);
         } else if (FAC[f].id === 'sloth') {
             var steel = mine.filter(function(id) { return NODES[id].type === 'mine' && NODES[id].sphere === 'body'; });
             if (steel.length > 0) pick = weakestOf(s, steel, rnd); // Лень тянется к шахтам Стали
@@ -1351,14 +1356,13 @@
         if (pl[0] === PL_ATK || pl[0] === PL_TAKE) {
             var why = planBlock(s, f, pl[1]);
             if (!why) { facAttack(s, f, pl[1], power, ev, (fs.lost || []).indexOf(pl[1]) >= 0); if (summary && ev.length > n0) summary[f] = ev[ev.length - 1]; return; }
-            var tmp = []; fortifyFallback(s, f, tmp); // цель стала недопустима — «план сорван», фракция укрепляется (одна строка журнала)
+            var tmp = []; fortifyFallback(s, f, tmp);
             ev.push({ f: f, kind: 'broken', node: pl[1], why: why, text: 'План «' + F.name + '» на «' + NODES[pl[1]].name + '» сорван: ' + PLAN_WHY[why] + (tmp.length ? ', укрепляется' : '') });
             if (summary) summary[f] = ev[ev.length - 1];
             return;
         }
         if (pl[0] === PL_FORT && !(s.own.charAt(pl[1]) === facCode(f) && fortify(s, f, pl[1], ev, pl[1] === F.bastion ? 'укрепляется' : 'отвечает на угрозу'))) fortify(s, f, F.bastion, ev, 'укрепляется');
         if (summary) summary[f] = ev.length > n0 ? ev[ev.length - 1] : { f: f, kind: 'hold', node: -1 };
-        // PL_HOLD: целей нет, гарнизоны на пределе — хода нет
     }
     function fortifyFallback(s, f, ev) { var point = threatPoint(s, f); if (!(point >= 0 && fortify(s, f, point, ev, 'отвечает на угрозу'))) fortify(s, f, FAC[f].bastion, ev, 'укрепляется'); }
     function retreatNode(s, f) { // куда отступит фракция: самый далёкий от оплота её узел (кроме оплота); -1 — отступать некуда
@@ -1381,25 +1385,25 @@
         var mine = cand.filter(function(id) { return s.own.charAt(id) === '1'; });
         if (mine.length > 0) return [PL_ATK, facPick(s, f, mine, rnd, apWk || s.apWeek)];
         if (cand.length > 0) {
-            var steel = F.id === 'sloth' ? cand.filter(function(id) { return NODES[id].type === 'mine' && NODES[id].sphere === 'body'; }) : []; // Лень прежде всего берёт шахту Стали
+            var steel = F.id === 'sloth' ? cand.filter(function(id) { return NODES[id].type === 'mine' && NODES[id].sphere === 'body'; }) : [];
             return [PL_TAKE, weakestOf(s, steel.length > 0 ? steel : cand, rnd)];
         }
         var point = threatPoint(s, f);
         if (point >= 0 && s.gar[point] < facCap(f, point)) return [PL_FORT, point];
         return s.gar[F.bastion] < facCap(f, F.bastion) ? [PL_FORT, F.bastion] : [PL_HOLD, -1];
     }
-    function planOf(s, f, apWk) { var fs = s.fac[f]; if (!isPlan(fs.pl)) fs.pl = choosePlan(s, f, apWk); return fs.pl; } // ленивое поле: сейв без плана получает его той же функцией
-    function planWeek(s, apWk) { for (var f = 0; f < 4; f++) { if (s.fac[f].dead) delete s.fac[f].pl; else s.fac[f].pl = choosePlan(s, f, apWk); } return s; } // объявить планы на неделю по нынешней карте
+    function planOf(s, f, apWk) { var fs = s.fac[f]; if (!isPlan(fs.pl)) fs.pl = choosePlan(s, f, apWk); return fs.pl; }
+    function planWeek(s, apWk) { for (var f = 0; f < 4; f++) { if (s.fac[f].dead) delete s.fac[f].pl; else s.fac[f].pl = choosePlan(s, f, apWk); } return s; }
     function ensurePlans(s) { for (var f = 0; f < 4; f++) { if (s.fac[f].dead) delete s.fac[f].pl; else planOf(s, f); } return s; }
     function planBlock(s, f, id) { // почему натиск по плану не состоится: '' — цель допустима (соседствует с владениями фракции, без героя, владелец — игрок или никто)
         if (!(id >= 0 && id < N) || id === LAIR) return 'gone';
         var o = s.own.charAt(id);
         if (o !== '0' && o !== '1') return 'owner';
-        for (var h = 0; h < 4; h++) if (s.heroes[h].node === id) return 'hero';
+        for (var h = 0; h < 4; h++) if (!isHeroCaptive(s, h) && s.heroes[h].node === id) return 'hero';
         var code = facCode(f);
         return ADJ[id].some(function(c) { return s.own.charAt(c) === code; }) ? '' : 'far';
     }
-    function planFrom(s, f, id) { var code = facCode(f), out = -1; if (id >= 0) ADJ[id].forEach(function(c) { if (out < 0 && s.own.charAt(c) === code) out = c; }); return out; } // узел фракции, с которого идёт натиск (стрелка на карте)
+    function planFrom(s, f, id) { var code = facCode(f), out = -1; if (id >= 0) ADJ[id].forEach(function(c) { if (out < 0 && s.own.charAt(c) === code) out = c; }); return out; }
     function planCounter(s, f) { // правило 3: игрок взял узел фракции — план меняется на контратаку по слабейшему из взятых на этой неделе (без героя)
         var fs = s.fac[f]; if (fs.dead) return;
         var code = facCode(f);
@@ -1452,7 +1456,7 @@
             counter: (fs.lost || []).indexOf(id) >= 0 ? 1 : 0, fx: 0, fxThr: 0, fxOut: '' };
         var atk = pl[0] === PL_ATK || pl[0] === PL_TAKE;
         if (atk) { o.why = planBlock(v, f, id); o.from = planFrom(v, f, id); o.thr = planThreshold(v, f, o.def, truce, stk); }
-        if (v.lz.on && v.lz.left > daysToMonday(v)) o.out = 'lazaret'; // лазарет ещё будет идти в понедельник — фракции не ходят
+        if (v.lz.on && v.lz.left > daysToMonday(v)) o.out = 'lazaret';
         else if (T === 0) o.out = 'retreat';
         else if (T < C.FAC_MIN_SHADOW) o.out = 'idle';
         else if (pl[0] === PL_FORT) o.out = 'fortify';
@@ -1482,25 +1486,24 @@
     function weekEnd(s) {
         var ev = [];
         var seasonGrow = currentSeason(s).id === 'spring' ? 1.08 : 1; // 3.7 Т12 Весна: прирост рекрутов +8%
-        // 3.13 Призрак Прошлого Себя: снимок темпа взятых логов за закрытую неделю
         if (!Array.isArray(s.lw)) s.lw = [];
         if (s.lw.length < C.SEASON_WEEKS) s.lw.push(5 - lairsLeft(s));
         s.wk++;
         var grow = (1 + C.HALL_GROW * hall(s, 'mind')) * seasonGrow;
-        var apWk = s.apWeek.slice(0); // дела недели по сферам — до обнуления: Рассеянность бьёт по самой запущенной сфере
+        var apWk = s.apWeek.slice(0);
         for (var t = 0; t < 4; t++) {
-            if (!townOwned(s, t)) continue; // город в руках фракции не растит армию
+            if (!townOwned(s, t)) continue;
             var edGrow = regionEdict(s, t) === 'levy' ? C.EDICT_LEVY_GROW : (regionEdict(s, t) === 'tax' ? C.EDICT_TAX_GROW : 1);
-            var fgr = (C.GROW_FLOOR + (1 - C.GROW_FLOOR) * Math.min(1, s.apWeek[t] / C.GROW_AP_FULL)) * (s.sg[t] > 0 ? C.SIEGE_TOLL : 1) * edGrow; // прирост города — от дел его сферы + указ провинции; осада — SIEGE_TOLL
+            var fgr = (C.GROW_FLOOR + (1 - C.GROW_FLOOR) * Math.min(1, s.apWeek[t] / C.GROW_AP_FULL)) * (s.sg[t] > 0 ? C.SIEGE_TOLL : 1) * edGrow;
             D.UNIT_KEYS.forEach(function(k) {
                 if (k !== 't1' && !s.towns[t].dw[k]) return;
-                if (k === 't7' && s.wk % 2 !== 0) return; // 3.5 Э6: T7 растёт раз в 2 недели (чётные недели)
+                if (k === 't7' && s.wk % 2 !== 0) return;
                 var base = C.POOL_GROW[k], add = base === 1 ? (fgr * grow >= 0.5 ? 1 : 0) : Math.floor(base * fgr * grow);
                 if (add > 0) s.towns[t].pool[k] = Math.min(C.POOL_CAP[k], (s.towns[t].pool[k] || 0) + add);
             });
         }
         s.apWeek = zeros(4);
-        if (s.wk % C.SEASON_WEEKS === 0) { s.lz.left = C.LAZARET_DAYS; } // новый сезон — новый запас лазарета
+        if (s.wk % C.SEASON_WEEKS === 0) { s.lz.left = C.LAZARET_DAYS; }
         var summary = [null, null, null, null];
         if (s.done) return { events: ev, summary: summary };
         if (!s.lz.on) {
@@ -1516,20 +1519,19 @@
         for (var tt = 0; tt < 4; tt++) { // осада снимается, если рядом с городом нет узлов фракции
             if (!ADJ[D.TOWNS[tt]].some(function(a) { return facOf(s.own.charAt(a)) >= 0; })) s.sg[tt] = 0;
         }
-        for (var f3 = 0; f3 < 4; f3++) s.fac[f3].lost = []; // контратака отвечает только на узлы, взятые игроком на текущей неделе
-        delete s.fx; // «Укрепить узел» действует до понедельника
-        delete s.wd; // 3.5 Э4 «Дозор»: +10 обороны до понедельника
-        delete s.dp; // 3.6 Т4: дипломатические операции действуют до понедельника
-        delete s.sc; // 3.7 Т11: разведка узлов действует до понедельника
-        tickCrisis(s); // 3.10: 1 Кризис середины кампании (нед. 6, 2 недели) — строго до planWeek ради честности прогноза C15
-        planWeek(s, apWk); // 3.5 Э2: планы новой недели — сразу после ходов
-        spawnEvents(s); // 3.5 Э4: до 1 события на регион (≤ 4 на карте) до следующего понедельника
-        spawnMercs(s); // 3.7 Т13: полевой лагерь наёмников на 1 свободном узле карты
+        for (var f3 = 0; f3 < 4; f3++) s.fac[f3].lost = [];
+        delete s.fx;
+        delete s.wd;
+        delete s.dp;
+        delete s.sc;
+        tickCrisis(s);
+        planWeek(s, apWk);
+        spawnEvents(s);
+        spawnMercs(s);
         ev.forEach(function(e) { pushLog(s, e.text); });
         return { events: ev, summary: summary };
     }
 
-    // ---------- 3.5 Э4: приказ дня и события узлов ----------
     var SCOPED_ORD = ['march', 'drill', 'supply', 'purge'];
     var GLOBAL_ORD = ['convoy', 'watch', 'raid', 'muster'];
     function parseOrder(code) {
@@ -1705,6 +1707,7 @@
     }
     function resolveEvent(s, h, choice) {
         if (s.done) return { ok: false, reason: 'done' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var hero = s.heroes[h], found = eventAt(s, hero.node);
         if (!found) return { ok: false, reason: 'none' };
         var opt = choice === 'a' ? found.ev.a : (choice === 'b' ? found.ev.b : null);
@@ -1774,7 +1777,7 @@
             var fc = fcs[f];
             if (!fc || fc.why) continue;
             var mine = fc.kind === PL_ATK && fc.node >= 0 && s.own.charAt(fc.node) === '1';
-            var fragile = mine && fc.thr <= fc.T; // в понедельник (T=0) при thr=0 узел пробьёт даже 1 тень
+            var fragile = mine && fc.thr <= fc.T;
             var sc = (fc.falls ? 1000 : 0) + (fc.siege ? 400 : 0) + (fc.out === 'pass' ? 200 : 0) + (fragile ? 120 : 0) + (mine ? 50 : 0) + fc.T * 10;
             if (fc.out === 'pass' || fragile || (mine && fc.T >= 1)) ranked.push({ fc: fc, sc: sc });
         }
@@ -1842,6 +1845,7 @@
     }
     function setHeroStance(s, h, stance) { // 0 ОД: переключение стойки героя на карте
         if (!s || s.done) return { ok: false, reason: 'done' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         if (!(h >= 0 && h < 4) || !D.HERO_STANCES || !D.HERO_STANCES[stance]) return { ok: false, reason: 'arg' };
         var node = s.heroes[h].node;
         if (stance === 'ambush' && NODES[node].type === 'town') return { ok: false, reason: 'town' };
@@ -1889,7 +1893,7 @@
         if (isNodeSupplied(s, node)) setHeroSupply(s, h, C.SUPPLY_MAX);
     }
     function canSiege(s, h, id) {
-        if (!s || s.done || !(h >= 0 && h < 4)) return false;
+        if (!s || s.done || !(h >= 0 && h < 4) || isHeroCaptive(s, h)) return false;
         if (!isFortifiedTarget(id) || !isHostile(s, id)) return false;
         if (ADJ[s.heroes[h].node].indexOf(id) < 0) return false;
         return !siegeAt(s, id);
@@ -1901,7 +1905,7 @@
         s.ap[h] -= C.SIEGE_AP_COST;
         clearHeroSieges(s, h);
         if (!s.bs) s.bs = {};
-        var instantRam = activeBiome(s) === 'iron_bastion' ? 1 : 0; // 3.12 Осадный рубеж: машины готовы сразу
+        var instantRam = activeBiome(s) === 'iron_bastion' ? 1 : 0;
         var sgObj = { h: h, d: 0, ram: instantRam };
         if (eq !== 'ram') sgObj.eq = eq;
         s.bs[String(id)] = sgObj;
@@ -2154,7 +2158,6 @@
         return list[Math.floor(wMod / 3)] || list[0];
     }
 
-    // Т10: Командирские черты полководцев (до 3 на героя, 0 ОД)
     function heroTraits(s, h) {
         if (!s || !Array.isArray(s.tr) || !(h >= 0 && h < 4) || !Array.isArray(s.tr[h])) return [];
         return s.tr[h].filter(function(id) { return !!(D.HERO_TRAITS && D.HERO_TRAITS[id]); });
@@ -2193,7 +2196,6 @@
         return (D.HERO_NAME[SPHERES[bestH]] + ' — ' + meta.name).slice(0, 60);
     }
 
-    // Т11: Разведка вражеского узла (10 💰, 0 ОД, до понедельника)
     function isScouted(s, id) {
         return !!(s && Array.isArray(s.sc) && s.sc.indexOf(id) >= 0);
     }
@@ -2212,7 +2214,6 @@
         return { ok: true, node: id, cost: C.SCOUT_COST };
     }
 
-    // Т13: Торговые пути между соседними городами (25 💰, 0 ОД, +4 💰/д пока дорога твоя)
     function tradeRouteById(id) {
         var list = D.TRADE_ROUTES || [];
         for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -2301,7 +2302,7 @@
         if (!m) return { ok: false, reason: 'away' };
         var ofr = m.offer;
         var magDisc = (heroSpec(s, 3) === 'a' && s.heroes[3].sk > 0) ? Math.max(0.65, 1 - 0.08 * s.heroes[3].sk) : 1; // 3.10 Магнат: −8%/ур. наёмникам
-        var bioDisc = activeBiome(s) === 'shattered' ? 0.80 : 1; // 3.12 Расколотые королевства: наёмники −20%
+        var bioDisc = activeBiome(s) === 'shattered' ? 0.80 : 1;
         var cost = Math.ceil(ofr.gold * magDisc * bioDisc);
         if (s.res.g < cost) return { ok: false, reason: 'gold', cost: cost };
         s.res.g -= cost;
@@ -2317,7 +2318,7 @@
         if (!s || !(h >= 0 && h < 4) || !(targetNode >= 0 && targetNode < N)) return [];
         var maxCount = targetNode === LAIR ? 2 : 1, cands = [];
         for (var o = 0; o < 4; o++) {
-            if (o === h) continue;
+            if (o === h || isHeroCaptive(s, o)) continue;
             var on = s.heroes[o].node;
             if (on !== targetNode && ADJ[on].indexOf(targetNode) < 0) continue;
             var p = armyPower(s, o);
@@ -2364,7 +2365,7 @@
         return nt === 'town' || nt === 'bastion' || nt === 'camp' || fxOn(s, nodeId);
     }
     function canDefendPlan(s, h, f) {
-        if (!s || s.done || !(h >= 0 && h < 4) || !(f >= 0 && f < 4)) return false;
+        if (!s || s.done || !(h >= 0 && h < 4) || !(f >= 0 && f < 4) || isHeroCaptive(s, h)) return false;
         if (s.fac[f].dead || s.fac[f].truce || s.lz.on) return false;
         var pl = planOf(s, f);
         if (!pl || (pl[0] !== PL_ATK && pl[0] !== PL_TAKE) || !(pl[1] >= 0 && pl[1] < N)) return false;
@@ -2433,7 +2434,7 @@
         var label = isWall ? '🏰 Оборона стен «' + NODES[tgt].name + '»' : '🛡 Перехват авангарда «' + FAC[f].name + '»';
         if (win) {
             removed = reduceShadow(s, f, C.DEFEND_SHADOW_DROP);
-            gold = C.DEFEND_GOLD + (activeCrisis(s) === 'shadow_tide' ? 20 : 0); // 3.10 Восстание теней: +20 💰 за перехват/оборону
+            gold = C.DEFEND_GOLD + (activeCrisis(s) === 'shadow_tide' ? 20 : 0);
             s.res.g += gold;
             s.fac[f].pl = [PL_HOLD, -1];
             addXp(s, h, 3);
@@ -2450,17 +2451,16 @@
         return { ok: true, win: win, wallDefense: isWall, hero: h, faction: f, node: tgt, removed: removed, gold: gold, losses: losses, attritionPct: pct, promotions: promos, traitAdded: traitAdded, effects: effects };
     }
 
-    // ---------- 3.8 Хардкор: ежедневное жалование армии (Upkeep) и риск дезертирства ----------
     function heroUpkeep(s, h) {
         if (!s || !(h >= 0 && h < 4) || !C.UNIT_UPKEEP) return 0;
         var army = s.heroes[h].army || {}, sum = 0, po = regimentOath(s);
         D.UNIT_KEYS.forEach(function(k) {
             var u = (army[k] || 0) * (C.UNIT_UPKEEP[k] || 0);
-            if (po && po.h === h && po.tier === k && po.miss === 0) u *= 0.5; // 3.10 Присяга полка: −50% жалования при верности
+            if (po && po.h === h && po.tier === k && po.miss === 0) u *= 0.5;
             sum += u;
         });
         if (h === 0 && heroSpec(s, 0) === 'b' && s.heroes[0].sk > 0) sum *= Math.max(0.65, 1 - 0.10 * s.heroes[0].sk); // 3.10 Маршал: −10%/ур. жалования
-        if (activeCrisis(s) === 'black_winter') sum *= 1.50; // 3.10 Чёрная зима: +50% жалования элите в поле
+        if (activeCrisis(s) === 'black_winter') sum *= 1.50;
         return sum;
     }
     function garrisonUpkeep(s, ti) { // 3.9: войска в гарнизоне города обходятся вдвое дешевле (−50% жалования)
@@ -2550,6 +2550,7 @@
         if (!s || s.done) return;
         var max = C.SUPPLY_MAX || 3, winter = currentSeason(s).id === 'winter';
         for (var h = 0; h < 4; h++) {
+            if (isHeroCaptive(s, h)) continue;
             var node = s.heroes[h].node;
             if (isNodeSupplied(s, node)) {
                 setHeroSupply(s, h, max);
@@ -2742,7 +2743,6 @@
         return { ok: true, spec: meta };
     }
 
-    // Немезиды (Капитаны Пороков) и Кризис середины кампании
     function nemesisAt(s, nodeId) {
         if (!s || !s.nem || !s.nem[String(nodeId)]) return null;
         var n = s.nem[String(nodeId)], mut = D.NEMESIS_MUTATORS && D.NEMESIS_MUTATORS[n.mut];
@@ -2804,7 +2804,6 @@
         }
     }
 
-    // Присяга ветеранского полка к реальной карточке (0 ОД)
     function regimentOath(s) { return (s && s.po && s.po.cid > 0) ? s.po : null; }
     function swearRegimentOath(s, h, tier, cardId, cardName) {
         if (!s || s.done || !(h >= 0 && h < 4) || !D.UNITS[tier]) return { ok: false, reason: 'arg' };
@@ -2854,7 +2853,6 @@
         return { miss: po.miss, deserted: deserted };
     }
 
-    // Штабной Помодоро («Пристрелочный залп», 0 ОД) и Кровавые контракты (1/нед, 0 ОД)
     function pomodoroBarrages(s) { return (s && s.pb > 0) ? s.pb : 0; }
     function usePomodoroBarrage(s, nodeId) {
         if (!s || s.done || !(nodeId >= 0 && nodeId < N)) return { ok: false, reason: 'arg' };
@@ -2946,7 +2944,6 @@
                 s.fac[s.dom.f].sh[s.fac[s.dom.f].sh.length - 1] += 0.5;
                 pushLog(s, '🩸 Домино-срыв на «' + FAC[s.dom.f].name + '»: +0.5 тени!');
             }
-            // 2. Учёт реальных срывов по дням недели в ленивую матрицу s.mw[4][7]
             var curWd = weekdayOf(s.day), anySlip = false;
             for (var f = 0; f < 4; f++) if ((shadows[f] || 0) > 0) anySlip = true;
             if (anySlip) {
@@ -3054,7 +3051,7 @@
         var nowG = Math.max(fl, Math.round(was * (1 - remDrop)));
         if (isHostile(s, id)) {
             s.gar[id] = nowG;
-            s.fsb = id; // «Боевой прорыв»: следующий бой Total War на узле стартует с +15 духа и проломленными стенами!
+            s.fsb = id;
         }
         var rk = D.RES_KEY[SPHERES[h]];
         s.res[rk] = (s.res[rk] || 0) + 1;
@@ -3200,6 +3197,95 @@
         return { ok: true, drop: drop, gar: s.gar[LAIR], supplyLeft: heroSupply(s, h) };
     }
 
+    var CAP_HERO = 1, CAP_NODE = 10, CAP_ROUTE = [10, 12, 15], CAP_ESCORT = [20, 24, 30], CAP_DAYS = 3;
+    var CAP_STAGING = [2, 3, 4, 21, 22], CAP_EX_GOLD = 15, CAP_EX_IN = 2;
+    function isHeroCaptive(s, h) { return !!(s && s.cap && s.cap.h === h); }
+    function captiveInfo(s) {
+        if (!s || !s.cap) return null;
+        var c = s.cap, rt = Array.isArray(c.rt) && c.rt.length ? c.rt : CAP_ROUTE;
+        var st = Math.max(0, Math.min(rt.length - 1, c.st || 0));
+        var to = (typeof c.to === 'number' && c.to >= 0 && c.to < 4 && c.to !== c.h) ? c.to : 0;
+        return {
+            h: c.h, node: rt[st], nextNode: st + 1 < rt.length ? rt[st + 1] : null,
+            route: rt.slice(), step: st, left: Math.max(1, c.left || 1),
+            escort: CAP_ESCORT[st] || CAP_ESCORT[CAP_ESCORT.length - 1], to: to,
+            exCost: { g: CAP_EX_GOLD, 'in': CAP_EX_IN }, staging: CAP_STAGING.slice()
+        };
+    }
+    function startSageCaptivity(s) {
+        s.cap = { h: CAP_HERO, n: CAP_NODE, rt: CAP_ROUTE.slice(), st: 0, left: CAP_DAYS, to: 0 };
+        s.heroes[CAP_HERO].node = CAP_ROUTE[0];
+        clearHeroSieges(s, CAP_HERO);
+        CAP_ROUTE.forEach(function(nid) { if (s.seen.charAt(nid) !== '1') s.seen = strSet(s.seen, nid, '1'); });
+        pushLog(s, '⛓ Мудрец попал в плен у «Библиотеки-копи»! Конвой идёт к Оплоту Рассеянности (' + CAP_DAYS + ' дн.)');
+    }
+    function releaseCaptive(s, logMsg) {
+        if (!s || !s.cap) return false;
+        var h = s.cap.h;
+        delete s.cap; s.capd = 1;
+        s.heroes[h].node = D.TOWNS[h];
+        setHeroSupply(s, h, C.SUPPLY_MAX);
+        if (armyPower(s, h) <= 0) s.heroes[h].army.t1 = 1;
+        markSeen(s);
+        pushLog(s, logMsg);
+        return true;
+    }
+    function canInterceptCaptive(s, h) {
+        if (!s || s.done || !s.cap) return { ok: false, reason: 'none' };
+        if (!(h >= 0 && h < 4) || h === s.cap.h) return { ok: false, reason: 'hero' };
+        var ci = captiveInfo(s), hn = s.heroes[h].node;
+        var direct = (hn === ci.node || ADJ[hn].indexOf(ci.node) >= 0);
+        var staging = !direct && CAP_STAGING.indexOf(hn) >= 0;
+        var apCost = direct ? 1 : 2;
+        if (!direct && !staging) return { ok: false, reason: 'pos', apCost: 2, escort: ci.escort, node: ci.node };
+        if (s.ap[h] < apCost) return { ok: false, reason: 'ap', apCost: apCost, escort: ci.escort, node: ci.node, direct: direct };
+        return { ok: true, apCost: apCost, escort: ci.escort, node: ci.node, direct: direct, power: armyPower(s, h) };
+    }
+    function interceptCaptive(s, h) {
+        var chk = canInterceptCaptive(s, h);
+        if (!chk.ok) return chk;
+        s.ap[h] -= chk.apCost;
+        var atk = armyPower(s, h), def = chk.escort;
+        s.bc++;
+        var out = assaultOutcome(atk, def, { rand: mulberry32(hashStr(s.day + '|' + s.bc + '|cap')), attritionMult: 1 });
+        var losses = applyLoss(s.heroes[h].army, out.attritionPct);
+        if (out.win) {
+            releaseCaptive(s, '⚔ ' + D.HERO_NAME[SPHERES[h]] + ' перехватил конвой — Мудрец освобождён и вернулся в Академию');
+            return { ok: true, win: true, freed: true, hero: h, apSpent: chk.apCost, atk: atk, def: def, ratio: out.ratio, attritionPct: out.attritionPct, losses: losses };
+        }
+        pushLog(s, '💢 Перехват конвоя отбит (' + atk + ' vs ' + def + ', потери ' + Math.round(out.attritionPct * 100) + '%)');
+        return { ok: true, win: false, freed: false, hero: h, apSpent: chk.apCost, atk: atk, def: def, ratio: out.ratio, attritionPct: out.attritionPct, losses: losses };
+    }
+    function exchangeCaptive(s) {
+        if (!s || s.done || !s.cap) return { ok: false, reason: 'none' };
+        if (diploState(s, 1)) return { ok: false, reason: 'diplo' };
+        if (s.res['in'] < CAP_EX_IN) return { ok: false, reason: 'res', res: 'in', need: CAP_EX_IN };
+        if (s.res.g < CAP_EX_GOLD) return { ok: false, reason: 'gold', need: CAP_EX_GOLD };
+        s.res['in'] -= CAP_EX_IN; s.res.g -= CAP_EX_GOLD;
+        if (!s.dp) s.dp = {};
+        s.dp[1] = 'exchange';
+        releaseCaptive(s, '🤝 Посол выменял Мудреца (−' + CAP_EX_IN + ' 🤝, −' + CAP_EX_GOLD + ' 💰) — герой в Академии');
+        return { ok: true, freed: true, costGold: CAP_EX_GOLD, costIn: CAP_EX_IN };
+    }
+    function tickCaptivity(s, protectedDay) {
+        if (!s || !s.cap) return null;
+        s.cap.left = (s.cap.left || 1) - 1;
+        if (s.cap.left <= 0) {
+            releaseCaptive(s, '🔓 Срок плена истёк: Мудрец вырвался и вернулся в Академию');
+            if (!protectedDay && !s.fac[1].dead) {
+                var arr = s.fac[1].sh;
+                arr[arr.length - 1] = Math.round((arr[arr.length - 1] + 0.5) * 10) / 10;
+            }
+            return { released: true, reason: 'escape' };
+        }
+        var rt = Array.isArray(s.cap.rt) && s.cap.rt.length ? s.cap.rt : CAP_ROUTE;
+        s.cap.st = Math.min(rt.length - 1, (s.cap.st || 0) + 1);
+        s.heroes[s.cap.h].node = rt[s.cap.st];
+        if (s.seen.charAt(rt[s.cap.st]) !== '1') s.seen = strSet(s.seen, rt[s.cap.st], '1');
+        pushLog(s, '⛓ Конвой с Мудрецом: «' + NODES[rt[s.cap.st]].name + '» (осталось ' + s.cap.left + ' дн.)');
+        return { released: false, node: rt[s.cap.st], left: s.cap.left };
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -3215,6 +3301,7 @@
         heroStance: heroStance, setHeroStance: setHeroStance, adjEnemyFac: adjEnemyFac,
         canSiege: canSiege, siegeAt: siegeAt, startSiege: startSiege, cancelSiege: cancelSiege,
         citadelReady: citadelReady, citadelPrepInfo: citadelPrepInfo, citadelDefenseInfo: citadelDefenseInfo, sealCitadelApproach: sealCitadelApproach, citadelBlast: citadelBlast,
+        isHeroCaptive: isHeroCaptive, captiveInfo: captiveInfo, canInterceptCaptive: canInterceptCaptive, interceptCaptive: interceptCaptive, exchangeCaptive: exchangeCaptive,
         edictUnlocked: edictUnlocked, regionEdict: regionEdict, setEdict: setEdict,
         diploState: diploState, diploCost: diploCost, diploSabotage: diploSabotage, diploProvoke: diploProvoke,
         upgradeLvl: upgradeLvl, upgradeCost: upgradeCost, buyUpgrade: buyUpgrade, upgradesSummary: upgradesSummary,
