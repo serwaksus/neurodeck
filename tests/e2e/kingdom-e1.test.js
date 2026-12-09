@@ -401,16 +401,35 @@ test('Аудит 2026-12-07 P1: после потери города в осад
     expect(after.ch0, 'захваченный город остался у фракции').toBe(M.facCode(0));
 });
 
-test('Аудит 2026-12-07 P1: «Новая игра» сбрасывает и героя, и Королевство (неделя 0, 40 💰, чистая карта), карточки сохраняются', async ({ page }) => {
+test('Аудит 2026-12-07 + QA 2026-12-08 P1: «Новая игра» сбрасывает героя, Королевство, цели (в т.ч. завершённые), рюкзак и экипировку, карточки сохраняются', async ({ page }) => {
     const c3Saved = M.newState(DAY(0));
     c3Saved.wk = 12; c3Saved.res.g = 731; c3Saved.towns[0].hall = 3;
     c3Saved.own = c3Saved.own.slice(0, 1) + '1' + c3Saved.own.slice(2);
+    const completedGoal = { id: 1, title: 'Пробежать 10 км', type: 'milestone', stat: 'str', target: 10, current: 10, completed: true, completedAt: DAY(0), rewardXp: 50, rewardGold: 30 };
     await boot(page, {
         c3: c3Saved,
         hero: Object.assign(seedSave().hero, { level: 12, xp: 400, totalXp: 5000, ascension: 2, bosses: { defeated: [1, 2], activeNum: null, phase: 0 } }),
+        goals: [completedGoal],
+        inventory: {
+            backpack: [{ id: 'ringCharisma', uid: 'i11' }],
+            equipped: { head: null, amulet: null, chest: null, cape: null, weapon: { id: 'swordDiscipline', uid: 'i12' }, shield: null, ring1: null, ring2: null, boots: null },
+            maxSlots: 20,
+        },
         throne: 3,
     });
-    const cardsBefore = await page.evaluate(() => FORGED.length);
+    await page.evaluate((g) => {
+        localStorage.setItem('neurodeck_goals', JSON.stringify({ goals: [g], counter: 2 }));
+    }, completedGoal);
+    const before = await page.evaluate(() => ({
+        cards: FORGED.length,
+        goals: GOALS.length,
+        bp: INVENTORY.backpack.length,
+        eqWeapon: !!(INVENTORY.equipped && INVENTORY.equipped.weapon),
+    }));
+    expect(before.goals).toBe(1);
+    expect(before.bp).toBe(1);
+    expect(before.eqWeapon).toBe(true);
+
     await page.evaluate(() => newGameKeepCards());
     await expect(page.locator('#confirmOverlay')).toHaveClass(/show/);
     await page.click('#confirmYes');
@@ -418,27 +437,43 @@ test('Аудит 2026-12-07 P1: «Новая игра» сбрасывает и 
     const check = async () => page.evaluate(() => {
         const st = NDC3.getState();
         const saved = JSON.parse(localStorage.getItem('neurodeck_full_save') || 'null');
+        const lsGoals = JSON.parse(localStorage.getItem('neurodeck_goals') || 'null');
+        const eqCount = Object.values(INVENTORY.equipped || {}).filter(Boolean).length;
+        const savedEqCount = saved && saved.inventory && saved.inventory.equipped
+            ? Object.values(saved.inventory.equipped).filter(Boolean).length : -1;
         return {
-            heroLvl: HERO.level, cards: FORGED.length,
+            heroLvl: HERO.level, heroGold: HERO.gold, cards: FORGED.length,
+            goals: GOALS.length, lsGoals: lsGoals && Array.isArray(lsGoals.goals) ? lsGoals.goals.length : -1,
+            bp: INVENTORY.backpack.length, eqCount,
+            savedGoals: saved && Array.isArray(saved.goals) ? saved.goals.length : -1,
+            savedBp: saved && saved.inventory && Array.isArray(saved.inventory.backpack) ? saved.inventory.backpack.length : -1,
+            savedEqCount,
             wk: st.wk, g: st.res.g, hall0: st.towns[0].hall, own1: st.own.charAt(1), lg: st.lg || null,
             savedWk: saved && saved.c3 && saved.c3.wk, savedG: saved && saved.c3 && saved.c3.res && saved.c3.res.g,
         };
     });
-    const now = await check();
-    expect(now.heroLvl).toBe(1);
-    expect(now.cards).toBe(cardsBefore);
-    expect(now.wk, 'Королевство сброшено на неделю 0').toBe(0);
-    expect(now.g, 'казна сброшена к стартовым 40 💰').toBe(D.C.START_GOLD);
-    expect(now.hall0).toBe(0);
-    expect(now.own1).toBe('0');
-    expect(now.lg, 'старое наследие не перенеслось в новую игру').toBeNull();
-    expect(now.savedWk).toBe(0);
-    expect(now.savedG).toBe(D.C.START_GOLD);
-    // Проверка после перезагрузки: старое Королевство не воскресает
+    const assertClean = (snap, phase) => {
+        expect(snap.heroLvl, phase + ': hero.level').toBe(1);
+        expect(snap.heroGold, phase + ': hero.gold').toBe(30);
+        expect(snap.cards, phase + ': карточки сохранены').toBe(before.cards);
+        expect(snap.goals, phase + ': GOALS сброшены').toBe(0);
+        expect(snap.lsGoals, phase + ': localStorage neurodeck_goals очищен').toBe(0);
+        expect(snap.bp, phase + ': рюкзак пуст').toBe(0);
+        expect(snap.eqCount, phase + ': экипировка пуста').toBe(0);
+        expect(snap.savedGoals, phase + ': saved.goals пуст').toBe(0);
+        expect(snap.savedBp, phase + ': saved.inventory.backpack пуст').toBe(0);
+        expect(snap.savedEqCount, phase + ': saved.inventory.equipped пуст').toBe(0);
+        expect(snap.wk, phase + ': Королевство сброшено на неделю 0').toBe(0);
+        expect(snap.g, phase + ': казна сброшена к стартовым 40 💰').toBe(D.C.START_GOLD);
+        expect(snap.hall0, phase + ': hall0').toBe(0);
+        expect(snap.own1, phase + ': own1').toBe('0');
+        expect(snap.lg, phase + ': старое наследие не перенеслось').toBeNull();
+        expect(snap.savedWk, phase + ': saved.c3.wk').toBe(0);
+        expect(snap.savedG, phase + ': saved.c3.res.g').toBe(D.C.START_GOLD);
+    };
+    assertClean(await check(), 'сразу после сброса');
+    // Проверка после перезагрузки: ни старое Королевство, ни цель, ни рюкзак/экипировка не воскресают
     await page.reload();
     await page.waitForFunction(() => window.renderCampaign3 && NDC3.getState(), null, { timeout: 8000 });
-    const reloaded = await check();
-    expect(reloaded.heroLvl).toBe(1);
-    expect(reloaded.wk).toBe(0);
-    expect(reloaded.g).toBe(D.C.START_GOLD);
+    assertClean(await check(), 'после reload');
 });

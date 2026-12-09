@@ -390,18 +390,28 @@ async function callNvidia(cfg, spec) {
     throw lastErr || new Error('upstream_failed');
 }
 
-function createRateLimiter(perMin, perDay) {
+function createRateLimiter(perMin, perDay, perIpMin, perIpDay) {
     let minBucket = { ts: 0, count: 0 };
     let dayBucket = { day: '', count: 0 };
+    const ipMin = new Map();
+    const ipDay = new Map();
     return {
-        take(nowMs) {
+        take(ip, nowMs) {
             const now = nowMs || Date.now();
             const minKey = Math.floor(now / 60000);
             const dayKey = new Date(now).toISOString().slice(0, 10);
-            if (minBucket.ts !== minKey) minBucket = { ts: minKey, count: 0 };
-            if (dayBucket.day !== dayKey) dayBucket = { day: dayKey, count: 0 };
+            if (minBucket.ts !== minKey) { minBucket = { ts: minKey, count: 0 }; ipMin.clear(); }
+            if (dayBucket.day !== dayKey) { dayBucket = { day: dayKey, count: 0 }; ipDay.clear(); }
             if (minBucket.count >= perMin) return { ok: false, reason: 'rate_min', remainingDay: Math.max(0, perDay - dayBucket.count) };
             if (dayBucket.count >= perDay) return { ok: false, reason: 'rate_day', remainingDay: 0 };
+            if (ip) {
+                const im = ipMin.get(ip) || 0;
+                const id = ipDay.get(ip) || 0;
+                if (perIpMin && im >= perIpMin) return { ok: false, reason: 'rate_ip_min', remainingDay: Math.max(0, perDay - dayBucket.count) };
+                if (perIpDay && id >= perIpDay) return { ok: false, reason: 'rate_ip_day', remainingDay: Math.max(0, perDay - dayBucket.count) };
+                ipMin.set(ip, im + 1);
+                ipDay.set(ip, id + 1);
+            }
             minBucket.count++;
             dayBucket.count++;
             return { ok: true, remainingDay: Math.max(0, perDay - dayBucket.count) };
@@ -420,6 +430,7 @@ function createHandler(userCfg) {
         nvidiaKey2: process.env.NVIDIA2_API_KEY || '',
         botToken: process.env.TELEGRAM_BOT_TOKEN || '',
         pin: process.env.ND_AI_PIN || '',
+        nativeOpen: process.env.ND_AI_NATIVE_OPEN === '1',
         allowedTgIds: (process.env.ND_AI_ALLOWED_TG_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
         allowedOrigins: (process.env.ND_AI_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
         socksProxy: process.env.ND_AI_SOCKS_PROXY || '',
@@ -427,11 +438,21 @@ function createHandler(userCfg) {
         fastModel: process.env.ND_AI_FAST_MODEL || DEFAULT_FAST_MODEL,
         ratePerMin: parseInt(process.env.ND_AI_RATE_PER_MIN || '15', 10) || 15,
         ratePerDay: parseInt(process.env.ND_AI_RATE_PER_DAY || '150', 10) || 150,
+        rateIpMin: parseInt(process.env.ND_AI_RATE_IP_MIN || '10', 10) || 10,
+        rateIpDay: parseInt(process.env.ND_AI_RATE_IP_DAY || '60', 10) || 60,
         upstreamTimeoutMs: parseInt(process.env.ND_AI_TIMEOUT_MS || '16000', 10) || 16000,
         llmCall: null // тест-хук для подмены вызова NVIDIA в юнит-тестах
     }, userCfg || {});
 
-    const limiter = createRateLimiter(cfg.ratePerMin, cfg.ratePerDay);
+    const limiter = createRateLimiter(cfg.ratePerMin, cfg.ratePerDay, cfg.rateIpMin, cfg.rateIpDay);
+
+    function clientIp(req) {
+        const xri = req.headers['x-real-ip'];
+        if (xri && typeof xri === 'string') return xri.trim().slice(0, 64);
+        const xff = req.headers['x-forwarded-for'];
+        if (xff && typeof xff === 'string') return xff.split(',')[0].trim().slice(0, 64);
+        return (req.socket && req.socket.remoteAddress) || '';
+    }
 
     function setCors(req, res) {
         const origin = req.headers.origin;
@@ -454,24 +475,32 @@ function createHandler(userCfg) {
     }
 
     function authenticate(req) {
+        const origin = String(req.headers.origin || '').trim();
         const tgInit = req.headers['x-tg-init-data'];
         const pin = req.headers['x-nd-ai-pin'];
+        const pinOk = verifyPin(String(pin || ''), cfg.pin);
         let tgCheck = null;
         if (tgInit && cfg.botToken) {
             tgCheck = verifyTelegramInitData(String(tgInit), cfg.botToken);
             if (tgCheck.ok) {
-                if (!cfg.allowedTgIds.length) {
-                    // Если whitelist ещё не задан, initData сам по себе допускает только при валидном PIN (fail-closed!)
-                    if (verifyPin(String(pin || ''), cfg.pin)) {
-                        return { ok: true, method: 'tg+pin', tgUserId: tgCheck.userId };
-                    }
-                } else if (cfg.allowedTgIds.includes(tgCheck.userId)) {
+                if (cfg.allowedTgIds.length && cfg.allowedTgIds.includes(tgCheck.userId)) {
                     return { ok: true, method: 'telegram', tgUserId: tgCheck.userId };
                 }
+                if (cfg.nativeOpen && origin === 'https://serwaksus.github.io') {
+                    return { ok: true, method: 'telegram-native', tgUserId: tgCheck.userId };
+                }
+                if (pinOk) {
+                    return { ok: true, method: 'tg+pin', tgUserId: tgCheck.userId };
+                }
             }
+            // Поддельная/просроченная подпись Telegram (или чужой user_id при nativeOpen=0) без валидного PIN отклоняется
+            if (!pinOk) return { ok: false };
         }
-        if (verifyPin(String(pin || ''), cfg.pin)) {
+        if (pinOk) {
             return { ok: true, method: 'pin', tgUserId: (tgCheck && tgCheck.ok) ? tgCheck.userId : null };
+        }
+        if (cfg.nativeOpen && origin === 'https://serwaksus.github.io') {
+            return { ok: true, method: 'native', tgUserId: null };
         }
         return { ok: false };
     }
@@ -557,7 +586,7 @@ function createHandler(userCfg) {
             return sendJson(res, 400, { error: 'invalid_role' });
         }
 
-        const rl = limiter.take();
+        const rl = limiter.take(auth.method === 'native' || auth.method === 'telegram-native' ? clientIp(req) : '');
         if (!rl.ok) {
             return sendJson(res, 429, { error: rl.reason, remainingDay: rl.remainingDay });
         }

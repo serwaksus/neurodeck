@@ -32,6 +32,8 @@
 .ndai-status.is-err { color: var(--ac-threat); }
 .ndai-btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .ndai-btn-row .demo-btn { flex: 1; min-height: 44px; }
+.ndai-adv { margin-top: 2px; border: 1px dashed var(--hairline); border-radius: var(--r-sm); padding: 4px var(--sp-2); }
+.ndai-adv > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--t-xs); color: var(--tx-2); }
 
 /* Модалка Кузни Привычек с ИИ */
 .ndai-modal { position: fixed; inset: 0; z-index: var(--z-confirm); background: color-mix(in srgb, var(--s0) 86%, transparent); display: none; align-items: center; justify-content: center; padding: var(--sp-2); box-sizing: border-box; }

@@ -5,16 +5,17 @@
    При новом деплое: бампни ?v= в index.html И VERSION ниже — старый кэш удалится в activate. */
 'use strict';
 
-const VERSION = 'nd-shell-v197';
+const CACHE_PREFIX = 'nd-shell-';
+const VERSION = 'nd-shell-v198';
 const SHELL = [
   './',
   'index.html',
-  'css/style.css?v=197',
-  'css/hero-figure.css?v=197',
-  'css/ai-oracle.css?v=197',
-  'css/campaign3.css?v=197',
-  'css/c3-battle.css?v=197',
-  'fonts/fonts.css?v=197',
+  'css/style.css?v=198',
+  'css/hero-figure.css?v=198',
+  'css/ai-oracle.css?v=198',
+  'css/campaign3.css?v=198',
+  'css/c3-battle.css?v=198',
+  'fonts/fonts.css?v=198',
   'fonts/cinzel-var.woff2',
   'fonts/Philosopher-400-cyrillic.woff2',
   'fonts/Philosopher-400-latin.woff2',
@@ -24,26 +25,26 @@ const SHELL = [
   'fonts/Alegreya-latin.woff2',
   'fonts/Alegreya-italic-cyrillic.woff2',
   'fonts/Alegreya-italic-latin.woff2',
-  'js/perf.js?v=197',
-  'js/perf-compat.js?v=197',
-  'js/event-bus.js?v=197',
-  'js/audio.js?v=197',
-  'js/telemetry.js?v=197',
-  'js/bosses-data.js?v=197',
-  'js/schedule.js?v=197',
-  'js/state-guards.js?v=197',
-  'js/storage.js?v=197',
-  'js/art.js?v=197',
-  'js/campaign3/c3-loader.js?v=197',
-  'js/campaign3/c3-data.js?v=197',
-  'js/campaign3/c3-model.js?v=197',
-  'js/campaign3/c3-battle.js?v=197',
-  'js/campaign3/c3-runtime.js?v=197',
-  'js/ui/c3-battle-ui.js?v=197',
-  'js/ui/campaign3.js?v=197',
-  'js/ai-oracle.js?v=197',
+  'js/perf.js?v=198',
+  'js/perf-compat.js?v=198',
+  'js/event-bus.js?v=198',
+  'js/audio.js?v=198',
+  'js/telemetry.js?v=198',
+  'js/bosses-data.js?v=198',
+  'js/schedule.js?v=198',
+  'js/state-guards.js?v=198',
+  'js/storage.js?v=198',
+  'js/art.js?v=198',
+  'js/campaign3/c3-loader.js?v=198',
+  'js/campaign3/c3-data.js?v=198',
+  'js/campaign3/c3-model.js?v=198',
+  'js/campaign3/c3-battle.js?v=198',
+  'js/campaign3/c3-runtime.js?v=198',
+  'js/ui/c3-battle-ui.js?v=198',
+  'js/ui/campaign3.js?v=198',
+  'js/ai-oracle.js?v=198',
   'config/c3-events.v1.json',
-  'js/app.js?v=197',
+  'js/app.js?v=198',
   'manifest.json',
   'img/fog.webp',
   'img/icon-192.png',
@@ -78,7 +79,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((n) => n !== VERSION).map((n) => caches.delete(n)));
+    await Promise.all(names.filter((n) => n.startsWith(CACHE_PREFIX) && n !== VERSION).map((n) => caches.delete(n)));
     await self.clients.claim();
   })());
 });

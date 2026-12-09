@@ -637,8 +637,9 @@ test('Королевство 3.14: ИИ-Советник NVIDIA (все 4 рол
     // 0. На чистом старте без настройки ИИ-элементы не рендерятся (0 px)
     await expect(page.locator('[data-action="ai-forge-card"]')).toHaveCount(0);
 
-    // 1. Подключаем ИИ через #syncModal строкой URL|PIN
+    // 1. Подключаем ИИ через #syncModal строкой URL|PIN (под свернутой секцией «Свой прокси»)
     await page.locator('[data-action="open-sync-modal"]').click();
+    await page.locator('#ndAiSettingsBox .ndai-adv > summary').click();
     await page.fill('#ndAiUrl', 'https://mock-nd-ai.test/nd-ai|testpin123');
     await page.locator('[data-action="ai-save-test"]').click();
     await expect(page.locator('#ndAiStatus')).toContainText('Связь OK');

@@ -4090,18 +4090,24 @@ army = { units: { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 }, week: 0 };
 siege = { week: 1, lastResult: null, assaultDay: null, wkSkips: 0, wkTaskFails: 0, retriedThisWeek: false, rams: 0, ladders: 0, approach: 'assault' }; // C4: осадный склад обнуляется; P11: подход — норма «Штурм» (схема v14)
 hirePool = { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 };
 TASKS = []; taskIdCounter = 1;
+GOALS = []; goalIdCounter = 1;
+INVENTORY.backpack = [];
+Object.keys(INVENTORY.equipped).forEach(function(sl) { INVENTORY.equipped[sl] = null; });
+uidCounter = 10; selectedItemId = null;
 dailyQuests = null; throne = 0; lastDayReset = null; lastWeekReset = getThisMondayKey();
 season = STATE_GUARDS.sanitizeSeason({ num: 1, start: getMSKDayKey() }, getMSKDayKey());
 xpHistory = []; bloodOath = null;
 window.__ndC3Raw = undefined; window.__ndC3Early = null;
-try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('nd_c3_lastwk'); localStorage.removeItem('nd_cloud_base'); } catch(e) {}
+try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('neurodeck_goals'); localStorage.removeItem('nd_c3_lastwk'); localStorage.removeItem('nd_cloud_base'); } catch(e) {}
 if (window.NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
+ndC3SyncRelics(false);
 if (window.NDC3 && NDC3.enabled()) NDC3.ensure(); // аудит 2026-12-07 P1: «Новая игра» сбрасывает и Королевство (чистая карта, неделя 0, 40 💰, без старого наследия)
 localStorage.removeItem('neurodeck_onboarding_done');
 try { var csR = getCloudStorage(); if (csR) { csR.removeItem(CLOUD_META_KEY, function(){}); } } catch(e) {}
 saveGameState();
 HERO.xpToNext = getXpToNext(HERO.level);
-renderCards(); renderDashboard(); renderStrongholds(); renderTasks(); updateHeroUI(); renderGoals(); renderStats(); updateStrongholdProgress();
+renderCards(); renderDashboard(); renderStrongholds(); renderTasks(); updateHeroUI(); renderGoals(); renderBackpack(); renderSlots(); updateTotalBonuses(); renderStats(); updateStrongholdProgress();
+var _ipc = document.getElementById('itemPanelContent'); if (_ipc) _ipc.innerHTML = '<div class="empty-state">Слот пуст.<br>Выбери предмет из рюкзака.</div>';
 spiritSay('«С чистого листа, Владыка. Дорога ждёт.»');
 localStorage.removeItem('neurodeck_onboarding_done');
 showToast('🔄 Новая игра', 'Карточки сохранены. Прогресс сброшен.', 'save');
