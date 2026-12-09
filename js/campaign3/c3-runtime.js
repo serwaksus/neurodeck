@@ -86,7 +86,12 @@
                     function view(b) {
                         if (!b) return null;
                         var kd = (D.BOSS_TROPHY_EFFECTS && D.BOSS_TROPHY_EFFECTS[b.num]) ? D.BOSS_TROPHY_EFFECTS[b.num].label : '';
-                        return { num: b.num, name: b.name, icon: b.icon, lore: b.lore, relic: b.artifact ? b.artifact.name : '', kDesc: kd, phases: b.phases.map(function(ph) { return bossPhaseLabel(ph, bossEscalation(b.num)); }) };
+                        var escB = bossEscalation(b.num), stToday = (typeof bossTodayStats === 'function') ? bossTodayStats() : null;
+                        return {
+                            num: b.num, name: b.name, icon: b.icon, lore: b.lore, relic: b.artifact ? b.artifact.name : '', kDesc: kd,
+                            phases: b.phases.map(function(ph) { return bossPhaseLabel(ph, escB); }),
+                            phaseProg: (typeof bossPhaseProgress === 'function') ? b.phases.map(function(ph) { return bossPhaseProgress(ph, stToday, escB); }) : []
+                        };
                     }
                     return { active: view(act), next: view(next), phase: act ? B.phase : 0, canToday: B.attemptDay !== today, accepted: !!act && B.attemptDay === today,
                         defeated: B.defeated.map(function(n) { var b = bossOf(n); return b ? b.name : '№' + n; }), total: BOSSES.length };
@@ -553,6 +558,18 @@
                     if (r && r.ok) { env.save(); env.render(); }
                     return r;
                 },
+                sealCitadel: function(h) {
+                    if (!ensure() || !M.sealCitadelApproach) return null;
+                    var r = M.sealCitadelApproach(state, h);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('⛓ Блокада ' + r.sealed + '/3', 'Цитадель −' + r.drop + ' гарн. (осталось ' + r.gar + ')' + (r.sealed >= 3 ? ' · ⚠ Ф1 +12%' : ''), 'save'); }
+                    return r;
+                },
+                citadelBlast: function(h) {
+                    if (!ensure() || !M.citadelBlast) return null;
+                    var r = M.citadelBlast(state, h);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('💣 Подрыв стен', 'Цитадель −' + r.drop + ' гарн., пролом · ⚠ Ф2 +10%', 'save'); }
+                    return r;
+                },
                 edict: function(regIdx, edictId) {
                     if (!ensure()) return null;
                     var r = M.setEdict(state, regIdx, edictId);
@@ -653,10 +670,10 @@
                 lazaret: function(on) { if (!ensure()) return null; var r = on ? M.lazaretStart(state) : M.lazaretEnd(state); env.save(); env.render(); return r; },
                 declareRest: function(dayKey) { if (!ensure()) return null; var r = M.declareRest(state, dayKey); env.save(); env.render(); return r; }, // объявленный отдых на будущий день
                 cancelRest: function(dayKey) { if (!ensure()) return null; var r = M.cancelRest(state, dayKey); env.save(); env.render(); return r; },
-                endTurn: function() { // «Закончить ход» (план §1): сводка дня, сутки закрывает dayEnd на смене дня, не раньше
+                endTurn: function() {
                     if (!ensure()) return null;
                     var r = M.endTurn(state); env.save(); env.render();
-                    if (r.ok) env.toast('⏭ Ход завершён', 'ОД осталось ' + r.apLeft + ' (сгорят на смене суток)' + (r.taken ? ', взято сегодня: ' + r.taken : '') + (r.shadows > 0 ? ', срывов сегодня: ' + r.shadows : ', срывов нет'), 'save');
+                    if (r.ok) env.toast('📋 Итог дня', 'ОД: ' + r.apLeft + (r.taken ? ', взято: ' + r.taken : '') + (r.shadows > 0 ? ', срывов: ' + r.shadows : ', срывов нет') + '. Смена суток в 00:00 МСК — дела и действия до неё доступны', 'save');
                     return r;
                 },
                 truce: function(f, on) { if (!ensure()) return null; var r = on ? M.declareTruce(state, f) : M.revokeTruce(state, f); env.save(); env.render(); return r; },

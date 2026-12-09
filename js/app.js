@@ -2025,13 +2025,17 @@ function requestBossChallenge(num) {
 }
 function bossTodayStats() { // статы дня для фаз боссов
     var prog = (dailyQuests && dailyQuests.progress) || {};
-    var questsAll = false;
+    var questsAll = false, questsDone = 0, questsTotal = 0;
     if (dailyQuests && dailyQuests.day === getMSKDayKey() && (dailyQuests.quests || []).length > 0) {
-        questsAll = (dailyQuests.quests || []).every(function(q) { return dailyQuests.done && dailyQuests.done[q.id]; });
+        questsTotal = dailyQuests.quests.length;
+        questsDone = dailyQuests.quests.filter(function(q) { return dailyQuests.done && dailyQuests.done[q.id]; }).length;
+        questsAll = questsDone === questsTotal;
     }
     return {
         cards: HERO.dailyCompletions || 0,
         questsAll: questsAll,
+        questsDone: questsDone,
+        questsTotal: questsTotal,
         gold: prog['gold'] || 0,
         streakAlive: (HERO.dailyCompletions || 0) >= 1
     };
@@ -2052,6 +2056,35 @@ function bossPhaseLabel(ph, esc) {
     if (ph.type === 'gold') return 'Заработать ' + Math.ceil((ph.mult || 2) * dailyGoldGoal() * esc) + ' 💰 за день';
     if (ph.type === 'streak') return 'Не потерять стрик: ≥1 карта за день';
     return '';
+}
+function bossPhaseProgress(ph, st, esc) { // 3.14.2: явный прогресс X/Y и источник зачёта (условие начисления не меняется)
+    esc = esc === undefined ? 1 : esc;
+    st = st || bossTodayStats();
+    if (!ph) return null;
+    if (ph.type === 'gold') {
+        var tgtG = Math.ceil((ph.mult || 2) * dailyGoldGoal() * esc);
+        var curG = Math.max(0, Math.round(Number(st.gold) || 0));
+        return {
+            type: 'gold', cur: curG, target: tgtG,
+            text: curG + '/' + tgtG + ' 💰',
+            hint: 'Учитываются номинальные награды за дела дня (карточки, задачи, задания дня и цели). Доход городов и боевая добыча Королевства не засчитываются.'
+        };
+    }
+    if (ph.type === 'cards') {
+        var tgtC = Math.ceil((ph.n || 3) * esc);
+        var curC = Math.max(0, Math.round(Number(st.cards) || 0));
+        return { type: 'cards', cur: curC, target: tgtC, text: curC + '/' + tgtC + ' карт.', hint: '' };
+    }
+    if (ph.type === 'quests') {
+        var tgtQ = st.questsTotal || 3;
+        var curQ = Math.min(tgtQ, Math.max(0, st.questsDone || 0));
+        return { type: 'quests', cur: curQ, target: tgtQ, text: curQ + '/' + tgtQ + ' квест.', hint: '' };
+    }
+    if (ph.type === 'streak') {
+        var okS = st.streakAlive ? 1 : 0;
+        return { type: 'streak', cur: okS, target: 1, text: okS + '/1', hint: '' };
+    }
+    return null;
 }
 function bossProgressTick(st) { // aggregating хук: вызывается из completeCard/completeDailyQuest/goldGain
     ensureBossesState();

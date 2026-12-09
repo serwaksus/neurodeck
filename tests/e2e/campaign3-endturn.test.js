@@ -45,7 +45,9 @@ test('Закончить ход: сводка и «Ход завершён ✓»
     const before = await page.evaluate(() => { const s = JSON.parse(JSON.stringify(NDC3.getState())); return { day: s.day, ap: s.ap, deeds: s.deedsToday }; });
     await page.click('[data-c3="eot"]');
     await expect(page.locator('[data-c3="eot"]')).toBeDisabled();
-    await expect(page.locator('[data-c3="eot"]')).toHaveText('Ход завершён ✓');
+    await expect(page.locator('[data-c3="eot"]')).toHaveText('Итог дня подведён ✓');
+    await expect(page.locator('.c3-lz').first()).toContainText('00:00 МСК');
+    await expect(page.locator('.c3-lz').first()).not.toContainText('Ход завершён');
     const after = await page.evaluate(() => { const s = JSON.parse(JSON.stringify(NDC3.getState())); return { day: s.day, eot: s.eot, ap: s.ap }; });
     expect(after.day).toBe(before.day, 'день тот же — досрочного закрытия нет');
     expect(after.eot).toBe(before.day, 'флаг eot = ключ дня');
@@ -56,7 +58,7 @@ test('Закончить ход: сводка и «Ход завершён ✓»
     expect(out.day).not.toBe(before.day);
     expect(out.eot).toBeUndefined();
     await expect(page.locator('[data-c3="eot"]')).toBeEnabled();
-    await expect(page.locator('[data-c3="eot"]')).toHaveText('⏭ Закончить ход');
+    await expect(page.locator('[data-c3="eot"]')).toHaveText('📋 Подвести итог дня');
 });
 
 test('Закончить ход: после клика день ещё жив — дело даёт ОД, сейв проходит санитизацию с eot', async ({ page }) => {

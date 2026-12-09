@@ -34,6 +34,7 @@
 .c3-road.is-dim { stroke: var(--s4); stroke-dasharray: 2 7; }
 .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0.85; }
 .c3-route { fill: none; stroke: var(--ac-info); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 8; vector-effect: non-scaling-stroke; }
+.c3-route-now { fill: none; stroke: var(--ac-success); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .c3-qname { position: absolute; padding: 2px var(--sp-2); font-family: var(--font-display); font-size: var(--t-xs); letter-spacing: 1px; text-transform: uppercase; color: var(--tx-2); background: color-mix(in srgb, var(--s0) 70%, transparent); border: 1px solid var(--hairline); border-radius: var(--r-pill); pointer-events: none; }
 .c3-qn-body { color: var(--mat-steel-text); }
 .c3-qn-mind { color: var(--mat-arcane-edge); }

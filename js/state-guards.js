@@ -867,6 +867,8 @@
         }
         var ghw = int(src.ghw, 0, 999, 0);
         if (ghw > 0) out.ghw = ghw;
+        var cb = int(src.cb, 0, 31, 0); // 3.14.2: битовая маска подготовки штурма Цитадели (4/5) — ленивая (0 B до 4/5)
+        if (cb > 0) out.cb = cb;
         return out;
     }
 

@@ -260,14 +260,20 @@
         return m;
     }
 
-    function scoutPreview(s, nodeId) { // 3.7 Т11: предпросмотр рельефа и полков разведанного узла до подхода
-        var facIdx = M.facOf(s.own.charAt(nodeId));
-        var sg = siegeInfoOf(s, nodeId);
-        var siegeEngine = (sg && sg.ram) ? (sg.eq || 'ram') : null;
-        var hasRam = siegeEngine === 'ram';
+    function applyCitTerrain(terrains, cp) {
+        if (!cp) return;
+        if (cp.blasted) terrains[1] = 'breach';
+        if (cp.sealed >= 2) {
+            if (terrains[0] === 'walls' || terrains[0] === 'woods') terrains[0] = 'plain';
+            if (terrains[2] === 'walls' || terrains[2] === 'woods') terrains[2] = 'plain';
+        }
+    }
+    function scoutPreview(s, nodeId) {
+        var facIdx = M.facOf(s.own.charAt(nodeId)), sg = siegeInfoOf(s, nodeId);
+        var siegeEngine = (sg && sg.ram) ? (sg.eq || 'ram') : null, hasRam = siegeEngine === 'ram';
         var terrains = genTerrains(s, nodeId, hasRam);
-        var defTotal = Math.max(4, M.nodeDefense(s, nodeId));
-        var en = buildEnemyRegiments(s, nodeId, defTotal, facIdx, hasRam, siegeEngine);
+        if (nodeId === D.LAIR && typeof M.citadelPrepInfo === 'function') applyCitTerrain(terrains, M.citadelPrepInfo(s));
+        var en = buildEnemyRegiments(s, nodeId, Math.max(4, M.nodeDefense(s, nodeId)), facIdx, hasRam, siegeEngine);
         return { terrains: terrains, regs: en.regs, profileName: en.profileName, intent: en.intent };
     }
 
@@ -322,6 +328,10 @@
         var bannersUnlocked = (D.REGIMENT_BANNERS || []).filter(function(bn) { return bossCount >= bn.needBosses; });
 
         var terrains = isGhost ? ['plain', 'hill', 'woods'] : genTerrains(s, nodeId, hasRam);
+        var cpRaw = (!isDefense && !isGhost && nodeId === D.LAIR && M.citadelPrepInfo) ? M.citadelPrepInfo(s) : null;
+        var cpMor = cpRaw ? (cpRaw.sealed >= 3 ? -15 : (cpRaw.sealed >= 1 ? -8 : 0)) : 0;
+        var citadelPrep = (cpRaw && (cpRaw.sealed || cpRaw.blasted)) ? { sealed: cpRaw.sealed, blasted: !!cpRaw.blasted, morPen: cpMor, p1Retal: cpRaw.sealed >= 3, p2Retal: !!cpRaw.blasted } : null;
+        applyCitTerrain(terrains, citadelPrep);
         var isWallDef = isDefense && (typeof M.isWallDefenseTarget === 'function') && M.isWallDefenseTarget(s, nodeId);
         if (isWallDef) terrains[1] = 'walls';
         var starving = isGhost ? false : ((typeof M.heroSupply === 'function') ? M.heroSupply(s, h) === 0 : false);
@@ -385,6 +395,9 @@
             });
         }
         var en = isGhost ? buildGhostRegiments(s.gh, defEffective) : buildEnemyRegiments(s, nodeId, defEffective, facIdx, hasRam, siegeEngine);
+        if (citadelPrep && citadelPrep.morPen) {
+            en.regs.forEach(function(r) { r.morale = clamp(r.morale + citadelPrep.morPen, 25, 100); });
+        }
         smartInitialPlacement(pRegs, en.regs, terrains);
 
         var ab = (D.HERO_ABILITIES && D.HERO_ABILITIES[D.SPHERES[h]]) || null;
@@ -393,6 +406,7 @@
         return {
             mode: isGhost ? 'ghost' : (isDefense ? 'defense' : 'assault'),
             isCitadel: !isDefense && !isGhost && nodeId === D.LAIR,
+            citadelPrep: citadelPrep,
             focusBreach: !!focusBreach,
             playerWalls: !!isWallDef,
             starving: starving,
@@ -571,6 +585,9 @@
             var pNew = buildPlayerRegiments(s, bt.hero, atkEff, morShift);
             pNew.forEach(function(r) { if (oldFlanks[r.id] !== undefined) r.flank = oldFlanks[r.id]; });
             var enNew = buildEnemyRegiments(s, bt.node, defEff, bt.faction, bt.hasRam, bt.siegeEngine);
+            if (bt.citadelPrep && bt.citadelPrep.morPen) {
+                enNew.regs.forEach(function(r) { r.morale = clamp(r.morale + bt.citadelPrep.morPen, 25, 100); });
+            }
             bt.pRegs = pNew;
             bt.reserve = null;
             if (prevResId) setReserve(bt, prevResId);
@@ -992,6 +1009,11 @@
             eDef = eDef.map(function(v) { return v * cp.eDef; });
             events.push({ flank: 1, kind: 'boss', side: 'e', text: cp.icon + ' ' + cp.name });
             phLog.push('👑 Владыка Цитадели · Фаза ' + ph + ': ' + cp.icon + ' «' + cp.name + '» (' + cp.desc + ').');
+        }
+        if (bt.isCitadel && bt.citadelPrep) {
+            var cp2 = bt.citadelPrep;
+            if (ph === 1 && cp2.p1Retal) { eAtk = eAtk.map(function(v) { return v * 1.12; }); events.push({ flank: 1, kind: 'boss', side: 'e', text: '🔥 Вылазка +12%' }); phLog.push('🔥 Вылазка Цитадели (+12% атаки Ф1)!'); }
+            if (ph === 2 && cp2.p2Retal) { eAtk = eAtk.map(function(v) { return v * 1.10; }); events.push({ flank: 1, kind: 'boss', side: 'e', text: '💥 Контрудар +10%' }); phLog.push('💥 Контрудар из пролома (+10% атаки Ф2)!'); }
         }
 
         // 1. Ауры элиты и боевой клич
