@@ -156,12 +156,12 @@
             var presets = B.PRESETS.map(function(p) {
                 return '<button type="button" class="c3tw-pbtn" data-tw="preset" data-p="' + p.id + '" title="' + e(p.desc) + '">' + p.icon + ' ' + e(p.name) + '</button>';
             }).join('');
-            var apCost = bt.mode === 'ghost' ? 0 : (bt.mode === 'defense' ? D.C.DEFEND_AP_COST : M.nodeCost(s, bt.node, bt.hero));
-            var startLbl = bt.mode === 'ghost' ? '👤 В дуэль! (' : (bt.playerWalls ? '🏰 Держать стены! (' : (bt.mode === 'defense' ? '🛡 Перехватить! (' : '⚔ В бой! ('));
+            var apCost = bt.mode === 'ghost' ? 0 : (bt.mode === 'convoy' ? ((M.canInterceptCaptive && M.canInterceptCaptive(s, bt.hero).apCost) || 1) : (bt.mode === 'defense' ? D.C.DEFEND_AP_COST : M.nodeCost(s, bt.node, bt.hero)));
+            var startLbl = bt.mode === 'ghost' ? '👤 В дуэль! (' : (bt.mode === 'convoy' ? '⛓ Засада на конвой! (' : (bt.playerWalls ? '🏰 Держать стены! (' : (bt.mode === 'defense' ? '🛡 Перехватить! (' : '⚔ В бой! (')));
             return '<div class="c3tw-presets" role="group" aria-label="Построение армии">' + presets + '</div>' +
                 bannerStripHtml() +
                 supplyStripHtml() +
-                (bt.mode === 'defense' || bt.mode === 'ghost' ? '' : tacticStripHtml(s)) +
+                (bt.mode === 'defense' || bt.mode === 'ghost' || bt.mode === 'convoy' ? '' : tacticStripHtml(s)) +
                 '<div class="c3tw-foot">' +
                     '<button type="button" class="demo-btn primary" data-tw="start">' + startLbl + apCost + ' ОД)</button>' +
                     (bt.mode === 'ghost' ? '' : '<button type="button" class="demo-btn" data-tw="auto">⚡ Авторасчёт</button>') +
@@ -181,7 +181,15 @@
                 return '<button type="button" class="' + cls + '" data-tw="order" data-o="' + o.id + '"' + (dis ? ' disabled' : '') + '>' +
                     '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span></button>';
             }).join('');
-            return abHtml + '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>';
+            var lsHtml = '';
+            if (B.lastStandAvailable && B.lastStandAvailable(bt) && Array.isArray(D.LAST_STAND_ORDERS) && D.LAST_STAND_ORDERS.length) {
+                var lsBtns = D.LAST_STAND_ORDERS.map(function(o) {
+                    return '<button type="button" class="c3tw-obtn is-laststand" data-tw="order" data-o="' + o.id + '">' +
+                        '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span></button>';
+                }).join('');
+                lsHtml = '<div class="c3tw-lsh">🩸 Последний приказ (кризис строя):</div><div class="c3tw-orders" role="group" aria-label="Последний приказ">' + lsBtns + '</div>';
+            }
+            return abHtml + '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>' + lsHtml;
         }
         // Финал боя (phase === 4)
         var out = bt.outcome || {}, gm = GRADE_META[out.grade] || GRADE_META.defeat, cr = commitRes || {};
@@ -220,6 +228,10 @@
         if (cp && cp.sealed > 0) factors.push('⛓ Блокада ' + cp.sealed + '/3 (' + cp.morPen + ' духа врага' + (cp.p1Retal ? ', Ф1 +12%' : '') + ')');
         if (cp && cp.blasted) factors.push('💣 Подрыв стен (пролом, Ф2 +10%)');
         if (bt.focusBreach) factors.push('⚡ Прорыв Живой Фокус-осады (стены пробиты, +15 духа)');
+        if (bt.breachedBoss) factors.push('💥 Брешь прошлого штурма (способность командира врага сорвана)');
+        if (bt.bpEarlyReinf) factors.push('🤝 Боевое братство (подкрепление прибыло в Ф1)');
+        if (out.lastStand) factors.push('🩸 Последний приказ выполнен');
+        if (bt.mode === 'convoy') factors.push('⛓ Засада на конвой');
         if (bt.mode === 'ghost') factors.push('👤 Дуэль Чести с Призраком Прошлого Себя (0 потерь)');
         if (bt.inDebt > 0) factors.push('💸 Долг (−15 духа)');
         if (bt.starving && out.usedSupply !== 'train') factors.push('🍞 Голод (−10 духа)');
@@ -284,7 +296,7 @@
         var oathBadge = bt.oathBroken ? ' · <span class="c3-bad">💔 Присяга −20 духа</span>' : '';
         var fsBadge = bt.focusBreach ? ' · <span class="c3-ok">⚡ Прорыв фокуса +15 духа</span>' : '';
         var ugBadges = chevronsHtml(bt.upgrades);
-        var reinfHtml = bt.reinforce ? ('<div class="c3tw-reinf' + (bt.reinforce.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce.arrived ? ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> уже в бою!') : ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> прибудет в Фазе 2 (+' + bt.reinforce.power + ' силы)')) + '</div>') : '';
+        var reinfHtml = bt.reinforce ? ('<div class="c3tw-reinf' + (bt.reinforce.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce.arrived ? ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> уже в бою!') : ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> прибудет в ' + (bt.bpEarlyReinf ? 'Фазе 1 (Братство)' : 'Фазе 2') + ' (+' + bt.reinforce.power + ' силы)')) + '</div>') : '';
         if (bt.reinforce2) {
             reinfHtml += '<div class="c3tw-reinf' + (bt.reinforce2.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce2.arrived ? ('2-е подкрепление: <b>' + e(bt.reinforce2.name) + '</b> уже в бою!') : ('2-е подкрепление: <b>' + e(bt.reinforce2.name) + '</b> прибудет в Фазе 3 (+' + bt.reinforce2.power + ' силы)')) + '</div>';
         }
@@ -299,7 +311,7 @@
         var eOrdHtml = (bt.lastEnemyOrder && bt.phase > 1 && bt.phase < 4) ? ('<div class="c3tw-bossab">🩸 Приказ врага: <b>' + bt.lastEnemyOrder.icon + ' ' + e(bt.lastEnemyOrder.name) + '</b> — ' + e(bt.lastEnemyOrder.desc) + '</div>') : '';
         var logHtml = bt.log.length ? ('<ul class="c3tw-log">' + bt.log.slice(-4).map(function(line) { return '<li>' + e(line) + '</li>'; }).join('') + '</ul>') : '';
         var confHtml = confirmExit ? ('<div class="c3tw-confirm">Бой уже идёт! Досрочный выход засчитается как <b>Организованный отход</b> (потери 12–18%, ход спишется).<div class="c3-acts"><button type="button" class="demo-btn" data-tw="force-retreat">🏳 Отступить</button><button type="button" class="demo-btn primary" data-tw="stay">⚔ Продолжить</button></div></div>') : '';
-        var titlePrefix = bt.mode === 'ghost' ? '👤 Дуэль Чести: ' : (bt.playerWalls ? '🏰 Оборона стен: ' : (bt.mode === 'defense' ? '🛡 Перехват: ' : '⚔ '));
+        var titlePrefix = bt.mode === 'ghost' ? '👤 Дуэль Чести: ' : (bt.mode === 'convoy' ? '⛓ Засада: ' : (bt.playerWalls ? '🏰 Оборона стен: ' : (bt.mode === 'defense' ? '🛡 Перехват: ' : '⚔ ')));
 
         el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
             '<div class="c3tw-top">' +
@@ -330,6 +342,7 @@
     function finishAndCommit() {
         if (!bt || !bt.outcome || commitRes) return;
         if (bt.mode === 'ghost') commitRes = NDC3.act.resolveGhostDuel(bt.hero, bt.outcome);
+        else if (bt.mode === 'convoy') commitRes = NDC3.act.resolveCaptiveManual(bt.hero, bt.outcome);
         else if (bt.mode === 'defense') commitRes = NDC3.act.engageDefense(bt.hero, bt.faction, bt.outcome);
         else commitRes = NDC3.act.engageManual(bt.hero, bt.node, bt.tactic, bt.outcome);
         sfx(bt.outcome.win ? 'win' : 'lose');
@@ -430,6 +443,7 @@
         if (act === 'auto' && bt.phase === 0) {
             var h = bt.hero, nid = bt.node, tac = bt.tactic, mode = bt.mode, fac = bt.faction, cb = onAutoCb;
             close();
+            if (mode === 'convoy') { NDC3.act.interceptCaptive(h); return; }
             if (mode === 'defense') {
                 NDC3.act.engageDefense(h, fac, null);
                 return;
@@ -522,6 +536,18 @@
         return true;
     }
 
+    function openConvoy(h) {
+        var s = NDC3.getState(); if (!s || !s.cap || !M.canInterceptCaptive) return false;
+        var chk = M.canInterceptCaptive(s, h);
+        if (!chk.ok) return false;
+        var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
+        bt = B.createBattle(s, h, chk.node, null, [], { mode: 'convoy', bossCount: bossCount });
+        pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
+        mountSheet();
+        render();
+        return true;
+    }
+
     function close() {
         bt = null; pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
         if (clashT) { clearTimeout(clashT); clashT = null; }
@@ -531,6 +557,7 @@
     window.NDC3BattleUI = {
         open: open,
         openDefense: openDefense,
+        openConvoy: openConvoy,
         openGhost: openGhost,
         close: close,
         isOpen: function() { return !!el; },

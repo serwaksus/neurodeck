@@ -103,6 +103,11 @@
       inner += '<span class="c3-nembadge" aria-hidden="true">☠</span>';
       label += ' — Немезида «' + nemB.name + '»';
     }
+    var bcvN = vis && M.blackConvoyInfo ? M.blackConvoyInfo(s) : null;
+    if (bcvN && bcvN.node === n.id) {
+      inner += '<span class="c3-mbadge" aria-hidden="true">🏴</span>';
+      label += ' — Чёрный обоз (' + bcvN.left + ' дн.)';
+    }
     if (here.length) {
       var wh = here.indexOf(selH) >= 0 ? selH : here[0];
       var capHere = M.captiveInfo ? M.captiveInfo(s) : null;
@@ -111,7 +116,7 @@
       var hsB = M.heroSupply && M.heroSupply(s, wh) === 0;
       if (isCapN) {
         inner += '<span class="c3-wbadge is-wound" aria-hidden="true">⛓</span>';
-        label += ' — Мудрец в плену (конвой, ' + capHere.left + ' дн.)';
+        label += ' — ' + (capHere.h === 1 ? 'Мудрец' : D.HERO_NAME[SPH[capHere.h]]) + ' в плену (конвой, ' + capHere.left + ' дн.)';
       } else if (hwB || hsB) {
         inner += '<span class="c3-wbadge ' + (hwB ? 'is-wound' : 'is-starve') + '" aria-hidden="true">' + (hwB ? '🩸' : '🍞') + '</span>';
         if (hwB) label += ' — ранен (' + hwB.name + ')';
@@ -310,7 +315,7 @@
   function townHtml(s, h, t, here) {
     var town = s.towns[t], lv = M.townHall(s, t), builtDay = M.townBuiltToday(s, t);
     var html = townStageHtml(s, h, t, here, false), acts = '';
-    if (s.sg[t] > 0) html += '<div class="c3-dline c3-bad">🏰 Под осадой: доход золота и прирост города −' + Math.round((1 - D.C.SIEGE_TOLL) * 100) + '%</div>';
+    if (s.sg[t] > 0) html += '<div class="c3-dline c3-bad">🏰 Под осадой: доход золота и прирост города −' + Math.round((1 - D.C.SIEGE_TOLL) * 100) + '%</div>' + garrisonOrderHtml(s, t);
     html += '<div class="c3-dline">Доход: <b>' + M.townIncome(s, t) + ' 💰/д</b> · Ратуша ' + lv + '/3 (стены +' + (lv * D.C.TOWN_HALL_DEF) + ') · Стройка дня: ' + (builtDay ? '<span class="c3-ok">✓ 1/1</span>' : '<b>0/1</b>') + '</div>';
     var visU = D.UNIT_KEYS.filter(function(k) { return k === 't1' || town.dw[k] || (town.pool[k] || 0) > 0; });
     html += '<div class="c3-dline">Пул недели: ' + visU.map(function(k) { return '<span class="c3-upill" title="' + e(D.UNITS[k].name) + '">' + unitIcon(k) + ' ' + (town.pool[k] || 0) + '</span>'; }).join(' · ') + '</div>';
@@ -347,6 +352,7 @@
     if (showPower) {
       html += tradeRoutesHtml(s, t);
       html += edictHtml(s, t);
+      html += borderPactHtml(s);
       html += bTreeHtml(s, t);
     }
     return html;
@@ -382,7 +388,7 @@
     } else if (modalTownTab === 'armory') {
       tabBody = supplyCraftHtml(s, h, here) + armoryHtml(s);
     } else {
-      tabBody = tradeRoutesHtml(s, t) + edictHtml(s, t);
+      tabBody = (s.sg[t] > 0 ? garrisonOrderHtml(s, t) : '') + tradeRoutesHtml(s, t) + edictHtml(s, t) + borderPactHtml(s);
     }
     return '<div class="c3-sheet-card c3-towncard" role="document">' +
       '<div class="c3-townhead"><div><div class="c3-sheet-h">🏰 ' + e(D.HALL[sp].name) + ' <span class="c3-dtype">' + e(D.SPHERE_NAME[sp]) + '</span></div>' +
@@ -492,6 +498,64 @@
         '<span>' + ed.icon + ' <b>' + e(ed.name) + '</b></span><span class="c3-stsub">' + e(ed.plus) + ' · ' + e(ed.minus) + '</span></button>';
     }).join('');
     return '<div class="c3-twbox"><div class="c3-twbox-h"><span>📜 Указ провинции (0 ОД)</span><span class="c3-bmuted">' + (cur ? 'активен — нажми снова, чтобы снять' : 'выбери 1 из 3') + '</span></div><div class="c3-edgrid" role="group" aria-label="Указ провинции">' + btns + '</div></div>';
+  }
+  function garrisonOrderHtml(s, t) {
+    if (!M.garrisonOrder || !D.GARRISON_ORDERS || s.sg[t] !== 1) return '';
+    var cur = M.garrisonOrder(s, t);
+    var btns = (D.GARRISON_ORDER_KEYS || ['hold', 'burn', 'underground']).map(function(id) {
+      var gm = D.GARRISON_ORDERS[id], on = cur === id;
+      return '<button type="button" class="c3-stbtn' + (on ? ' is-on' : '') + '" data-c3="gar-ord" data-town="' + t + '" data-ord="' + id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span>' + gm.icon + ' <b>' + e(gm.name) + '</b></span><span class="c3-stsub">' + e(gm.desc) + '</span></button>';
+    }).join('');
+    return '<div class="c3-twbox"><div class="c3-twbox-h"><span>🔥 Приказ гарнизону (осада 1/2 · 0 ОД)</span><span class="c3-bmuted">на случай падения</span></div><div class="c3-edgrid" role="group" aria-label="Приказ гарнизону">' + btns + '</div></div>';
+  }
+  function borderPactHtml(s) {
+    if (!M.borderPactInfo || !M.BORDER_PAIRS || s.done) return '';
+    var bp = M.borderPactInfo(s);
+    if (bp) {
+      var aNm = D.SPHERE_NAME[SPH[bp.a]], bNm = D.SPHERE_NAME[SPH[bp.b]];
+      var st = bp.active ? '<span class="c3-ok">✓ Братство активно: рубеж 1 ОД, +12% силы, подкрепление в Ф1</span>'
+        : ('Закрой по 1 делу обеих сфер: ' + (bp.doneA ? '✓ ' : '○ ') + e(aNm) + ' · ' + (bp.doneB ? '✓ ' : '○ ') + e(bNm));
+      return '<div class="c3-twbox"><div class="c3-twbox-h"><span>🤝 Пограничный Пакт</span><span class="c3-bmuted">до пн</span></div><div class="c3-dline">' + st + '</div></div>';
+    }
+    var btns = M.BORDER_PAIRS.map(function(pr, idx) {
+      return '<button type="button" class="c3-stbtn" data-c3="bp-pick" data-pair="' + idx + '"><span>🤝 <b>' + e(D.SPHERE_NAME[SPH[pr[0]]]) + ' + ' + e(D.SPHERE_NAME[SPH[pr[1]]]) + '</b></span><span class="c3-stsub">рубеж 1 ОД, +12% силы, Ф1</span></button>';
+    }).join('');
+    return '<div class="c3-twbox"><div class="c3-twbox-h"><span>🤝 Пограничный Пакт (0 ОД · 1×/нед.)</span><span class="c3-bmuted">без перетока ОД</span></div><div class="c3-edgrid" role="group" aria-label="Пограничный Пакт">' + btns + '</div></div>';
+  }
+  function bargainStripHtml(s) {
+    if (!s || s.done || !D.BARGAINS || !s.brg || !D.BARGAINS[s.brg.id]) return '';
+    var bm = D.BARGAINS[s.brg.id];
+    var repBtn = '';
+    if (s.brg.id === 'estrange') {
+      var due = s.brg.due || 100;
+      repBtn = ' <button type="button" class="c3-mini" data-c3="brg-repay"' + (s.res.g >= due ? '' : ' disabled title="Нужно ' + due + ' 💰"') + '>💰 Погасить (' + due + '💰 · ' + s.brg.left + 'д)</button>';
+    }
+    var leftTxt = s.brg.id === 'gloom' ? (' (' + s.brg.left + ' боёв)') : (s.brg.id === 'distract' ? ' (нужна Фокус-осада до пн)' : (' (' + s.brg.left + ' дн.)'));
+    return '<div class="c3-debtbar c3-bargainbar" role="status">😈 <b>Сделка «' + e(bm.name) + '»' + leftTxt + ':</b> ' + e(bm.price) + repBtn + '</div>';
+  }
+  function bargainOfferHtml(s) {
+    if (!s || s.done || s.brg || !M.availableBargain) return '';
+    var av = M.availableBargain(s);
+    if (!av) return '';
+    return '<div class="c3-debtbar c3-bargainbar" role="region" aria-label="Сделка с Пороком"><span>😈 <b>Сделка «' + e(av.name) + '»:</b> ' + e(av.offer) + ' · <span class="c3-bmuted">цена: ' + e(av.price) + '</span></span> <button type="button" class="c3-mini" data-c3="brg-accept" data-brg="' + av.id + '">Принять (0 ОД)</button></div>';
+  }
+  function blackConvoyStripHtml(s) {
+    if (!s || s.done || !M.blackConvoyInfo) return '';
+    var bc = M.blackConvoyInfo(s);
+    if (!bc) return '';
+    var hn = s.heroes[selH].node, near = (hn === bc.node || (M.ADJ[hn] && M.ADJ[hn].indexOf(bc.node) >= 0));
+    var can = !M.isHeroCaptive(s, selH) && near && s.ap[selH] >= 1;
+    var why = M.isHeroCaptive(s, selH) ? 'Герой в плену' : (!near ? ('Подведи «' + D.HERO_NAME[SPH[selH]] + '» к «' + D.NODES[bc.node].name + '»') : 'Нужен 1 ОД');
+    return '<div class="c3-ghostbar" role="region" aria-label="Чёрный обоз"><span>🏴 <b>Чёрный обоз («' + e(D.NODES[bc.node].name) + '», ' + bc.left + ' дн.):</b> перехват +45💰 +3 рес., иначе +40 Цитадели</span>' +
+      '<button type="button" class="c3-mini" data-c3="bcv-int"' + (can ? '' : ' disabled title="' + e(why) + '"') + '>⚔ Перехватить (1 ОД)</button></div>';
+  }
+  function borderPactStripHtml(s) {
+    if (!s || s.done || !M.borderPactInfo) return '';
+    var bp = M.borderPactInfo(s);
+    if (!bp) return '';
+    var lbl = D.SPHERE_NAME[SPH[bp.a]] + ' + ' + D.SPHERE_NAME[SPH[bp.b]];
+    return '<div class="c3-pact-bar" role="status">🤝 <b>Пакт «' + e(lbl) + '»:</b> ' + (bp.active ? '<span class="c3-pact-plus">Боевое братство (+12% силы, рубеж 1 ОД, Ф1)</span>' : ((bp.doneA ? '✓ ' : '○ ') + e(D.SPHERE_NAME[SPH[bp.a]]) + ' · ' + (bp.doneB ? '✓ ' : '○ ') + e(D.SPHERE_NAME[SPH[bp.b]]))) + '</div>';
   }
   function traitChips(s, h) {
     if (!M.heroTraits || !D.HERO_TRAITS) return '';
@@ -976,7 +1040,7 @@
     var worst = -1, total = 0, alive = 0;
     s.fac.forEach(function(f, i) { if (f.dead) return; alive++; var fc = FCS[i], v = fc ? fc.T : 0; total += v; if (v > 0 && (worst < 0 || v > (FCS[worst] ? FCS[worst].T : 0))) worst = i; });
     var head = alive === 0 ? ' · все разбиты' : (worst < 0 ? ' · затихли' : ' · тени недели ' + tn(total) + ' · опаснее всех «' + e(D.FACTIONS[worst].name) + '» (сила ' + FCS[worst].power + ')');
-    return det('fac', '🌑 Фракции пороков: планы недели' + head, '<ul class="c3-flist c3-vlist">' + rows + '</ul>', openK.fac);
+    return det('fac', '🌑 Фракции пороков: планы недели' + head, bargainOfferHtml(s) + '<ul class="c3-flist c3-vlist">' + rows + '</ul>', openK.fac);
   }
   function planMarks(s) {
     var out = '';
@@ -1641,21 +1705,26 @@
     if (!M.captiveInfo) return '';
     var ci = M.captiveInfo(s);
     if (!ci) return '';
+    var isSage = ci.h === 1, capNm = D.HERO_NAME[SPH[ci.h]], capTitle = isSage ? 'Плен Мудреца' : ('Плен: ' + capNm);
     var resH = selH !== ci.h ? selH : ci.to, rNm = D.HERO_NAME[SPH[resH]], toNm = D.HERO_NAME[SPH[ci.to]];
     var ic = M.canInterceptCaptive(s, resH), ec = check(s, function(c) { return M.exchangeCaptive(c); });
-    var posHint = resH === 0 ? 'Подведи «Воитель» к Обелиску / шахте Тела или вплотную к конвою' : (resH === 2 ? 'Подведи «Подвижник» к Топи / Святилищу Духа или вплотную к конвою' : ('Подведи «' + rNm + '» к рубежу Разума или вплотную к конвою'));
+    var posHint = resH === 0 ? 'Подведи «Воитель» к Обелиску / шахте Тела или вплотную к конвою' : (resH === 2 ? 'Подведи «Подвижник» к Топи / Святилищу Духа или вплотную к конвою' : ('Подведи «' + rNm + '» к рубежу или вплотную к конвою'));
     var iWhy = ic.ok ? '' : (ic.reason === 'pos' ? posHint : ('Нужно ' + ic.apCost + ' ОД героя «' + rNm + '»'));
-    var eWhy = ec.ok ? '' : (ec.reason === 'diplo' ? 'Дипломатия Рассеянности уже занята на неделе' : (ec.reason === 'res' ? ('Нужно ' + ci.exCost['in'] + ' 🤝 Влияния') : ('Нужно ' + ci.exCost.g + ' 💰')));
-    var nxt = ci.nextNode !== null ? ('следующий шаг: <b>' + e(D.NODES[ci.nextNode].name) + '</b> (завтра)') : 'последний день — завтра побег в Академию';
+    var eWhy = ec.ok ? '' : (ec.reason === 'diplo' ? 'Дипломатия фракции уже занята на неделе' : (ec.reason === 'res' ? ('Нужно ' + ci.exCost['in'] + ' 🤝 Влияния') : ('Нужно ' + ci.exCost.g + ' 💰')));
+    var nxt = ci.nextNode !== null ? ('следующий шаг: <b>' + e(D.NODES[ci.nextNode].name) + '</b> (завтра)') : ('последний день — завтра побег в ' + (isSage ? 'Академию' : 'город'));
     var rtStr = ci.route.map(function(nid) { return D.NODES[nid].name; }).join(' → ');
     var iSub = ic.ok ? (rNm + ' (' + ic.power + ' vs эскорт ' + ci.escort + ') · ' + ic.apCost + ' ОД · риск потерь') : (iWhy + ' · эскорт ' + ci.escort);
     var eSub = ec.ok ? ('0 ОД, без боя · дипломатия недели') : eWhy;
-    return '<div class="c3-twbox c3-capbox" role="region" aria-label="Плен Мудреца">' +
-      '<div class="c3-twbox-h"><span>⛓ Плен Мудреца</span><span class="c3-bad">осталось ' + ci.left + ' ' + pl(ci.left, 'день', 'дня', 'дней') + '</span></div>' +
+    var twBtn = (window.NDC3BattleUI && NDC3BattleUI.openConvoy)
+      ? '<button type="button" class="c3-stbtn" data-c3="cap-tw" data-h="' + resH + '"' + (ic.ok ? '' : ' disabled title="' + e(iWhy) + '"') + '><span><b>🎯 Засада вручную (' + ic.apCost + ' ОД)</b></span><span class="c3-stsub">3-фланговый бой против конвоя</span></button>'
+      : '';
+    return '<div class="c3-twbox c3-capbox" role="region" aria-label="' + e(capTitle) + '">' +
+      '<div class="c3-twbox-h"><span>⛓ ' + e(capTitle) + '</span><span class="c3-bad">осталось ' + ci.left + ' ' + pl(ci.left, 'день', 'дня', 'дней') + '</span></div>' +
       '<div class="c3-dline">Конвой: <b>' + e(D.NODES[ci.node].name) + '</b> · ' + nxt + '.</div>' +
-      '<div class="c3-bsub">Маршрут: ' + e(rtStr) + '. Карточки Разума работают как обычно — их ОД сейчас получает <b>' + e(toNm) + '</b> (' + s.apDay[ci.to] + '/' + D.C.AP_CAP_DAY + ').</div>' +
-      '<div class="c3-edgrid" role="group" aria-label="Освобождение Мудреца">' +
+      '<div class="c3-bsub">Маршрут: ' + e(rtStr) + '. Карточки «' + e(D.SPHERE_NAME[SPH[ci.h]]) + '» работают как обычно — их ОД сейчас получает <b>' + e(toNm) + '</b> (' + s.apDay[ci.to] + '/' + D.C.AP_CAP_DAY + ').</div>' +
+      '<div class="c3-edgrid" role="group" aria-label="Освобождение пленника">' +
         '<button type="button" class="c3-stbtn" data-c3="cap-intercept" data-h="' + resH + '"' + (ic.ok ? '' : ' disabled title="' + e(iWhy) + '"') + '><span><b>⚔ Перехватить конвой (' + ic.apCost + ' ОД)</b></span><span class="c3-stsub">' + e(iSub) + '</span></button>' +
+        twBtn +
         '<button type="button" class="c3-stbtn" data-c3="cap-exchange"' + (ec.ok ? '' : ' disabled title="' + e(eWhy) + '"') + '><span><b>🤝 Обмен через Посла (' + ci.exCost['in'] + '🤝 ' + ci.exCost.g + '💰)</b></span><span class="c3-stsub">' + e(eSub) + '</span></button>' +
       '</div></div>';
   }
@@ -1686,7 +1755,7 @@
     var docBar = docMeta ? ('<div class="c3-pact-bar" role="status">' + docMeta.icon + ' <b>Доктрина: ' + e(docMeta.name) + '</b> — <span class="c3-pact-plus">' + e(docMeta.plus) + '</span> · <span class="c3-pact-minus">' + e(docMeta.minus) + '</span></div>') : '';
     var ult = M.heroUltimatum ? M.heroUltimatum(s) : null;
     var ultBar = ult ? ('<div class="c3-debtbar" role="alert">💢 <b>Ультиматум «' + e(D.HERO_NAME[SPH[ult.h]]) + '» (' + ult.left + ' дн.):</b> закрой дело «' + e(D.SPHERE_NAME[SPH[ult.h]]) + '», чтобы снять раскол</div>') : '';
-    var stripParts = [biomeHtml(s), docBar, ultBar, ghostHtml(s), focusSiegeBarHtml(s), pactIsBar ? pactStr : '', comebackHtml(s), debtHtml(s), crisisHtml(s), mirrorHtml(s), ordIsBar ? ordStr : '', promiseHtml(s), briefingHtml(s)].filter(Boolean);
+    var stripParts = [biomeHtml(s), docBar, ultBar, borderPactStripHtml(s), bargainStripHtml(s), blackConvoyStripHtml(s), ghostHtml(s), focusSiegeBarHtml(s), pactIsBar ? pactStr : '', comebackHtml(s), debtHtml(s), crisisHtml(s), mirrorHtml(s), ordIsBar ? ordStr : '', promiseHtml(s), briefingHtml(s)].filter(Boolean);
     var heraldStrip = stripParts.length ? ('<div class="c3-herald-strip" role="region" aria-label="Вестник Короны">' + stripParts.join('') + '</div>') : '';
     var councilHtml = dmHtml + advHtml + (dmHasCap ? '' : captiveHtml(s));
     var html = '<section class="c3" aria-label="Королевство">' +
@@ -1908,7 +1977,16 @@
       if (ciR && ciR.ok) { tapHaptic(ciR.win ? 'heavy' : 'light'); battleSfx(ciR.win); }
       return;
     }
+    if (act === 'cap-tw') {
+      if (window.NDC3BattleUI && NDC3BattleUI.openConvoy && NDC3BattleUI.openConvoy(parseInt(el.dataset.h, 10))) tapHaptic('medium');
+      return;
+    }
     if (act === 'cap-exchange') { var ceR = NDC3.act.exchangeCaptive(); if (ceR && ceR.ok) tapHaptic('success'); return; }
+    if (act === 'brg-accept') { var bar = NDC3.act.acceptBargain && NDC3.act.acceptBargain(el.dataset.brg); if (bar && bar.ok) tapHaptic('heavy'); return; }
+    if (act === 'brg-repay') { var bpr = NDC3.act.repayBargain && NDC3.act.repayBargain(); if (bpr && bpr.ok) tapHaptic('success'); return; }
+    if (act === 'gar-ord') { var gor = NDC3.act.setGarrisonOrder && NDC3.act.setGarrisonOrder(parseInt(el.dataset.town, 10), el.dataset.ord); if (gor && gor.ok) tapHaptic('medium'); return; }
+    if (act === 'bcv-int') { var bcr2 = NDC3.act.interceptBlackConvoy && NDC3.act.interceptBlackConvoy(selH); if (bcr2 && bcr2.ok) tapHaptic('heavy'); return; }
+    if (act === 'bp-pick') { var bpp = NDC3.act.chooseBorderPact && NDC3.act.chooseBorderPact(parseInt(el.dataset.pair, 10)); if (bpp && bpp.ok) tapHaptic('success'); return; }
     if (act === 'scout') { var scr = NDC3.act.scout(n); if (scr && scr.ok) tapHaptic('light'); return; }
     if (act === 'trade-open') { var trd = NDC3.act.openTrade(el.dataset.rt); if (trd && trd.ok) { tapHaptic('success'); townSfx('build'); } return; }
     if (act === 'merc-hire') { var mr = NDC3.act.hireMerc(selH); if (mr && mr.ok) { tapHaptic('medium'); townSfx('hire'); } return; }

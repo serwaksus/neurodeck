@@ -234,10 +234,13 @@
     function createBattle(s, h, nodeId, tactic, offerList, opts) {
         opts = opts || {};
         var isGhost = !!(opts.mode === 'ghost' && s && s.gh);
-        var isDefense = !isGhost && opts.mode === 'defense' && opts.defenseFac >= 0 && opts.defenseFac < 4;
-        var facIdx = isGhost ? -1 : (isDefense ? opts.defenseFac : M.facOf(s.own.charAt(nodeId)));
-        var sg = (isDefense || isGhost) ? null : siegeInfoOf(s, nodeId);
-        var focusBreach = !isDefense && !isGhost && s && s.fsb === nodeId; // 3.13: Прорыв Живой Фокус-осады
+        var isConvoy = !isGhost && !!(opts.mode === 'convoy' && s && s.cap && M.captiveInfo);
+        var ciConv = isConvoy ? M.captiveInfo(s) : null;
+        if (isConvoy && ciConv) nodeId = ciConv.node;
+        var isDefense = !isGhost && !isConvoy && opts.mode === 'defense' && opts.defenseFac >= 0 && opts.defenseFac < 4;
+        var facIdx = isGhost ? -1 : (isConvoy ? ciConv.h : (isDefense ? opts.defenseFac : M.facOf(s.own.charAt(nodeId))));
+        var sg = (isDefense || isGhost || isConvoy) ? null : siegeInfoOf(s, nodeId);
+        var focusBreach = !isDefense && !isGhost && !isConvoy && s && s.fsb === nodeId; // 3.13: Прорыв Живой Фокус-осады
         var siegeEngine = (sg && sg.ram) ? (sg.eq || 'ram') : null;
         var hasRam = siegeEngine === 'ram' || focusBreach;
         var hStance = heroStanceOf(s, h);
@@ -245,15 +248,15 @@
         var traits = traitsOf(s, h);
         var season = seasonOf(s);
         var motivated = (typeof M.heroMotivated === 'function') ? M.heroMotivated(s, h) : false;
-        var reinfList = isGhost ? [] : ((typeof M.alliedReinforcements === 'function')
+        var reinfList = (isGhost || isConvoy) ? [] : ((typeof M.alliedReinforcements === 'function')
             ? M.alliedReinforcements(s, h, nodeId)
             : ((typeof M.alliedReinforcement === 'function' && M.alliedReinforcement(s, h, nodeId)) ? [M.alliedReinforcement(s, h, nodeId)] : []));
         var reinfRaw = reinfList[0] || null, reinf2Raw = reinfList[1] || null;
         var bossCount = Math.max(0, Math.floor(Number(opts.bossCount) || 0));
         var bannersUnlocked = (D.REGIMENT_BANNERS || []).filter(function(bn) { return bossCount >= bn.needBosses; });
 
-        var terrains = isGhost ? ['plain', 'hill', 'woods'] : genTerrains(s, nodeId, hasRam);
-        var cpRaw = (!isDefense && !isGhost && nodeId === D.LAIR && M.citadelPrepInfo) ? M.citadelPrepInfo(s) : null;
+        var terrains = isGhost ? ['plain', 'hill', 'woods'] : (isConvoy ? ['woods', 'plain', 'woods'] : genTerrains(s, nodeId, hasRam));
+        var cpRaw = (!isDefense && !isGhost && !isConvoy && nodeId === D.LAIR && M.citadelPrepInfo) ? M.citadelPrepInfo(s) : null;
         var cpMor = cpRaw ? (cpRaw.sealed >= 3 ? -15 : (cpRaw.sealed >= 1 ? -8 : 0)) : 0;
         var citadelPrep = (cpRaw && (cpRaw.sealed || cpRaw.blasted)) ? { sealed: cpRaw.sealed, blasted: !!cpRaw.blasted, morPen: cpMor, p1Retal: cpRaw.sealed >= 3, p2Retal: !!cpRaw.blasted } : null;
         applyCitTerrain(terrains, citadelPrep);
@@ -268,6 +271,12 @@
             defEffective = Math.max(30, s.gh.pow || 60);
             b = { atk: atkEffective, def: defEffective, baseAtk: atkEffective, baseDef: defEffective, attrMult: 0, tactic: null, effP: 0, stance: 'onslaught', countered: false };
             autoBase = { win: atkEffective >= defEffective, ratio: atkEffective / defEffective, attritionPct: 0, atk: atkEffective, def: defEffective };
+        } else if (isConvoy) {
+            atkEffective = Math.max(4, M.armyPower(s, h));
+            defEffective = Math.max(10, ciConv.escort || 20);
+            b = { atk: atkEffective, def: defEffective, baseAtk: atkEffective, baseDef: defEffective, attrMult: 1, tactic: null, effP: 0, stance: 'onslaught', countered: false };
+            var outConv = M.assaultOutcome(atkEffective, defEffective, { rand: function() { return 0.5; }, attritionMult: 1 });
+            autoBase = { win: outConv.win, ratio: outConv.ratio, attritionPct: outConv.attritionPct, atk: atkEffective, def: defEffective };
         } else if (isDefense) {
             var vPower = Math.max(12, Math.round(M.facPower(s, facIdx) * 0.85));
             var defBoost = isWallDef ? 1.30 : (hStance === 'camp' ? 1.25 : 1.15);
@@ -312,7 +321,8 @@
         var docMor = docId === 'vow' ? 8 : (docId === 'guile' ? -6 : 0);
         var trSpirit = (h === 2 && typeof M.heroTrust === 'function') ? M.heroTrust(s, 2) : 0;
         var trMor = trSpirit <= -2 ? -8 : 0;
-        var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor + (focusBreach ? 15 : 0) + docMor + trMor;
+        var brgMor = (s && s.brg && s.brg.id === 'gloom') ? -8 : 0; // 3.16 Сделка Уныния: −8 духа на 3 боя
+        var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor + (focusBreach ? 15 : 0) + docMor + trMor + brgMor;
         var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraMor);
         var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride);
         if (po && po.h === h) {
@@ -330,13 +340,18 @@
         smartInitialPlacement(pRegs, en.regs, terrains);
 
         var ab = (D.HERO_ABILITIES && D.HERO_ABILITIES[D.SPHERES[h]]) || null;
-        var bossAbKey = (!isDefense && !isGhost) ? (nodeId === D.LAIR ? 'lair' : (D.NODES[nodeId] && D.NODES[nodeId].type === 'bastion' && facIdx >= 0 && D.FACTIONS[facIdx] ? D.FACTIONS[facIdx].id : null)) : null;
-        var bossAb = bossAbKey ? ENEMY_BOSS_ABILITIES[bossAbKey] : null;
+        var bossAbKey = (!isDefense && !isGhost && !isConvoy) ? (nodeId === D.LAIR ? 'lair' : (D.NODES[nodeId] && D.NODES[nodeId].type === 'bastion' && facIdx >= 0 && D.FACTIONS[facIdx] ? D.FACTIONS[facIdx].id : null)) : null;
+        var breachedBoss = !!(s && s.brk === nodeId);
+        var bossAb = (bossAbKey && !breachedBoss) ? ENEMY_BOSS_ABILITIES[bossAbKey] : null;
+        var bpEarlyReinf = !!(M.borderPactBonus && M.borderPactBonus(s, h, nodeId));
         return {
-            mode: isGhost ? 'ghost' : (isDefense ? 'defense' : 'assault'),
-            isCitadel: !isDefense && !isGhost && nodeId === D.LAIR,
+            mode: isGhost ? 'ghost' : (isConvoy ? 'convoy' : (isDefense ? 'defense' : 'assault')),
+            isCitadel: !isDefense && !isGhost && !isConvoy && nodeId === D.LAIR,
             citadelPrep: citadelPrep,
             focusBreach: !!focusBreach,
+            breachedBoss: breachedBoss,
+            bpEarlyReinf: bpEarlyReinf,
+            lastStandOrder: null,
             playerWalls: !!isWallDef,
             starving: starving,
             wound: wound,
@@ -355,8 +370,8 @@
             hero: h,
             node: nodeId,
             faction: facIdx,
-            tactic: isDefense ? null : (tactic || null),
-            offer: isDefense ? [] : (Array.isArray(offerList) ? offerList.slice() : []),
+            tactic: (isDefense || isConvoy) ? null : (tactic || null),
+            offer: (isDefense || isConvoy) ? [] : (Array.isArray(offerList) ? offerList.slice() : []),
             stance: b.stance,
             countered: b.countered,
             heroStance: hStance,
@@ -379,8 +394,8 @@
             hasRam: hasRam,
             siegeEngine: siegeEngine,
             terrains: terrains,
-            enemyProfile: isDefense ? ('Авангард: ' + D.FACTIONS[facIdx].name) : en.profileName,
-            enemyIntent: en.intent,
+            enemyProfile: isConvoy ? ('Конвой: ' + D.FACTIONS[ciConv.h].name) : (isDefense ? ('Авангард: ' + D.FACTIONS[facIdx].name) : en.profileName),
+            enemyIntent: isConvoy ? ('Засада на конвой — освободи «' + D.HERO_NAME[D.SPHERES[ciConv.h]] + '»!') : en.intent,
             pRegs: pRegs,
             eRegs: en.regs,
             pStartPower: pRegs.reduce(function(a, r) { return a + r.maxHp; }, 0),
@@ -704,6 +719,7 @@
         bt.outcome = {
             win: win,
             retreated: !!forcedRetreat,
+            lastStand: bt.lastStandOrder || null,
             grade: grade,
             attritionPct: attr,
             regLoss: regLoss,
@@ -792,24 +808,39 @@
         return { ok: true, done: false, ability: ab, events: events, log: abLog };
     }
 
+    function lastStandAvailable(bt) {
+        if (!bt || bt.phase !== 3 || bt.mode !== 'assault') return false;
+        var mainP = bt.pRegs.filter(function(r) { return !r.isReinforce; });
+        var broken = mainP.filter(function(r) { return r.hp <= 0 || r.routed; }).length;
+        return balancePct(bt) < 35 || broken >= 2;
+    }
+
     function stepPhase(bt, orderId, targetFlank) {
         if (!bt || bt.phase < 1 || bt.phase > 3) return { ok: false, reason: 'phase' };
         var ph = bt.phase;
-        var valid = (ORDERS[ph] || []).some(function(o) { return o.id === orderId; });
+        var isLs = (ph === 3 && lastStandAvailable(bt) && (orderId === 'ls_shields' || orderId === 'ls_breach' || orderId === 'ls_banner'));
+        var valid = isLs || (ORDERS[ph] || []).some(function(o) { return o.id === orderId; });
         if (!valid) return { ok: false, reason: 'order' };
         if (orderId === 'rally' && bt.rallyUsed) return { ok: false, reason: 'used' };
 
         var events = [], phLog = [];
-        if (ph === 3 && orderId === 'retreat') {
-            phLog.push('🏳 Герой дал сигнал к организованному отходу — строй сохранён.');
-            bt.lastEvents = [{ flank: 1, kind: 'retreat', side: 'p', text: '🏳 Отход строем' }];
+        if (ph === 3 && (orderId === 'retreat' || orderId === 'ls_banner')) {
+            if (orderId === 'ls_banner') {
+                bt.lastStandOrder = 'ls_banner';
+                phLog.push('🔥 Последний приказ: знамя сожжено — обоз спасён, Немезида не возвысится!');
+                bt.lastEvents = [{ flank: 1, kind: 'retreat', side: 'p', text: '🔥 Сжечь знамя' }];
+            } else {
+                phLog.push('🏳 Герой дал сигнал к организованному отходу — строй сохранён.');
+                bt.lastEvents = [{ flank: 1, kind: 'retreat', side: 'p', text: '🏳 Отход строем' }];
+            }
             bt.log = bt.log.concat(phLog);
             finalizeBattle(bt, true);
             return { ok: true, done: true, events: bt.lastEvents, log: phLog, outcome: bt.outcome };
         }
+        if (isLs) bt.lastStandOrder = orderId;
 
-        // 0. Т8: Прибытие союзного подкрепления в Фазе 2 на самый горячий фланг!
-        if (ph === 2 && bt.reinforce && !bt.reinforce.arrived) {
+        // 0. Т8 + 3.16 Боевое братство: Прибытие союзного подкрепления в Фазе 2 (или Фазе 1 при Боевом братстве!)
+        if ((bt.bpEarlyReinf ? ph === 1 : ph === 2) && bt.reinforce && !bt.reinforce.arrived) {
             var rf = bt.reinforce, bestF = 1, worstRatio = Infinity;
             for (var rfF = 0; rfF < 3; rfF++) {
                 var pSum = activeOn(bt.pRegs, rfF).reduce(function(a, r) { return a + r.hp; }, 0);
@@ -994,6 +1025,12 @@
             pAtk = [1.30, 1.30, 1.30]; pMorHit = [1.35, 1.35, 1.35]; pDef = [0.87, 0.87, 0.87];
         } else if (orderId === 'secure') {
             pDef = [1.50, 1.50, 1.50]; pMorSelf = 10;
+        } else if (orderId === 'ls_shields') {
+            pDef = [1.45, 1.45, 1.45]; pAtk = [0.85, 0.85, 0.85]; pMorSelf = 12;
+            phLog.push('🛡 Последний приказ: щиты сомкнуты — прикрываем гвардию и Присягу!');
+        } else if (orderId === 'ls_breach') {
+            pAtk = [1.38, 1.38, 1.38]; pDef = [0.78, 0.78, 0.78];
+            phLog.push('💥 Последний приказ: пролом ценой крови!');
         }
         if (pMorSelf > 0) bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + pMorSelf, 0, 100); });
 
@@ -1224,6 +1261,7 @@
         balancePct: balancePct,
         startBattle: startBattle,
         useAbility: useAbility,
+        lastStandAvailable: lastStandAvailable,
         stepPhase: stepPhase
     };
 });

@@ -244,6 +244,10 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-fsmiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .c3-fsm { padding: 5px 4px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s1); font-size: var(--t-xs); color: var(--tx-2); text-align: center; }
 .c3-fsm.is-done { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 16%, var(--s2)); color: var(--ac-success); font-weight: bold; }
+.c3tw-lsh { margin: 6px 0 4px; font-size: var(--t-xs); font-weight: bold; color: var(--blood-bright); }
+.c3tw-obtn.is-laststand { border-color: var(--ac-threat); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); }
+.c3-bargainbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.c3-bargainbar .c3-mini { min-height: 44px; padding: 4px 10px; }
 
 @media (prefers-reduced-motion: reduce) {
     .c3tw-fx, .c3tw-field.is-clash, .c3tw-reg.is-hit { animation: none; }

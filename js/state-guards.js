@@ -893,6 +893,35 @@
             var uh = int(src.ult.h, 0, 3, -1), ul = int(src.ult.left, 1, 3, 0);
             if (uh >= 0 && ul > 0) out.ult = { h: uh, left: ul };
         }
+        // 3.16 Волна 2: Сделки с Пороками (brg/brgd/brgp), Последний приказ (brk/co/ugt), Чёрные обозы (bcv), Пограничный Пакт (bp)
+        var BRG_OK = { sloth: 1, distract: 1, gloom: 1, estrange: 1 };
+        if (src.brg && typeof src.brg === 'object' && !Array.isArray(src.brg) && BRG_OK[src.brg.id]) {
+            var bLeft = int(src.brg.left, 1, 7, 0);
+            if (bLeft > 0) {
+                out.brg = { id: src.brg.id, left: bLeft };
+                if (src.brg.due > 0) out.brg.due = int(src.brg.due, 10, 500, 100);
+            }
+        }
+        if (src.brgd) out.brgd = 1;
+        if (src.brgp) out.brgp = 1;
+        var brk = int(src.brk, 0, N - 1, -1);
+        if (src.brk !== undefined && src.brk !== null && brk >= 0) out.brk = brk;
+        var CO_OK = { hold: 1, burn: 1, underground: 1 };
+        if (Array.isArray(src.co) && src.co.length === 4) {
+            var coOut = src.co.map(function(v) { return (typeof v === 'string' && CO_OK[v]) ? v : null; });
+            if (coOut.some(Boolean)) out.co = coOut;
+        }
+        var ugt = int(src.ugt, 0, 15, 0);
+        if (ugt > 0) out.ugt = ugt;
+        if (src.bcv && typeof src.bcv === 'object' && !Array.isArray(src.bcv)) {
+            var bf = int(src.bcv.f, 0, 3, -1);
+            var brt = (Array.isArray(src.bcv.rt) ? src.bcv.rt : []).slice(0, 4).map(function(v) { return int(v, 0, N - 1, -1); }).filter(function(v) { return v >= 0; });
+            if (bf >= 0 && brt.length) out.bcv = { f: bf, rt: brt, st: int(src.bcv.st, 0, brt.length - 1, 0), left: int(src.bcv.left, 1, 3, 1) };
+        }
+        if (src.bp && typeof src.bp === 'object' && !Array.isArray(src.bp)) {
+            var bpp = int(src.bp.p, 0, 3, -1);
+            if (bpp >= 0) out.bp = { p: bpp, a: src.bp.a ? 1 : 0, b: src.bp.b ? 1 : 0, on: src.bp.on ? 1 : 0 };
+        }
         return out;
     }
 

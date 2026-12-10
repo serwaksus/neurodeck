@@ -369,7 +369,8 @@
         storyAct: getDmMemory().act,
         sageFate: getDmMemory().sageFate || '',
         heroTrust: getDmMemory().trust.slice(0, 4),
-        storyFacts: dmMemorySummary(4)
+        storyFacts: dmMemorySummary(4),
+        activeBargain: s && s.brg ? s.brg.id : ''
       };
     }
     return snap;
@@ -508,7 +509,8 @@
       sageFate: getDmMemory().sageFate || '',
       rulerStance: dmTopStance(getDmMemory()),
       heroTrust: getDmMemory().trust.slice(0, 4),
-      storyFacts: dmMemorySummary(4)
+      storyFacts: dmMemorySummary(4),
+      activeBargain: s && s.brg ? s.brg.id : ''
     };
   }
 

@@ -815,21 +815,80 @@
                 },
                 interceptCaptive: function(h) {
                     if (!ensure() || !M.interceptCaptive) return null;
+                    var capH = state.cap ? state.cap.h : 1;
                     var r = M.interceptCaptive(state, h);
                     if (r && r.ok) {
-                        if (r.win && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept');
+                        if (r.win && capH === 1 && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept');
                         env.save(); env.render();
-                        env.toast(r.win ? '⚔ Мудрец освобождён!' : '💢 Перехват отбит', r.win ? (D.HERO_NAME[D.SPHERES[h]] + ' разбил конвой (потери ' + Math.round(r.attritionPct * 100) + '%) — Мудрец в Академии') : ('Эскорт выстоял (' + r.atk + ' vs ' + r.def + ', потери ' + Math.round(r.attritionPct * 100) + '%) — можно повторить, обменять через Посла или дождаться побега'), r.win ? 'save' : 'blood');
+                        var capNm = D.HERO_NAME[D.SPHERES[capH]];
+                        env.toast(r.win ? ('⚔ ' + capNm + ' освобождён!') : '💢 Перехват отбит', r.win ? (D.HERO_NAME[D.SPHERES[h]] + ' разбил конвой (потери ' + Math.round(r.attritionPct * 100) + '%) — ' + capNm + ' вернулся в город') : ('Эскорт выстоял (' + r.atk + ' vs ' + r.def + ', потери ' + Math.round(r.attritionPct * 100) + '%) — можно повторить, обменять через Посла или дождаться побега'), r.win ? 'save' : 'blood');
+                    }
+                    return r;
+                },
+                resolveCaptiveManual: function(h, manualOut) {
+                    if (!ensure() || !M.resolveCaptiveBattle) return null;
+                    var capH = state.cap ? state.cap.h : 1;
+                    var r = M.resolveCaptiveBattle(state, h, manualOut);
+                    if (r && r.ok) {
+                        if (r.win && capH === 1 && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept');
+                        env.save(); env.render();
                     }
                     return r;
                 },
                 exchangeCaptive: function() {
                     if (!ensure() || !M.exchangeCaptive) return null;
+                    var capH = state.cap ? state.cap.h : 1;
                     var r = M.exchangeCaptive(state);
                     if (r && r.ok) {
-                        if (typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('exchange');
+                        if (capH === 1 && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('exchange');
                         env.save(); env.render();
-                        env.toast('🤝 Обмен состоялся', 'Мудрец вернулся в Академию (−' + r.costIn + ' 🤝, −' + r.costGold + ' 💰, дипломатия Рассеянности на неделю занята)', 'save');
+                        var capNm = D.HERO_NAME[D.SPHERES[capH]];
+                        env.toast('🤝 Обмен состоялся', capNm + ' вернулся в город (−' + r.costIn + ' 🤝, −' + r.costGold + ' 💰, дипломатия фракции на неделю занята)', 'save');
+                    }
+                    return r;
+                },
+                acceptBargain: function(id) {
+                    if (!ensure() || !M.acceptBargain) return null;
+                    var r = M.acceptBargain(state, id);
+                    if (r && r.ok) {
+                        var bm = D.BARGAINS && D.BARGAINS[r.id];
+                        env.save(); env.render();
+                        env.toast('😈 Сделка «' + (bm ? bm.name : r.id) + '»', bm ? (bm.offer + ' · цена: ' + bm.price) : '', 'crit');
+                    }
+                    return r;
+                },
+                repayBargain: function() {
+                    if (!ensure() || !M.repayBargain) return null;
+                    var r = M.repayBargain(state);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('💰 Заём погашен', 'Кровавый заём Отчуждения закрыт (−' + r.paid + ' 💰)', 'save'); }
+                    return r;
+                },
+                setGarrisonOrder: function(t, order) {
+                    if (!ensure() || !M.setGarrisonOrder) return null;
+                    var r = M.setGarrisonOrder(state, t, order);
+                    if (r && r.ok) {
+                        var gm = D.GARRISON_ORDERS && D.GARRISON_ORDERS[r.order];
+                        env.save(); env.render();
+                        env.toast('🏰 Приказ гарнизону', gm ? (gm.icon + ' ' + gm.name) : r.order, 'save');
+                    }
+                    return r;
+                },
+                interceptBlackConvoy: function(h) {
+                    if (!ensure() || !M.interceptBlackConvoy) return null;
+                    var r = M.interceptBlackConvoy(state, h);
+                    if (r && r.ok) {
+                        env.save(); env.render();
+                        env.toast('⚔ Чёрный обоз захвачен!', '+' + r.gold + ' 💰 и +' + r.res + ' ' + D.RES_ICON[r.resKey], 'crit');
+                    }
+                    return r;
+                },
+                chooseBorderPact: function(pairIdx) {
+                    if (!ensure() || !M.chooseBorderPact) return null;
+                    var r = M.chooseBorderPact(state, pairIdx);
+                    if (r && r.ok) {
+                        var p = r.pact;
+                        env.save(); env.render();
+                        env.toast('🤝 Пограничный Пакт', D.SPHERE_NAME[D.SPHERES[p.a]] + ' + ' + D.SPHERE_NAME[D.SPHERES[p.b]] + (p.active ? ' — Боевое братство активно!' : ' — закрой по 1 делу обеих сфер'), 'save');
                     }
                     return r;
                 }
