@@ -27,6 +27,10 @@
 
     var advisorBusy = false;
     var lastAdvisorErr = '';
+    var dmBusy = false;
+    var dmExpanded = false;
+    var dmLore = null;
+    var dmReqSig = '';
     var forgeEl = null;
     var forgeState = null;
     var hooks = {
@@ -37,7 +41,8 @@
         spiritSay: null,
         toast: null,
         rerender: null,
-        startFocus: null
+        startFocus: null,
+        dmExec: null
     };
 
     function esc(t) {
@@ -127,9 +132,23 @@
         advisorBusy = false;
     }
 
+    function defaultDm(map) {
+        return { map: map || 1, act: 1, sageFate: '', stance: { iron: 0, guile: 0, vow: 0 }, seen: {}, facts: [], scenes: {} };
+    }
+    function normDm(raw) {
+        var d = defaultDm(raw && raw.map);
+        if (!raw || typeof raw !== 'object') return d;
+        d.act = Math.max(1, Math.min(4, Math.floor(Number(raw.act) || 1)));
+        if (raw.sageFate === 'intercept' || raw.sageFate === 'exchange' || raw.sageFate === 'escape') d.sageFate = raw.sageFate;
+        if (raw.stance && typeof raw.stance === 'object') ['iron', 'guile', 'vow'].forEach(function(k) { d.stance[k] = Math.max(0, Math.floor(Number(raw.stance[k]) || 0)); });
+        if (raw.seen && typeof raw.seen === 'object') Object.keys(raw.seen).slice(0, 12).forEach(function(k) { d.seen[k] = String(raw.seen[k]).slice(0, 32); });
+        if (Array.isArray(raw.facts)) d.facts = raw.facts.filter(function(f) { return f && typeof f.text === 'string'; }).slice(-8);
+        if (raw.scenes && typeof raw.scenes === 'object') Object.keys(raw.scenes).slice(0, 8).forEach(function(k) { if (raw.scenes[k] && typeof raw.scenes[k] === 'object') d.scenes[k] = raw.scenes[k]; });
+        return d;
+    }
     function getCache() {
         var raw = storageGet(CACHE_KEY);
-        var def = { advisor: null, chronicle: [], weekOrder: null, lastAuth: '' };
+        var def = { advisor: null, chronicle: [], weekOrder: null, lastAuth: '', dm: defaultDm(1) };
         if (!raw) return def;
         try {
             var o = JSON.parse(raw);
@@ -138,6 +157,7 @@
                 def.chronicle = Array.isArray(o.chronicle) ? o.chronicle.slice(-6) : [];
                 def.weekOrder = o.weekOrder && typeof o.weekOrder === 'object' ? o.weekOrder : null;
                 def.lastAuth = typeof o.lastAuth === 'string' ? o.lastAuth : '';
+                def.dm = normDm(o.dm);
             }
         } catch (e) {}
         return def;
@@ -312,7 +332,10 @@
                 wounds: (s.wn || []).filter(function(w) { return w && (w.d > 0 || w.need > 0); }).length,
                 nemeses: nems,
                 mirror: summarizeMirror(s, M, D),
-                ghostDelta: gp ? gp.diff : null
+                ghostDelta: gp ? gp.diff : null,
+                storyAct: getDmMemory().act,
+                sageFate: getDmMemory().sageFate || '',
+                storyFacts: dmMemorySummary(4)
             };
         }
         return snap;
@@ -440,7 +463,10 @@
             starving: Boolean(bt.starving),
             wound: bt.wound ? bt.wound.name : '',
             weakCards: weakCards,
-            mirror: summarizeMirror(s, M, root && root.NeuroDeckC3Data)
+            mirror: summarizeMirror(s, M, root && root.NeuroDeckC3Data),
+            sageFate: getDmMemory().sageFate || '',
+            rulerStance: dmTopStance(getDmMemory()),
+            storyFacts: dmMemorySummary(4)
         };
     }
 
@@ -632,7 +658,8 @@
             if (fallbackText && say) say(fallbackText);
             return Promise.resolve(null);
         }
-        var payload = { event: String(eventType || 'milestone'), detail: detail || {} };
+        var dmM = getDmMemory();
+        var payload = { event: String(eventType || 'milestone'), detail: detail || {}, sageFate: dmM.sageFate || '', storyFacts: dmMemorySummary(3) };
         return postOracle('spirit', payload, { timeoutMs: 4000 }).then(function(res) {
             var line = res && res.data && res.data.line;
             if (!line) {
@@ -658,17 +685,185 @@
     function chronicleHtml() {
         var cache = getCache();
         var list = cache.chronicle || [];
+        var dm = cache.dm || defaultDm(1);
         var wk = cache.weekOrder && cache.weekOrder.text
             ? '<div class="c3-chron-sub">⚜ Девиз недели (ИИ): <i>«' + esc(cache.weekOrder.text) + '»</i></div>' : '';
-        if (!list.length && !wk) return '';
+        var stKey = dmTopStance(dm), stMeta = stKey && dmLore && dmLore.stances && dmLore.stances[stKey];
+        var dmList = (dm.facts || []).slice().reverse().map(function(f) { return '<li><span class="ndai-ch-day">Акт ' + (f.act || 1) + '</span> ' + esc(f.text) + '</li>'; }).join('');
+        var dmBlock = dmList ? ('<div class="ndai-chron-box"><div class="c3-chron-sub"><b>📜 Летопись Мастера (Акт ' + dm.act + '/4' + (stMeta ? ' · ' + stMeta.icon + ' ' + esc(stMeta.name) : '') + ')</b></div><ul class="ndai-chron-list">' + dmList + '</ul></div>') : '';
+        if (!list.length && !wk) return dmBlock;
         var items = list.slice().reverse().map(function(item) {
             return '<li><span class="ndai-ch-day">' + esc(item.day || '') + '</span> «' + esc(item.line || '') + '»</li>';
         }).join('');
-        return '<div class="ndai-chron-box">' +
+        return dmBlock + '<div class="ndai-chron-box">' +
             '<div class="c3-chron-sub"><b>🧠 Записи ИИ-Летописца</b></div>' +
             wk +
             (items ? '<ul class="ndai-chron-list">' + items + '</ul>' : '') +
         '</div>';
+    }
+
+    // --- Данжн Мастер: память кампании, 4 Акта Карты 1 и «Плен Мудреца» ---
+    var HERO_DEF = { 0: { name: 'Воитель', icon: '⚔' }, 1: { name: 'Мудрец', icon: '📘' }, 2: { name: 'Подвижник', icon: '🕯' }, 3: { name: 'Посол', icon: '🤝' } };
+    try { if (typeof require === 'function' && typeof module === 'object') dmLore = require('../config/c3-dm-lore.v1.json'); } catch (e) {}
+    function setDmLore(data) { if (data && typeof data === 'object' && data.scenes) dmLore = data; }
+    function getDmMemory() { return getCache().dm; }
+    function dmTopStance(dm) {
+        var st = (dm && dm.stance) || {}, best = '', bv = 0;
+        ['iron', 'guile', 'vow'].forEach(function(k) { if ((st[k] || 0) > bv) { bv = st[k]; best = k; } });
+        return best;
+    }
+    function dmMemorySummary(limit) { return (getDmMemory().facts || []).slice(-(limit || 4)).map(function(f) { return f.text; }); }
+    function recordDmFact(tag, text, stanceKey, actNum) {
+        var cache = getCache(), dm = cache.dm;
+        if (actNum && actNum > dm.act) dm.act = Math.min(4, actNum);
+        if (stanceKey && dm.stance[stanceKey] !== undefined) dm.stance[stanceKey]++;
+        if (text) {
+            dm.facts = (dm.facts || []).filter(function(f) { return f.tag !== tag; });
+            dm.facts.push({ day: readDayKey(), act: dm.act, tag: String(tag || 'note'), text: String(text).slice(0, 120) });
+            dm.facts = dm.facts.slice(-8);
+        }
+        saveCache(cache); return dm;
+    }
+    function resetCampaignStory() {
+        var cache = getCache(); cache.dm = defaultDm(1); cache.chronicle = []; saveCache(cache);
+        dmExpanded = false; dmReqSig = '';
+    }
+    function onCaptivityResolved(kind) {
+        if (kind !== 'intercept' && kind !== 'exchange' && kind !== 'escape') return;
+        var cache = getCache(), dm = cache.dm;
+        dm.sageFate = kind; dm.seen.cap_ambush = 'cap_' + kind;
+        var row = dmLore && dmLore.aftermath && dmLore.aftermath[kind];
+        var st = row ? row[0] : (kind === 'intercept' ? 'iron' : (kind === 'exchange' ? 'guile' : 'vow'));
+        var txt = row ? row[1] : ('Мудрец освобождён (' + kind + ').');
+        dm.stance[st] = (dm.stance[st] || 0) + 1;
+        dm.facts = (dm.facts || []).filter(function(f) { return f.tag !== 'sage_fate'; });
+        dm.facts.push({ day: readDayKey(), act: dm.act, tag: 'sage_fate', text: txt });
+        dm.facts = dm.facts.slice(-8); saveCache(cache);
+    }
+    function isDmVisible(s) {
+        if (!s || (s.mp || 1) !== 1 || !dmLore) return false;
+        var cfg = getConfig();
+        if (!cfg.enabled || cfg.roles.spirit === false) return false;
+        var isWd = Boolean(root && root.navigator && root.navigator.webdriver);
+        return !(isWd && !isConfigured() && !s.cap);
+    }
+    function detectDmSceneId(s) {
+        var M = root && root.NeuroDeckC3Model;
+        if (s.cap) return 'cap_ambush';
+        if (s.done) return 'act4_victory';
+        if (M && M.citadelReady && M.citadelReady(s)) return 'act3_ring';
+        if (M && M.lairsLeft && M.lairsLeft(s) <= 4) return 'act2_frontier';
+        return 'act1_gates';
+    }
+    function firstSabotageTarget(s, M) {
+        if (!s || !M || !M.diploState) return -1;
+        for (var f = 0; f < 4; f++) if (s.fac[f] && !s.fac[f].dead && !M.diploState(s, f)) return f;
+        return -1;
+    }
+    function resolveDmScene(s) {
+        var sid = detectDmSceneId(s), base = dmLore && dmLore.scenes && dmLore.scenes[sid];
+        if (!base) return null;
+        var dm = getDmMemory(), M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data;
+        var sig = sid + '|' + (dm.sageFate || '') + '|' + (s.cap ? (s.cap.st || 0) : 0);
+        var c = dm.scenes && dm.scenes[sid] && dm.scenes[sid].sig === sig ? dm.scenes[sid] : null;
+        var narration = c ? c.narration : base.narration;
+        if (!c && sid !== 'act1_gates' && sid !== 'cap_ambush' && dm.sageFate && dmLore.echoes && dmLore.echoes[dm.sageFate]) {
+            narration += ' ' + dmLore.echoes[dm.sageFate];
+        }
+        var choices = (base.choices || []).map(function(ch) {
+            var dis = false, stake = (c && c.choiceNotes && c.choiceNotes[ch.id]) || ch.stake, lbl = ch.label;
+            if (ch.id === 'cap_intercept' && s.cap && M && M.canInterceptCaptive) {
+                var ic = M.canInterceptCaptive(s, 0);
+                if (ic.ok) { lbl = '⚔ Перехватить конвой (' + ic.apCost + ' ОД)'; stake = 'Воитель (' + ic.power + ' vs ' + ic.escort + ') · бой и потери'; }
+                else stake = (ic.reason === 'pos' ? 'К Воителю (нужен Обелиск Тела / рядом)' : ('Нужно ' + ic.apCost + ' ОД Воителя')) + ' · эскорт ' + ic.escort;
+            } else if (ch.id === 'cap_exchange' && s.cap && M && M.captiveInfo) {
+                var ci = M.captiveInfo(s), dip = M.diploState && M.diploState(s, 1);
+                dis = Boolean(dip || s.res['in'] < ci.exCost['in'] || s.res.g < ci.exCost.g);
+                if (dis) stake = dip ? 'Дипломатия Рассеянности занята' : ('Нужно ' + ci.exCost['in'] + '🤝 и ' + ci.exCost.g + '💰');
+            } else if (ch.id === 'act1_vow' && s.fac && (s.lz.on || s.fac.some(function(f) { return f.truce; }))) {
+                dis = true; stake = 'Перемирие уже активно / лазарет';
+            } else if (ch.id === 'act2_sabotage' && M && M.diploCost) {
+                var tf = firstSabotageTarget(s, M), cs = M.diploCost(s, 'sabotage');
+                dis = tf < 0 || s.res.g < cs.g || s.res['in'] < cs['in'];
+                stake = tf < 0 ? 'Дипломатия занята' : (dis ? ('Нужно ' + cs.g + '💰 ' + cs['in'] + '🤝') : ('Саботаж «' + D.FACTIONS[tf].name + '» (' + cs.g + '💰 ' + cs['in'] + '🤝)'));
+            }
+            return { id: ch.id, label: lbl, stake: stake, stance: ch.stance, fact: ch.fact, disabled: dis };
+        });
+        return {
+            id: sid, sig: sig, act: base.act, actLabel: base.actLabel, title: c ? c.title : base.title,
+            narration: narration, voices: (c && c.voices && c.voices.length) ? c.voices : base.voices,
+            choices: choices, source: c ? 'ai' : 'lore', model: c ? (c.model || '') : '',
+            resolved: dm.seen ? (dm.seen[sid] || '') : ''
+        };
+    }
+    function buildDmSnapshot(s, sc) {
+        var M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, dm = getDmMemory();
+        var ci = s.cap && M && M.captiveInfo ? M.captiveInfo(s) : null;
+        return {
+            sceneId: sc.id, act: sc.act, actLabel: sc.actLabel, map: s.mp || 1, wk: (s.wk || 0) + 1, day: s.day || readDayKey(),
+            gold: s.res ? s.res.g : 0, lairsLeft: M && M.lairsLeft ? M.lairsLeft(s) : 5,
+            captiveHero: ci ? ci.h : null, captiveNode: ci && D ? D.NODES[ci.node].name : '', captiveLeft: ci ? ci.left : 0, escort: ci ? ci.escort : 0,
+            sageFate: dm.sageFate || '', rulerStance: dmTopStance(dm), storyFacts: dmMemorySummary(5),
+            legalChoiceIds: sc.choices.map(function(x) { return x.id; }),
+            cards: readCards().slice(0, 6).map(function(x) { return x.name + '(' + x.stat + ')'; })
+        };
+    }
+    function requestDmScene(s, force) {
+        if (!s || dmBusy || !isEnabled('spirit') || !isConfigured() || !isDmVisible(s)) return Promise.resolve(null);
+        var sc = resolveDmScene(s);
+        if (!sc) return Promise.resolve(null);
+        if (!force && (sc.source === 'ai' || dmReqSig === sc.sig)) return Promise.resolve(sc);
+        dmBusy = true; dmReqSig = sc.sig;
+        if (hooks.rerender) hooks.rerender();
+        return postOracle('dm', buildDmSnapshot(s, sc), { timeoutMs: 12000 }).then(function(res) {
+            dmBusy = false;
+            if (res && res.data && res.data.narration) {
+                var cache = getCache();
+                cache.dm.scenes[sc.id] = { sig: sc.sig, title: res.data.title || sc.title, narration: res.data.narration, voices: Array.isArray(res.data.voices) ? res.data.voices : [], choiceNotes: res.data.choiceNotes || {}, model: res.model || '' };
+                if (res.data.memoryLine) cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: sc.id, line: res.data.memoryLine }]).slice(-6);
+                saveCache(cache);
+            }
+            if (hooks.rerender) hooks.rerender();
+            return resolveDmScene(s);
+        }).catch(function() { dmBusy = false; if (hooks.rerender) hooks.rerender(); return null; });
+    }
+    function dmCardHtml(s) {
+        if (!isDmVisible(s)) return '';
+        var sc = resolveDmScene(s); if (!sc) return '';
+        var hMap = (dmLore && dmLore.heroes) || HERO_DEF;
+        var badge = sc.source === 'ai' ? '<span class="ndai-mdl">✦ NVIDIA</span>' : '<span class="ndai-mdl">📖 Хроника</span>';
+        var refBtn = isConfigured() ? ('<button type="button" class="ndai-mini-btn" data-ndai="dm-refresh"' + (dmBusy ? ' disabled' : '') + '>' + (dmBusy ? '⏳' : '🔄') + '</button>') : '';
+        if (sc.resolved && !dmExpanded) {
+            var chObj = sc.choices.filter(function(x) { return x.id === sc.resolved; })[0];
+            return '<div class="ndai-dm is-done" role="region" aria-label="Хроника Мастера"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">📖 Совет</button></div></div><div class="ndai-muted">' + esc(chObj ? chObj.label : sc.title) + '</div></div>';
+        }
+        var voicesHtml = (sc.voices || []).map(function(v) {
+            var hm = hMap[String(v.h)] || HERO_DEF[v.h] || { icon: '⚔', name: 'Герой' };
+            return '<div class="ndai-dm-voice"><b>' + hm.icon + ' ' + esc(hm.name) + ':</b> «' + esc(v.text) + '»</div>';
+        }).join('');
+        var choicesHtml = sc.choices.map(function(ch) {
+            var picked = sc.resolved === ch.id;
+            return '<button type="button" class="ndai-dm-choice' + (picked ? ' is-picked' : '') + '" data-ndai="dm-choose" data-cid="' + esc(ch.id) + '"' + (ch.disabled ? ' disabled' : '') + '><b>' + esc(ch.label) + (picked ? ' ✓' : '') + '</b><span>' + esc(ch.stake) + '</span></button>';
+        }).join('');
+        var hideBtn = sc.resolved ? '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">▲</button>' : '';
+        return '<div class="ndai-dm" data-scene="' + esc(sc.id) + '" role="region" aria-label="Мастер Хроники"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + refBtn + hideBtn + '</div></div><div class="ndai-verdict">' + esc(sc.title) + '</div><div class="ndai-dm-prose">' + esc(sc.narration) + '</div>' + (voicesHtml ? '<div class="ndai-dm-voices">' + voicesHtml + '</div>' : '') + '<div class="ndai-dm-choices" role="group" aria-label="Решения совета">' + choicesHtml + '</div></div>';
+    }
+    function chooseDmOption(choiceId) {
+        var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
+        if (!s) return false;
+        var sc = resolveDmScene(s); if (!sc) return false;
+        var ch = sc.choices.filter(function(x) { return x.id === choiceId; })[0];
+        if (!ch || ch.disabled) return false;
+        var execRes = hooks.dmExec ? hooks.dmExec(choiceId, s) : { ok: true };
+        if (execRes && execRes.ok === false) return false;
+        var cache = getCache(); cache.dm.seen[sc.id] = choiceId;
+        if (sc.act > cache.dm.act) cache.dm.act = sc.act;
+        saveCache(cache);
+        if (choiceId !== 'cap_intercept' && choiceId !== 'cap_exchange') recordDmFact(sc.id, ch.fact, ch.stance, sc.act);
+        else if (!execRes || !execRes.resolvedCaptivity) recordDmFact(sc.id + '_plan', ch.fact, ch.stance, sc.act);
+        dmExpanded = false;
+        if (hooks.rerender) hooks.rerender();
+        return true;
     }
 
     // --- Настройки подключения в #syncModal ---
@@ -783,6 +978,19 @@
             if (hooks.startFocus) hooks.startFocus(el.dataset.cid);
             return true;
         }
+        if (act === 'dm-choose' && el) {
+            return chooseDmOption(el.dataset.cid);
+        }
+        if (act === 'dm-toggle') {
+            dmExpanded = !dmExpanded;
+            if (hooks.rerender) hooks.rerender();
+            return true;
+        }
+        if (act === 'dm-refresh') {
+            var stDm = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
+            if (stDm) requestDmScene(stDm, true);
+            return true;
+        }
         return false;
     }
 
@@ -821,6 +1029,17 @@
         closeForgeModal: closeForgeModal,
         triggerSpirit: triggerSpirit,
         chronicleHtml: chronicleHtml,
+        setDmLore: setDmLore,
+        getDmMemory: getDmMemory,
+        dmMemorySummary: dmMemorySummary,
+        recordDmFact: recordDmFact,
+        resetCampaignStory: resetCampaignStory,
+        onCaptivityResolved: onCaptivityResolved,
+        isDmVisible: isDmVisible,
+        resolveDmScene: resolveDmScene,
+        requestDmScene: requestDmScene,
+        dmCardHtml: dmCardHtml,
+        chooseDmOption: chooseDmOption,
         syncSettingsUI: syncSettingsUI,
         handleAction: handleAction,
         LEGAL_ORDERS: LEGAL_ORDERS

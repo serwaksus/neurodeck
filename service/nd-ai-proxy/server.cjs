@@ -150,7 +150,7 @@ function buildRolePrompt(role, payload) {
                     role: 'system',
                     content:
                         'Ты ИИ-Полководец Пороков (или Немезида) в тактической битве Total War игры NeuroDeck. Стиль: мрачный, умный, проницательный русский (без мата). ' +
-                        'Проанализируй построение игрока, его слабые фланги, раны и историю срывов (Зеркало Порока). Выбери по ОДНОМУ легальному приказу на фазы 1, 2 и 3 СТРОГО из разрешённых ID:\n' +
+                        'Проанализируй построение игрока, его слабые фланги, раны, историю срывов (Зеркало Порока) и прошлые сюжетные решения (storyFacts/sageFate, если есть). Выбери по ОДНОМУ легальному приказу на фазы 1, 2 и 3 СТРОГО из разрешённых ID:\n' +
                         '- Фаза 1: e_volley | e_flank | e_charge | e_phalanx\n' +
                         '- Фаза 2: e_rally | e_crush | e_pinch | e_brace\n' +
                         '- Фаза 3: e_frenzy | e_iron\n' +
@@ -192,7 +192,7 @@ function buildRolePrompt(role, payload) {
                     role: 'system',
                     content:
                         'Ты Дух Подземелья и Летописец NeuroDeck (стиль Dark Souls / «Тёмная сталь»: лаконичный, веский русский, без смайликов). ' +
-                        'Дай ровно ОДНУ атмосферную фразу (8–18 слов) по конкретному событию игрока. ' +
+                        'Дай ровно ОДНУ атмосферную фразу (8–18 слов) по конкретному событию игрока; если в снимке есть storyFacts/sageFate, можешь тонко перекликнуться с ними. ' +
                         'Верни СТРОГО JSON: {"line":"..."}.'
                 },
                 { role: 'user', content: 'Событие: ' + snap }
@@ -200,10 +200,30 @@ function buildRolePrompt(role, payload) {
         };
     }
 
+    if (role === 'dm') {
+        return {
+            tier: 'smart',
+            maxTokens: 420,
+            temperature: 0.7,
+            messages: [
+                {
+                    role: 'system',
+                    content:
+                        'Ты Данжн Мастер и Хронист мрачной стратегии привычек NeuroDeck (стиль «Тёмная сталь» как Frostpunk / King of Dragon Pass: кратко, веско, живой русский без воды и эмодзи-спама). ' +
+                        'Герои: 0=Воитель (прямолинейный, за удар первым), 1=Мудрец (тактик, за расчёт и обход), 2=Подвижник (хранитель обета и строя), 3=Посол (дипломат, за сделки без крови). ' +
+                        'НИКОГДА не выдумывай новые механики, бесплатные ОД, золото или новые кнопки — опирайся только на факты снимка, storyFacts и legalChoiceIds. ' +
+                        'Если в снимке указан captiveHero, этот герой сейчас в плену и НЕ участвует в споре. ' +
+                        'Верни СТРОГО JSON: {"title":"заголовок сцены до 52 символов","narration":"3–4 сочные строчки от Мастера (до 340 символов), вплетая историю кампании и реальные привычки игрока языком мира","voices":[{"h":0,"text":"острая реплика героя в споре до 130 символов"},{"h":3,"text":"возражение другого героя до 130 символов"}],"choiceNotes":{"<choiceId>":"короткая лор-подводка к ставке до 90 символов"},"memoryLine":"1 краткая запись в летопись до 110 символов"}.'
+                },
+                { role: 'user', content: 'Сцена и память кампании: ' + snap }
+            ]
+        };
+    }
+
     return null;
 }
 
-function sanitizeRoleOutput(role, obj, rawText) {
+function sanitizeRoleOutput(role, obj, rawText, payload) {
     if (role === 'advisor') {
         if (!obj) return null;
         const verdict = clipStr(obj.verdict, 180);
@@ -259,6 +279,46 @@ function sanitizeRoleOutput(role, obj, rawText) {
         line = line.replace(/^[«"'`]+|[»"'`]+$/g, '').trim();
         if (!line) return null;
         return { line };
+    }
+    if (role === 'dm') {
+        if (!obj) return null;
+        const p = (payload && typeof payload === 'object') ? payload : {};
+        const title = clipStr(obj.title, 80);
+        const narration = clipStr(obj.narration, 460);
+        if (!narration) return null;
+        const capH = (typeof p.captiveHero === 'number') ? p.captiveHero : -1;
+        const seenH = new Set();
+        const voices = [];
+        if (Array.isArray(obj.voices)) {
+            for (const v of obj.voices) {
+                if (!v || typeof v !== 'object') continue;
+                const h = Number(v.h);
+                if (!Number.isInteger(h) || h < 0 || h > 3 || h === capH || seenH.has(h)) continue;
+                const text = clipStr(v.text, 180).replace(/^[«"'`]+|[»"'`]+$/g, '').trim();
+                if (!text) continue;
+                seenH.add(h);
+                voices.push({ h, text });
+                if (voices.length >= 3) break;
+            }
+        }
+        const allowedChoices = Array.isArray(p.legalChoiceIds) ? new Set(p.legalChoiceIds.map(String)) : null;
+        const choiceNotes = {};
+        if (obj.choiceNotes && typeof obj.choiceNotes === 'object' && !Array.isArray(obj.choiceNotes)) {
+            for (const [cid, note] of Object.entries(obj.choiceNotes)) {
+                const k = String(cid).trim();
+                if (!/^[a-z0-9_-]{1,32}$/i.test(k)) continue;
+                if (allowedChoices && !allowedChoices.has(k)) continue;
+                const val = clipStr(note, 120);
+                if (val) choiceNotes[k] = val;
+            }
+        }
+        return {
+            title: title || 'Слово Мастера',
+            narration,
+            voices,
+            choiceNotes,
+            memoryLine: clipStr(obj.memoryLine, 140)
+        };
     }
     return null;
 }
@@ -594,7 +654,7 @@ function createHandler(userCfg) {
         try {
             const llm = cfg.llmCall ? await cfg.llmCall(spec, role) : await callNvidia(cfg, spec);
             const parsed = extractJsonObject(llm.content);
-            const data = sanitizeRoleOutput(role, parsed, llm.content);
+            const data = sanitizeRoleOutput(role, parsed, llm.content, body.payload);
             if (!data) {
                 console.error('[nd-ai] role=' + role + ' model=' + llm.model + ' status=502 bad_output ms=' + (Date.now() - t0));
                 return sendJson(res, 502, { error: 'bad_model_output' });

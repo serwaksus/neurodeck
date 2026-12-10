@@ -55,3 +55,19 @@
 .ndai-form { display: flex; gap: 6px; }
 .ndai-input { flex: 1; min-width: 0; min-height: 44px; padding: 8px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s0); color: var(--tx-1); font: inherit; font-size: var(--t-xs); }
 .ndai-send-btn { min-width: 48px; min-height: 44px; }
+
+/* Данжн Мастер: карточка Акта / кризиса и спор 4 героев (0 сырых hex) */
+.ndai-dm { margin-bottom: var(--sp-2); padding: var(--sp-2); border-radius: var(--r-md); background: color-mix(in srgb, var(--gold) 8%, var(--s1)); border: 1px solid color-mix(in srgb, var(--gold) 44%, var(--hairline)); border-left: 3px solid var(--gold); display: grid; gap: 6px; font-size: var(--t-xs); color: var(--tx-1); }
+.ndai-dm.is-done { gap: 2px; background: var(--s1); border-color: var(--hairline); }
+.ndai-dm-hbtns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.ndai-dm-prose { line-height: 1.4; color: var(--tx-1); }
+.ndai-dm-voices { display: grid; gap: 4px; padding: 6px var(--sp-2); border-radius: var(--r-sm); background: var(--s0); border: 1px solid var(--hairline); }
+.ndai-dm-voice { line-height: 1.35; color: var(--tx-2); }
+.ndai-dm-voice b { color: var(--gold-bright); }
+.ndai-dm-choices { display: grid; gap: 6px; }
+.ndai-dm-choice { display: grid; gap: 2px; width: 100%; min-height: 44px; padding: 8px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--border-hi); background: var(--s2); color: var(--tx-1); font: inherit; font-size: var(--t-xs); text-align: left; cursor: pointer; box-sizing: border-box; }
+.ndai-dm-choice b { color: var(--gold-bright); line-height: 1.25; }
+.ndai-dm-choice span { color: var(--tx-2); line-height: 1.25; }
+.ndai-dm-choice.is-picked { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 12%, var(--s2)); }
+.ndai-dm-choice:disabled { opacity: 0.48; cursor: not-allowed; }
+.ndai-dm-choice:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
