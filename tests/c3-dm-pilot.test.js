@@ -327,3 +327,86 @@ test('DM Этап 2: Storylet Director (недельные кризисы), до
         delete global.fetch;
     }
 });
+
+test('Волна 0 регрессии: краш wk_attrition, lastCompletedAt, имя Немезиды, анти-фарм trust, applyDeed > 6 ОД, am.dom.ok, TRADE_OPEN_COST', () => {
+    const prevLS = global.localStorage, prevNDC3 = global.NDC3, prevM = global.NeuroDeckC3Model, prevD = global.NeuroDeckC3Data, prevNav = global.navigator;
+    try {
+        global.localStorage = makeStorage();
+        global.NeuroDeckC3Model = M;
+        global.NeuroDeckC3Data = D;
+        Object.defineProperty(global, 'navigator', { value: { webdriver: false }, configurable: true });
+
+        const s = M.newState('2026-10-08');
+        s.seen = '1'.repeat(s.seen.length);
+        global.NDC3 = { getState: () => s };
+        // Карточка выполнена через реальный epoch ms lastCompletedAt (без lastCompletedDate!)
+        const mskNoon = Date.parse('2026-10-08T09:00:00Z');
+        NDAI.init({
+            getCards: () => [
+                { id: 101, name: 'Бег', stat: 'str', rank: 'A', streak: 2, lastCompletedAt: mskNoon },
+                { id: 102, name: 'Чтение', stat: 'int', rank: 'A', streak: 1, lastCompletedAt: mskNoon - 86400000 }
+            ],
+            getHero: () => ({ level: 3 }),
+            getDayKey: () => '2026-10-08'
+        });
+        NDAI.setDmLore(LORE);
+        NDAI.resetCampaignStory();
+
+        // 1. Советник и Командир видят реальный lastCompletedAt (cardsDone === 1, не 0!)
+        const adv = NDAI.buildAdvisorSnapshot();
+        assert.equal(adv.cardsDone, 1);
+        const cmd = NDAI.buildCommanderSnapshot({ enemyProfile: 'Лень', pRegs: [], eRegs: [] });
+        assert.deepEqual(cmd.weakCards, ['Чтение']);
+
+        // 2. Повторный клик в уже решённой сцене ДМ блокирован (анти-фарм trust/stance)
+        assert.equal(NDAI.chooseDmOption('act1_march'), true);
+        assert.equal(NDAI.chooseDmOption('act1_march'), false, 'повторный выбор в решённой сцене запрещён');
+        assert.deepEqual(NDAI.getDmMemory().trust, [1, 0, 0, -1]);
+
+        // 3. wk_attrition и M.restLeft(s) без 2-го аргумента не бросают RangeError
+        assert.equal(M.restLeft(s), 2);
+        s.deb = 1;
+        const scAtt = NDAI.resolveDmScene(s);
+        assert.equal(scAtt.id, 'wk_attrition');
+        assert.match(NDAI.dmCardHtml(s), /отдых на завтра/i);
+
+        // 4. Немезида без поля .name получает каноничное имя из D.NEMESIS_NAMES (без undefined)
+        s.deb = 0;
+        s.nem = { 4: { f: 0, mut: 'iron', lvl: 2, gold: 40 } };
+        const scNem = NDAI.resolveDmScene(s);
+        assert.equal(scNem.id, 'wk_nemesis');
+        assert.doesNotMatch(scNem.title, /undefined/);
+        assert.match(scNem.title, /Капитан Лени/);
+
+        // 5. am.dom.ok === 1 снимает Домино из summarizeMirror
+        s.nem = {};
+        s.dom = { f: 1, ok: 1 };
+        const advAfterDom = NDAI.buildAdvisorSnapshot();
+        assert.equal(advAfterDom.kingdom.mirror.filter((x) => x.kind === 'domino').length, 0);
+
+        // 6. wk_trade сверяет D.C.TRADE_OPEN_COST (35), не 60 (соединяем города 0 и 8 без взятия оплотов)
+        s.wk = 1; s.res.g = 80; s.dom = null;
+        for (const nid of [0, 1, 3, 4, 12, 11, 9, 8]) s.own = s.own.slice(0, nid) + '1' + s.own.slice(nid + 1);
+        const scTr = NDAI.resolveDmScene(s);
+        assert.equal(scTr.id, 'wk_treasury');
+        assert.match(scTr.choices.find((c) => c.id === 'wk_trade').stake, /35💰/);
+
+        // 7. applyDeed на капе AP_CAP_DAY=6 даёт 0 ОД и 0 ресурсов, но засчитывает s.dc[origH] и лечение раны
+        const sCap = M.newState('2026-10-08');
+        sCap.heroes[1].node = 9; sCap.ap[1] = 2;
+        M.engage(sCap, 1, 10, null); // Мудрец в плену → ОД Разума идут Воителю (0)
+        sCap.apDay[0] = D.C.AP_CAP_DAY; // Воитель уже на капе 6/6 ОД
+        const dcBefore = sCap.dc[1], knBefore = sCap.res.kn;
+        const rCap = M.applyDeed(sCap, { kind: 'habit', sphere: 'mind', rank: 'A' });
+        assert.equal(rCap.gained, 0);
+        assert.equal(rCap.reason, 'cap');
+        assert.equal(sCap.res.kn, knBefore, '0 лишних ресурсов на капе');
+        assert.equal(sCap.dc[1], dcBefore + 1, 'дела Разума продолжают засчитываться в серию и прогресс');
+    } finally {
+        global.localStorage = prevLS;
+        global.NDC3 = prevNDC3;
+        global.NeuroDeckC3Model = prevM;
+        global.NeuroDeckC3Data = prevD;
+        if (prevNav !== undefined) Object.defineProperty(global, 'navigator', { value: prevNav, configurable: true });
+    }
+});

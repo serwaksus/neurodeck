@@ -841,7 +841,7 @@
     var b = ended
       ? '<button type="button" class="c3-mini" data-c3="eot" disabled title="Сводка за сегодня показана. Смена суток в 00:00 МСК — дела и действия до неё остаются доступны">Итог дня подведён ✓</button>'
       : '<button type="button" class="c3-mini" data-c3="eot" title="Показать сводку за сегодня. Смена суток в 00:00 МСК — дела, квесты и ОД до полуночи остаются доступны">📋 Подвести итог дня</button>';
-    return '<div class="c3-lz">📋 Сегодня: ОД <b>' + ap + '</b> · дел ' + s.deedsToday + ' · смена суток в 00:00 МСК (действия до неё доступны) · ' + b + '</div>';
+    return '<div class="c3-lz">📋 ОД <b>' + ap + '</b> · дел ' + s.deedsToday + ' · сутки до 00:00 МСК ' + b + '</div>';
   }
   function restPanel(s) {
     var tm = nextDayKey(s.day, 1), on = M.isRestDay(s, tm), left = M.restLeft(s, tm);
@@ -1172,7 +1172,10 @@
         : (cmpB && cmpB.showFrac) ? ('После округления ничья (<b>' + cmpB.atkLabel + '→' + res.atk + '</b> vs <b>' + cmpB.defLabel + '→' + res.def + '</b>): для победы нужно > ' + res.def + ', не хватило <b>+' + diff + '</b> (~' + lack + '%).')
         : (cmpB && cmpB.isTie) ? ('Ничья по силе (<b>' + res.atk + '=' + res.def + '</b>): для победы нужен перевес (> ' + res.def + '), не хватило <b>+' + diff + '</b> (~' + lack + '%).')
         : ('Не хватило <b>+' + diff + '</b> силы (нужно ≥ ' + (res.def + 1) + (lack <= 100 ? (', ~' + lack + '%') : '') + ').');
-      if (!res.countered && stObj && ctObj) tip += ' Стойку «' + e(stObj.name) + '» бьёт <b>' + ctObj.icon + ' ' + e(ctObj.name) + ' (×2)</b>.';
+      if (!res.countered && stObj && ctObj) {
+        if (stObj.counter === 'formation') tip += ' Стойку «' + e(stObj.name) + '» гасит <b>' + ctObj.icon + ' ' + e(ctObj.name) + '</b> (режет потери, но силу не добавляет) — для победы добери армию.';
+        else tip += ' Стойку «' + e(stObj.name) + '» бьёт <b>' + ctObj.icon + ' ' + e(ctObj.name) + ' (×2)</b>.';
+      }
       else tip += ' Подкопи армию в городе или собери героев вместе.';
       extra += '<div class="c3-bline c3-bad">' + tip + '</div>';
     }
@@ -1674,7 +1677,7 @@
       ftueHtml(s) +
       orderHtml(s) + promiseHtml(s) +
       threatLine(s) +
-      ((window.NDAI && typeof NDAI.dmCardHtml === 'function') ? NDAI.dmCardHtml(s) : '') +
+      (function() { try { return (window.NDAI && typeof NDAI.dmCardHtml === 'function') ? NDAI.dmCardHtml(s) : ''; } catch (err) { return ''; } })() +
       captiveHtml(s) +
       '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
       (s.done ? '<div class="c3-done">' + artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.</div>' : '') +
@@ -1750,15 +1753,15 @@
     if (cid === 'act1_cautious') { selH = 1; selN = 8; if (M.townOwned(s, 1)) openTown(1); return { ok: true }; }
     if (cid === 'act1_vow') { var tr = NDC3.act.truce(1, true); return { ok: Boolean(tr && tr.ok) }; }
     if (cid === 'cap_intercept') {
-      var resH = selH !== 1 ? selH : 0, ic = M.canInterceptCaptive(s, resH);
+      var resH = 0, ic = M.canInterceptCaptive(s, resH);
       if (ic.ok) {
         var cr = NDC3.act.interceptCaptive(resH);
         if (cr && cr.ok) { tapHaptic(cr.win ? 'heavy' : 'light'); battleSfx(cr.win); return { ok: true, resolvedCaptivity: Boolean(cr.win) }; }
         return { ok: false };
       }
-      selH = resH; selN = resH === 0 ? (visible(s, 3) ? 3 : 1) : (visible(s, 21) ? 21 : D.TOWNS[resH]);
-      if (typeof showToast === 'function') showToast('⚔ Курс на перехват', 'Подведи «' + D.HERO_NAME[SPH[resH]] + '» к рубежу и нажми «Перехватить конвой»', 'save');
-      return { ok: true };
+      selH = resH; selN = visible(s, 3) ? 3 : 1;
+      if (typeof showToast === 'function') showToast('⚔ Курс на перехват', 'Подведи «Воитель» к рубежу и нажми «Перехватить конвой»', 'save');
+      return { ok: true, focusOnly: true };
     }
     if (cid === 'cap_exchange') {
       var er = NDC3.act.exchangeCaptive();
@@ -1782,7 +1785,11 @@
     if (cid === 'wk_truce') { var tf2 = ctx.worstF >= 0 ? ctx.worstF : 1; var tr2 = NDC3.act.truce(tf2, true); return { ok: Boolean(tr2 && tr2.ok) }; }
     if (cid === 'wk_nem_scout') { var scr = ctx.nemNode >= 0 ? NDC3.act.scout(ctx.nemNode) : null; return { ok: Boolean(scr && scr.ok) }; }
     if (cid === 'wk_nem_clash') { if (ctx.nemNode >= 0) selN = ctx.nemNode; return { ok: true }; }
-    if (cid === 'wk_rest') { var rr = NDC3.act.declareRest(s.day); return { ok: Boolean(rr && rr.ok) }; }
+    if (cid === 'wk_rest') {
+      var tmr = new Date(Date.parse(String(s.day) + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+      var rr = NDC3.act.declareRest(tmr);
+      return { ok: Boolean(rr && rr.ok) };
+    }
     if (cid === 'wk_trade') {
       var open = Array.isArray(s.trd) ? s.trd : [];
       for (var ti = 0; ti < (D.TRADE_ROUTES || []).length; ti++) {
@@ -1793,7 +1800,7 @@
     }
     if (cid === 'wk_mirror_focus') {
       var am = M.activeMirror ? M.activeMirror(s) : {};
-      var mf = (am.amb && !am.amb.brk) ? am.amb.f : ((am.dom && !am.dom.brk) ? am.dom.f : selH);
+      var mf = (am.amb && !am.amb.brk) ? am.amb.f : ((am.dom && !am.dom.ok) ? am.dom.f : selH);
       var host = D.NODES.filter(function(nd) { return visible(s, nd.id) && M.isHostile(s, nd.id); });
       var tgt = host.filter(function(nd) { return nd.sphere === SPH[mf]; })[0] || host[0];
       var cards = typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : [];
@@ -1805,7 +1812,7 @@
     }
     if (cid === 'wk_focus_hero') {
       var am2 = M.activeMirror ? M.activeMirror(s) : {};
-      selH = (am2.amb && !am2.amb.brk) ? am2.amb.f : ((am2.dom && !am2.dom.brk) ? am2.dom.f : selH);
+      selH = (am2.amb && !am2.amb.brk) ? am2.amb.f : ((am2.dom && !am2.dom.ok) ? am2.dom.f : selH);
       selN = null; return { ok: true };
     }
     if (cid === 'act3_siege' || cid === 'act3_blockade') { selN = D.LAIR; return { ok: true }; }

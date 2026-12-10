@@ -325,199 +325,54 @@
     }
     try { if (typeof require === 'function') setCatalog(require('../../config/c3-events.v1.json')); } catch (e) {}
 
-    // Ф3 «Реликвии ↔ Королевство»: 9 реликвий экипировки + 11 трофеев Поверенных Тьмы → пассивные бонусы с жёсткими потолками, строго 0 ОД (C4/C18).
     var RELIC_CAPS = { atk: 0.10, attr: 0.12, def: 0.12, income: 0.15, hire: 0.08, build: 0.10, shadow: 0.10, loot: 0.15, tactic: 0.03 };
-    var RELIC_EFFECTS = {
-        swordDiscipline: { atk: 0.04, label: '+4% сила армий в бою' },
-        shieldWill:      { attr: 0.05, label: '−5% потерь в бою' },
-        amuletFocus:     { tactic: 0.02, label: '+2% к силе тактик' },
-        ringCharisma:    { hire: 0.04, label: '−4% цена найма воинов' },
-        bootsWanderer:   { loot: 0.08, label: '+8% добычи золота с узлов' },
-        crownArchon:     { atk: 0.03, income: 0.05, label: '+3% сила армий · +5% доход городов' },
-        capeShadows:     { shadow: 0.08, label: '−8% сила теней пороков' },
-        chestVirtue:     { def: 0.06, label: '+6% оборона узлов и городов' },
-        ringInsight:     { build: 0.04, label: '−4% цена построек (💰)' }
-    };
-    var BOSS_TROPHY_EFFECTS = {
-        1:  { income: 0.03, label: '+3% доход городов' },
-        2:  { attr: 0.03,   label: '−3% потерь в бою' },
-        3:  { def: 0.04,    label: '+4% оборона узлов и городов' },
-        4:  { income: 0.03, label: '+3% доход городов' },
-        5:  { attr: 0.03,   label: '−3% потерь в бою' },
-        6:  { def: 0.04,    label: '+4% оборона узлов и городов' },
-        7:  { income: 0.03, label: '+3% доход городов' },
-        8:  { attr: 0.03,   label: '−3% потерь в бою' },
-        9:  { loot: 0.10,   label: '+10% добычи с узлов (+10% XP карт)' },
-        10: { income: 0.03, label: '+3% доход городов' },
-        11: { build: 0.06, hire: 0.04, label: '−6% цена построек · −4% найм' }
-    };
-    var TOTEM_EFFECTS = { // Ф6: тотемы героя ↔ Королевство (0 ОД, в потолках RELIC_CAPS)
-        wolf: { loot: 0.05, label: '+5% добычи с узлов' },
-        bear: { def: 0.05,  label: '+5% оборона узлов и городов' },
-        owl:  { label: '+10% XP карточек' }
-    };
-    var GOAL_C3_REWARD = { // Ф6: закрытие Цели ослабляет логово сферы и даёт ресурс (0 ОД)
-        short:  { pct: 0.05, res: 2 },
-        medium: { pct: 0.08, res: 4 },
-        long:   { pct: 0.12, res: 6 }
-    };
+    var GOAL_C3_REWARD = { short: { pct: 0.05, res: 2 }, medium: { pct: 0.08, res: 4 }, long: { pct: 0.12, res: 6 } };
     var PACT_KEYS = ['frost', 'tithe', 'duel'];
-    var PACTS = { // Ф7: Сезонные Пакты Карт 2–4 (добровольный выбор на неделе 1 карты mp ≥ 2, строго 0 ОД)
-        frost: { id: 'frost', icon: '❄️', name: 'Холодный фронт', plus: 'Топи стоят 1 ход вместо 2', minus: 'пороки и логова +10% силы' },
-        tithe: { id: 'tithe', icon: '⚒',  name: 'Железная десятина', plus: 'Шахты +1 ресурса/день', minus: 'города −2 💰/день' },
-        duel:  { id: 'duel',  icon: '⚔',  name: 'Клятва реванша', plus: 'Ответ ×2 даёт +15 💰 за победу', minus: 'неснятые стойки опаснее' }
-    };
-    var BASTION_TRAITS = { // Ф12: уникальные черты 4 оплотов на Картах 2+ (снимаются взятием оплота, 0 ОД)
-        sloth:    { name: 'Вязкие топи',    desc: 'топь Тела стоит +1 ход, пока оплот стоит' },
-        distract: { name: 'Завеса тумана',  desc: 'в понедельник укрывает туманом дальний нейтральный узел Разума' },
-        gloom:    { name: 'Тяжёлый гнёт',   desc: 'натиск Уныния +5%, пока оплот стоит' },
-        estrange: { name: 'Холодный рынок', desc: 'цена найма воинов +5%, пока оплот стоит' }
-    };
     var HERO_STANCE_KEYS = ['normal', 'camp', 'ambush', 'raid'];
-    var HERO_STANCES = { // 3.6 Т3: 4 походные стойки армии на карте Total War (0 ОД на смену)
-        normal: { id: 'normal', icon: '🚶', name: 'Поход',   plus: 'Обычное движение и бой', minus: 'без особых бонусов' },
-        camp:   { id: 'camp',   icon: '🏕', name: 'Лагерь',  plus: '+25% обороны узла, +15 морали и −15% потерь', minus: 'армия не двигается, пока в лагере' },
-        ambush: { id: 'ambush', icon: '🌲', name: 'Засада',  plus: 'Фаза 1: +20% урона, −15 морали врагу, снимает засаду', minus: 'только вне стен; на штурме стен −10% защиты' },
-        raid:   { id: 'raid',   icon: '🔥', name: 'Налёт',   plus: 'У рубежа фракции: +4 💰/д и −5% гарнизона врага', minus: 'усталость: −10% атаки и −10 морали в бою' }
-    };
     var EDICT_KEYS = ['tax', 'levy', 'guard'];
-    var EDICTS = { // 3.6 Т4: 3 указа провинций (открываются при контроле города + шахты или ≥4 узлов региона, 0 ОД)
-        tax:   { id: 'tax',   icon: '💰', name: 'Военный налог',     plus: '+4 💰/д дохода города', minus: '−15% прироста существ в регионе' },
-        levy:  { id: 'levy',  icon: '⚔',  name: 'Всеобщий призыв',   plus: '+25% прироста и −10% цены найма', minus: '−3 💰/д дохода города' },
-        guard: { id: 'guard', icon: '🛡', name: 'Осадное положение', plus: '+20 обороны узлам и −10% натиска фракции', minus: '−2 💰/д дохода города' }
-    };
     var ARMY_UPGRADE_KEYS = ['wpn', 'arm', 'rng', 'bnr'];
-    var ARMY_UPGRADES = { // 3.6 Т6 + 3.8 Хардкор: 4 ветки улучшений снаряжения армии за 💰 (3 уровня, 0 ОД)
-        wpn: { id: 'wpn', icon: '⚔',  name: 'Оружие',        short: 'Оружие',  tiers: ['Бронза', 'Сталь', 'Золото'], costs: [110, 290, 620], desc: '+6% силы армий и +4% урона полков за ур.' },
-        arm: { id: 'arm', icon: '🛡', name: 'Щиты и латы',   short: 'Щиты',    tiers: ['Бронза', 'Сталь', 'Золото'], costs: [110, 290, 620], desc: '−8% потерь в бою и +8% защиты полков за ур.' },
-        rng: { id: 'rng', icon: '🏹', name: 'Тетивы и пики', short: 'Пики',    tiers: ['Бронза', 'Сталь', 'Золото'], costs: [95, 250, 540],  desc: '+10% залпа стрелков, стены копий и контр-ударов за ур.' },
-        bnr: { id: 'bnr', icon: '🚩', name: 'Знамёна',       short: 'Знамёна', tiers: ['Бронза', 'Сталь', 'Золото'], costs: [95, 250, 540],  desc: '+8 боевого духа и −12% урона морали за ур.' }
-    };
-    var UNIT_VET_RANKS = [ // 3.6 Т7: 4 ступени ветеранства полков Total War (0 → ★ → ★★ → ★★★)
-        { rank: 0, name: 'Новобранцы', stars: '',    xp: 0,  atk: 0,    def: 0,    morale: 0 },
-        { rank: 1, name: 'Закалённые', stars: '★',   xp: 4,  atk: 0.05, def: 0.05, morale: 6 },
-        { rank: 2, name: 'Ветераны',   stars: '★★',  xp: 10, atk: 0.10, def: 0.10, morale: 12 },
-        { rank: 3, name: 'Гвардия',    stars: '★★★', xp: 18, atk: 0.16, def: 0.16, morale: 18 }
-    ];
-    // 3.7 Т8: 4 фирменные способности полководцев в ручном бою (1 раз за бой, 0 ОД)
-    var HERO_ABILITIES = {
-        body:   { id: 'smash',  icon: '💥', name: 'Сокрушительный прорыв', desc: 'Удар по центру врага (−22% силы, −18 духа)' },
-        mind:   { id: 'trap',   icon: '🧠', name: 'Ловушка стратега',      desc: 'Ослабляет сильнейший фланг врага (−20% урона, снимает рельеф)' },
-        spirit: { id: 'vow',    icon: '🕯', name: 'Несокрушимый обет',     desc: 'Возвращает бежавший полк в строй (+45 духа) или +20 духа всем' },
-        ties:   { id: 'dread',  icon: '🎭', name: 'Смятение в рядах',      desc: '−28 духа слабейшему флангу врага (провоцирует бегство)' }
-    };
-    // 3.7 Т10: 6 командирских черт полководцев (до 3 на героя, копятся от поступков, 0 ОД)
-    var HERO_TRAITS = {
-        siege_master: { id: 'siege_master', icon: '💥', name: 'Гроза осад',       desc: '+10% урона по стенам и оплотам' },
-        flanker:      { id: 'flanker',      icon: '🐎', name: 'Мастер флангов',   desc: '+15% урона при фланговом обходе' },
-        frugal:       { id: 'frugal',       icon: '🛡', name: 'Бережливый',       desc: '−10% потерь полков в бою' },
-        oathkeeper:   { id: 'oathkeeper',   icon: '🕊', name: 'Хранитель обета',  desc: '+10 стартового боевого духа армии' },
-        unbroken:     { id: 'unbroken',     icon: '🔥', name: 'Несломленный',     desc: '+5% силы армии героя' },
-        guardian:     { id: 'guardian',     icon: '🏰', name: 'Страж рубежа',     desc: '+15 обороны узла, на котором стоит герой' }
-    };
     var HERO_TRAIT_KEYS = ['siege_master', 'flanker', 'frugal', 'oathkeeper', 'unbroken', 'guardian'];
-    // 3.7 Т11: 3 осадных проекта (выбираются при начале осады, строятся за 1 день)
     var SIEGE_ENGINE_KEYS = ['ram', 'tower', 'sap'];
-    var SIEGE_ENGINES = {
-        ram:   { id: 'ram',   icon: '💥', name: 'Таран',         desc: 'Пробивает стены в центре и снижает мораль врага на −10' },
-        tower: { id: 'tower', icon: '🗼', name: 'Осадная башня', desc: '−30% входящего урона по твоим полкам в Фазах 1–2' },
-        sap:   { id: 'sap',   icon: '⛏',  name: 'Подкоп',        desc: '−25% силы вражескому центру до боя и прорыв во фланг' }
-    };
-    // 3.7 Т12: 4 сезона года (цикл 12 недель по 3 недели на сезон: Лето → Осень → Зима → Весна)
-    var SEASONS = [
-        { id: 'summer', icon: '☀',  name: 'Лето',  desc: 'Ясно: стрелки и конница +10% урона на поле боя' },
-        { id: 'autumn', icon: '🍂', name: 'Осень', desc: 'Урожай: найм воинов в городах дешевле на 10%' },
-        { id: 'winter', icon: '❄',  name: 'Зима',  desc: 'Топи промёрзли (1 ОД), осады −12%/д; без Лагеря −5 духа в бою' },
-        { id: 'spring', icon: '🌱', name: 'Весна', desc: 'Оттепель: прирост рекрутов +8% в городах' }
-    ];
-    // 3.7 Т13: 4 торговых маршрута между соседними городами и пул полевых наёмников
-    var TRADE_ROUTES = [
-        { id: '0-1', a: 0, b: 1, name: 'Путь Стали и Знаний' },
-        { id: '1-2', a: 1, b: 2, name: 'Путь Знаний и Воли' },
-        { id: '2-3', a: 2, b: 3, name: 'Путь Воли и Влияния' },
-        { id: '3-0', a: 3, b: 0, name: 'Путь Влияния и Стали' }
-    ];
-    var MERC_POOL = [
-        { tier: 't2', count: 5, gold: 65,  name: 'Отряд вольных копейщиков' },
-        { tier: 't3', count: 3, gold: 105, name: 'Вольные стрелки-следопыты' },
-        { tier: 't4', count: 2, gold: 210, name: 'Наёмные клинки рассвета' },
-        { tier: 't5', count: 1, gold: 340, name: 'Вольный всадник степей' }
-    ];
-    // 3.7 Т14: 3 полковых знамени из трофеев Поверенных Тьмы (крепятся к 1 полку на расстановке боя)
-    var REGIMENT_BANNERS = [
-        { id: 'valor',  icon: '🦁', name: 'Знамя Стойкости', needBosses: 1, desc: 'Выбранный полк: +25 морали и −30% урона морали' },
-        { id: 'fury',   icon: '🔥', name: 'Знамя Ярости',    needBosses: 2, desc: 'Выбранный полк: +20% урона в бою' },
-        { id: 'aegis',  icon: '🛡', name: 'Знамя Эгиды',     needBosses: 4, desc: 'Выбранный полк: +25% защиты от всех ударов' }
-    ];
-    // 3.9: 4 одноразовых полевых припаса за ресурсы сфер (0 ОД, до 2 на героя, 1 на бой)
     var WAR_SUPPLY_KEYS = ['bolts', 'counter', 'aegis', 'train'];
-    var WAR_SUPPLIES = {
-        bolts:   { id: 'bolts',   icon: '⚒', short: 'Болты',          name: 'Закалённые болты',       gold: 20, res: 'st', rCost: 4, desc: 'Фаза 1: +25% урона стрелков и осадного залпа' },
-        counter: { id: 'counter', icon: '📘', short: 'Контрразведка',  name: 'Свиток контрразведки',   gold: 20, res: 'kn', rCost: 4, desc: 'Срывает способность командира Оплота/Цитадели в Фазе 2 и ослабляет его приказ (−15%)' },
-        aegis:   { id: 'aegis',   icon: '🕯', short: 'Знамя рубежа',   name: 'Знамя последнего рубежа', gold: 20, res: 'wl', rCost: 4, desc: '+12 духа и иммунитет твоих полков к бегству в Фазах 1–2' },
-        train:   { id: 'train',   icon: '🤝', short: 'Полевой обоз',   name: 'Полевой обоз',           gold: 20, res: 'in', rCost: 4, desc: '−20% потерь в бою и снятие штрафа голода в этом бою' }
-    };
-    // 3.10: Ранения, Шрамы, 2 ветки специализации полководцев, Немезиды и Кризисы середины кампании
     var HERO_WOUND_KEYS = ['concuss', 'shaken', 'lame'];
-    var HERO_WOUNDS = {
-        concuss: { id: 'concuss', icon: '🩸', name: 'Контузия',    desc: '−10% силы армии в бою' },
-        shaken:  { id: 'shaken',  icon: '💔', name: 'Надлом духа', desc: '−10 боевого духа полков в бою' },
-        lame:    { id: 'lame',    icon: '🦴', name: 'Хромота',     desc: 'Топи стоят 2 ОД даже зимой' }
-    };
-    var HERO_SCARS = {
-        fearless: { id: 'fearless', icon: '🔥', name: 'Шрам Бесстрашного', desc: '+12 морали в бою, но +8% риск потерь' },
-        bane:     { id: 'bane',     icon: '🐺', name: 'Шрам Оплота',       desc: '+10% силы против Оплотов и Цитадели' }
-    };
-    var HERO_SPECS = {
-        body: {
-            a: { id: 'storm',      icon: '⚔',  name: 'Штурмовик',      desc: '+6%/ур. силы и +5%/ур. урона по стенам' },
-            b: { id: 'marshal',    icon: '🛡', name: 'Маршал',         desc: '−10%/ур. жалования отряда и −4%/ур. потерь' }
-        },
-        mind: {
-            a: { id: 'ambusher',   icon: '🏹', name: 'Мастер засад',   desc: '+8%/ур. урона стрелкам и в засаде' },
-            b: { id: 'engineer',   icon: '⛏',  name: 'Осадный инженер', desc: 'Осады дополнительно снимают −4%/ур. в день' }
-        },
-        spirit: {
-            a: { id: 'inquisitor', icon: '🔥', name: 'Инквизитор',     desc: '+8%/ур. силы против Оплотов и Цитадели' },
-            b: { id: 'chaplain',   icon: '🕯', name: 'Капеллан',       desc: '+6/ур. духа полкам и вдвое меньше потерь опыта при разгроме' }
-        },
-        ties: {
-            a: { id: 'magnate',    icon: '💰', name: 'Магнат',         desc: '+1 💰/д за ур. с каждого торгового пути и −8%/ур. цена наёмников' },
-            b: { id: 'spymaster',  icon: '🕵', name: 'Тайный советник', desc: 'Саботаж сильнее на −5%/ур. и дешевле на −5 💰/ур.' }
-        }
-    };
     var NEMESIS_MUT_KEYS = ['iron', 'dread', 'reaver'];
-    var NEMESIS_MUTATORS = {
-        iron:   { id: 'iron',   icon: '🛡', name: 'Броня от стрел',  desc: '−35% входящего урона от твоих стрелков' },
-        dread:  { id: 'dread',  icon: '💀', name: 'Ужас Фазы 1',     desc: '−14 морали твоим полкам в Фазе 1' },
-        reaver: { id: 'reaver', icon: '💰', name: 'Грабитель казны', desc: 'При твоём поражении унесёт 20 💰 из казны' }
-    };
-    var NEMESIS_NAMES = [
-        'Капитан Лени — Разрушитель строя',
-        'Капитан Рассеянности — Ловец тумана',
-        'Капитан Уныния — Пепельный страж',
-        'Капитан Отчуждения — Железный изгой'
-    ];
     var CRISIS_KEYS = ['black_winter', 'shadow_tide', 'famine_year'];
-    var CRISES = {
-        black_winter: { id: 'black_winter', icon: '❄', name: 'Чёрная зима',    desc: '+50% жалования элите в поле, но +50% золота добычи за победы' },
-        shadow_tide:  { id: 'shadow_tide',  icon: '🌑', name: 'Восстание теней', desc: 'Все живые пороки +15% силы, но за перехват/оборону +20 💰 сверху' },
-        famine_year:  { id: 'famine_year',  icon: '🌾', name: 'Голодный год',   desc: 'Найм дороже на +20%, но оборона всех твоих узлов +20' }
-    };
-    // 3.12: 3 комплекта (сета) экипировки (в потолках RELIC_CAPS, строго 0 ОД) и 3 уникальных Биома Карт 2–4+
     var RELIC_SET_KEYS = ['sieger', 'warden', 'lord'];
-    var RELIC_SETS = {
-        sieger: { id: 'sieger', icon: '💥', name: 'Сет Осадника',   slots: ['weapon', 'shield'],          desc: '+15%/д к истощению осад и +4% к силе в штурме',      effect: { atk: 0.04, siegeBonus: 0.15 } },
-        warden: { id: 'warden', icon: '🏰', name: 'Сет Стража',     slots: ['chest', 'head'],             desc: '−15% жалования армии и +4% обороны узлов',            effect: { def: 0.04, upkeepCut: 0.15 } },
-        lord:   { id: 'lord',   icon: '👑', name: 'Сет Полководца', slots: ['amulet', 'cape', 'boots'],   desc: '+6 боевого духа полкам и +2% бонуса тактик',          effect: { tactic: 0.02, moraleBonus: 6 } }
-    };
     var WD_NAMES = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     var BIOME_KEYS = ['frost_march', 'shattered', 'iron_bastion'];
-    var BIOMES = {
-        frost_march:  { id: 'frost_march',  icon: '❄',  name: 'Ледяной рубеж',         desc: 'Зима длится 6 нед. (нед. 4–9); осады −15%/д; «Лагерь» даёт +20 духа' },
-        shattered:    { id: 'shattered',    icon: '⚔',  name: 'Расколотые королевства', desc: '2 стартовых Немезиды; торговые пути +6 💰/д; наёмники −20%' },
-        iron_bastion: { id: 'iron_bastion', icon: '🏰', name: 'Осадный рубеж',         desc: 'Гарнизоны врага +15%; осадные машины готовы сразу; шахта Стали +1 ⚒/д' }
+
+    var RELIC_EFFECTS = {}, BOSS_TROPHY_EFFECTS = {}, TOTEM_EFFECTS = {}, PACTS = {}, BASTION_TRAITS = {};
+    var HERO_STANCES = {}, EDICTS = {}, ARMY_UPGRADES = {}, UNIT_VET_RANKS = [], HERO_ABILITIES = {}, HERO_TRAITS = {};
+    var SIEGE_ENGINES = {}, SEASONS = [], TRADE_ROUTES = [], MERC_POOL = [], REGIMENT_BANNERS = [], WAR_SUPPLIES = {};
+    var HERO_WOUNDS = {}, HERO_SCARS = {}, HERO_SPECS = {}, NEMESIS_MUTATORS = {}, NEMESIS_NAMES = [], CRISES = {}, RELIC_SETS = {}, BIOMES = {};
+
+    var WORLD_OBJS = {
+        RELIC_EFFECTS: RELIC_EFFECTS, BOSS_TROPHY_EFFECTS: BOSS_TROPHY_EFFECTS, TOTEM_EFFECTS: TOTEM_EFFECTS,
+        PACTS: PACTS, BASTION_TRAITS: BASTION_TRAITS, HERO_STANCES: HERO_STANCES, EDICTS: EDICTS,
+        ARMY_UPGRADES: ARMY_UPGRADES, HERO_ABILITIES: HERO_ABILITIES, HERO_TRAITS: HERO_TRAITS,
+        SIEGE_ENGINES: SIEGE_ENGINES, WAR_SUPPLIES: WAR_SUPPLIES, HERO_WOUNDS: HERO_WOUNDS,
+        HERO_SCARS: HERO_SCARS, HERO_SPECS: HERO_SPECS, NEMESIS_MUTATORS: NEMESIS_MUTATORS,
+        CRISES: CRISES, RELIC_SETS: RELIC_SETS, BIOMES: BIOMES
     };
+    var WORLD_ARRS = {
+        UNIT_VET_RANKS: UNIT_VET_RANKS, SEASONS: SEASONS, TRADE_ROUTES: TRADE_ROUTES,
+        MERC_POOL: MERC_POOL, REGIMENT_BANNERS: REGIMENT_BANNERS, NEMESIS_NAMES: NEMESIS_NAMES
+    };
+    function setWorld(data) {
+        if (!data || typeof data !== 'object') return;
+        Object.keys(WORLD_OBJS).forEach(function(k) {
+            var src = data[k], dst = WORLD_OBJS[k];
+            if (src && typeof src === 'object') {
+                Object.keys(dst).forEach(function(x) { delete dst[x]; });
+                Object.keys(src).forEach(function(x) { dst[x] = src[x]; });
+            }
+        });
+        Object.keys(WORLD_ARRS).forEach(function(k) {
+            var src = data[k], dst = WORLD_ARRS[k];
+            if (Array.isArray(src)) { dst.length = 0; src.forEach(function(x) { dst.push(x); }); }
+        });
+    }
+    try { if (typeof require === 'function') setWorld(require('../../config/c3-world.v1.json')); } catch (e) {}
 
     return { SPHERES: SPHERES, SPHERE_NAME: SPHERE_NAME, HERO_NAME: HERO_NAME, RES_KEY: RES_KEY, RES_NAME: RES_NAME, RES_ICON: RES_ICON,
         SPHERE_OF_STAT: SPHERE_OF_STAT, HALL: HALL, NODES: NODES, EDGES: EDGES, LAIR: LAIR, TOWNS: TOWNS, MINES: MINES, LOOT: LOOT,
@@ -533,5 +388,5 @@
         HERO_WOUND_KEYS: HERO_WOUND_KEYS, HERO_WOUNDS: HERO_WOUNDS, HERO_SCARS: HERO_SCARS, HERO_SPECS: HERO_SPECS,
         NEMESIS_MUT_KEYS: NEMESIS_MUT_KEYS, NEMESIS_MUTATORS: NEMESIS_MUTATORS, NEMESIS_NAMES: NEMESIS_NAMES,
         CRISIS_KEYS: CRISIS_KEYS, CRISES: CRISES,
-        ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, C: C };
+        ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, setWorld: setWorld, C: C };
 });

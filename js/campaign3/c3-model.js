@@ -349,7 +349,14 @@
         var comeback = s.idle >= C.COMEBACK_IDLE && s.deedsToday === 0;
         if (comeback) amount *= 2;
         amount = Math.min(amount, C.AP_CAP_DAY - s.apDay[h]);
-        if (amount <= 0) return { gained: 0, reason: 'cap', hero: h, origHero: origH };
+        if (amount <= 0) {
+            s.dc[origH]++;
+            var ordC = onOrderDeed(s, origH), promC = onPromiseDeed(s, origH);
+            var wndC = onWoundDeed(s, origH);
+            var oathC = (deed.cardId && onOathCardDone(s, deed.cardId)) || null;
+            var mirC = onMirrorDeed(s, origH);
+            return { gained: 0, reason: 'cap', hero: h, origHero: origH, orderDone: ordC, promiseDone: promC, woundHealed: wndC, oathBonus: oathC, mirrorBonus: mirC };
+        }
         s.ap[h] += amount; s.apDay[h] += amount; s.apWeek[h] += amount; s.deedsToday++; s.dc[origH]++;
         s.res[D.RES_KEY[sphere]] += 1;
         addXp(s, h, amount);
@@ -1204,7 +1211,7 @@
     function restArr(s) { return Array.isArray(s.rest) ? s.rest : []; }
     function isRestDay(s, dayKey) { return restArr(s).indexOf(String(dayKey)) >= 0; }
     function restInWeek(s, dayKey) { var wk = weekKey(String(dayKey)); return restArr(s).filter(function(k) { return weekKey(k) === wk; }).length; }
-    function restLeft(s, dayKey) { return Math.max(0, C.REST_PER_WEEK - restInWeek(s, dayKey)); }
+    function restLeft(s, dayKey) { var d = dayKey || (s && s.day); return d ? Math.max(0, C.REST_PER_WEEK - restInWeek(s, d)) : 0; }
     function declareRest(s, dayKey) {
         var day = String(dayKey || '');
         if (!DAY_RE.test(day) || !DAY_RE.test(s.day)) return { ok: false, reason: 'arg' };
@@ -2072,7 +2079,7 @@
     }
 
     function vetByXp(xp) {
-        var list = D.UNIT_VET_RANKS || [{ rank: 0, name: 'Новобранцы', stars: '', xp: 0, atk: 0, def: 0, morale: 0 }];
+        var list = (D.UNIT_VET_RANKS && D.UNIT_VET_RANKS.length) ? D.UNIT_VET_RANKS : [{ rank: 0, name: 'Новобранцы', stars: '', xp: 0, atk: 0, def: 0, morale: 0 }];
         var cur = list[0];
         for (var i = 1; i < list.length; i++) if (xp >= list[i].xp) cur = list[i];
         return cur;
@@ -2151,7 +2158,7 @@
     }
 
     function currentSeason(s) {
-        var list = D.SEASONS || [{ id: 'spring', icon: '🌱', name: 'Весна', desc: '' }];
+        var list = (D.SEASONS && D.SEASONS.length) ? D.SEASONS : [{ id: 'spring', icon: '🌱', name: 'Весна', desc: '' }];
         var wk = (s && typeof s.wk === 'number' && s.wk >= 0) ? Math.floor(s.wk) : 0;
         var wMod = wk % 12;
         if (activeBiome(s) === 'frost_march' && wMod >= 3 && wMod <= 8) return list[2] || list[0];

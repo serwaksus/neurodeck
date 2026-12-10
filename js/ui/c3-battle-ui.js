@@ -156,7 +156,7 @@
             var presets = B.PRESETS.map(function(p) {
                 return '<button type="button" class="c3tw-pbtn" data-tw="preset" data-p="' + p.id + '" title="' + e(p.desc) + '">' + p.icon + ' ' + e(p.name) + '</button>';
             }).join('');
-            var apCost = bt.mode === 'ghost' ? 0 : (bt.mode === 'defense' ? D.C.DEFEND_AP_COST : M.nodeCost(s, bt.node));
+            var apCost = bt.mode === 'ghost' ? 0 : (bt.mode === 'defense' ? D.C.DEFEND_AP_COST : M.nodeCost(s, bt.node, bt.hero));
             var startLbl = bt.mode === 'ghost' ? '👤 В дуэль! (' : (bt.playerWalls ? '🏰 Держать стены! (' : (bt.mode === 'defense' ? '🛡 Перехватить! (' : '⚔ В бой! ('));
             return '<div class="c3tw-presets" role="group" aria-label="Построение армии">' + presets + '</div>' +
                 bannerStripHtml() +
@@ -480,7 +480,7 @@
     function open(h, nodeId, onAuto) {
         var s = NDC3.getState(); if (!s) return false;
         if (M.isHeroCaptive && M.isHeroCaptive(s, h)) return false;
-        if (!M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId)) return false;
+        if (!M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId, h)) return false;
         var offer = NDC3.act.offer(h);
         var defTac = pickBestTactic(s, h, nodeId, offer);
         var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;

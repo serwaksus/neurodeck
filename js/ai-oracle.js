@@ -144,7 +144,7 @@
     if (raw.sageFate === 'intercept' || raw.sageFate === 'exchange' || raw.sageFate === 'escape') d.sageFate = raw.sageFate;
     if (raw.stance && typeof raw.stance === 'object') ['iron', 'guile', 'vow'].forEach(function(k) { d.stance[k] = Math.max(0, Math.floor(Number(raw.stance[k]) || 0)); });
     if (Array.isArray(raw.trust)) for (var ti = 0; ti < 4; ti++) d.trust[ti] = Math.max(-3, Math.min(3, Math.round(Number(raw.trust[ti]) || 0)));
-    if (raw.seen && typeof raw.seen === 'object') Object.keys(raw.seen).slice(0, 16).forEach(function(k) { d.seen[k] = String(raw.seen[k]).slice(0, 32); });
+    if (raw.seen && typeof raw.seen === 'object') Object.keys(raw.seen).slice(-16).forEach(function(k) { d.seen[k] = String(raw.seen[k]).slice(0, 32); });
     if (raw.wkSeen && typeof raw.wkSeen === 'object') Object.keys(raw.wkSeen).slice(-12).forEach(function(k) { d.wkSeen[k] = String(raw.wkSeen[k]).slice(0, 32); });
     if (Array.isArray(raw.facts)) d.facts = raw.facts.filter(function(f) { return f && typeof f.text === 'string'; }).slice(-8);
     if (raw.scenes && typeof raw.scenes === 'object') Object.keys(raw.scenes).slice(-8).forEach(function(k) { if (raw.scenes[k] && typeof raw.scenes[k] === 'object') d.scenes[k] = raw.scenes[k]; });
@@ -272,6 +272,21 @@
     return new Date().toISOString().slice(0, 10);
   }
 
+  function dayKeyOfMs(ms) {
+    var n = Number(ms);
+    if (!isFinite(n) || n <= 0) return '';
+    return new Date(n + 3 * 3600000).toISOString().slice(0, 10);
+  }
+  function isCardDoneToday(c, today) {
+    if (!c) return false;
+    if (c.lastCompletedDate === today) return true;
+    return Boolean(c.lastCompletedAt && dayKeyOfMs(c.lastCompletedAt) === today);
+  }
+  function dayAddKey(day, delta) {
+    var t = Date.parse(String(day || '') + 'T00:00:00Z');
+    return isFinite(t) ? new Date(t + (delta || 0) * 86400000).toISOString().slice(0, 10) : '';
+  }
+
   function summarizeMirror(s, M, D) {
     if (!s || !M || typeof M.activeMirror !== 'function') return [];
     var am = M.activeMirror(s) || {};
@@ -282,7 +297,7 @@
     if (am.amb && !am.amb.brk) {
       out.push({ kind: 'ambush', sphere: sphNames[sph[am.amb.f]] || '', weekday: wdn[am.amb.wd] || '' });
     }
-    if (am.dom && !am.dom.brk) {
+    if (am.dom && !am.dom.ok) {
       out.push({ kind: 'domino', sphere: sphNames[sph[am.dom.f]] || '', weekday: '' });
     }
     return out;
@@ -302,7 +317,7 @@
         stat: c.stat,
         rank: c.rank,
         streak: c.streak || 0,
-        done: c.lastCompletedDate === today
+        done: isCardDoneToday(c, today)
       };
     });
     var snap = {
@@ -450,7 +465,7 @@
     var M = root && root.NeuroDeckC3Model;
     var cards = readCards();
     var today = readDayKey();
-    var weakCards = cards.filter(function(c) { return (c.streak || 0) === 0 || c.lastCompletedDate !== today; })
+    var weakCards = cards.filter(function(c) { return (c.streak || 0) === 0 || !isCardDoneToday(c, today); })
       .slice(0, 4).map(function(c) { return c.name; });
     var flP = [0, 0, 0], flE = [0, 0, 0];
     (bt.pRegs || []).forEach(function(r) { if (r.hp > 0 && !r.routed) flP[r.flank] += r.hp; });
@@ -801,7 +816,9 @@
     var mir = summarizeMirror(s, M, D)[0] || null;
     var hasW = (s.wn || []).some(function(w) { return w && (w.d > 0 || w.need > 0); });
     var hasSt = M && M.heroSupply ? [0, 1, 2, 3].some(function(h) { return M.heroSupply(s, h) === 0; }) : false;
-    return { sh: sh, worstF: worstF, viceName: (worstF >= 0 && D) ? D.FACTIONS[worstF].name : 'Порок', nemNode: nemNode, nemObj: nemObj, nemName: nemObj ? (nemObj.name + ' (ур.' + (nemObj.lvl || 1) + ')') : '', mir: mir, mirText: mir ? (mir.sphere + (mir.weekday ? ' · ' + mir.weekday : ' · Домино')) : '', attrition: Boolean(hasW || hasSt || (s.deb || 0) > 0) };
+    var nemMeta = (nemNode >= 0 && M && M.nemesisAt) ? M.nemesisAt(s, nemNode) : null;
+    var nemBaseNm = (nemMeta && nemMeta.name) || (nemObj && (nemObj.name || (D && D.NEMESIS_NAMES && D.NEMESIS_NAMES[nemObj.f]))) || '';
+    return { sh: sh, worstF: worstF, viceName: (worstF >= 0 && D) ? D.FACTIONS[worstF].name : 'Порок', nemNode: nemNode, nemObj: nemObj, nemName: nemObj ? ((nemBaseNm || 'Капитан Порока') + ' (ур.' + (nemObj.lvl || 1) + ')') : '', mir: mir, mirText: mir ? (mir.sphere + (mir.weekday ? ' · ' + mir.weekday : ' · Домино')) : '', attrition: Boolean(hasW || hasSt || (s.deb || 0) > 0) };
   }
   function pickWeeklyStorylet(s, dm, ctx) {
     var wkKey = (s.mp || 1) + ':' + (s.wk || 0);
@@ -875,8 +892,8 @@
         var ci = M.captiveInfo(s), dip = M.diploState && M.diploState(s, 1);
         dis = Boolean(dip || s.res['in'] < ci.exCost['in'] || s.res.g < ci.exCost.g);
         if (dis) stake = dip ? 'Дипломатия Рассеянности занята' : ('Нужно ' + ci.exCost['in'] + '🤝 и ' + ci.exCost.g + '💰');
-      } else if ((ch.id === 'act1_vow' || ch.id === 'wk_truce') && s.fac && (s.lz.on || s.fac.some(function(f) { return f.truce; }))) {
-        dis = true; stake = 'Перемирие уже активно / лазарет';
+      } else if ((ch.id === 'act1_vow' || ch.id === 'wk_truce') && s.fac && (s.lz.on || s.fac.some(function(f) { return f.truce; }) || (ch.id === 'act1_vow' && s.fac[1] && s.fac[1].dead))) {
+        dis = true; stake = (ch.id === 'act1_vow' && s.fac[1] && s.fac[1].dead) ? 'Рассеянность уже разбита' : 'Перемирие уже активно / лазарет';
       } else if ((ch.id === 'act2_sabotage' || ch.id === 'wk_sabotage') && M && M.diploCost) {
         var tf = (ch.id === 'wk_sabotage' && ctx.nemObj && !M.diploState(s, ctx.nemObj.f)) ? ctx.nemObj.f : (ch.id === 'wk_sabotage' && ctx.worstF >= 0 && !M.diploState(s, ctx.worstF) ? ctx.worstF : firstSabotageTarget(s, M));
         var cs = M.diploCost(s, 'sabotage');
@@ -891,11 +908,12 @@
         dis = ctx.nemNode < 0 || M.isScouted(s, ctx.nemNode) || s.res.g < scCost;
         stake = ctx.nemNode < 0 || M.isScouted(s, ctx.nemNode) ? 'Немезида уже разведан' : (dis ? ('Нужно ' + scCost + '💰') : ('Разведка узла Немезиды (−20% силы · ' + scCost + '💰)'));
       } else if (ch.id === 'wk_rest' && M && M.restLeft) {
-        var rl = M.restLeft(s), isR = M.isRestDay && M.isRestDay(s, s.day);
-        dis = rl <= 0 || isR;
-        stake = isR ? 'Сегодня уже день отдыха' : (rl <= 0 ? 'Лимит отдыха на неделе исчерпан (2/2)' : ('День отдыха сегодня (осталось ' + rl + '/2 на неделе)'));
+        var tmr = dayAddKey(s.day, 1);
+        var rl = tmr ? M.restLeft(s, tmr) : 0, isR = Boolean(tmr && M.isRestDay && M.isRestDay(s, tmr));
+        dis = !tmr || rl <= 0 || isR;
+        stake = isR ? 'На завтра уже объявлен отдых' : (rl <= 0 ? 'Лимит отдыха на неделе исчерпан (2/2)' : ('Объявить отдых на завтра (осталось ' + rl + '/2 на неделе)'));
       } else if (ch.id === 'wk_trade') {
-        var trt = firstOpenableTrade(s, M, D), tc = (D && D.C && D.C.TRADE_COST) || 60;
+        var trt = firstOpenableTrade(s, M, D), tc = (D && D.C && D.C.TRADE_OPEN_COST) || 35;
         dis = !trt || s.res.g < tc;
         stake = !trt ? 'Нет связанного свободного торгового пути' : (dis ? ('Нужно ' + tc + '💰') : ('Открыть путь «' + trt.name + '» (' + tc + '💰)'));
       } else if (ch.id === 'wk_mirror_focus' && M && M.focusSiege) {
@@ -995,7 +1013,8 @@
     }
     var choicesHtml = sc.choices.map(function(ch) {
       var picked = sc.resolved === ch.id;
-      return '<button type="button" class="ndai-dm-choice' + (picked ? ' is-picked' : '') + '" data-ndai="dm-choose" data-cid="' + esc(ch.id) + '"' + (ch.disabled ? ' disabled' : '') + '><b>' + esc(ch.label) + (picked ? ' ✓' : '') + '</b><span>' + esc(ch.stake) + '</span></button>';
+      var isDis = Boolean(ch.disabled || sc.resolved);
+      return '<button type="button" class="ndai-dm-choice' + (picked ? ' is-picked' : '') + '" data-ndai="dm-choose" data-cid="' + esc(ch.id) + '"' + (isDis ? ' disabled' : '') + '><b>' + esc(ch.label) + (picked ? ' ✓' : '') + '</b><span>' + esc(ch.stake) + '</span></button>';
     }).join('');
     var hideBtn = sc.resolved ? '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">▲</button>' : '';
     var trBar = (dm.trust || []).some(Boolean) ? ('<div class="ndai-dm-trust">Совет: ' + dmTrustStrip(dm) + '</div>') : '';
@@ -1004,11 +1023,12 @@
   function chooseDmOption(choiceId) {
     var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
     if (!s) return false;
-    var sc = resolveDmScene(s); if (!sc) return false;
+    var sc = resolveDmScene(s); if (!sc || sc.resolved) return false;
     var ch = sc.choices.filter(function(x) { return x.id === choiceId; })[0];
     if (!ch || ch.disabled) return false;
     var execRes = hooks.dmExec ? hooks.dmExec(choiceId, s, dmContextMeta(s)) : { ok: true };
     if (execRes && execRes.ok === false) return false;
+    if (execRes && execRes.focusOnly) { if (hooks.rerender) hooks.rerender(); return true; }
     var cache = getCache(); cache.dm.seen[sc.seenKey] = choiceId;
     if (sc.id.indexOf('wk_') === 0) cache.dm.wkSeen[(s.mp || 1) + ':' + (s.wk || 0)] = sc.id;
     if (sc.act > cache.dm.act) cache.dm.act = sc.act;
