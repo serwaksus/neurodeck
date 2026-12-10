@@ -353,6 +353,7 @@
       html += tradeRoutesHtml(s, t);
       html += edictHtml(s, t);
       html += borderPactHtml(s);
+      html += ghostSealBoxHtml(s);
       html += bTreeHtml(s, t);
     }
     return html;
@@ -388,7 +389,7 @@
     } else if (modalTownTab === 'armory') {
       tabBody = supplyCraftHtml(s, h, here) + armoryHtml(s);
     } else {
-      tabBody = (s.sg[t] > 0 ? garrisonOrderHtml(s, t) : '') + tradeRoutesHtml(s, t) + edictHtml(s, t) + borderPactHtml(s);
+      tabBody = (s.sg[t] > 0 ? garrisonOrderHtml(s, t) : '') + tradeRoutesHtml(s, t) + edictHtml(s, t) + borderPactHtml(s) + ghostSealBoxHtml(s);
     }
     return '<div class="c3-sheet-card c3-towncard" role="document">' +
       '<div class="c3-townhead"><div><div class="c3-sheet-h">🏰 ' + e(D.HALL[sp].name) + ' <span class="c3-dtype">' + e(D.SPHERE_NAME[sp]) + '</span></div>' +
@@ -523,6 +524,11 @@
     }).join('');
     return '<div class="c3-twbox"><div class="c3-twbox-h"><span>🤝 Пограничный Пакт (0 ОД · 1×/нед.)</span><span class="c3-bmuted">без перетока ОД</span></div><div class="c3-edgrid" role="group" aria-label="Пограничный Пакт">' + btns + '</div></div>';
   }
+  function ghostSealBoxHtml(s) {
+    if (!M.encodeGhostSeal || s.done) return '';
+    return '<div class="c3-twbox"><div class="c3-twbox-h"><span>👤 Печать Призрака (офлайн PvP · 0 ОД)</span><span class="c3-bmuted">0 потерь</span></div>' +
+      '<div class="c3-acts"><button type="button" class="c3-mini" data-c3="ghost-copy">📋 Моя Печать</button><button type="button" class="c3-mini" data-c3="ghost-paste">⚔ Дуэль по коду</button></div></div>';
+  }
   function bargainStripHtml(s) {
     if (!s || s.done || !D.BARGAINS || !s.brg || !D.BARGAINS[s.brg.id]) return '';
     var bm = D.BARGAINS[s.brg.id];
@@ -648,25 +654,37 @@
   }
   function regimentOathHtml(s, h, here) {
     if (!here || !M.regimentOath || !M.unitVet) return '';
+    var nrList = M.namedRegiments ? M.namedRegiments(s, h) : [];
+    var nrHtml = nrList.length ? ('<div class="c3-dline">🏅 Именные: ' + nrList.map(function(r) { return '<b>«' + e(r.name) + '»</b> (' + e(D.UNITS[r.tier].name) + ', ' + (r.b || 0) + ' боёв)'; }).join(' · ') + '</div>') : '';
+    var nameBtn = '';
+    if (here && M.nameRegiment && (M.namedRegiments ? M.namedRegiments(s).length : 0) < 4) {
+      for (var ni = D.UNIT_KEYS.length - 1; ni >= 0; ni--) {
+        var nk = D.UNIT_KEYS[ni];
+        if ((s.heroes[h].army[nk] || 0) > 0 && M.unitVet(s, h, nk).rank >= 1 && !(M.namedRegimentOf && M.namedRegimentOf(s, h, nk))) {
+          nameBtn = '<div class="c3-acts"><button type="button" class="c3-mini" data-c3="name-reg" data-tier="' + nk + '">🏅 Наречь полк ' + e(D.UNITS[nk].name) + ' ★ (0 ОД)</button></div>';
+          break;
+        }
+      }
+    }
     var po = M.regimentOath(s);
     if (po) {
       return '<div class="c3-oathbox"><div class="c3-twbox-h"><span>⚔ Присяга полка (0 ОД)</span><button type="button" class="c3-mini" data-c3="clear-oath">Снять</button></div>' +
         '<div class="c3-dline">' + unitIcon(po.tier) + ' <b>' + e(D.UNITS[po.tier].name) + '</b> ↔ «<b>' + e(po.cname) + '</b>» · ' +
-        (po.miss > 0 ? '<span class="c3-bad">срыв (' + po.miss + '): −20 духа до выполнения!</span>' : '<span class="c3-ok">+10% силы, −50% жалования</span>') + '</div></div>';
+        (po.miss > 0 ? '<span class="c3-bad">срыв (' + po.miss + '): −20 духа до выполнения!</span>' : '<span class="c3-ok">+10% силы, −50% жалования</span>') + '</div>' + nrHtml + nameBtn + '</div>';
     }
     var vetTier = null;
     for (var i = D.UNIT_KEYS.length - 1; i >= 0; i--) {
       var tk = D.UNIT_KEYS[i];
       if ((s.heroes[h].army[tk] || 0) > 0 && M.unitVet(s, h, tk).rank >= 1) { vetTier = tk; break; }
     }
-    if (!vetTier) return '';
+    if (!vetTier) return nrHtml ? ('<div class="c3-oathbox">' + nrHtml + '</div>') : '';
     var cards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).slice(0, 4);
-    if (!cards.length) return '';
+    if (!cards.length) return (nrHtml || nameBtn) ? ('<div class="c3-oathbox">' + nrHtml + nameBtn + '</div>') : '';
     var btns = cards.map(function(c) {
       return '<button type="button" class="c3-mini" data-c3="swear-oath" data-tier="' + vetTier + '" data-cid="' + c.id + '" data-cname="' + e(c.name) + '">⚔ «' + e(c.name.slice(0, 18)) + '»</button>';
     }).join('');
     return '<div class="c3-oathbox"><div class="c3-twbox-h"><span>⚔ Присяга полка ' + e(D.UNITS[vetTier].name) + ' ★ (0 ОД)</span><span class="c3-bmuted">+10% силы, −50% жалования</span></div>' +
-      '<div class="c3-supgrid">' + btns + '</div></div>';
+      '<div class="c3-supgrid">' + btns + '</div>' + nrHtml + nameBtn + '</div>';
   }
   function supplyCraftHtml(s, h, here) {
     if (!here || !D.WAR_SUPPLIES || !M.canCraftSupply) return '';
@@ -1034,8 +1052,10 @@
       } else if (!s.done && (!s.kcon || s.kcon.wk !== s.wk)) {
         kcHtml = '<div class="c3-diprow"><button type="button" class="c3-mini" data-c3="blood-con" data-f="' + f + '" title="3 чистых дня дел сферы без срывов → оплот −25% и +45 💰; срыв → +2 тени и −30 💰">🩸 Кровавый контракт (3 дн.)</button></div>';
       }
+      var vp = M.vicePersonality ? M.vicePersonality(s, f) : null;
+      var vpHtml = vp ? ('<div class="c3-bsub">' + vp.icon + ' <b>' + e(vp.name) + ':</b> ' + e(vp.telegraph) + '</div>') : '';
       return '<li class="c3-vcard" data-f="' + f + '">' + face + '<div class="c3-vbody"><div class="c3-vhead">' + name + tbtn + '</div>' + stat +
-        '<div class="c3-vplan">' + planLine(s, f, fc) + '</div>' + oath + kcHtml + defBtn + dipHtml + planActs(s, fc) + '</div></li>';
+        '<div class="c3-vplan">' + planLine(s, f, fc) + '</div>' + vpHtml + oath + kcHtml + defBtn + dipHtml + planActs(s, fc) + '</div></li>';
     }).join('');
     var worst = -1, total = 0, alive = 0;
     s.fac.forEach(function(f, i) { if (f.dead) return; alive++; var fc = FCS[i], v = fc ? fc.T : 0; total += v; if (v > 0 && (worst < 0 || v > (FCS[worst] ? FCS[worst].T : 0))) worst = i; });
@@ -1124,8 +1144,9 @@
     var pad = bossPad(b.num), bpic = artImg('boss-' + pad, 'c3-boss-art'), rpic = b.relic ? artImg('relic-boss-' + pad, 'c3-relic-sm') : '';
     var head = '<div class="c3-boss-h">👑 Поверенный Тьмы: ' + (bi.active ? e(b.name) : 'бросить вызов') + '</div>' +
       '<div class="c3-dline">' + (bi.active ? '' : e(b.icon) + ' <b>' + e(b.name) + '</b> · ') + 'ключей вызова: <b>' + (s.bk || 0) + '</b> 🗝 · повержено ' + bi.defeated.length + '/' + bi.total + (b.relic ? ' · ' + rpic + ' реликвия: ' + e(b.relic) + (b.kDesc ? ' (' + e(b.kDesc) + ')' : '') : '') + '</div>';
+    var curseHtml = (M.envoyCurseActive && M.envoyCurseActive(s)) ? '<div class="c3-dline c3-bad">🌑 Тень Поверенного: +5% к натиску Пороков — победи Поверенного, чтобы снять проклятие и ударить −8% по Цитадели!</div>' : '';
     return '<div class="c3-boss">' + (bpic ? '<div class="c3-boss-top">' + bpic + '<div class="c3-boss-meta">' + head + '</div></div>' : head) +
-      '<ul class="c3-bphs">' + phases + '</ul>' + foot + '</div>';
+      curseHtml + '<ul class="c3-bphs">' + phases + '</ul>' + foot + '</div>';
   }
   function questsToday() {
     try {
@@ -1158,7 +1179,7 @@
     if (Array.isArray(s.hof) && s.hof.length) {
       var hRows = s.hof.slice().reverse().map(function(r) {
         var pObj = (r.p && D.PACTS && D.PACTS[r.p]) ? D.PACTS[r.p] : null;
-        var meta = '<b>' + r.wk + '</b> нед.' + (r.cyc > 0 ? ' · +' + Math.round(D.C.CYC_K * 100 * r.cyc) + '%' : '') + (pObj ? ' · ' + pObj.icon + ' ' + e(pObj.name) : '') + (r.ti ? ' · 🎖 ' + e(r.ti) : '');
+        var meta = '<b>' + r.wk + '</b> нед.' + (r.cyc > 0 ? ' · +' + Math.round(D.C.CYC_K * 100 * r.cyc) + '%' : '') + (pObj ? ' · ' + pObj.icon + ' ' + e(pObj.name) : '') + (r.im ? ' · 🏅 Железный Обет' : '') + (r.ti ? ' · 🎖 ' + e(r.ti) : '');
         return row('Карта ' + r.mp + ' (' + e(String(r.d || '').slice(5)) + ')', meta);
       }).join('');
       hofHtml = '<div class="c3-sheet-h2">🏆 Зал Славы Королевства (' + s.hof.length + ')</div><ul class="c3-flist">' + hRows + '</ul>';
@@ -1258,6 +1279,13 @@
     }
     if (res.effects && res.effects.length) extra += '<ul class="c3-beff">' + res.effects.map(function(x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ul>';
     var majorWin = res.win && res.node === D.LAIR;
+    var repairAuto = '';
+    if (!res.win && !res.retreated && res.faction >= 0 && window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge')) {
+      var sRep = NDC3.getState();
+      if (sRep && M.facSum && M.facSum(sRep, res.faction) >= 2) {
+        repairAuto = '<button type="button" class="demo-btn" data-c3="forge-repair" data-f="' + res.faction + '" data-n="' + res.node + '">⚒ Перековать привычку с ИИ</button>';
+      }
+    }
     return '<div class="c3-sheet-card c3-bcard' + (res.win ? ' is-win' : ' is-lose') + '" role="document">' +
       '<div class="c3-bstage">' + bgImg +
         '<div class="c3-bvs">' +
@@ -1272,14 +1300,26 @@
       '<div class="c3-bline c3-bmath">' + mathLine + '</div>' +
       '<div class="c3-bline"><b>Потери:</b> ' + lossLine + '</div>' +
       extra +
-      '<div class="c3-sheet-foot"><button type="button" class="demo-btn primary" data-c3="battle-close">Дальше</button></div></div>';
+      '<div class="c3-sheet-foot">' + repairAuto + '<button type="button" class="demo-btn primary" data-c3="battle-close">Дальше</button></div></div>';
   }
   function openBattle(res) {
     if (!res) { if (battleEl) { battleEl.remove(); battleEl = null; } return; }
     if (!battleEl) {
       battleEl = document.createElement('div'); battleEl.id = 'c3Battle'; battleEl.className = 'c3-sheet';
       battleEl.setAttribute('role', 'dialog'); battleEl.setAttribute('aria-modal', 'true'); battleEl.setAttribute('aria-label', 'Итог боя');
-      battleEl.addEventListener('click', function(ev) { if (ev.target === battleEl || ev.target.closest('[data-c3="battle-close"]')) openBattle(null); });
+      battleEl.addEventListener('click', function(ev) {
+        var rb = ev.target.closest('[data-c3="forge-repair"]');
+        if (rb && window.NDAI && typeof NDAI.openForgeModal === 'function') {
+          var fi = parseInt(rb.dataset.f, 10), nid = parseInt(rb.dataset.n, 10), spF = SPH[fi];
+          var fCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === spF; });
+          fCards.sort(function(a, b) { return (a.streak || 0) - (b.streak || 0); });
+          var tgtC = fCards[0] || (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards()[0] : null);
+          openBattle(null);
+          if (tgtC) NDAI.openForgeModal(tgtC.id, { mode: 'repair', battleCtx: 'Поражение у «' + ((D.NODES[nid] && D.NODES[nid].name) || '') + '» против «' + D.FACTIONS[fi].name + '»' });
+          return;
+        }
+        if (ev.target === battleEl || ev.target.closest('[data-c3="battle-close"]')) openBattle(null);
+      });
       document.body.appendChild(battleEl);
     }
     battleEl.innerHTML = battleHtml(res);
@@ -1468,6 +1508,13 @@
       if (fill) fill.style.width = (k * 20) + '%';
       var wp = weekPlansHtml(); if (wp && !body.querySelector('.c3-wkplans')) body.insertAdjacentHTML('beforeend', wp);
       var rit = ritualHtml(s); if (rit && !body.querySelector('.c3-ritual')) body.insertAdjacentHTML('beforeend', rit);
+      if (!s.bp && M.BORDER_PAIRS && !body.querySelector('.c3-wk-bp')) {
+        var bpQuick = '<div class="c3-wk-bp c3-twbox"><div class="c3-twbox-h"><span>🤝 Военный Совет: Пограничный Пакт (0 ОД)</span></div><div class="c3-edgrid">' +
+          M.BORDER_PAIRS.map(function(pr, idx) {
+            return '<button type="button" class="c3-stbtn" data-c3-ritual="bp" data-pair="' + idx + '"><span>🤝 <b>' + e(D.SPHERE_NAME[SPH[pr[0]]]) + ' + ' + e(D.SPHERE_NAME[SPH[pr[1]]]) + '</b></span><span class="c3-stsub">рубеж 1 ОД, +12% силы, Ф1</span></button>';
+          }).join('') + '</div></div>';
+        body.insertAdjacentHTML('beforeend', bpQuick);
+      }
       var modal = document.getElementById('weeklyReportModal');
       if (modal && !modal.dataset.c3RitualBound) {
         modal.dataset.c3RitualBound = '1';
@@ -1480,6 +1527,9 @@
           } else if (kind === 'truce') {
             var tr = NDC3.act.truce(parseInt(b.dataset.f, 10), true);
             if (tr && tr.ok) { b.disabled = true; b.textContent = '✓ Обет перемирия принят на неделю'; }
+          } else if (kind === 'bp') {
+            var brp = NDC3.act.chooseBorderPact && NDC3.act.chooseBorderPact(parseInt(b.dataset.pair, 10));
+            if (brp && brp.ok) { var box = b.closest('.c3-wk-bp'); if (box) box.innerHTML = '<div class="c3-dline c3-ok">✓ Пограничный Пакт скреплён на неделю!</div>'; }
           } else if (kind === 'map') {
             if (typeof w.closeWeeklyReportModal === 'function') w.closeWeeklyReportModal();
             else modal.classList.remove('show');
@@ -1490,7 +1540,10 @@
     };
     var tick0 = w.bossProgressTick, queued = false;
     if (typeof tick0 === 'function') w.bossProgressTick = function(st) {
+      var b0 = NDC3.bossDefeatedCount ? NDC3.bossDefeatedCount() : 0;
       var r = tick0(st);
+      var b1 = NDC3.bossDefeatedCount ? NDC3.bossDefeatedCount() : 0;
+      if (b1 > b0 && NDC3.act && NDC3.act.onBossDefeated) NDC3.act.onBossDefeated();
       if (!queued) { queued = true; setTimeout(function() { queued = false; if (document.getElementById('c3Root')) renderCampaign3(); }, 0); }
       return r;
     };
@@ -1604,7 +1657,12 @@
       : '<button type="button" class="c3-mini" data-c3="ghost-duel">⚔ Дуэль Чести (0 ОД)</button>';
     return '<div class="c3-ghostbar" role="region" aria-label="Призрак Прошлого Себя">' +
       '<span>👤 <b>Призрак Карты ' + gp.mp + '</b> (сила ' + gp.pow + '): темп ' + gp.cur + ' vs ' + gp.ghost + ' · ' + paceTxt + '</span>' +
-      actBtn + '</div>';
+      '<span class="c3-fsbar-acts">' + actBtn + ' <button type="button" class="c3-mini" data-c3="ghost-copy" title="Скопировать код Печати Призрака">📋</button><button type="button" class="c3-mini" data-c3="ghost-paste" title="Дуэль по Печати друга">⚔ Код</button></span></div>';
+  }
+  function triznaStripHtml(s) {
+    var tz = M.triznaInfo ? M.triznaInfo(s) : null;
+    if (!tz || s.done) return '';
+    return '<div class="c3-pact-bar" role="status">🕯 <b>Тризна «' + e(tz.name) + '» (' + tz.left + ' дн.):</b> закрой дело, чтобы вновь поднять павший полк ★</div>';
   }
   function fmtFsTime(secs) {
     var s = Math.max(0, Math.ceil(Number(secs) || 0));
@@ -1687,11 +1745,14 @@
   function pactHtml(s) {
     if (!s || (s.mp || 1) < 2 || !D.PACTS) return '';
     var cur = M.activePact(s);
+    var ironHtml = (M.isIronVow && M.isIronVow(s))
+      ? '<div class="c3-debtbar" role="status">☠ <b>Железный Обет активен:</b> без анти-спирали; падение последнего города = поражение карты</div>'
+      : (!s.done && (s.wk || 0) === 0 && M.enableIronVow ? '<div class="c3-acts"><button type="button" class="c3-mini" data-c3="iron-vow" title="Без анти-спирали; падение последнего города = поражение карты (карточки и Зал Славы целы)">☠ Принять Железный Обет (хардкор · нед. 1)</button></div>' : '');
     if (cur) {
       var p = D.PACTS[cur];
-      return '<div class="c3-pact-bar" role="status">' + p.icon + ' <b>Пакт: ' + e(p.name) + '</b> — <span class="c3-pact-plus">' + e(p.plus) + '</span> · <span class="c3-pact-minus">' + e(p.minus) + '</span></div>';
+      return '<div class="c3-pact-bar" role="status">' + p.icon + ' <b>Пакт: ' + e(p.name) + '</b> — <span class="c3-pact-plus">' + e(p.plus) + '</span> · <span class="c3-pact-minus">' + e(p.minus) + '</span></div>' + ironHtml;
     }
-    if (s.done || (s.wk || 0) > 0) return '';
+    if (s.done || (s.wk || 0) > 0) return ironHtml;
     var btns = (D.PACT_KEYS || []).map(function(id) {
       var p = D.PACTS[id];
       return '<button type="button" class="c3-pact-btn" data-c3="pact" data-p="' + id + '">' +
@@ -1699,7 +1760,7 @@
         '<span class="c3-pact-plus">' + e(p.plus) + '</span>' +
         '<span class="c3-pact-minus">' + e(p.minus) + '</span></button>';
     }).join('');
-    return '<div class="c3-pact"><div class="c3-pact-h">⚡ Пакт Карты ' + s.mp + ' <span class="c3-ord-hint">выбери 1 из 3 на неделю 1 · по желанию</span></div><div class="c3-pact-grid">' + btns + '</div></div>';
+    return '<div class="c3-pact"><div class="c3-pact-h">⚡ Пакт Карты ' + s.mp + ' <span class="c3-ord-hint">выбери 1 из 3 на неделю 1 · по желанию</span></div><div class="c3-pact-grid">' + btns + '</div>' + ironHtml + '</div>';
   }
   function captiveHtml(s) {
     if (!M.captiveInfo) return '';
@@ -1755,7 +1816,7 @@
     var docBar = docMeta ? ('<div class="c3-pact-bar" role="status">' + docMeta.icon + ' <b>Доктрина: ' + e(docMeta.name) + '</b> — <span class="c3-pact-plus">' + e(docMeta.plus) + '</span> · <span class="c3-pact-minus">' + e(docMeta.minus) + '</span></div>') : '';
     var ult = M.heroUltimatum ? M.heroUltimatum(s) : null;
     var ultBar = ult ? ('<div class="c3-debtbar" role="alert">💢 <b>Ультиматум «' + e(D.HERO_NAME[SPH[ult.h]]) + '» (' + ult.left + ' дн.):</b> закрой дело «' + e(D.SPHERE_NAME[SPH[ult.h]]) + '», чтобы снять раскол</div>') : '';
-    var stripParts = [biomeHtml(s), docBar, ultBar, borderPactStripHtml(s), bargainStripHtml(s), blackConvoyStripHtml(s), ghostHtml(s), focusSiegeBarHtml(s), pactIsBar ? pactStr : '', comebackHtml(s), debtHtml(s), crisisHtml(s), mirrorHtml(s), ordIsBar ? ordStr : '', promiseHtml(s), briefingHtml(s)].filter(Boolean);
+    var stripParts = [biomeHtml(s), docBar, ultBar, triznaStripHtml(s), borderPactStripHtml(s), bargainStripHtml(s), blackConvoyStripHtml(s), ghostHtml(s), focusSiegeBarHtml(s), pactIsBar ? pactStr : '', comebackHtml(s), debtHtml(s), crisisHtml(s), mirrorHtml(s), ordIsBar ? ordStr : '', promiseHtml(s), briefingHtml(s)].filter(Boolean);
     var heraldStrip = stripParts.length ? ('<div class="c3-herald-strip" role="region" aria-label="Вестник Короны">' + stripParts.join('') + '</div>') : '';
     var councilHtml = dmHtml + advHtml + (dmHasCap ? '' : captiveHtml(s));
     var html = '<section class="c3" aria-label="Королевство">' +
@@ -1768,7 +1829,7 @@
       threatLine(s) +
       councilHtml +
       '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
-      (s.done ? '<div class="c3-done">' + artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.</div>' : '') +
+      (s.done ? '<div class="c3-done">' + (s.imfail ? '💀 Железный Обет нарушен — пал последний город. Карточки, ключи и Зал Славы целы!' : (artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.')) + '</div>' : '') +
       (M.seasonOver(s) ? '<div class="c3-done">' + (s.done ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : 'Сезон (' + D.C.SEASON_WEEKS + ' недель) закончился.') + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
       '<div class="c3-mapwrap"><div class="c3-map" data-season="' + e(curSe) + '"' + (curCrs ? ' data-crisis="' + e(curCrs) + '"' : '') + (curBio ? ' data-biome="' + e(curBio) + '"' : '') + '>' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
       detailHtml(s) +
@@ -2028,6 +2089,37 @@
     }
     if (act === 'ghost-duel') {
       if (window.NDC3BattleUI && typeof NDC3BattleUI.openGhost === 'function' && NDC3BattleUI.openGhost(selH)) tapHaptic('medium');
+      return;
+    }
+    if (act === 'ghost-copy') {
+      if (!M.encodeGhostSeal || !s) return;
+      var fC = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).slice().sort(function(a, b) { return (b.totalCompletions || 0) - (a.totalCompletions || 0); })[0];
+      var code = M.encodeGhostSeal(s, fC ? fC.name : '');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).catch(function() {});
+      if (typeof showToast === 'function') showToast('📋 Печать Призрака скопирована', code, 'save');
+      return;
+    }
+    if (act === 'ghost-paste') {
+      var raw = (typeof window.prompt === 'function') ? window.prompt('Вставь код Печати Призрака (NDG1....):', '') : '';
+      var seal = raw && M.decodeGhostSeal ? M.decodeGhostSeal(raw) : null;
+      if (!seal) { if (raw && typeof showToast === 'function') showToast('⚠ Неверная Печать', 'Код повреждён или неполный', 'blood'); return; }
+      chronicle(false);
+      if (window.NDC3BattleUI && typeof NDC3BattleUI.openGhost === 'function' && NDC3BattleUI.openGhost(selH, seal)) tapHaptic('medium');
+      return;
+    }
+    if (act === 'name-reg') {
+      var tkNr = el.dataset.tier, defNm = 'Гвардия ' + (D.UNITS[tkNr] ? D.UNITS[tkNr].name : tkNr);
+      var nmIn = (typeof window.prompt === 'function') ? window.prompt('Название именного полка (до 24 симв.):', defNm) : defNm;
+      if (!nmIn) return;
+      var mottos = D.NAMED_MOTTOS || ['Не отступим'];
+      var motto = mottos[(s.nr ? s.nr.length : 0) % mottos.length];
+      var nrr = NDC3.act.nameRegiment && NDC3.act.nameRegiment(selH, tkNr, nmIn, motto);
+      if (nrr && nrr.ok) tapHaptic('success');
+      return;
+    }
+    if (act === 'iron-vow') {
+      var ivr = NDC3.act.enableIronVow && NDC3.act.enableIronVow();
+      if (ivr && ivr.ok) tapHaptic('heavy');
       return;
     }
     if (act === 'defend') {

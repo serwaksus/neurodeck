@@ -287,6 +287,10 @@
                     var kc = M.bloodContract ? M.bloodContract(state) : null;
                     if (kc && kc.f === h) return { cls: 'is-bad', text: '🩸 Контракт ' + kc.done + '/' + (D.C.BLOOD_CONTRACT_DAYS || 3), tip: 'Чистый день без срывов приближает удар −25% по оплоту' };
                 }
+                var tz = M.triznaInfo ? M.triznaInfo(state) : null;
+                if (tz && ((tz.cid > 0 && tz.cid === cardId) || (tz.cid === 0 && h === tz.h))) {
+                    return { cls: 'is-heal', text: '🕯 Тризна: «' + tz.name + '» (' + tz.left + 'д)', tip: 'Закрой дело, чтобы заново поднять павший полк ★' };
+                }
                 return null;
             },
             warChronicleHtml: function(forgedCards) {
@@ -329,6 +333,12 @@
                 }
                 if (topCards.length) {
                     extra += '<div class="c3-chron-line"><b>Опора войны:</b> ' + topCards.map(function(c) { return '«' + escH(c.name) + '» (' + c.totalCompletions + ')'; }).join(' · ') + '</div>';
+                }
+                if (Array.isArray(state.nr) && state.nr.length) {
+                    extra += '<div class="c3-chron-line"><b>🏅 Именные полки:</b> ' + state.nr.map(function(r) { return '«' + escH(r.name) + '» (' + (r.b || 0) + ' боёв)'; }).join(' · ') + '</div>';
+                }
+                if (Array.isArray(state.wf) && state.wf.length) {
+                    extra += '<div class="c3-chron-line"><b>🕯 Стена Павших:</b> ' + state.wf.map(function(w) { return '«' + escH(w.name) + '» (' + escH(D.NODES[w.node] ? D.NODES[w.node].name : '') + ')'; }).join(' · ') + '</div>';
                 }
                 var aiChron = (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.chronicleHtml === 'function') ? window.NDAI.chronicleHtml() : '';
                 return '<div class="st-panel c3-chron-panel">' +
@@ -804,13 +814,32 @@
                     if (!ensure() || !state.fs || !cardId || state.fs.cid !== cardId) return null;
                     return api.act.abortFocusSiege();
                 },
-                resolveGhostDuel: function(h, manualOut) {
+                resolveGhostDuel: function(h, manualOut, isExternal) {
                     if (!ensure() || typeof M.resolveGhostDuel !== 'function') return null;
-                    var r = M.resolveGhostDuel(state, h, manualOut);
+                    var r = M.resolveGhostDuel(state, h, manualOut, isExternal);
                     if (r && r.ok) {
                         env.save(); env.render();
-                        if (r.win) env.toast('👑 Призрак повержен!', 'Ты превзошёл самого себя: +' + r.loot.g + ' 💰 и +3 XP полкам!', 'crit');
+                        if (r.win && !r.external) env.toast('👑 Призрак повержен!', 'Ты превзошёл самого себя: +' + r.loot.g + ' 💰 и +3 XP полкам!', 'crit');
+                        else if (r.win && r.external) env.toast('👑 Победа по Печати!', 'Ты одолел армию друга в Дуэли Чести (0 ОД, 0 потерь)!', 'crit');
                     }
+                    return r;
+                },
+                nameRegiment: function(h, tier, name, motto, cid) {
+                    if (!ensure() || !M.nameRegiment) return null;
+                    var r = M.nameRegiment(state, h, tier, name, motto, cid);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('🏅 Именной полк', '«' + r.reg.name + '» — «' + r.reg.motto + '»', 'save'); }
+                    return r;
+                },
+                onBossDefeated: function() {
+                    if (!ensure() || !M.onBossDefeated) return null;
+                    var r = M.onBossDefeated(state);
+                    if (r && r.ok) { env.save(); env.render(); }
+                    return r;
+                },
+                enableIronVow: function() {
+                    if (!ensure() || !M.enableIronVow) return null;
+                    var r = M.enableIronVow(state);
+                    if (r && r.ok) { env.save(); env.render(); env.toast('☠ Железный Обет принят', 'Без анти-спирали; падение последнего города = поражение карты', 'crit'); }
                     return r;
                 },
                 interceptCaptive: function(h) {

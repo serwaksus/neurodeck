@@ -239,12 +239,16 @@
         var breakHtml = '<details class="c3tw-break"><summary>📊 Разбор боя (' + factors.length + ')</summary><ul class="c3tw-break-list">' +
             factors.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>';
 
+        var repairBtn = '';
+        if (!out.win && !out.retreated && bt.faction >= 0 && window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') && M.facSum && M.facSum(s, bt.faction) >= 2) {
+            repairBtn = '<button type="button" class="demo-btn" data-tw="forge-repair">⚒ Перековать привычку с ИИ</button>';
+        }
         return '<div class="c3tw-grade ' + gm.cls + '">' + gm.title + '</div>' +
             bonusBadge +
             '<div class="c3-bline"><b>Потери:</b> ' + lossLine + (out.routCount > 0 ? ' · <span class="c3-ok">обращено в бегство полков врага: ' + out.routCount + '</span>' : '') + '</div>' +
             breakHtml +
             extra +
-            '<div class="c3tw-foot"><button type="button" class="demo-btn primary" data-tw="close">🗺 На карту</button></div>';
+            '<div class="c3tw-foot">' + repairBtn + '<button type="button" class="demo-btn primary" data-tw="close">🗺 На карту</button></div>';
     }
 
     function render() {
@@ -341,7 +345,7 @@
 
     function finishAndCommit() {
         if (!bt || !bt.outcome || commitRes) return;
-        if (bt.mode === 'ghost') commitRes = NDC3.act.resolveGhostDuel(bt.hero, bt.outcome);
+        if (bt.mode === 'ghost') commitRes = NDC3.act.resolveGhostDuel(bt.hero, bt.outcome, !!bt.externalGhost);
         else if (bt.mode === 'convoy') commitRes = NDC3.act.resolveCaptiveManual(bt.hero, bt.outcome);
         else if (bt.mode === 'defense') commitRes = NDC3.act.engageDefense(bt.hero, bt.faction, bt.outcome);
         else commitRes = NDC3.act.engageManual(bt.hero, bt.node, bt.tactic, bt.outcome);
@@ -373,6 +377,15 @@
             close(); return;
         }
         if (act === 'close') { close(); return; }
+        if (act === 'forge-repair' && bt && bt.faction >= 0 && window.NDAI && typeof NDAI.openForgeModal === 'function') {
+            var spF = SPH[bt.faction], ndNm = (D.NODES[bt.node] && D.NODES[bt.node].name) || '';
+            var fCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === spF; });
+            fCards.sort(function(a, b) { return (a.streak || 0) - (b.streak || 0); });
+            var tgtC = fCards[0] || (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards()[0] : null);
+            close();
+            if (tgtC) NDAI.openForgeModal(tgtC.id, { mode: 'repair', battleCtx: 'Поражение у «' + ndNm + '» против «' + D.FACTIONS[bt.faction].name + '»' });
+            return;
+        }
         if (act === 'stay') { confirmExit = false; render(); return; }
         if (act === 'force-retreat') {
             confirmExit = false;
@@ -526,10 +539,11 @@
         return true;
     }
 
-    function openGhost(h) { // 3.13: 3-фланговая Дуэль Чести с Призраком Прошлого Себя (0 ОД)
-        var s = NDC3.getState(); if (!s || !s.gh || s.gh.beaten) return false;
+    function openGhost(h, externalGhost) { // 3.13 + 3.17: Дуэль Чести со своим Призраком или по Печати друга (0 ОД)
+        var s = NDC3.getState(); if (!s) return false;
+        if (!externalGhost && (!s.gh || s.gh.beaten)) return false;
         var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
-        bt = B.createBattle(s, h, s.heroes[h].node, null, [], { mode: 'ghost', bossCount: bossCount });
+        bt = B.createBattle(s, h, s.heroes[h].node, null, [], { mode: 'ghost', externalGhost: externalGhost || null, bossCount: bossCount });
         pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
         mountSheet();
         render();

@@ -603,6 +603,7 @@
                 var item = { mp: int(r.mp, 1, 999, 1), wk: int(r.wk, 1, 520, 1), cyc: int(r.cyc, 0, 99, 0), d: (typeof r.d === 'string' && DATE.test(r.d)) ? r.d : src.day };
                 if (r.p === 'frost' || r.p === 'tithe' || r.p === 'duel') item.p = r.p;
                 if (typeof r.ti === 'string' && r.ti) item.ti = safeString(r.ti, '', 60); // Т10: титул лучшего героя
+                if (r.im) item.im = 1;
                 hof.push(item);
             });
             if (hof.length) out.hof = hof;
@@ -864,6 +865,14 @@
             if (!Object.keys(gArmy).length) gArmy.t1 = 10;
             var glw = Array.isArray(src.gh.lw) ? src.gh.lw.slice(0, 12).map(function(v) { return int(v, 0, 5, 0); }) : [];
             out.gh = { mp: gmp, wk: gwk, h: ghH, army: gArmy, pow: gpow, lw: glw, pillar: safeString(src.gh.pillar, '', 28), beaten: src.gh.beaten ? 1 : 0 };
+            if (src.gh.nr && typeof src.gh.nr === 'object' && !Array.isArray(src.gh.nr)) {
+                var gnr = {};
+                ['t1', 't2', 't3', 't4', 't5', 't6', 't7'].forEach(function(tk) {
+                    var nm = safeString(src.gh.nr[tk], '', 24);
+                    if (nm) gnr[tk] = nm;
+                });
+                if (Object.keys(gnr).length) out.gh.nr = gnr;
+            }
         }
         var ghw = int(src.ghw, 0, 999, 0);
         if (ghw > 0) out.ghw = ghw;
@@ -918,10 +927,43 @@
             var brt = (Array.isArray(src.bcv.rt) ? src.bcv.rt : []).slice(0, 4).map(function(v) { return int(v, 0, N - 1, -1); }).filter(function(v) { return v >= 0; });
             if (bf >= 0 && brt.length) out.bcv = { f: bf, rt: brt, st: int(src.bcv.st, 0, brt.length - 1, 0), left: int(src.bcv.left, 1, 3, 1) };
         }
-        if (src.bp && typeof src.bp === 'object' && !Array.isArray(src.bp)) {
+            if (src.bp && typeof src.bp === 'object' && !Array.isArray(src.bp)) {
             var bpp = int(src.bp.p, 0, 3, -1);
             if (bpp >= 0) out.bp = { p: bpp, a: src.bp.a ? 1 : 0, b: src.bp.b ? 1 : 0, on: src.bp.on ? 1 : 0 };
         }
+        // 3.17 Волна 3: Именные полки (nr), Стена Павших (wf), Тризна (trzn), Тень Поверенного (ec), Железный Обет (im/imfail)
+        if (Array.isArray(src.nr)) {
+            var nrOut = [];
+            src.nr.slice(0, 4).forEach(function(r) {
+                if (!r || typeof r !== 'object' || !/^t[1-7]$/.test(String(r.tier || ''))) return;
+                var nh = int(r.h, 0, 3, -1), nm = safeString(r.name, '', 24);
+                if (nh < 0 || !nm) return;
+                var it = { h: nh, tier: r.tier, name: nm, motto: safeString(r.motto, '', 24), b: int(r.b, 0, 999, 0) };
+                if (r.cid > 0) it.cid = int(r.cid, 1, 1e9, 0);
+                nrOut.push(it);
+            });
+            if (nrOut.length) out.nr = nrOut;
+        }
+        if (Array.isArray(src.wf)) {
+            var wfOut = [];
+            src.wf.slice(0, 6).forEach(function(w) {
+                if (!w || typeof w !== 'object' || !/^t[1-7]$/.test(String(w.tier || ''))) return;
+                var wn = safeString(w.name, '', 24);
+                if (!wn) return;
+                var wd = (typeof w.day === 'string' && DAY_KEY_RE.test(w.day)) ? w.day : out.day;
+                var it2 = { name: wn, tier: w.tier, node: int(w.node, 0, N - 1, 0), day: wd };
+                if (w.cid > 0) it2.cid = int(w.cid, 1, 1e9, 0);
+                wfOut.push(it2);
+            });
+            if (wfOut.length) out.wf = wfOut;
+        }
+        if (src.trzn && typeof src.trzn === 'object' && !Array.isArray(src.trzn) && /^t[1-7]$/.test(String(src.trzn.tier || ''))) {
+            var th = int(src.trzn.h, 0, 3, -1), tl = int(src.trzn.left, 1, 3, 0), tn = safeString(src.trzn.name, '', 24);
+            if (th >= 0 && tl > 0 && tn) out.trzn = { h: th, tier: src.trzn.tier, name: tn, cid: int(src.trzn.cid, 0, 1e9, 0), left: tl };
+        }
+        if (typeof src.ec === 'number' && src.ec >= 0) out.ec = int(src.ec, 0, 99, 0);
+        if (src.im && out.mp >= 2) out.im = 1;
+        if (src.imfail && out.mp >= 2) out.imfail = 1;
         return out;
     }
 

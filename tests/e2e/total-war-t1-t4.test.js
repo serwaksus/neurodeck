@@ -736,17 +736,17 @@ test('3.14.2 Фиксы прогона: сравнение 17.6 vs 18.0 и 18=18
             st.wk = wk;
             if (NeuroDeckC3Model.nodeStance(st, 2) === 'onslaught') break;
         }
-        st.heroes[0].army = { t1: 8, t3: 0, t5: 0 }; // 16.0 vs 18 × (1 − 0.105) = 16.11 → round 16 vs 16
+        st.heroes[0].army = { t1: 8, t3: 0, t5: 0 }; // 16.0 vs 18 / 1.105 = 16.29 → round 16 vs 16 (симметричная Хитрость 3.15)
         st.ap[0] = 4;
         renderCampaign3();
     });
     await page.locator('[data-c3="atk"][data-n="2"]').click();
     const cunBtn = page.locator('.c3-tactics .c3-tac', { hasText: 'Хитрость' });
-    await expect(cunBtn).toContainText('16.0 vs 16.1');
+    await expect(cunBtn).toContainText('16.0 vs 16.3');
     await cunBtn.click();
     await expect(page.locator('#c3Battle')).toContainText('Фактическая сила');
     await expect(page.locator('#c3Battle')).toContainText('16.0');
-    await expect(page.locator('#c3Battle')).toContainText('16.1');
+    await expect(page.locator('#c3Battle')).toContainText('16.3');
     await page.locator('#c3Battle [data-c3="battle-close"]').click();
 
     // 2. Дефект #2: Гнилоух фаза «Заработать 100 💰» — прогресс X/100 и пояснение; доход Королевства не засчитывается
