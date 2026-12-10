@@ -422,20 +422,28 @@
   }
   function tacticsHtml(s, h, id) {
     var offer = NDC3.act.offer(h), base = M.forecast(s, h, id), ST = D.STANCES[base.stance], CT = ST ? D.TACTICS[ST.counter] : null;
-    function fxLine(f) {
+    function fxLine(f, kind) {
       var cm = M.battleCompareMeta ? M.battleCompareMeta(f) : null;
       var out = f.win ? '<span class="c3-ok">победа ' + ratioTxt(f.ratio) + '</span>'
         : (cm && cm.isTie) ? '<span class="c3-bad">' + (cm.showFrac ? (cm.atkLabel + ' vs ' + cm.defLabel + ' · нужно ≥ ' + cm.needAtk) : ('ничья ' + ratioTxt(f.ratio) + ' · +' + cm.deficit)) + '</span>'
         : '<span class="c3-bad">' + ratioTxt(f.ratio) + ' (−' + (cm ? cm.deficit : Math.max(1, f.def - f.atk + 1)) + ')</span>';
-      return out + ' · потери ≈ ' + Math.round(f.attritionPct * 100) + '%';
+      var lossTxt = f.maskedPreview ? ('потери ~' + Math.max(5, Math.round(f.attritionPct * 100) - 8) + '–' + Math.round(f.attritionPct * 100 + 8) + '%') : (function() {
+        var pl = f.previewLosses || {}, parts = [];
+        D.UNIT_KEYS.forEach(function(k) { if (pl[k] > 0) parts.push(D.UNITS[k].icon + '−' + pl[k]); });
+        var base = parts.length ? ('потери: ' + parts.join(' ')) : ('потери ≈ ' + Math.round(f.attritionPct * 100) + '%');
+        if (f.eliteAtRisk && f.eliteAtRisk.length) base += ' <span class="c3-bad">⚠ элита</span>';
+        return base;
+      })();
+      var price = kind === 'rush' ? ' · +15% риск' : (kind === 'formation' ? ' · −20%💰, щит элите' : (kind === 'cunning' ? (f.cunningCost === 'sup' ? ' · −1 припас' : ' · 0 XP') : ''));
+      return out + ' · ' + lossTxt + price;
     }
     var cards = offer.map(function(t, i) {
       var T = D.TACTICS[t.kind], f = M.forecast(s, h, id, t), eff = Math.round(f.effP * 100), cnt = f.countered;
       var pic = artImg(TACTIC_IMG[t.kind], 'c3-tacimg');
-      var badge = cnt ? ' <span class="c3-tac2x" title="Снимает стойку врага и удваивает эффект">×2</span>' : '';
-      return '<button type="button" class="c3-tac' + (pic ? ' has-art' : '') + (cnt ? ' is-counter' : '') + '" data-c3="tac" data-n="' + id + '" data-i="' + i + '">' + pic + '<span class="c3-tacbody"><span class="c3-tacname">' + T.icon + ' ' + e(T.name) + ' +' + eff + '%' + badge + '</span><span class="c3-tacsrc">' + (t.rank ? 'карточка ранга ' + e(t.rank) : 'нет карточки') + (cnt ? ' · бьёт стойку' : '') + '</span><span class="c3-tacfx">' + fxLine(f) + '</span></span></button>';
+      var badge = cnt ? ' <span class="c3-tac2x" title="Снимает стойку врага и удваивает эффект (кап 45%)">×2</span>' : '';
+      return '<button type="button" class="c3-tac' + (pic ? ' has-art' : '') + (cnt ? ' is-counter' : '') + '" data-c3="tac" data-n="' + id + '" data-i="' + i + '">' + pic + '<span class="c3-tacbody"><span class="c3-tacname">' + T.icon + ' ' + e(T.name) + ' +' + eff + '%' + badge + '</span><span class="c3-tacsrc">' + (t.rank ? 'карточка ранга ' + e(t.rank) : 'нет карточки') + (cnt ? ' · бьёт стойку' : '') + '</span><span class="c3-tacfx">' + fxLine(f, t.kind) + '</span></span></button>';
     }).join('');
-    return '<div class="c3-tactics"><div class="c3-dline">Выбери тактику (сила — от рангов карточек сферы' + (CT ? '; ответ <b>' + CT.icon + ' ' + e(CT.name) + '</b> даёт ×2' : '') + '):</div><div class="c3-tacrow">' + cards + '<button type="button" class="c3-tac" data-c3="tac" data-n="' + id + '" data-i="none"><span class="c3-tacbody"><span class="c3-tacname">Без тактики</span><span class="c3-tacsrc">стойка врага действует</span><span class="c3-tacfx">' + fxLine(base) + '</span></span></button></div></div>';
+    return '<div class="c3-tactics"><div class="c3-dline">Выбери тактику (сила — от рангов карточек сферы' + (CT ? '; ответ <b>' + CT.icon + ' ' + e(CT.name) + '</b> даёт ×2' : '') + '):</div><div class="c3-tacrow">' + cards + '<button type="button" class="c3-tac" data-c3="tac" data-n="' + id + '" data-i="none"><span class="c3-tacbody"><span class="c3-tacname">Без тактики</span><span class="c3-tacsrc">стойка врага действует</span><span class="c3-tacfx">' + fxLine(base, '') + '</span></span></button></div></div>';
   }
   function heroStanceHtml(s, h) {
     if (!D.HERO_STANCES || !M.heroStance) return '';
@@ -619,9 +627,11 @@
       var open = M.tradeRouteOpen(s, rt.id), conn = M.tradeConnected(s, rt.id);
       if (open) return '<div class="c3-trdrow is-open"><span>💰 <b>' + e(rt.name) + '</b></span><span class="c3-ok">✓ +' + D.C.TRADE_GOLD_DAY + ' 💰/д</span></div>';
       if (conn) {
-        var can = !s.done && s.res.g >= D.C.TRADE_OPEN_COST;
-        return '<div class="c3-trdrow"><span>💰 <b>' + e(rt.name) + '</b> (дорога свободна)</span>' +
-          '<button type="button" class="c3-mini" data-c3="trade-open" data-rt="' + rt.id + '"' + (can ? '' : ' disabled title="Нужно ' + D.C.TRADE_OPEN_COST + ' 💰"') + '>Открыть (' + D.C.TRADE_OPEN_COST + '💰)</button></div>';
+        var trCost = M.tradeOpenCost ? M.tradeOpenCost(s, rt.id) : D.C.TRADE_OPEN_COST;
+        var nemBlk = M.activeBiome && M.activeBiome(s) === 'shattered' && s.nem && Object.keys(s.nem).length >= 2;
+        var can = !s.done && !nemBlk && s.res.g >= trCost;
+        return '<div class="c3-trdrow"><span>💰 <b>' + e(rt.name) + '</b>' + (nemBlk ? ' <span class="c3-bad">(Немезиды перекрыли тракт)</span>' : ' (дорога свободна)') + '</span>' +
+          '<button type="button" class="c3-mini" data-c3="trade-open" data-rt="' + rt.id + '"' + (can ? '' : ' disabled title="' + (nemBlk ? 'Убей Немезиду на карте' : ('Нужно ' + trCost + ' 💰')) + '"') + '>Открыть (' + trCost + '💰)</button></div>';
       }
       return '<div class="c3-trdrow is-lock"><span>💰 ' + e(rt.name) + '</span><span class="c3-bmuted">расчисти дорогу к «' + e(otherName) + '»</span></div>';
     }).join('');
@@ -775,7 +785,8 @@
       html += '<div class="c3-dline">Оборона <b>' + (cmp ? cmp.defLabel : f.def) + '</b> · сила ' + e(D.HERO_NAME[SPH[h]]) + ' <b>' + (cmp ? cmp.atkLabel : f.atk) + '</b> · ' + cmpTxt + '</div>';
       html += scoutBoxHtml(s, selN);
       if (M.isScouted && !M.isScouted(s, selN) && !s.done) {
-        acts += btn('👁 Разведка (' + D.C.SCOUT_COST + '💰 · 0 ОД)', { data: 'data-c3="scout" data-n="' + selN + '"' }, s.res.g >= D.C.SCOUT_COST, 'Нужно ' + D.C.SCOUT_COST + ' 💰');
+        var scCost = M.scoutCost ? M.scoutCost(s) : D.C.SCOUT_COST;
+        acts += btn('👁 Разведка (' + scCost + '💰 · 0 ОД)', { data: 'data-c3="scout" data-n="' + selN + '"' }, s.res.g >= scCost, 'Нужно ' + scCost + ' 💰');
       }
       if (M.pomodoroBarrages && M.pomodoroBarrages(s) > 0 && !s.done) {
         acts += btn('🎯 Залп Помодоро (−10% / +1д осады · 0 ОД)', { data: 'data-c3="pomo-barrage" data-n="' + selN + '"' }, true, '');
@@ -1671,7 +1682,11 @@
     var advHtml = (window.NDAI && typeof NDAI.advisorCardHtml === 'function') ? NDAI.advisorCardHtml({ compact: Boolean(dmHtml) }) : '';
     var pactStr = pactHtml(s), pactIsBar = pactStr.indexOf('c3-pact-bar') >= 0;
     var ordStr = orderHtml(s), ordIsBar = ordStr.indexOf('c3-ord-bar') >= 0;
-    var stripParts = [biomeHtml(s), ghostHtml(s), focusSiegeBarHtml(s), pactIsBar ? pactStr : '', comebackHtml(s), debtHtml(s), crisisHtml(s), mirrorHtml(s), ordIsBar ? ordStr : '', promiseHtml(s), briefingHtml(s)].filter(Boolean);
+    var docId = M.activeDoctrine ? M.activeDoctrine(s) : null, docMeta = docId && D.DOCTRINES && D.DOCTRINES[docId];
+    var docBar = docMeta ? ('<div class="c3-pact-bar" role="status">' + docMeta.icon + ' <b>Доктрина: ' + e(docMeta.name) + '</b> — <span class="c3-pact-plus">' + e(docMeta.plus) + '</span> · <span class="c3-pact-minus">' + e(docMeta.minus) + '</span></div>') : '';
+    var ult = M.heroUltimatum ? M.heroUltimatum(s) : null;
+    var ultBar = ult ? ('<div class="c3-debtbar" role="alert">💢 <b>Ультиматум «' + e(D.HERO_NAME[SPH[ult.h]]) + '» (' + ult.left + ' дн.):</b> закрой дело «' + e(D.SPHERE_NAME[SPH[ult.h]]) + '», чтобы снять раскол</div>') : '';
+    var stripParts = [biomeHtml(s), docBar, ultBar, ghostHtml(s), focusSiegeBarHtml(s), pactIsBar ? pactStr : '', comebackHtml(s), debtHtml(s), crisisHtml(s), mirrorHtml(s), ordIsBar ? ordStr : '', promiseHtml(s), briefingHtml(s)].filter(Boolean);
     var heraldStrip = stripParts.length ? ('<div class="c3-herald-strip" role="region" aria-label="Вестник Короны">' + stripParts.join('') + '</div>') : '';
     var councilHtml = dmHtml + advHtml + (dmHasCap ? '' : captiveHtml(s));
     var html = '<section class="c3" aria-label="Королевство">' +
@@ -1854,6 +1869,7 @@
     var act = el.dataset.c3, n = parseInt(el.dataset.n, 10), s = NDC3.getState();
     if (act === 'hero') { selH = parseInt(el.dataset.h, 10) || 0; selN = null; tacOpen = null; renderCampaign3(); return; }
     if (act === 'intro') { NDC3.act.intro(); return; }
+    if (act === 'adopt-doc') { if (NDC3.act.adoptDoctrine) { var adr = NDC3.act.adoptDoctrine(el.dataset.doc); if (adr && adr.ok) tapHaptic('heavy'); } return; }
     if (act === 'brief-toggle') { openK.brief = !openK.brief; renderCampaign3(); return; }
     if (act === 'chron') { chronicle(true); return; }
     if (act === 'boss') {

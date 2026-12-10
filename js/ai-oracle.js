@@ -1120,11 +1120,34 @@
       return resolveDmScene(s);
     }).catch(function() { dmBusy = false; if (hooks.rerender) hooks.rerender(); return null; });
   }
+  function syncDmTrustToModel(s, delta, stanceKey) {
+    var M = root && root.NeuroDeckC3Model;
+    if (!s || !M) return;
+    if (delta && typeof M.adjustHeroTrust === 'function') M.adjustHeroTrust(s, delta);
+    if (stanceKey && typeof M.bumpStance === 'function') M.bumpStance(s, stanceKey);
+    if (root && typeof root.saveGameState === 'function') { try { root.saveGameState(); } catch (e) {} }
+  }
+  function sendDmTone(tone) {
+    var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
+    var D = root && root.NeuroDeckC3Data, tpl = D && D.DM_OFFLINE_REPLIES && D.DM_OFFLINE_REPLIES[tone];
+    if (!s || !tpl) return false;
+    var sc = resolveDmScene(s); if (!sc || sc.reply) return false;
+    var cache = getCache();
+    cache.dm.replies[sc.seenKey] = { speech: tpl.speech, voices: tpl.voices, trustDelta: tpl.trust, memoryLine: tpl.memoryLine };
+    applyTrust(cache.dm, tpl.trust);
+    cache.dm.facts.push({ day: readDayKey(), act: cache.dm.act, tag: 'reply_' + sc.seenKey, text: tpl.memoryLine.slice(0, 120) });
+    cache.dm.facts = cache.dm.facts.slice(-8);
+    saveCache(cache);
+    syncDmTrustToModel(s, tpl.trust, tone);
+    dmReplyOpen = false;
+    if (hooks.rerender) hooks.rerender();
+    return true;
+  }
   function sendDmReply(speech) {
     var txt = String(speech || '').trim().slice(0, 120);
     var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
     if (!txt || !s || dmReplyBusy || !isConfigured()) return Promise.resolve(null);
-    var sc = resolveDmScene(s); if (!sc) return Promise.resolve(null);
+    var sc = resolveDmScene(s); if (!sc || sc.reply) return Promise.resolve(null);
     dmReplyBusy = true;
     if (hooks.rerender) hooks.rerender();
     var snap = buildDmSnapshot(s, sc); snap.speech = txt;
@@ -1132,7 +1155,8 @@
       dmReplyBusy = false; dmReplyOpen = false;
       if (res && res.data && (res.data.voices || res.data.memoryLine)) {
         var cache = getCache();
-        cache.dm.replies[sc.seenKey] = { speech: txt, voices: res.data.voices || [], memoryLine: res.data.memoryLine || '' };
+        cache.dm.replies[sc.seenKey] = { speech: txt, voices: res.data.voices || [], trustDelta: res.data.trustDelta || null, memoryLine: res.data.memoryLine || '' };
+        if (res.data.trustDelta) { applyTrust(cache.dm, res.data.trustDelta); syncDmTrustToModel(s, res.data.trustDelta, null); }
         if (res.data.memoryLine) {
           cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: 'dm_reply', line: res.data.memoryLine }]).slice(-6);
           cache.dm.facts.push({ day: readDayKey(), act: cache.dm.act, tag: 'reply_' + sc.seenKey, text: res.data.memoryLine.slice(0, 120) });
@@ -1168,6 +1192,21 @@
       repHtml = dmReplyOpen
         ? '<div class="ndai-dm-rform"><input type="text" class="ndai-input" id="ndDmSpeech" placeholder="Скажи слово Совету (до 120 симв.)…" maxlength="120" autocomplete="off"' + (dmReplyBusy ? ' disabled' : '') + ' /><button type="button" class="demo-btn primary ndai-send-btn" data-ndai="dm-reply-send"' + (dmReplyBusy ? ' disabled' : '') + '>' + (dmReplyBusy ? '⏳' : '→') + '</button></div>'
         : '<button type="button" class="ndai-mini-btn ndai-dm-rbtn" data-ndai="dm-reply-open">✍ Ответить Совету</button>';
+    } else {
+      var Dtone = root && root.NeuroDeckC3Data, tones = Dtone && Dtone.DM_OFFLINE_REPLIES;
+      if (tones && !sc.resolved) {
+        repHtml = '<div class="ndai-evo-acts">' + ['iron', 'guile', 'vow'].map(function(tk) {
+          return tones[tk] ? '<button type="button" class="ndai-chip" data-ndai="dm-tone" data-tone="' + tk + '">' + esc(tones[tk].label) + '</button>' : '';
+        }).join('') + '</div>';
+      }
+    }
+    var M1 = root && root.NeuroDeckC3Model, D1 = root && root.NeuroDeckC3Data, docHtml = '';
+    if (M1 && D1 && D1.DOCTRINES && M1.canAdoptDoctrine && M1.canAdoptDoctrine(s)) {
+      docHtml = '<div class="ndai-dm-capmeta"><b>👑 Доктрина Королевства (на всю карту, 0 ОД):</b><div class="ndai-evo-acts">' +
+        (D1.DOCTRINE_KEYS || []).map(function(dk) {
+          var dm0 = D1.DOCTRINES[dk];
+          return dm0 ? '<button type="button" class="ndai-chip" data-c3="adopt-doc" data-doc="' + dk + '" title="' + esc(dm0.plus + ' / ' + dm0.minus) + '">' + dm0.icon + ' ' + esc(dm0.name) + '</button>' : '';
+        }).join('') + '</div></div>';
     }
     var choicesHtml = sc.choices.map(function(ch) {
       var picked = sc.resolved === ch.id;
@@ -1175,7 +1214,8 @@
       return '<button type="button" class="ndai-dm-choice' + (picked ? ' is-picked' : '') + '" data-ndai="dm-choose" data-cid="' + esc(ch.id) + '"' + (isDis ? ' disabled' : '') + '><b>' + esc(ch.label) + (picked ? ' ✓' : '') + '</b><span>' + esc(ch.stake) + '</span></button>';
     }).join('');
     var hideBtn = sc.resolved ? '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">▲</button>' : '';
-    var trBar = (dm.trust || []).some(Boolean) ? ('<div class="ndai-dm-trust">Совет: ' + dmTrustStrip(dm) + '</div>') : '';
+    var trSource = (M1 && Array.isArray(s.tr)) ? s.tr : (dm.trust || [0, 0, 0, 0]);
+    var trBar = trSource.some(Boolean) ? ('<div class="ndai-dm-trust">Совет: ' + dmTrustStrip({ trust: trSource }) + '</div>') : '';
     var capMetaHtml = '';
     if (sc.id === 'cap_ambush') {
       var M0 = root && root.NeuroDeckC3Model, D0 = root && root.NeuroDeckC3Data;
@@ -1185,7 +1225,7 @@
         capMetaHtml = '<div class="ndai-dm-capmeta">⛓ Конвой: <b>' + esc(D0.NODES[ci0.node].name) + '</b> (' + ci0.left + ' дн.) · ' + esc(rt0) + ' · ОД → <b>' + esc(D0.HERO_NAME[D0.SPHERES[ci0.to]]) + '</b></div>';
       }
     }
-    return '<div class="ndai-dm" data-scene="' + esc(sc.id) + '" role="region" aria-label="Мастер Хроники"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + refBtn + hideBtn + '</div></div><div class="ndai-verdict">' + esc(sc.title) + '</div><div class="ndai-dm-prose">' + esc(sc.narration) + '</div>' + capMetaHtml + trBar + (voicesHtml ? '<div class="ndai-dm-voices">' + voicesHtml + '</div>' : '') + repHtml + '<div class="ndai-dm-choices" role="group" aria-label="Решения совета">' + choicesHtml + '</div></div>';
+    return '<div class="ndai-dm" data-scene="' + esc(sc.id) + '" role="region" aria-label="Мастер Хроники"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + refBtn + hideBtn + '</div></div><div class="ndai-verdict">' + esc(sc.title) + '</div><div class="ndai-dm-prose">' + esc(sc.narration) + '</div>' + capMetaHtml + docHtml + trBar + (voicesHtml ? '<div class="ndai-dm-voices">' + voicesHtml + '</div>' : '') + repHtml + '<div class="ndai-dm-choices" role="group" aria-label="Решения совета">' + choicesHtml + '</div></div>';
   }
   function chooseDmOption(choiceId) {
     var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
@@ -1199,7 +1239,8 @@
     var cache = getCache(); cache.dm.seen[sc.seenKey] = choiceId;
     if (sc.id.indexOf('wk_') === 0) cache.dm.wkSeen[(s.mp || 1) + ':' + (s.wk || 0)] = sc.id;
     if (sc.act > cache.dm.act) cache.dm.act = sc.act;
-    if (ch.trust && !(execRes && execRes.resolvedCaptivity)) applyTrust(cache.dm, ch.trust);
+    if (ch.trust && !(execRes && execRes.resolvedCaptivity)) { applyTrust(cache.dm, ch.trust); syncDmTrustToModel(s, ch.trust, ch.stance); }
+    else if (ch.stance) syncDmTrustToModel(s, null, ch.stance);
     saveCache(cache);
     if (choiceId !== 'cap_intercept' && choiceId !== 'cap_exchange') recordDmFact(sc.seenKey, ch.fact, ch.stance, sc.act);
     else if (!execRes || !execRes.resolvedCaptivity) recordDmFact(sc.seenKey + '_plan', ch.fact, ch.stance, sc.act);
@@ -1347,6 +1388,9 @@
       var inp = root && root.document ? root.document.getElementById('ndDmSpeech') : null;
       if (inp && inp.value.trim()) sendDmReply(inp.value);
       return true;
+    }
+    if (act === 'dm-tone' && el) {
+      return sendDmTone(el.dataset.tone);
     }
     return false;
   }

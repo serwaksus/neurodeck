@@ -677,6 +677,22 @@
                     if (r.ok && claim) env.toast('🗿 Обелиск отвечает', state.log.length ? state.log[state.log.length - 1].t : '');
                     return r;
                 },
+                adoptDoctrine: function(docId) {
+                    if (!ensure() || !M.adoptDoctrine) return null;
+                    var r = M.adoptDoctrine(state, docId);
+                    if (r && r.ok) {
+                        var dm = D.DOCTRINES && D.DOCTRINES[docId];
+                        env.save(); env.render();
+                        env.toast('👑 Доктрина принята', dm ? (dm.icon + ' ' + dm.name + ': ' + dm.plus) : docId, 'crit');
+                    }
+                    return r;
+                },
+                adjustTrust: function(delta) {
+                    if (!ensure() || !M.adjustHeroTrust) return null;
+                    var tr = M.adjustHeroTrust(state, delta);
+                    env.save(); env.render();
+                    return tr;
+                },
                 newMap: function(pactId) {
                     if (!ensure() || !M.seasonOver(state)) return null;
                     var fCards = (env && typeof env.forgedCards === 'function') ? env.forgedCards() : [];

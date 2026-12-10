@@ -15,14 +15,7 @@
         { id: 2, name: 'Правый фланг', short: 'Правый', loc: 'на правом фланге' }
     ];
 
-    var TERRAIN = {
-        plain:  { id: 'plain',  icon: '🌾', name: 'Равнина',         desc: 'Конница +15% натиска' },
-        hill:   { id: 'hill',   icon: '⛰',  name: 'Холм',            desc: 'Стрелки +25%, защита +15%' },
-        woods:  { id: 'woods',  icon: '🌲', name: 'Лес',             desc: 'Стрелы −25%, конница −20%, пехота/копья +15%' },
-        walls:  { id: 'walls',  icon: '🧱', name: 'Стены',           desc: 'Оборона врага +25% (снимает таран)' },
-        breach: { id: 'breach', icon: '💥', name: 'Пролом в стенах', desc: 'Таран пробил стены · мораль врага −10' },
-        swamp:  { id: 'swamp',  icon: '🌫', name: 'Топь',            desc: 'Конница −25%, мораль падает быстрее' }
-    };
+    var TERRAIN = D.BATTLE_TERRAIN;
 
     // Контр-матрица Total War (атакующий → защитник): >1 перевес, <1 уязвимость
     var COUNTER = {
@@ -35,78 +28,13 @@
         titan: { inf: 1.20, spear: 1.20, arch: 1.20, sword: 1.20, cav: 1.20, guard: 1.15 }
     };
 
-    var ENEMY_PROFILES = {
-        sloth:    { name: 'Легион Лени',        roles: ['spear', 'guard', 'sword', 'inf'],   intent: 'Стена копий и стражей держит центр — руби их мечниками и залпами' },
-        distract: { name: 'Засада Рассеянности', roles: ['arch', 'cav', 'arch', 'inf'],       intent: 'Стрелки и наездники бьют с флангов — закрывайся копьями и бей лучников конницей' },
-        gloom:    { name: 'Орда Уныния',        roles: ['sword', 'guard', 'spear', 'arch'],  intent: 'Тяжёлый строй давит боевой дух — береги мораль и обходи с фланга' },
-        estrange: { name: 'Натиск Отчуждения',  roles: ['cav', 'sword', 'cav', 'spear'],     intent: 'Ударная конница рвёт края — встреть фланги копьями' },
-        lair:     { name: 'Гвардия Цитадели',   roles: ['guard', 'titan', 'cav', 'arch'],    intent: 'Элита Цитадели и Архонты — сокруши фланги и обрушь боевой дух' },
-        neutral:  { name: 'Гарнизон рубежа',    roles: ['spear', 'arch', 'sword', 'inf'],    intent: 'Сбалансированный гарнизон — используй рельеф и контр-связи флангов' }
-    };
-
-    var ENEMY_NAMES = {
-        inf:   'Тени-пехотинцы',
-        spear: 'Копейщики мрака',
-        arch:  'Мрачные лучники',
-        sword: 'Клинки порока',
-        cav:   'Всадники мглы',
-        guard: 'Стражи бездны',
-        titan: 'Архонт скверны'
-    };
-
-    var ENEMY_ORDERS = { // 3.8 Хардкор: адаптивные тактические приказы командира врага по фазам
-        e_volley:  { id: 'e_volley',  icon: '🏹', name: 'Тёмный залп',       desc: 'Стрелки врага +30% урона и удар по морали' },
-        e_flank:   { id: 'e_flank',   icon: '🦊', name: 'Клещи тьмы',        desc: 'Крайние фланги врага +30% урона и паника' },
-        e_charge:  { id: 'e_charge',  icon: '🐎', name: 'Ярость натиска',    desc: 'Враг +22% урона (−10% защиты)' },
-        e_phalanx: { id: 'e_phalanx', icon: '🛡', name: 'Стена мрака',       desc: 'Враг +28% защиты и +10 морали' },
-        e_rally:   { id: 'e_rally',   icon: '📯', name: 'Тёмный рог',        desc: 'Враг поднял боевой дух (+18 морали)' },
-        e_crush:   { id: 'e_crush',   icon: '⚔',  name: 'Давка центра',      desc: 'Центр врага +28% урона и −14 морали' },
-        e_pinch:   { id: 'e_pinch',   icon: '🗡', name: 'Зажим краёв',       desc: 'Фланги врага +25% урона и удар по морали' },
-        e_brace:   { id: 'e_brace',   icon: '🛡', name: 'Железный строй',    desc: 'Враг +30% защиты и +8 морали' },
-        e_frenzy:  { id: 'e_frenzy',  icon: '🔥', name: 'Последний натиск',  desc: 'Враг +28% урона и +30% удара по морали' },
-        e_iron:    { id: 'e_iron',    icon: '🛡', name: 'Стоять насмерть',   desc: 'Враг +35% защиты и +12 морали' }
-    };
-
-    var ENEMY_BOSS_ABILITIES = { // 3.8 Хардкор: способности командиров Оплотов и Цитадели (Фаза 2)
-        sloth:    { id: 'sloth',    icon: '⛓', name: 'Оцепенение',  desc: '−15% урона твоих полков в Фазе 2 и +15 духа врагу' },
-        distract: { id: 'distract', icon: '🌫', name: 'Смута',       desc: '−18 духа твоему сильнейшему флангу' },
-        gloom:    { id: 'gloom',    icon: '💀', name: 'Гнёт тоски',  desc: '−16 духа всем твоим полкам' },
-        estrange: { id: 'estrange', icon: '🗡', name: 'Разлад',      desc: '−15% защиты и −12 духа твоим крайним флангам' },
-        lair:     { id: 'lair',     icon: '👑', name: 'Воля Бездны', desc: '−18 духа всей армии и −12% силы твоему центру' }
-    };
-
-    var PRESETS = [
-        { id: 'line',    icon: '🛡', name: 'Линия щитов', desc: 'Равномерно по всем 3 флангам' },
-        { id: 'wedge',   icon: '⚔',  name: 'Клин',        desc: 'Ударный кулак в центр' },
-        { id: 'envelop', icon: '🐎', name: 'Охват',       desc: 'Усилить левый и правый фланги' }
-    ];
-
-    var PHASE_INFO = {
-        0: { title: 'Расстановка',       sub: 'Расставь полки по флангам и оцени рельеф' },
-        1: { title: 'Фаза 1 · Сближение', sub: 'Залпы стрелков, первый натиск и стена копий' },
-        2: { title: 'Фаза 2 · Стычка',    sub: 'Главная схватка, прорыв и удары во фланг' },
-        3: { title: 'Фаза 3 · Развязка',  sub: 'Решающий удар по морали или отход строем' }
-    };
-
-    var ORDERS = {
-        1: [
-            { id: 'volley',     icon: '🏹', name: 'Залп по врагу',     desc: 'Стрелки +35% урона и −12 морали врагу в Фазе 1' },
-            { id: 'charge',     icon: '🐎', name: 'Стремительный натиск', desc: 'Все полки +25% урона (+10% ответного)' },
-            { id: 'shieldwall', icon: '🛡', name: 'Стена щитов',       desc: '−30% входящего урона, +10 морали (урон −15%)' },
-            { id: 'outflank',   icon: '🦊', name: 'Фланговый охват',   desc: 'Левый и правый фланги +35% урона и −12 морали' }
-        ],
-        2: [
-            { id: 'breakthrough', icon: '⚔',  name: 'Прорыв центра',    desc: 'Центр +30% урона и −14 морали врагу' },
-            { id: 'anvil',        icon: '🐎', name: 'Молот и наковальня', desc: 'Фланги и обходы +35% урона по морали' },
-            { id: 'rally',        icon: '📯', name: 'Боевой клич',      desc: '+25 морали всем полкам (раз за бой), гасит панику' },
-            { id: 'hold',         icon: '🛡', name: 'Выдержка строя',   desc: '−35% потерь в этой фазе, +8 морали' }
-        ],
-        3: [
-            { id: 'allout',  icon: '🔥', name: 'Всеобщий натиск',      desc: '+30% урона и удара по морали (+15% риск потерь)' },
-            { id: 'secure',  icon: '🛡', name: 'Закрепить победу',     desc: '−35% потерь, удержание строя (+10 морали)' },
-            { id: 'retreat', icon: '🏳', name: 'Организованный отход', desc: 'Вывести армию с поля (потери 12–18%)' }
-        ]
-    };
+    var ENEMY_PROFILES = D.BATTLE_PROFILES;
+    var ENEMY_NAMES = D.BATTLE_ENEMY_NAMES;
+    var ENEMY_ORDERS = D.BATTLE_ENEMY_ORDERS;
+    var ENEMY_BOSS_ABILITIES = D.BATTLE_BOSS_AB;
+    var PRESETS = D.BATTLE_PRESETS;
+    var PHASE_INFO = D.BATTLE_PHASE_INFO;
+    var ORDERS = D.BATTLE_ORDERS;
 
     function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
     function counterMult(attRole, defRole) {
@@ -129,8 +57,9 @@
         var pool = ['plain', 'hill', 'woods'];
         var pick = function() { return pool[Math.floor(rnd() * pool.length)]; };
         var t0 = pick(), t1 = pick(), t2 = pick();
+        var ironWallCamp = (typeof M.activeBiome === 'function' && M.activeBiome(s) === 'iron_bastion' && (nodeId === 4 || nodeId === 12 || nodeId === 20 || nodeId === 28));
         if (n.type === 'swamp') { t1 = 'swamp'; if (rnd() < 0.5) t0 = 'swamp'; else t2 = 'swamp'; }
-        else if (n.type === 'bastion' || n.type === 'town' || n.type === 'lair') {
+        else if (n.type === 'bastion' || n.type === 'town' || n.type === 'lair' || ironWallCamp) {
             t1 = hasRam ? 'breach' : 'walls';
         }
         return [t0, t1, t2];
@@ -277,11 +206,7 @@
         return { terrains: terrains, regs: en.regs, profileName: en.profileName, intent: en.intent };
     }
 
-    var CITADEL_PHASES = { // 3.12: Гранд-штурм Цитадели — смена боевой ауры Владыки Пороков в Фазах 1→2→3
-        1: { id: 'wall',    icon: '🛡', name: 'Стена Бездны',     desc: 'Враг +15% защиты в Фазе 1',               eDef: 1.15, eAtk: 1.00 },
-        2: { id: 'fury',    icon: '🔥', name: 'Ярость Бездны',    desc: 'Воля Бездны + враг +12% атаки в Фазе 2',  eDef: 1.00, eAtk: 1.12 },
-        3: { id: 'despair', icon: '💀', name: 'Отчаяние Владыки', desc: 'Враг +20% атаки, но −10% защиты в Фазе 3', eDef: 0.90, eAtk: 1.20 }
-    };
+    var CITADEL_PHASES = D.BATTLE_CITADEL_PHASES;
 
     function buildGhostRegiments(gh, defTotal) { // 3.13: армия Призрака Прошлого Себя из твоих реальных полков прошлой карты
         var army = (gh && gh.army) || { t1: 10 };
@@ -383,7 +308,11 @@
         var po = (typeof M.regimentOath === 'function') ? M.regimentOath(s) : null;
         var relMor = (typeof M.getRelics === 'function' && M.getRelics().moraleBonus) ? M.getRelics().moraleBonus : 0; // 3.12 Сет Полководца
         var frostCampMor = (typeof M.activeBiome === 'function' && M.activeBiome(s) === 'frost_march' && hStance === 'camp') ? 20 : 0; // 3.12 Ледяной рубеж: Лагерь +20 духа
-        var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor + (focusBreach ? 15 : 0);
+        var docId = (typeof M.activeDoctrine === 'function') ? M.activeDoctrine(s) : null;
+        var docMor = docId === 'vow' ? 8 : (docId === 'guile' ? -6 : 0);
+        var trSpirit = (h === 2 && typeof M.heroTrust === 'function') ? M.heroTrust(s, 2) : 0;
+        var trMor = trSpirit <= -2 ? -8 : 0;
+        var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor + (focusBreach ? 15 : 0) + docMor + trMor;
         var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraMor);
         var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride);
         if (po && po.h === h) {
@@ -421,7 +350,8 @@
             supplyPick: null,
             reserve: null,
             reserveDeployed: false,
-            maneuverLeft: 1,
+            maneuverLeft: (h === 0 && typeof M.heroTrust === 'function' && M.heroTrust(s, 0) >= 2) ? 2 : 1,
+            spiritAlly: (h === 2 && typeof M.heroTrust === 'function' && M.heroTrust(s, 2) >= 2),
             hero: h,
             node: nodeId,
             faction: facIdx,
@@ -519,7 +449,7 @@
         r.morale = clamp(r.morale + 15, 0, 100);
         bt.pRegs.push(r);
         bt.reserveDeployed = true;
-        bt.maneuverLeft = 0;
+        bt.maneuverLeft = Math.max(0, bt.maneuverLeft - 1);
         var ev = [{ flank: flank, kind: 'reinforce', side: 'p', text: '⚡ Резерв!' }];
         var msg = '⚡ Резерв «' + r.name + '» вышел ' + FLANKS[flank].loc + ' (+15% урона в Фазе 2, +15 духа)!';
         bt.lastEvents = ev;
@@ -538,7 +468,7 @@
         var contested = activeOn(bt.eRegs, fromF).length > 0;
         reg.flank = toFlank;
         if (contested) reg.morale = clamp(reg.morale - 5, 15, 100);
-        bt.maneuverLeft = 0;
+        bt.maneuverLeft = Math.max(0, bt.maneuverLeft - 1);
         var ev = [{ flank: toFlank, kind: 'flank', side: 'p', text: '↪ Переброска!' }];
         var msg = '↪ Переброска: «' + reg.name + '» перешёл ' + FLANKS[toFlank].loc + (contested ? ' (выход из боя: −5 духа)' : ' (свободный манёвр)') + '!';
         bt.lastEvents = ev;
@@ -923,7 +853,7 @@
 
         // 0b. 3.8 Хардкор + 3.9 Контрразведка: Способность командира Оплота / Цитадели в Фазе 2 + Адаптивный приказ ИИ врага
         var bossPAtkPen = 1, bossPFlankDef = [1, 1, 1];
-        var pNoRout = (bt.supplyPick === 'aegis' && ph <= 2); // 3.9 Знамя последнего рубежа: иммунитет к бегству в Фазах 1–2
+        var pNoRout = ((bt.supplyPick === 'aegis' || bt.spiritAlly) && ph <= 2); // 3.9 Знамя + 3.15 Соратник Подвижника: иммунитет к бегству в Ф1–2
         var eCounterWeak = (bt.supplyPick === 'counter' && ph === 2) ? 0.85 : 1; // 3.9 Свиток контрразведки ослабляет приказ врага в Фазе 2
         if (ph === 2 && bt.bossAbility && !bt.bossAbilityUsed && allActive(bt.eRegs).length > 0) {
             bt.bossAbilityUsed = true;

@@ -878,6 +878,21 @@
             }
         }
         if (src.capd) out.capd = 1;
+        // 3.15 Волна 1: механический Данжн Мастер 3.0 (доверие tr, вектор dst, доктрина doc, исход плена sf, ультиматум ult)
+        if (Array.isArray(src.tr) && src.tr.length === 4) {
+            var trOut = src.tr.map(function(v) { return int(v, -3, 3, 0); });
+            if (trOut.some(Boolean)) out.tr = trOut;
+        }
+        if (Array.isArray(src.dst) && src.dst.length === 3) {
+            var dstOut = src.dst.map(function(v) { return int(v, 0, 99, 0); });
+            if (dstOut.some(Boolean)) out.dst = dstOut;
+        }
+        if (src.doc === 'iron' || src.doc === 'guile' || src.doc === 'vow') out.doc = src.doc;
+        if (src.sf === 'i' || src.sf === 'e' || src.sf === 'x') out.sf = src.sf;
+        if (src.ult && typeof src.ult === 'object' && !Array.isArray(src.ult)) {
+            var uh = int(src.ult.h, 0, 3, -1), ul = int(src.ult.left, 1, 3, 0);
+            if (uh >= 0 && ul > 0) out.ult = { h: uh, left: ul };
+        }
         return out;
     }
 

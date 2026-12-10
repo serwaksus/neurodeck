@@ -170,7 +170,9 @@ test('DM Client: 4 Акта + Плен Мудреца, общая память, 
         assert.equal(defRes.win, false);
         assert.ok(s.cap);
         Object.defineProperty(global, 'navigator', { value: { webdriver: true }, configurable: true });
-        assert.equal(NDAI.isDmVisible(s), true, 'кризис плена виден и в webdriver');
+        assert.equal(NDAI.isDmVisible(s), false, 'в webdriver без ИИ DM скрыт (работает .c3-capbox)');
+        Object.defineProperty(global, 'navigator', { value: { webdriver: false }, configurable: true });
+        assert.equal(NDAI.isDmVisible(s), true, 'в обычном браузере кризис плена виден в DM');
         const scCap = NDAI.resolveDmScene(s);
         assert.equal(scCap.id, 'cap_ambush');
         assert.equal(scCap.choices.find((c) => c.id === 'cap_exchange').disabled, true, 'без 2 Влияния обмен недоступен');

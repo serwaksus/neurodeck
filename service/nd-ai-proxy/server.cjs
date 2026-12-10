@@ -241,7 +241,8 @@ function buildRolePrompt(role, payload) {
                     content:
                         'Ты Данжн Мастер NeuroDeck («Тёмная сталь»). Правитель только что бросил короткую реплику Совету героев (0=Воитель, 1=Мудрец, 2=Подвижник, 3=Посол). ' +
                         'Отыграй живую реакцию 2 героев прямо на слова игрока с учётом heroTrust и storyFacts (пленный captiveHero не говорит). НИКОГДА не начисляй ОД, золото или бонусы. ' +
-                        'Верни СТРОГО JSON: {"voices":[{"h":0,"text":"реакция героя до 120 символов"},{"h":3,"text":"ответ другого героя до 120 символов"}],"memoryLine":"1 строка в летопись до 110 символов"}.'
+                        'Оцени сдвиг доверия trustDelta (не более 2 героев, значения строго -1, 0 или 1) в зависимости от тона реплики. ' +
+                        'Верни СТРОГО JSON: {"voices":[{"h":0,"text":"реакция героя до 120 символов"},{"h":3,"text":"ответ другого героя до 120 символов"}],"trustDelta":{"0":1,"3":-1},"memoryLine":"1 строка в летопись до 110 символов"}.'
                 },
                 { role: 'user', content: 'Реплика правителя: «' + speech + '». Контекст: ' + snap }
             ]
@@ -367,8 +368,18 @@ function sanitizeRoleOutput(role, obj, rawText, payload) {
             }
         }
         const memoryLine = clipStr(obj.memoryLine, 140);
+        const trustDelta = {};
+        if (obj.trustDelta && typeof obj.trustDelta === 'object') {
+            let tdCnt = 0;
+            for (const k of ['0', '1', '2', '3']) {
+                const h = Number(k);
+                if (h === capH || tdCnt >= 2) continue;
+                const d = Math.max(-1, Math.min(1, Math.round(Number(obj.trustDelta[k]) || 0)));
+                if (d !== 0) { trustDelta[k] = d; tdCnt++; }
+            }
+        }
         if (!voices.length && !memoryLine) return null;
-        return { voices, memoryLine };
+        return Object.keys(trustDelta).length ? { voices, trustDelta, memoryLine } : { voices, memoryLine };
     }
     return null;
 }
