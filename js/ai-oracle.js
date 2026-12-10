@@ -2,1046 +2,1213 @@
 // 4 роли: (1) Военный Советник в Штабе, (2) Живой ИИ-Полководец/Немезида в бою, (3) Кузня привычек (перековка в 1 клик), (4) Живой Дух и Летописец.
 // Инварианты: 0 ОД, 0 байт в сейве (конфиг и кэш строго в localStorage устройства), 100% офлайн-фолбек, 0 px в чистом UI без настройки.
 (function(root, factory) {
-    var api = factory(root);
-    if (typeof module === 'object' && module.exports) module.exports = api;
-    else if (root) root.NDAI = api;
+  var api = factory(root);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else if (root) root.NDAI = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function(root) {
-    'use strict';
+  'use strict';
 
-    var CFG_KEY = 'nd_ai_cfg_v1';
-    var CACHE_KEY = 'nd_ai_cache_v1';
-    var DEFAULT_PROXY_URL = 'https://mail.finance-uchet.ru/nd-ai';
-    var ROLES = ['advisor', 'commander', 'forge', 'spirit'];
-    var LEGAL_ORDERS = {
-        1: ['e_volley', 'e_flank', 'e_charge', 'e_phalanx'],
-        2: ['e_rally', 'e_crush', 'e_pinch', 'e_brace'],
-        3: ['e_frenzy', 'e_iron']
+  var CFG_KEY = 'nd_ai_cfg_v1';
+  var CACHE_KEY = 'nd_ai_cache_v1';
+  var DEFAULT_PROXY_URL = 'https://mail.finance-uchet.ru/nd-ai';
+  var ROLES = ['advisor', 'commander', 'forge', 'spirit'];
+  var LEGAL_ORDERS = {
+    1: ['e_volley', 'e_flank', 'e_charge', 'e_phalanx'],
+    2: ['e_rally', 'e_crush', 'e_pinch', 'e_brace'],
+    3: ['e_frenzy', 'e_iron']
+  };
+  var QUICK_CHIPS = [
+    'Нет времени днём',
+    'Забываю начать',
+    'Слишком высокий порог',
+    'Срываюсь вечером от усталости',
+    'Перекуй карточку сразу!'
+  ];
+
+  var advisorBusy = false;
+  var lastAdvisorErr = '';
+  var dmBusy = false;
+  var dmReplyOpen = false;
+  var dmReplyBusy = false;
+  var dmExpanded = false;
+  var dmLore = null;
+  var dmReqSig = '';
+  var forgeEl = null;
+  var forgeState = null;
+  var hooks = {
+    getCards: null,
+    getHero: null,
+    getDayKey: null,
+    applyReforge: null,
+    spiritSay: null,
+    toast: null,
+    rerender: null,
+    startFocus: null,
+    dmExec: null
+  };
+
+  function esc(t) {
+    if (root && typeof root.esc === 'function') return root.esc(String(t));
+    return String(t == null ? '' : t).replace(/[&<>"]/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function storageGet(k) {
+    try { return root && root.localStorage ? root.localStorage.getItem(k) : null; } catch (e) { return null; }
+  }
+  function storageSet(k, v) {
+    try { if (root && root.localStorage) root.localStorage.setItem(k, v); } catch (e) {}
+  }
+  function storageDel(k) {
+    try { if (root && root.localStorage) root.localStorage.removeItem(k); } catch (e) {}
+  }
+
+  function normalizeUrl(raw) {
+    var s = String(raw || '').trim().replace(/\/+$/, '');
+    if (!s) return '';
+    if (/^https:\/\/[^\s/$.?#].[^\s]*$/i.test(s)) return s;
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/[^\s]*)?$/i.test(s)) return s;
+    return '';
+  }
+
+  function parseSetupInput(rawUrl, rawPin) {
+    var u = String(rawUrl || '').trim();
+    var p = String(rawPin || '').trim();
+    if (u.indexOf('|') > 0 && !p) {
+      var parts = u.split('|');
+      u = parts[0].trim();
+      p = parts.slice(1).join('|').trim();
+    }
+    return { url: normalizeUrl(u), pin: p };
+  }
+
+  function defaultConfig() {
+    return {
+      url: '',
+      pin: '',
+      enabled: true,
+      roles: { advisor: true, commander: true, forge: true, spirit: true }
     };
-    var QUICK_CHIPS = [
-        'Нет времени днём',
-        'Забываю начать',
-        'Слишком высокий порог',
-        'Срываюсь вечером от усталости',
-        'Перекуй карточку сразу!'
-    ];
+  }
 
-    var advisorBusy = false;
-    var lastAdvisorErr = '';
-    var dmBusy = false;
-    var dmExpanded = false;
-    var dmLore = null;
-    var dmReqSig = '';
-    var forgeEl = null;
-    var forgeState = null;
-    var hooks = {
-        getCards: null,
-        getHero: null,
-        getDayKey: null,
-        applyReforge: null,
-        spiritSay: null,
-        toast: null,
-        rerender: null,
-        startFocus: null,
-        dmExec: null
-    };
-
-    function esc(t) {
-        if (root && typeof root.esc === 'function') return root.esc(String(t));
-        return String(t == null ? '' : t).replace(/[&<>"]/g, function(c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  function getConfig() {
+    var def = defaultConfig();
+    var raw = storageGet(CFG_KEY);
+    if (!raw) return def;
+    try {
+      var o = JSON.parse(raw);
+      if (!o || typeof o !== 'object') return def;
+      def.url = normalizeUrl(o.url);
+      def.pin = typeof o.pin === 'string' ? o.pin.trim().slice(0, 128) : '';
+      def.enabled = o.enabled !== false;
+      if (o.roles && typeof o.roles === 'object') {
+        ROLES.forEach(function(r) {
+          if (typeof o.roles[r] === 'boolean') def.roles[r] = o.roles[r];
         });
+      }
+    } catch (e) {}
+    return def;
+  }
+
+  function setConfig(patch) {
+    var cur = getConfig();
+    if (patch && typeof patch === 'object') {
+      if (typeof patch.url === 'string') cur.url = normalizeUrl(patch.url);
+      if (typeof patch.pin === 'string') cur.pin = patch.pin.trim().slice(0, 128);
+      if (typeof patch.enabled === 'boolean') cur.enabled = patch.enabled;
+      if (patch.roles && typeof patch.roles === 'object') {
+        ROLES.forEach(function(r) {
+          if (typeof patch.roles[r] === 'boolean') cur.roles[r] = patch.roles[r];
+        });
+      }
+    }
+    storageSet(CFG_KEY, JSON.stringify(cur));
+    return cur;
+  }
+
+  function clearConfig() {
+    storageDel(CFG_KEY);
+    storageDel(CACHE_KEY);
+    lastAdvisorErr = '';
+    advisorBusy = false;
+  }
+
+  function defaultDm(map) {
+    return { map: map || 1, act: 1, sageFate: '', stance: { iron: 0, guile: 0, vow: 0 }, trust: [0, 0, 0, 0], seen: {}, wkSeen: {}, facts: [], scenes: {}, replies: {} };
+  }
+  function normDm(raw) {
+    var d = defaultDm(raw && raw.map);
+    if (!raw || typeof raw !== 'object') return d;
+    d.act = Math.max(1, Math.min(4, Math.floor(Number(raw.act) || 1)));
+    if (raw.sageFate === 'intercept' || raw.sageFate === 'exchange' || raw.sageFate === 'escape') d.sageFate = raw.sageFate;
+    if (raw.stance && typeof raw.stance === 'object') ['iron', 'guile', 'vow'].forEach(function(k) { d.stance[k] = Math.max(0, Math.floor(Number(raw.stance[k]) || 0)); });
+    if (Array.isArray(raw.trust)) for (var ti = 0; ti < 4; ti++) d.trust[ti] = Math.max(-3, Math.min(3, Math.round(Number(raw.trust[ti]) || 0)));
+    if (raw.seen && typeof raw.seen === 'object') Object.keys(raw.seen).slice(0, 16).forEach(function(k) { d.seen[k] = String(raw.seen[k]).slice(0, 32); });
+    if (raw.wkSeen && typeof raw.wkSeen === 'object') Object.keys(raw.wkSeen).slice(-12).forEach(function(k) { d.wkSeen[k] = String(raw.wkSeen[k]).slice(0, 32); });
+    if (Array.isArray(raw.facts)) d.facts = raw.facts.filter(function(f) { return f && typeof f.text === 'string'; }).slice(-8);
+    if (raw.scenes && typeof raw.scenes === 'object') Object.keys(raw.scenes).slice(-8).forEach(function(k) { if (raw.scenes[k] && typeof raw.scenes[k] === 'object') d.scenes[k] = raw.scenes[k]; });
+    if (raw.replies && typeof raw.replies === 'object') Object.keys(raw.replies).slice(-6).forEach(function(k) { if (raw.replies[k] && typeof raw.replies[k] === 'object') d.replies[k] = raw.replies[k]; });
+    return d;
+  }
+  function getCache() {
+    var raw = storageGet(CACHE_KEY);
+    var def = { advisor: null, chronicle: [], weekOrder: null, lastAuth: '', dm: defaultDm(1) };
+    if (!raw) return def;
+    try {
+      var o = JSON.parse(raw);
+      if (o && typeof o === 'object') {
+        def.advisor = o.advisor && typeof o.advisor === 'object' ? o.advisor : null;
+        def.chronicle = Array.isArray(o.chronicle) ? o.chronicle.slice(-6) : [];
+        def.weekOrder = o.weekOrder && typeof o.weekOrder === 'object' ? o.weekOrder : null;
+        def.lastAuth = typeof o.lastAuth === 'string' ? o.lastAuth : '';
+        def.dm = normDm(o.dm);
+      }
+    } catch (e) {}
+    return def;
+  }
+
+  function saveCache(c) {
+    storageSet(CACHE_KEY, JSON.stringify(c));
+  }
+
+  function getTgInitData() {
+    try {
+      return (root && root.Telegram && root.Telegram.WebApp && typeof root.Telegram.WebApp.initData === 'string')
+        ? root.Telegram.WebApp.initData : '';
+    } catch (e) { return ''; }
+  }
+
+  function isNativeRuntime() {
+    try {
+      if (!root || !root.location) return false;
+      if (root.navigator && root.navigator.webdriver) return false;
+      return root.location.origin === 'https://serwaksus.github.io' || Boolean(getTgInitData());
+    } catch (e) { return false; }
+  }
+
+  function effectiveUrl(cfg) {
+    var c = cfg || getConfig();
+    if (c.url) return c.url;
+    return isNativeRuntime() ? DEFAULT_PROXY_URL : '';
+  }
+
+  function isConfigured() {
+    var cfg = getConfig();
+    if (!cfg.enabled) return false;
+    if (cfg.url) return Boolean(cfg.pin || getTgInitData() || cfg.url === DEFAULT_PROXY_URL);
+    return isNativeRuntime();
+  }
+
+  function isEnabled(role) {
+    if (!isConfigured()) return false;
+    var cfg = getConfig();
+    return !role || cfg.roles[role] !== false;
+  }
+
+  function postOracle(role, payload, opts) {
+    var o = opts || {};
+    var cfg = o.config || getConfig();
+    var url = effectiveUrl(cfg);
+    if (!url) return Promise.reject(new Error('not_configured'));
+    var tgInit = getTgInitData();
+    var isNative = (url === DEFAULT_PROXY_URL);
+    if (!cfg.pin && !tgInit && !isNative) return Promise.reject(new Error('no_auth'));
+    var fetchFn = o.fetch || (root && root.fetch);
+    if (typeof fetchFn !== 'function') return Promise.reject(new Error('no_fetch'));
+
+    var headers = { 'Content-Type': 'application/json' };
+    if (cfg.pin) headers['X-ND-AI-Pin'] = cfg.pin;
+    if (tgInit) headers['X-TG-Init-Data'] = tgInit;
+
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = null;
+    if (ctrl && o.timeoutMs) {
+      timer = setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, o.timeoutMs);
     }
 
-    function storageGet(k) {
-        try { return root && root.localStorage ? root.localStorage.getItem(k) : null; } catch (e) { return null; }
-    }
-    function storageSet(k, v) {
-        try { if (root && root.localStorage) root.localStorage.setItem(k, v); } catch (e) {}
-    }
-    function storageDel(k) {
-        try { if (root && root.localStorage) root.localStorage.removeItem(k); } catch (e) {}
-    }
-
-    function normalizeUrl(raw) {
-        var s = String(raw || '').trim().replace(/\/+$/, '');
-        if (!s) return '';
-        if (/^https:\/\/[^\s/$.?#].[^\s]*$/i.test(s)) return s;
-        if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/[^\s]*)?$/i.test(s)) return s;
-        return '';
-    }
-
-    function parseSetupInput(rawUrl, rawPin) {
-        var u = String(rawUrl || '').trim();
-        var p = String(rawPin || '').trim();
-        if (u.indexOf('|') > 0 && !p) {
-            var parts = u.split('|');
-            u = parts[0].trim();
-            p = parts.slice(1).join('|').trim();
+    return fetchFn(url + '/v1/oracle', {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify({ role: role, payload: payload || {} }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function(res) {
+      if (timer) clearTimeout(timer);
+      return res.json().catch(function() { return {}; }).then(function(json) {
+        if (!res.ok) {
+          var err = new Error((json && json.error) || ('http_' + res.status));
+          err.status = res.status;
+          throw err;
         }
-        return { url: normalizeUrl(u), pin: p };
-    }
+        return json;
+      });
+    }, function(err) {
+      if (timer) clearTimeout(timer);
+      throw err;
+    });
+  }
 
-    function defaultConfig() {
-        return {
-            url: '',
-            pin: '',
-            enabled: true,
-            roles: { advisor: true, commander: true, forge: true, spirit: true }
-        };
-    }
+  function ping(overrideCfg) {
+    return postOracle('ping', {}, { config: overrideCfg, timeoutMs: 8000 }).then(function(res) {
+      var cache = getCache();
+      cache.lastAuth = res.auth || 'ok';
+      saveCache(cache);
+      return res;
+    });
+  }
 
-    function getConfig() {
-        var def = defaultConfig();
-        var raw = storageGet(CFG_KEY);
-        if (!raw) return def;
-        try {
-            var o = JSON.parse(raw);
-            if (!o || typeof o !== 'object') return def;
-            def.url = normalizeUrl(o.url);
-            def.pin = typeof o.pin === 'string' ? o.pin.trim().slice(0, 128) : '';
-            def.enabled = o.enabled !== false;
-            if (o.roles && typeof o.roles === 'object') {
-                ROLES.forEach(function(r) {
-                    if (typeof o.roles[r] === 'boolean') def.roles[r] = o.roles[r];
-                });
-            }
-        } catch (e) {}
-        return def;
-    }
+  // --- Сбор безопасного снимка кампании и карточек ---
+  function readCards() {
+    if (hooks.getCards) return hooks.getCards() || [];
+    return (root && Array.isArray(root.CARDS)) ? root.CARDS : [];
+  }
+  function readHero() {
+    if (hooks.getHero) return hooks.getHero();
+    return (root && root.HERO) ? root.HERO : null;
+  }
+  function readDayKey() {
+    if (hooks.getDayKey) return hooks.getDayKey();
+    if (root && typeof root.getMSKDayKey === 'function') return root.getMSKDayKey();
+    return new Date().toISOString().slice(0, 10);
+  }
 
-    function setConfig(patch) {
-        var cur = getConfig();
-        if (patch && typeof patch === 'object') {
-            if (typeof patch.url === 'string') cur.url = normalizeUrl(patch.url);
-            if (typeof patch.pin === 'string') cur.pin = patch.pin.trim().slice(0, 128);
-            if (typeof patch.enabled === 'boolean') cur.enabled = patch.enabled;
-            if (patch.roles && typeof patch.roles === 'object') {
-                ROLES.forEach(function(r) {
-                    if (typeof patch.roles[r] === 'boolean') cur.roles[r] = patch.roles[r];
-                });
-            }
+  function summarizeMirror(s, M, D) {
+    if (!s || !M || typeof M.activeMirror !== 'function') return [];
+    var am = M.activeMirror(s) || {};
+    var sph = (D && D.SPHERES) || ['body', 'mind', 'spirit', 'ties'];
+    var sphNames = (D && D.SPHERE_NAME) || { body: 'Тело', mind: 'Ум', spirit: 'Дух', ties: 'Связи' };
+    var wdn = (D && D.WD_NAMES) || ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+    var out = [];
+    if (am.amb && !am.amb.brk) {
+      out.push({ kind: 'ambush', sphere: sphNames[sph[am.amb.f]] || '', weekday: wdn[am.amb.wd] || '' });
+    }
+    if (am.dom && !am.dom.brk) {
+      out.push({ kind: 'domino', sphere: sphNames[sph[am.dom.f]] || '', weekday: '' });
+    }
+    return out;
+  }
+
+  function buildAdvisorSnapshot() {
+    var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
+    var M = root && root.NeuroDeckC3Model;
+    var D = root && root.NeuroDeckC3Data;
+    var cards = readCards();
+    var today = readDayKey();
+    var hero = readHero();
+
+    var cardList = cards.slice(0, 12).map(function(c) {
+      return {
+        name: String(c.name || '').slice(0, 40),
+        stat: c.stat,
+        rank: c.rank,
+        streak: c.streak || 0,
+        done: c.lastCompletedDate === today
+      };
+    });
+    var snap = {
+      day: today,
+      heroLvl: hero ? (hero.level || 1) : 1,
+      cardsDone: cardList.filter(function(c) { return c.done; }).length,
+      cardsTotal: cardList.length,
+      cards: cardList
+    };
+    if (s && D) {
+      var bio = (M && typeof M.biomeMeta === 'function') ? M.biomeMeta(s) : null;
+      var gp = (M && typeof M.ghostPace === 'function') ? M.ghostPace(s) : null;
+      var facs = Array.isArray(s.fac) ? s.fac : [];
+      var shadows = facs.map(function(fc) {
+        if (M && typeof M.facShadow === 'function') return Math.round(M.facShadow(fc) * 10) / 10;
+        return Array.isArray(fc && fc.sh) ? Math.round(fc.sh.reduce(function(a, b) { return a + b; }, 0) * 10) / 10 : 0;
+      });
+      var nems = Object.keys(s.nem || {}).map(function(nid) {
+        var nm = s.nem[nid];
+        var fn = (nm && D.FACTIONS && D.FACTIONS[nm.f]) ? D.FACTIONS[nm.f].name : 'Порок';
+        return fn + ' (ур.' + ((nm && nm.lvl) || 1) + ')';
+      }).slice(0, 4);
+      snap.kingdom = {
+        map: s.mp || 1,
+        wk: (s.wk || 0) + 1,
+        dayIdx: s.day || '',
+        biome: bio ? bio.name : '',
+        gold: s.res ? s.res.g : 0,
+        debt: s.deb || 0,
+        apLeft: Array.isArray(s.ap) ? s.ap.slice(0, 4) : [0, 0, 0, 0],
+        shadow: shadows,
+        wounds: (s.wn || []).filter(function(w) { return w && (w.d > 0 || w.need > 0); }).length,
+        nemeses: nems,
+        mirror: summarizeMirror(s, M, D),
+        ghostDelta: gp ? gp.diff : null,
+        storyAct: getDmMemory().act,
+        sageFate: getDmMemory().sageFate || '',
+        heroTrust: getDmMemory().trust.slice(0, 4),
+        storyFacts: dmMemorySummary(4)
+      };
+    }
+    return snap;
+  }
+
+  function advisorSignature(snap) {
+    var k = snap.kingdom || {};
+    return [snap.day, snap.cardsDone, snap.cardsTotal, k.map || 0, k.wk || 0, k.gold || 0, (k.apLeft || []).join(',')].join('|');
+  }
+
+  function getCachedAdvisor() {
+    var cache = getCache();
+    if (!cache.advisor || !cache.advisor.data) return null;
+    var today = readDayKey();
+    if (cache.advisor.day !== today) return null;
+    return cache.advisor;
+  }
+
+  function requestAdvisor(force) {
+    if (!isEnabled('advisor') || advisorBusy || (!force && lastAdvisorErr)) return Promise.resolve(getCachedAdvisor());
+    var snap = buildAdvisorSnapshot();
+    var sig = advisorSignature(snap);
+    var cached = getCachedAdvisor();
+    if (!force && cached && cached.sig === sig) return Promise.resolve(cached);
+
+    advisorBusy = true;
+    lastAdvisorErr = '';
+    if (hooks.rerender) hooks.rerender();
+
+    return postOracle('advisor', snap, { timeoutMs: 15000 }).then(function(res) {
+      advisorBusy = false;
+      var entry = {
+        day: snap.day,
+        sig: sig,
+        ts: Date.now(),
+        model: res.model || '',
+        data: res.data
+      };
+      var cache = getCache();
+      cache.advisor = entry;
+      if (res.data && res.data.weekOrder && snap.kingdom) {
+        cache.weekOrder = { wk: snap.kingdom.wk, map: snap.kingdom.map, text: res.data.weekOrder };
+      }
+      saveCache(cache);
+      if (hooks.rerender) hooks.rerender();
+      return entry;
+    }).catch(function(err) {
+      advisorBusy = false;
+      lastAdvisorErr = err && err.message ? err.message : 'offline';
+      if (hooks.rerender) hooks.rerender();
+      return null;
+    });
+  }
+
+  function matchFocusCard(focusCardName) {
+    if (!focusCardName) return null;
+    var needle = String(focusCardName).toLowerCase().trim();
+    if (!needle) return null;
+    var cards = readCards();
+    for (var i = 0; i < cards.length; i++) {
+      var nm = String(cards[i].name || '').toLowerCase();
+      if (nm === needle || nm.indexOf(needle) >= 0 || needle.indexOf(nm) >= 0) return cards[i];
+    }
+    return null;
+  }
+
+  function advisorCardHtml() {
+    if (!isEnabled('advisor')) return '';
+    var entry = getCachedAdvisor();
+    var headRight = '<button type="button" class="ndai-mini-btn" data-ndai="advisor-refresh"' + (advisorBusy ? ' disabled' : '') + '>' +
+      (advisorBusy ? '⏳ …' : '🔄 Совет') + '</button>';
+    if (!entry) {
+      var sub = advisorBusy
+        ? 'Советник анализирует твой фронт и колоду…'
+        : (lastAdvisorErr ? ('Связь с советником недоступна (' + esc(lastAdvisorErr) + ') — нажми «Совет» позже.') : 'Нажми «Совет», чтобы получить тактический разбор дня от NVIDIA.');
+      return '<div class="ndai-advisor"><div class="ndai-head"><b>🧠 Совет Стратега</b>' + headRight + '</div><div class="ndai-muted">' + sub + '</div></div>';
+    }
+    var d = entry.data || {};
+    var fc = matchFocusCard(d.focusCardName);
+    var focusBtn = fc ? ('<button type="button" class="ndai-action-btn" data-ndai="advisor-focus" data-cid="' + esc(fc.id) + '">🔥 Фокус-осада: ' + esc(fc.name) + '</button>') : '';
+    var wkLine = d.weekOrder ? ('<div class="ndai-week">⚜ Девиз недели: <i>«' + esc(d.weekOrder) + '»</i></div>') : '';
+    var mdl = entry.model ? ('<span class="ndai-mdl">' + esc(entry.model.split('/').pop()) + '</span>') : '';
+    return '<div class="ndai-advisor">' +
+      '<div class="ndai-head"><b>🧠 Совет Стратега ' + mdl + '</b>' + headRight + '</div>' +
+      '<div class="ndai-verdict">' + esc(d.verdict || '') + '</div>' +
+      '<div class="ndai-row"><b>Дело дня:</b> ' + esc(d.habitAction || '') + '</div>' +
+      '<div class="ndai-row"><b>Ход на карте:</b> ' + esc(d.mapMove || '') + '</div>' +
+      wkLine +
+      focusBtn +
+    '</div>';
+  }
+
+  // --- Роль 2: Живой ИИ-Полководец и Разум Немезиды в бою Total War ---
+  function sanitizeLegalOrders(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    [1, 2, 3].forEach(function(ph) {
+      var pick = String(raw[ph] || raw[String(ph)] || '').trim();
+      if (LEGAL_ORDERS[ph].indexOf(pick) >= 0) out[ph] = pick;
+    });
+    return out;
+  }
+
+  function buildCommanderSnapshot(bt) {
+    var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
+    var M = root && root.NeuroDeckC3Model;
+    var cards = readCards();
+    var today = readDayKey();
+    var weakCards = cards.filter(function(c) { return (c.streak || 0) === 0 || c.lastCompletedDate !== today; })
+      .slice(0, 4).map(function(c) { return c.name; });
+    var flP = [0, 0, 0], flE = [0, 0, 0];
+    (bt.pRegs || []).forEach(function(r) { if (r.hp > 0 && !r.routed) flP[r.flank] += r.hp; });
+    (bt.eRegs || []).forEach(function(r) { if (r.hp > 0 && !r.routed) flE[r.flank] += r.hp; });
+    return {
+      enemyProfile: bt.enemyProfile || '',
+      nemesis: bt.nemesis ? { name: bt.nemesis.name, lvl: bt.nemesis.lvl, exposed: Boolean(bt.nemesisExposed) } : null,
+      isCitadel: Boolean(bt.isCitadel),
+      playerWalls: Boolean(bt.playerWalls),
+      terrains: bt.terrains || [],
+      playerFlanksHp: flP,
+      enemyFlanksHp: flE,
+      playerRoles: (bt.pRegs || []).map(function(r) { return r.role; }).slice(0, 6),
+      enemyRoles: (bt.eRegs || []).map(function(r) { return r.role; }).slice(0, 6),
+      inDebt: bt.inDebt || 0,
+      starving: Boolean(bt.starving),
+      wound: bt.wound ? bt.wound.name : '',
+      weakCards: weakCards,
+      mirror: summarizeMirror(s, M, root && root.NeuroDeckC3Data),
+      sageFate: getDmMemory().sageFate || '',
+      rulerStance: dmTopStance(getDmMemory()),
+      heroTrust: getDmMemory().trust.slice(0, 4),
+      storyFacts: dmMemorySummary(4)
+    };
+  }
+
+  function requestCommanderPlan(bt, onReady) {
+    if (!bt || bt.mode === 'ghost' || !isEnabled('commander')) return Promise.resolve(null);
+    var snap = buildCommanderSnapshot(bt);
+    return postOracle('commander', snap, { timeoutMs: 7000 }).then(function(res) {
+      if (!res || !res.data) return null;
+      var orders = sanitizeLegalOrders(res.data.orders);
+      var plan = {
+        taunt: res.data.taunt || '',
+        orders: orders,
+        reason: res.data.reason || '',
+        model: res.model || ''
+      };
+      bt.aiPlan = plan;
+      if (Object.keys(orders).length) bt.aiOrders = orders;
+      if (typeof onReady === 'function') onReady(plan);
+      return plan;
+    }).catch(function() { return null; });
+  }
+
+  // --- Роль 3: Кузня Привычек с ИИ («Разбор срыва → Перековка в 1 клик») ---
+  function ensureForgeModal() {
+    if (forgeEl || !root || !root.document) return forgeEl;
+    forgeEl = root.document.createElement('div');
+    forgeEl.id = 'ndAiForgeModal';
+    forgeEl.className = 'ndai-modal';
+    forgeEl.setAttribute('role', 'dialog');
+    forgeEl.setAttribute('aria-modal', 'true');
+    forgeEl.setAttribute('aria-label', 'Кузня привычек с ИИ');
+    forgeEl.addEventListener('click', onForgeClick);
+    forgeEl.addEventListener('submit', onForgeSubmit);
+    root.document.body.appendChild(forgeEl);
+    return forgeEl;
+  }
+
+  function closeForgeModal() {
+    forgeState = null;
+    if (forgeEl) { forgeEl.classList.remove('is-open'); forgeEl.innerHTML = ''; }
+  }
+
+  function cardMirrorContext(card) {
+    var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
+    var M = root && root.NeuroDeckC3Model;
+    var D = root && root.NeuroDeckC3Data;
+    if (!s || !M || !D || !card) return null;
+    var sp = D.SPHERE_OF_STAT && D.SPHERE_OF_STAT[card.stat];
+    var si = D.SPHERES ? D.SPHERES.indexOf(sp) : -1;
+    if (si < 0) return null;
+    var wk = M.weakestWeekdayOf ? M.weakestWeekdayOf(s, si) : null;
+    return wk ? { sphere: D.SPHERE_NAME[sp], weakestDay: D.WD_NAMES[wk.wd], slips: wk.val } : null;
+  }
+
+  function sendForgeTurn(userText) {
+    if (!forgeState || forgeState.busy) return;
+    if (userText) {
+      forgeState.history.push({ role: 'user', text: String(userText).slice(0, 400) });
+    }
+    forgeState.busy = true;
+    forgeState.err = '';
+    renderForgeModal();
+
+    var c = forgeState.card;
+    var payload = {
+      card: {
+        name: c.name,
+        stat: c.stat,
+        rank: c.rank,
+        meta: c.meta || '',
+        streak: c.streak || 0,
+        totalCompletions: c.totalCompletions || 0,
+        schedule: c.schedule || 'ежедневно'
+      },
+      mirror: forgeState.mirror,
+      history: forgeState.history.slice(-8)
+    };
+    postOracle('forge', payload, { timeoutMs: 16000 }).then(function(res) {
+      if (!forgeState) return;
+      forgeState.busy = false;
+      var d = res && res.data;
+      if (d) {
+        forgeState.history.push({ role: 'assistant', text: d.reply || 'Давай перекуём эту привычку.' });
+        if (d.proposal) forgeState.proposal = d.proposal;
+      }
+      renderForgeModal();
+    }).catch(function(err) {
+      if (!forgeState) return;
+      forgeState.busy = false;
+      forgeState.err = err && err.message ? err.message : 'offline';
+      renderForgeModal();
+    });
+  }
+
+  function renderForgeModal() {
+    if (!forgeEl || !forgeState) return;
+    var c = forgeState.card;
+    var msgs = forgeState.history.map(function(m) {
+      return '<div class="ndai-msg is-' + m.role + '"><b>' + (m.role === 'assistant' ? '⚒ Мастер Кузни' : 'Ты') + ':</b> ' + esc(m.text) + '</div>';
+    }).join('');
+    if (forgeState.busy) msgs += '<div class="ndai-msg is-assistant is-wait">⏳ Мастер Кузни обдумывает ответ…</div>';
+    if (forgeState.err) msgs += '<div class="ndai-msg is-err">⚠ Нет связи с ИИ (' + esc(forgeState.err) + '). Попробуй ещё раз.</div>';
+
+    var propHtml = '';
+    if (forgeState.proposal) {
+      var pr = forgeState.proposal;
+      propHtml = '<div class="ndai-proposal">' +
+        '<div class="ndai-prop-title">⚒ Проект перековки</div>' +
+        '<div class="ndai-row"><b>Новое имя:</b> ' + esc(pr.name) + '</div>' +
+        '<div class="ndai-row"><b>Формат:</b> ' + pr.duration + ' мин · ' + esc(pr.timeOfDay) + '</div>' +
+        (pr.triggerRule ? '<div class="ndai-row"><b>Триггер:</b> ' + esc(pr.triggerRule) + '</div>' : '') +
+        (pr.why ? '<div class="ndai-muted">' + esc(pr.why) + '</div>' : '') +
+        '<button type="button" class="demo-btn primary ndai-apply-btn" data-ndai="forge-apply">⚒ Применить перековку в 1 клик</button>' +
+      '</div>';
+    }
+    var chips = QUICK_CHIPS.map(function(txt) {
+      return '<button type="button" class="ndai-chip" data-ndai="forge-chip" data-txt="' + esc(txt) + '"' + (forgeState.busy ? ' disabled' : '') + '>' + esc(txt) + '</button>';
+    }).join('');
+    var mirLine = forgeState.mirror
+      ? (' · 🪞 Слабый день: ' + esc(forgeState.mirror.weakestDay) + ' (' + forgeState.mirror.slips + ' ср.)') : '';
+
+    forgeEl.innerHTML = '<div class="ndai-dialog" role="document">' +
+      '<div class="ndai-dhead">' +
+        '<div><div class="ndai-dtitle">🧠 Кузня Привычек (ИИ)</div><div class="ndai-dsub">' + esc(c.name) + ' · ' + esc(c.meta || '') + ' · 🔥' + (c.streak || 0) + mirLine + '</div></div>' +
+        '<button type="button" class="c3tw-x" data-ndai="forge-close" aria-label="Закрыть">✕</button>' +
+      '</div>' +
+      '<div class="ndai-chat">' + msgs + '</div>' +
+      propHtml +
+      '<div class="ndai-chips">' + chips + '</div>' +
+      '<form class="ndai-form" data-ndai="forge-form">' +
+        '<input type="text" class="ndai-input" id="ndAiForgeInput" placeholder="Что мешает делать эту привычку?" maxlength="300" autocomplete="off"' + (forgeState.busy ? ' disabled' : '') + ' />' +
+        '<button type="submit" class="demo-btn primary ndai-send-btn"' + (forgeState.busy ? ' disabled' : '') + '>→</button>' +
+      '</form>' +
+    '</div>';
+    forgeEl.classList.add('is-open');
+    var chat = forgeEl.querySelector('.ndai-chat');
+    if (chat) chat.scrollTop = chat.scrollHeight;
+  }
+
+  function openForgeModal(cardId) {
+    if (!isEnabled('forge')) {
+      if (hooks.toast) hooks.toast('🧠 ИИ не подключён', 'Открой Настройки → «ИИ-Советник NVIDIA» и подключи прокси.', 'info');
+      return false;
+    }
+    var cards = readCards();
+    var card = null;
+    for (var i = 0; i < cards.length; i++) if (String(cards[i].id) === String(cardId)) { card = cards[i]; break; }
+    if (!card) return false;
+    ensureForgeModal();
+    forgeState = {
+      card: card,
+      mirror: cardMirrorContext(card),
+      history: [],
+      proposal: null,
+      busy: false,
+      err: ''
+    };
+    sendForgeTurn('');
+    return true;
+  }
+
+  function onForgeClick(ev) {
+    if (ev.target === forgeEl) { closeForgeModal(); return; }
+    var b = ev.target.closest('[data-ndai]');
+    if (!b || b.disabled) return;
+    var act = b.dataset.ndai;
+    if (act === 'forge-close') { closeForgeModal(); return; }
+    if (act === 'forge-chip') { sendForgeTurn(b.dataset.txt || ''); return; }
+    if (act === 'forge-apply' && forgeState && forgeState.proposal) {
+      var ok = hooks.applyReforge ? hooks.applyReforge(forgeState.card.id, forgeState.proposal) : false;
+      if (ok !== false) closeForgeModal();
+    }
+  }
+
+  function onForgeSubmit(ev) {
+    ev.preventDefault();
+    if (!forgeEl || !forgeState || forgeState.busy) return;
+    var inp = forgeEl.querySelector('#ndAiForgeInput');
+    var val = inp ? inp.value.trim() : '';
+    if (!val) return;
+    inp.value = '';
+    sendForgeTurn(val);
+  }
+
+  // --- Роль 4: Живой Дух Подземелья и Летописец ---
+  function triggerSpirit(eventType, detail, fallbackText) {
+    var say = hooks.spiritSay || (root && typeof root.spiritSay === 'function' ? root.spiritSay : null);
+    if (!isEnabled('spirit')) {
+      if (fallbackText && say) say(fallbackText);
+      return Promise.resolve(null);
+    }
+    var dmM = getDmMemory();
+    var payload = { event: String(eventType || 'milestone'), detail: detail || {}, sageFate: dmM.sageFate || '', storyFacts: dmMemorySummary(3) };
+    return postOracle('spirit', payload, { timeoutMs: 4000 }).then(function(res) {
+      var line = res && res.data && res.data.line;
+      if (!line) {
+        if (fallbackText && say) say(fallbackText);
+        return null;
+      }
+      if (say) say('«' + line + '»');
+      var cache = getCache();
+      cache.chronicle = (cache.chronicle || []).concat([{
+        ts: Date.now(),
+        day: readDayKey(),
+        event: String(eventType || ''),
+        line: line
+      }]).slice(-6);
+      saveCache(cache);
+      return line;
+    }).catch(function() {
+      if (fallbackText && say) say(fallbackText);
+      return null;
+    });
+  }
+
+  function chronicleHtml() {
+    var cache = getCache();
+    var list = cache.chronicle || [];
+    var dm = cache.dm || defaultDm(1);
+    var wk = cache.weekOrder && cache.weekOrder.text
+      ? '<div class="c3-chron-sub">⚜ Девиз недели (ИИ): <i>«' + esc(cache.weekOrder.text) + '»</i></div>' : '';
+    var stKey = dmTopStance(dm), stMeta = stKey && dmLore && dmLore.stances && dmLore.stances[stKey];
+    var trustLine = (dm.trust || []).some(Boolean) ? ('<div class="c3-chron-sub">Совет: ' + dmTrustStrip(dm) + '</div>') : '';
+    var dmList = (dm.facts || []).slice().reverse().map(function(f) { return '<li><span class="ndai-ch-day">Акт ' + (f.act || 1) + '</span> ' + esc(f.text) + '</li>'; }).join('');
+    var dmBlock = dmList ? ('<div class="ndai-chron-box"><div class="c3-chron-sub"><b>📜 Летопись Мастера (Карта ' + (dm.map || 1) + ' · Акт ' + dm.act + '/4' + (stMeta ? ' · ' + stMeta.icon + ' ' + esc(stMeta.name) : '') + ')</b></div>' + trustLine + '<ul class="ndai-chron-list">' + dmList + '</ul></div>') : '';
+    if (!list.length && !wk) return dmBlock;
+    var items = list.slice().reverse().map(function(item) {
+      return '<li><span class="ndai-ch-day">' + esc(item.day || '') + '</span> «' + esc(item.line || '') + '»</li>';
+    }).join('');
+    return dmBlock + '<div class="ndai-chron-box">' +
+      '<div class="c3-chron-sub"><b>🧠 Записи ИИ-Летописца</b></div>' +
+      wk +
+      (items ? '<ul class="ndai-chron-list">' + items + '</ul>' : '') +
+    '</div>';
+  }
+
+  // --- Данжн Мастер: память кампании, 4 Акта Карты 1 и «Плен Мудреца» ---
+  var HERO_DEF = { 0: { name: 'Воитель', icon: '⚔' }, 1: { name: 'Мудрец', icon: '📘' }, 2: { name: 'Подвижник', icon: '🕯' }, 3: { name: 'Посол', icon: '🤝' } };
+  try { if (typeof require === 'function' && typeof module === 'object') dmLore = require('../config/c3-dm-lore.v1.json'); } catch (e) {}
+  function setDmLore(data) { if (data && typeof data === 'object' && data.scenes) dmLore = data; }
+  function getDmMemory() { return getCache().dm; }
+  function dmTopStance(dm) {
+    var st = (dm && dm.stance) || {}, best = '', bv = 0;
+    ['iron', 'guile', 'vow'].forEach(function(k) { if ((st[k] || 0) > bv) { bv = st[k]; best = k; } });
+    return best;
+  }
+  function dmMemorySummary(limit) { return (getDmMemory().facts || []).slice(-(limit || 4)).map(function(f) { return f.text; }); }
+  function recordDmFact(tag, text, stanceKey, actNum) {
+    var cache = getCache(), dm = cache.dm;
+    if (actNum && actNum > dm.act) dm.act = Math.min(4, actNum);
+    if (stanceKey && dm.stance[stanceKey] !== undefined) dm.stance[stanceKey]++;
+    if (text) {
+      dm.facts = (dm.facts || []).filter(function(f) { return f.tag !== tag; });
+      dm.facts.push({ day: readDayKey(), act: dm.act, tag: String(tag || 'note'), text: String(text).slice(0, 120) });
+      dm.facts = dm.facts.slice(-8);
+    }
+    saveCache(cache); return dm;
+  }
+  function trustRankKey(v) { return v >= 2 ? 'ally' : (v >= 1 ? 'high' : (v <= -1 ? 'low' : 'mid')); }
+  function applyTrust(dm, delta) {
+    if (!dm || !delta || typeof delta !== 'object') return;
+    for (var h = 0; h < 4; h++) {
+      var d = Number(delta[h] !== undefined ? delta[h] : delta[String(h)]);
+      if (d) dm.trust[h] = Math.max(-3, Math.min(3, (dm.trust[h] || 0) + Math.round(d)));
+    }
+  }
+  function dmTrustStrip(dm) {
+    var rMap = (dmLore && dmLore.trustRanks) || { low: 'Скепсис', mid: 'Сдержан', high: 'Уважает', ally: 'Соратник' };
+    var hMap = (dmLore && dmLore.heroes) || HERO_DEF;
+    return [0, 1, 2, 3].map(function(i) {
+      var v = (dm.trust && dm.trust[i]) || 0, hm = hMap[String(i)] || HERO_DEF[i], rk = trustRankKey(v);
+      var cls = v >= 2 ? ' is-ally' : (v <= -1 ? ' is-low' : '');
+      return '<span class="ndai-tr' + cls + '" title="' + esc(hm.name + ': ' + (rMap[rk] || rk)) + '">' + hm.icon + (v > 0 ? '+' + v : v) + '</span>';
+    }).join(' ');
+  }
+  function syncDmMap(s) {
+    if (!s || !(s.mp >= 1)) return getDmMemory();
+    var cache = getCache(), dm = cache.dm;
+    if (dm.map === s.mp) return dm;
+    dm.map = s.mp; dm.act = 1; dm.seen = {}; dm.wkSeen = {}; dm.scenes = {}; dm.replies = {};
+    dm.trust = (dm.trust || [0, 0, 0, 0]).map(function(v) { return v > 0 ? v - 1 : (v < 0 ? v + 1 : 0); });
+    dm.facts = (dm.facts || []).slice(-2);
+    saveCache(cache); dmExpanded = false; dmReplyOpen = false; dmReqSig = '';
+    return dm;
+  }
+  function resetCampaignStory() {
+    var cache = getCache(); cache.dm = defaultDm(1); cache.chronicle = []; saveCache(cache);
+    dmExpanded = false; dmReplyOpen = false; dmReqSig = '';
+  }
+  function onCaptivityResolved(kind) {
+    if (kind !== 'intercept' && kind !== 'exchange' && kind !== 'escape') return;
+    var cache = getCache(), dm = cache.dm;
+    dm.sageFate = kind; dm.seen.cap_ambush = 'cap_' + kind;
+    var row = dmLore && dmLore.aftermath && dmLore.aftermath[kind];
+    var st = row ? row[0] : (kind === 'intercept' ? 'iron' : (kind === 'exchange' ? 'guile' : 'vow'));
+    var txt = row ? row[1] : ('Мудрец освобождён (' + kind + ').');
+    dm.stance[st] = (dm.stance[st] || 0) + 1;
+    if (row && row[2]) applyTrust(dm, row[2]);
+    dm.facts = (dm.facts || []).filter(function(f) { return f.tag !== 'sage_fate'; });
+    dm.facts.push({ day: readDayKey(), act: dm.act, tag: 'sage_fate', text: txt });
+    dm.facts = dm.facts.slice(-8); saveCache(cache);
+  }
+  function isDmVisible(s) {
+    if (!s || !dmLore) return false;
+    var cfg = getConfig();
+    if (!cfg.enabled || cfg.roles.spirit === false) return false;
+    var isWd = Boolean(root && root.navigator && root.navigator.webdriver);
+    return !(isWd && !isConfigured() && !s.cap);
+  }
+  function prologueIdOf(s) {
+    if ((s.mp || 1) === 1) return 'act1_gates';
+    var M = root && root.NeuroDeckC3Model, bio = M && M.activeBiome ? M.activeBiome(s) : '';
+    return bio === 'shattered' ? 'map_shattered' : (bio === 'iron_bastion' ? 'map_iron' : 'map_frost');
+  }
+  function dmContextMeta(s) {
+    var M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data;
+    var sh = M && M.shadowSum ? Math.round(M.shadowSum(s) * 10) / 10 : 0;
+    var worstF = -1, worstP = -1;
+    for (var f = 0; f < 4; f++) if (s.fac && s.fac[f] && !s.fac[f].dead) {
+      var pw = M && M.facPower ? M.facPower(s, f) : 0;
+      if (pw > worstP) { worstP = pw; worstF = f; }
+    }
+    var nemKeys = s.nem ? Object.keys(s.nem) : [], nemNode = nemKeys.length ? parseInt(nemKeys[0], 10) : -1;
+    var nemObj = nemNode >= 0 ? s.nem[nemNode] : null;
+    var mir = summarizeMirror(s, M, D)[0] || null;
+    var hasW = (s.wn || []).some(function(w) { return w && (w.d > 0 || w.need > 0); });
+    var hasSt = M && M.heroSupply ? [0, 1, 2, 3].some(function(h) { return M.heroSupply(s, h) === 0; }) : false;
+    return { sh: sh, worstF: worstF, viceName: (worstF >= 0 && D) ? D.FACTIONS[worstF].name : 'Порок', nemNode: nemNode, nemObj: nemObj, nemName: nemObj ? (nemObj.name + ' (ур.' + (nemObj.lvl || 1) + ')') : '', mir: mir, mirText: mir ? (mir.sphere + (mir.weekday ? ' · ' + mir.weekday : ' · Домино')) : '', attrition: Boolean(hasW || hasSt || (s.deb || 0) > 0) };
+  }
+  function pickWeeklyStorylet(s, dm, ctx) {
+    var wkKey = (s.mp || 1) + ':' + (s.wk || 0);
+    if (dm.wkSeen && dm.wkSeen[wkKey]) {
+      var prev = dm.wkSeen[wkKey];
+      return dm.seen && dm.seen[wkKey + ':' + prev] ? '' : prev;
+    }
+    if (ctx.sh >= 3 && ctx.worstF >= 0) return 'wk_ultimatum';
+    if (ctx.mir) return 'wk_mirror';
+    if (ctx.nemObj) return 'wk_nemesis';
+    if (ctx.attrition) return 'wk_attrition';
+    if ((s.wk || 0) >= 1 && s.res && s.res.g >= 75) return 'wk_treasury';
+    if ((s.wk || 0) >= 1) return 'wk_front';
+    return '';
+  }
+  function detectDmSceneId(s) {
+    var M = root && root.NeuroDeckC3Model, dm = syncDmMap(s), prol = prologueIdOf(s);
+    if (s.cap) return 'cap_ambush';
+    if (s.done) return 'act4_victory';
+    if (M && M.citadelReady && M.citadelReady(s) && !dm.seen.act3_ring) return 'act3_ring';
+    if (M && M.lairsLeft && M.lairsLeft(s) <= 4 && !dm.seen.act2_frontier) return 'act2_frontier';
+    if (!dm.seen[prol] && (!M || !M.lairsLeft || M.lairsLeft(s) >= 5)) return prol;
+    var wkSid = pickWeeklyStorylet(s, dm, dmContextMeta(s));
+    if (wkSid) return wkSid;
+    if (M && M.citadelReady && M.citadelReady(s)) return 'act3_ring';
+    if (M && M.lairsLeft && M.lairsLeft(s) <= 4) return 'act2_frontier';
+    return prol;
+  }
+  function sceneSeenKey(s, sid) { return sid.indexOf('wk_') === 0 ? ((s.mp || 1) + ':' + (s.wk || 0) + ':' + sid) : sid; }
+  function fillDmTpl(str, s, ctx) {
+    return String(str || '').replace(/\{SHADOWS\}/g, String(ctx.sh)).replace(/\{VICE\}/g, ctx.viceName).replace(/\{MIRROR\}/g, ctx.mirText || 'слабый день').replace(/\{NEMESIS\}/g, ctx.nemName || 'Немезида').replace(/\{GOLD\}/g, String((s.res && s.res.g) || 0));
+  }
+  function firstSabotageTarget(s, M) {
+    if (!s || !M || !M.diploState) return -1;
+    for (var f = 0; f < 4; f++) if (s.fac[f] && !s.fac[f].dead && !M.diploState(s, f)) return f;
+    return -1;
+  }
+  function firstOpenableTrade(s, M, D) {
+    if (!s || !M || !D || !D.TRADE_ROUTES || !M.tradeConnected) return null;
+    var open = Array.isArray(s.trd) ? s.trd : [];
+    for (var i = 0; i < D.TRADE_ROUTES.length; i++) {
+      var rt = D.TRADE_ROUTES[i];
+      if (open.indexOf(rt.id) < 0 && M.tradeConnected(s, rt.id)) return rt;
+    }
+    return null;
+  }
+  function resolveDmScene(s) {
+    var sid = detectDmSceneId(s), base = dmLore && dmLore.scenes && dmLore.scenes[sid];
+    if (!base) return null;
+    var dm = getDmMemory(), M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, ctx = dmContextMeta(s);
+    var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (s.cap ? (s.cap.st || 0) : 0) + '|' + dm.trust.join(',');
+    var c = dm.scenes && dm.scenes[seenK] && dm.scenes[seenK].sig === sig ? dm.scenes[seenK] : null;
+    var narration = c ? c.narration : fillDmTpl(base.narration, s, ctx);
+    if (!c && sid !== 'act1_gates' && sid !== 'cap_ambush' && dm.sageFate && dmLore.echoes && dmLore.echoes[dm.sageFate]) {
+      narration += ' ' + dmLore.echoes[dm.sageFate];
+    }
+    var rawVoices = (c && c.voices && c.voices.length) ? c.voices : (base.voices || []).map(function(v) {
+      var txt = fillDmTpl(v.text, s, ctx), q = dmLore.trustQuips && dmLore.trustQuips[String(v.h)], tv = (dm.trust && dm.trust[v.h]) || 0;
+      if (q && tv <= -1 && q.low) txt = q.low + ' ' + txt;
+      else if (q && tv >= 2 && q.ally && (sid === 'act3_ring' || sid.indexOf('wk_') === 0)) txt = txt + ' ' + q.ally;
+      return { h: v.h, text: txt };
+    });
+    var choices = (base.choices || []).map(function(ch) {
+      var dis = false, stake = (c && c.choiceNotes && c.choiceNotes[ch.id]) || ch.stake, lbl = fillDmTpl(ch.label, s, ctx);
+      if (typeof ch.hero === 'number' && dm.trust && dm.trust[ch.hero] >= 2 && (sid === 'act3_ring' || sid.indexOf('wk_') === 0)) lbl = '★ ' + lbl;
+      if (ch.id === 'cap_intercept' && s.cap && M && M.canInterceptCaptive) {
+        var ic = M.canInterceptCaptive(s, 0);
+        if (ic.ok) { lbl = '⚔ Перехватить конвой (' + ic.apCost + ' ОД)'; stake = 'Воитель (' + ic.power + ' vs ' + ic.escort + ') · бой и потери'; }
+        else stake = (ic.reason === 'pos' ? 'К Воителю (нужен Обелиск Тела / рядом)' : ('Нужно ' + ic.apCost + ' ОД Воителя')) + ' · эскорт ' + ic.escort;
+      } else if (ch.id === 'cap_exchange' && s.cap && M && M.captiveInfo) {
+        var ci = M.captiveInfo(s), dip = M.diploState && M.diploState(s, 1);
+        dis = Boolean(dip || s.res['in'] < ci.exCost['in'] || s.res.g < ci.exCost.g);
+        if (dis) stake = dip ? 'Дипломатия Рассеянности занята' : ('Нужно ' + ci.exCost['in'] + '🤝 и ' + ci.exCost.g + '💰');
+      } else if ((ch.id === 'act1_vow' || ch.id === 'wk_truce') && s.fac && (s.lz.on || s.fac.some(function(f) { return f.truce; }))) {
+        dis = true; stake = 'Перемирие уже активно / лазарет';
+      } else if ((ch.id === 'act2_sabotage' || ch.id === 'wk_sabotage') && M && M.diploCost) {
+        var tf = (ch.id === 'wk_sabotage' && ctx.nemObj && !M.diploState(s, ctx.nemObj.f)) ? ctx.nemObj.f : (ch.id === 'wk_sabotage' && ctx.worstF >= 0 && !M.diploState(s, ctx.worstF) ? ctx.worstF : firstSabotageTarget(s, M));
+        var cs = M.diploCost(s, 'sabotage');
+        dis = tf < 0 || s.res.g < cs.g || s.res['in'] < cs['in'];
+        stake = tf < 0 ? 'Дипломатия занята' : (dis ? ('Нужно ' + cs.g + '💰 ' + cs['in'] + '🤝') : ('Саботаж «' + D.FACTIONS[tf].name + '» (' + cs.g + '💰 ' + cs['in'] + '🤝)'));
+      } else if (ch.id === 'wk_provoke' && M && M.diploCost) {
+        var cp = M.diploCost(s, 'provoke'), dpW = ctx.worstF >= 0 && M.diploState && M.diploState(s, ctx.worstF);
+        dis = ctx.worstF < 0 || Boolean(dpW) || s.res.g < cp.g;
+        stake = dpW ? 'Дипломатия уже занята' : (dis ? ('Нужно ' + cp.g + '💰') : ('Вызов «' + ctx.viceName + '» → Натиск (' + cp.g + '💰)'));
+      } else if (ch.id === 'wk_nem_scout' && M && M.isScouted) {
+        var scCost = (D && D.C && D.C.SCOUT_COST) || 15;
+        dis = ctx.nemNode < 0 || M.isScouted(s, ctx.nemNode) || s.res.g < scCost;
+        stake = ctx.nemNode < 0 || M.isScouted(s, ctx.nemNode) ? 'Немезида уже разведан' : (dis ? ('Нужно ' + scCost + '💰') : ('Разведка узла Немезиды (−20% силы · ' + scCost + '💰)'));
+      } else if (ch.id === 'wk_rest' && M && M.restLeft) {
+        var rl = M.restLeft(s), isR = M.isRestDay && M.isRestDay(s, s.day);
+        dis = rl <= 0 || isR;
+        stake = isR ? 'Сегодня уже день отдыха' : (rl <= 0 ? 'Лимит отдыха на неделе исчерпан (2/2)' : ('День отдыха сегодня (осталось ' + rl + '/2 на неделе)'));
+      } else if (ch.id === 'wk_trade') {
+        var trt = firstOpenableTrade(s, M, D), tc = (D && D.C && D.C.TRADE_COST) || 60;
+        dis = !trt || s.res.g < tc;
+        stake = !trt ? 'Нет связанного свободного торгового пути' : (dis ? ('Нужно ' + tc + '💰') : ('Открыть путь «' + trt.name + '» (' + tc + '💰)'));
+      } else if (ch.id === 'wk_mirror_focus' && M && M.focusSiege) {
+        dis = Boolean(M.focusSiege(s));
+        if (dis) stake = 'Фокус-осада уже активна';
+      }
+      return { id: ch.id, label: lbl, stake: stake, stance: ch.stance, trust: ch.trust, fact: ch.fact, disabled: dis };
+    });
+    return {
+      id: sid, seenKey: seenK, sig: sig, act: base.act, actLabel: base.actLabel, title: c ? c.title : fillDmTpl(base.title, s, ctx),
+      narration: narration, voices: rawVoices, choices: choices,
+      source: c ? 'ai' : 'lore', model: c ? (c.model || '') : '',
+      resolved: dm.seen ? (dm.seen[seenK] || '') : '',
+      reply: dm.replies ? (dm.replies[seenK] || null) : null
+    };
+  }
+  function buildDmSnapshot(s, sc) {
+    var M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, dm = getDmMemory();
+    var ci = s.cap && M && M.captiveInfo ? M.captiveInfo(s) : null;
+    var bio = M && M.biomeMeta ? M.biomeMeta(s) : null;
+    return {
+      sceneId: sc.id, act: sc.act, actLabel: sc.actLabel, map: s.mp || 1, biome: bio ? bio.name : '', wk: (s.wk || 0) + 1, day: s.day || readDayKey(),
+      gold: s.res ? s.res.g : 0, lairsLeft: M && M.lairsLeft ? M.lairsLeft(s) : 5,
+      captiveHero: ci ? ci.h : null, captiveNode: ci && D ? D.NODES[ci.node].name : '', captiveLeft: ci ? ci.left : 0, escort: ci ? ci.escort : 0,
+      sageFate: dm.sageFate || '', rulerStance: dmTopStance(dm), heroTrust: dm.trust.slice(0, 4), storyFacts: dmMemorySummary(5),
+      legalChoiceIds: sc.choices.map(function(x) { return x.id; }),
+      cards: readCards().slice(0, 6).map(function(x) { return x.name + '(' + x.stat + ')'; })
+    };
+  }
+  function requestDmScene(s, force) {
+    if (!s || dmBusy || !isEnabled('spirit') || !isConfigured() || !isDmVisible(s)) return Promise.resolve(null);
+    var sc = resolveDmScene(s);
+    if (!sc) return Promise.resolve(null);
+    if (!force && (sc.source === 'ai' || dmReqSig === sc.sig)) return Promise.resolve(sc);
+    dmBusy = true; dmReqSig = sc.sig;
+    if (hooks.rerender) hooks.rerender();
+    return postOracle('dm', buildDmSnapshot(s, sc), { timeoutMs: 12000 }).then(function(res) {
+      dmBusy = false;
+      if (res && res.data && res.data.narration) {
+        var cache = getCache();
+        cache.dm.scenes[sc.seenKey] = { sig: sc.sig, title: res.data.title || sc.title, narration: res.data.narration, voices: Array.isArray(res.data.voices) ? res.data.voices : [], choiceNotes: res.data.choiceNotes || {}, model: res.model || '' };
+        if (res.data.memoryLine) cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: sc.id, line: res.data.memoryLine }]).slice(-6);
+        saveCache(cache);
+      }
+      if (hooks.rerender) hooks.rerender();
+      return resolveDmScene(s);
+    }).catch(function() { dmBusy = false; if (hooks.rerender) hooks.rerender(); return null; });
+  }
+  function sendDmReply(speech) {
+    var txt = String(speech || '').trim().slice(0, 120);
+    var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
+    if (!txt || !s || dmReplyBusy || !isConfigured()) return Promise.resolve(null);
+    var sc = resolveDmScene(s); if (!sc) return Promise.resolve(null);
+    dmReplyBusy = true;
+    if (hooks.rerender) hooks.rerender();
+    var snap = buildDmSnapshot(s, sc); snap.speech = txt;
+    return postOracle('dm_reply', snap, { timeoutMs: 12000 }).then(function(res) {
+      dmReplyBusy = false; dmReplyOpen = false;
+      if (res && res.data && (res.data.voices || res.data.memoryLine)) {
+        var cache = getCache();
+        cache.dm.replies[sc.seenKey] = { speech: txt, voices: res.data.voices || [], memoryLine: res.data.memoryLine || '' };
+        if (res.data.memoryLine) {
+          cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: 'dm_reply', line: res.data.memoryLine }]).slice(-6);
+          cache.dm.facts.push({ day: readDayKey(), act: cache.dm.act, tag: 'reply_' + sc.seenKey, text: res.data.memoryLine.slice(0, 120) });
+          cache.dm.facts = cache.dm.facts.slice(-8);
         }
-        storageSet(CFG_KEY, JSON.stringify(cur));
-        return cur;
+        saveCache(cache);
+      }
+      if (hooks.rerender) hooks.rerender();
+      return res && res.data;
+    }).catch(function() { dmReplyBusy = false; if (hooks.rerender) hooks.rerender(); return null; });
+  }
+  function dmCardHtml(s) {
+    if (!isDmVisible(s)) return '';
+    var sc = resolveDmScene(s); if (!sc) return '';
+    var dm = getDmMemory(), hMap = (dmLore && dmLore.heroes) || HERO_DEF;
+    var badge = sc.source === 'ai' ? '<span class="ndai-mdl">✦ NVIDIA</span>' : '<span class="ndai-mdl">📖 Хроника</span>';
+    var refBtn = isConfigured() ? ('<button type="button" class="ndai-mini-btn" data-ndai="dm-refresh"' + (dmBusy ? ' disabled' : '') + '>' + (dmBusy ? '⏳' : '🔄') + '</button>') : '';
+    if (sc.resolved && !dmExpanded) {
+      var chObj = sc.choices.filter(function(x) { return x.id === sc.resolved; })[0];
+      return '<div class="ndai-dm is-done" role="region" aria-label="Хроника Мастера"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">📖 Совет</button></div></div><div class="ndai-muted">' + esc(chObj ? chObj.label : sc.title) + '</div></div>';
     }
+    var voicesHtml = (sc.voices || []).map(function(v) {
+      var hm = hMap[String(v.h)] || HERO_DEF[v.h] || { icon: '⚔', name: 'Герой' };
+      return '<div class="ndai-dm-voice"><b>' + hm.icon + ' ' + esc(hm.name) + ':</b> «' + esc(v.text) + '»</div>';
+    }).join('');
+    var repHtml = '';
+    if (sc.reply) {
+      repHtml = '<div class="ndai-dm-replyout"><div class="ndai-dm-voice"><b>👑 Ты:</b> «' + esc(sc.reply.speech) + '»</div>' + (sc.reply.voices || []).map(function(v) {
+        var hm = hMap[String(v.h)] || HERO_DEF[v.h] || { icon: '⚔', name: 'Герой' };
+        return '<div class="ndai-dm-voice"><b>' + hm.icon + ' ' + esc(hm.name) + ':</b> «' + esc(v.text) + '»</div>';
+      }).join('') + '</div>';
+    } else if (isConfigured()) {
+      repHtml = dmReplyOpen
+        ? '<div class="ndai-dm-rform"><input type="text" class="ndai-input" id="ndDmSpeech" placeholder="Скажи слово Совету (до 120 симв.)…" maxlength="120" autocomplete="off"' + (dmReplyBusy ? ' disabled' : '') + ' /><button type="button" class="demo-btn primary ndai-send-btn" data-ndai="dm-reply-send"' + (dmReplyBusy ? ' disabled' : '') + '>' + (dmReplyBusy ? '⏳' : '→') + '</button></div>'
+        : '<button type="button" class="ndai-mini-btn ndai-dm-rbtn" data-ndai="dm-reply-open">✍ Ответить Совету</button>';
+    }
+    var choicesHtml = sc.choices.map(function(ch) {
+      var picked = sc.resolved === ch.id;
+      return '<button type="button" class="ndai-dm-choice' + (picked ? ' is-picked' : '') + '" data-ndai="dm-choose" data-cid="' + esc(ch.id) + '"' + (ch.disabled ? ' disabled' : '') + '><b>' + esc(ch.label) + (picked ? ' ✓' : '') + '</b><span>' + esc(ch.stake) + '</span></button>';
+    }).join('');
+    var hideBtn = sc.resolved ? '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">▲</button>' : '';
+    var trBar = (dm.trust || []).some(Boolean) ? ('<div class="ndai-dm-trust">Совет: ' + dmTrustStrip(dm) + '</div>') : '';
+    return '<div class="ndai-dm" data-scene="' + esc(sc.id) + '" role="region" aria-label="Мастер Хроники"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + refBtn + hideBtn + '</div></div><div class="ndai-verdict">' + esc(sc.title) + '</div><div class="ndai-dm-prose">' + esc(sc.narration) + '</div>' + trBar + (voicesHtml ? '<div class="ndai-dm-voices">' + voicesHtml + '</div>' : '') + repHtml + '<div class="ndai-dm-choices" role="group" aria-label="Решения совета">' + choicesHtml + '</div></div>';
+  }
+  function chooseDmOption(choiceId) {
+    var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
+    if (!s) return false;
+    var sc = resolveDmScene(s); if (!sc) return false;
+    var ch = sc.choices.filter(function(x) { return x.id === choiceId; })[0];
+    if (!ch || ch.disabled) return false;
+    var execRes = hooks.dmExec ? hooks.dmExec(choiceId, s, dmContextMeta(s)) : { ok: true };
+    if (execRes && execRes.ok === false) return false;
+    var cache = getCache(); cache.dm.seen[sc.seenKey] = choiceId;
+    if (sc.id.indexOf('wk_') === 0) cache.dm.wkSeen[(s.mp || 1) + ':' + (s.wk || 0)] = sc.id;
+    if (sc.act > cache.dm.act) cache.dm.act = sc.act;
+    if (ch.trust && !(execRes && execRes.resolvedCaptivity)) applyTrust(cache.dm, ch.trust);
+    saveCache(cache);
+    if (choiceId !== 'cap_intercept' && choiceId !== 'cap_exchange') recordDmFact(sc.seenKey, ch.fact, ch.stance, sc.act);
+    else if (!execRes || !execRes.resolvedCaptivity) recordDmFact(sc.seenKey + '_plan', ch.fact, ch.stance, sc.act);
+    dmExpanded = false; dmReplyOpen = false;
+    if (hooks.rerender) hooks.rerender();
+    return true;
+  }
 
-    function clearConfig() {
-        storageDel(CFG_KEY);
+  // --- Настройки подключения в #syncModal ---
+  function syncSettingsUI() {
+    if (!root || !root.document) return;
+    var doc = root.document;
+    var cfg = getConfig();
+    var urlEl = doc.getElementById('ndAiUrl');
+    var pinEl = doc.getElementById('ndAiPin');
+    var stEl = doc.getElementById('ndAiStatus');
+    var disBtn = doc.getElementById('ndAiToggleBtn');
+    if (urlEl) urlEl.value = cfg.url || '';
+    if (pinEl) pinEl.value = cfg.pin || '';
+    ROLES.forEach(function(r) {
+      var cb = doc.getElementById('ndAiRole_' + r);
+      if (cb) cb.checked = cfg.roles[r] !== false;
+    });
+    if (disBtn) disBtn.textContent = cfg.enabled ? '⏸ Выключить ИИ' : '▶ Включить ИИ';
+    if (stEl) {
+      if (!cfg.enabled) {
+        stEl.textContent = 'Отключён пользователем (офлайн-режим)';
+        stEl.className = 'ndai-status';
+      } else if (isConfigured()) {
+        var tgBadge = getTgInitData() ? ' · Telegram' : '';
+        var modeLbl = cfg.url ? 'Свой прокси' : 'Встроенный ИИ активен';
+        stEl.textContent = '✅ ' + modeLbl + tgBadge;
+        stEl.className = 'ndai-status is-ok';
+      } else {
+        stEl.textContent = 'Встроенный ИИ доступен на боевом адресе (или задай свой прокси ниже)';
+        stEl.className = 'ndai-status';
+      }
+    }
+  }
+
+  function handleSettingsSaveTest() {
+    if (!root || !root.document) return;
+    var doc = root.document;
+    var urlEl = doc.getElementById('ndAiUrl');
+    var pinEl = doc.getElementById('ndAiPin');
+    var stEl = doc.getElementById('ndAiStatus');
+    var rawUrl = urlEl ? urlEl.value.trim() : '';
+    var parsed = parseSetupInput(rawUrl, pinEl ? pinEl.value : '');
+    if (rawUrl && !parsed.url) {
+      if (stEl) { stEl.textContent = 'Нужен корректный https:// адрес прокси'; stEl.className = 'ndai-status is-err'; }
+      return;
+    }
+    if (urlEl) urlEl.value = parsed.url;
+    if (pinEl) pinEl.value = parsed.pin;
+    var roles = {};
+    ROLES.forEach(function(r) {
+      var cb = doc.getElementById('ndAiRole_' + r);
+      roles[r] = cb ? Boolean(cb.checked) : true;
+    });
+    var nextCfg = setConfig({ url: parsed.url, pin: parsed.pin, enabled: true, roles: roles });
+    var targetUrl = effectiveUrl(nextCfg) || DEFAULT_PROXY_URL;
+    if (stEl) { stEl.textContent = '⏳ Проверка связи с NVIDIA…'; stEl.className = 'ndai-status'; }
+    ping(Object.assign({}, nextCfg, { url: targetUrl })).then(function(res) {
+      syncSettingsUI();
+      if (stEl) {
+        var tgInfo = res.tgUserId ? (' · TG ID ' + res.tgUserId) : '';
+        var rem = typeof res.remainingDay === 'number' ? (' · лимит ' + res.remainingDay + '/д') : '';
+        stEl.textContent = '✅ Связь OK (' + (res.auth || 'ok') + tgInfo + rem + ')';
+        stEl.className = 'ndai-status is-ok';
+      }
+      if (hooks.toast) hooks.toast('🧠 ИИ готов', 'NVIDIA NIM активен · все выбранные роли включены.', 'crit');
+      if (hooks.rerender) hooks.rerender();
+    }).catch(function(err) {
+      if (stEl) {
+        var msg = err && err.status === 401 ? 'Ошибка 401: проверь PIN или Telegram ID' : ('Ошибка: ' + (err && err.message ? err.message : 'нет связи'));
+        stEl.textContent = '⚠ ' + msg;
+        stEl.className = 'ndai-status is-err';
+      }
+    });
+  }
+
+  function handleAction(act, el) {
+    if (act === 'ai-save-test') { handleSettingsSaveTest(); return true; }
+    if (act === 'ai-disable') {
+      var cur = getConfig();
+      if (cur.enabled) {
+        setConfig({ enabled: false });
         storageDel(CACHE_KEY);
         lastAdvisorErr = '';
-        advisorBusy = false;
+        if (hooks.toast) hooks.toast('🧠 ИИ выключен', 'Игра перешла в чистый офлайн-режим.', 'info');
+      } else {
+        setConfig({ enabled: true });
+        if (hooks.toast) hooks.toast('🧠 ИИ включён', 'Встроенный ИИ NVIDIA снова активен.', 'save');
+      }
+      syncSettingsUI();
+      if (hooks.rerender) hooks.rerender();
+      return true;
     }
-
-    function defaultDm(map) {
-        return { map: map || 1, act: 1, sageFate: '', stance: { iron: 0, guile: 0, vow: 0 }, seen: {}, facts: [], scenes: {} };
-    }
-    function normDm(raw) {
-        var d = defaultDm(raw && raw.map);
-        if (!raw || typeof raw !== 'object') return d;
-        d.act = Math.max(1, Math.min(4, Math.floor(Number(raw.act) || 1)));
-        if (raw.sageFate === 'intercept' || raw.sageFate === 'exchange' || raw.sageFate === 'escape') d.sageFate = raw.sageFate;
-        if (raw.stance && typeof raw.stance === 'object') ['iron', 'guile', 'vow'].forEach(function(k) { d.stance[k] = Math.max(0, Math.floor(Number(raw.stance[k]) || 0)); });
-        if (raw.seen && typeof raw.seen === 'object') Object.keys(raw.seen).slice(0, 12).forEach(function(k) { d.seen[k] = String(raw.seen[k]).slice(0, 32); });
-        if (Array.isArray(raw.facts)) d.facts = raw.facts.filter(function(f) { return f && typeof f.text === 'string'; }).slice(-8);
-        if (raw.scenes && typeof raw.scenes === 'object') Object.keys(raw.scenes).slice(0, 8).forEach(function(k) { if (raw.scenes[k] && typeof raw.scenes[k] === 'object') d.scenes[k] = raw.scenes[k]; });
-        return d;
-    }
-    function getCache() {
-        var raw = storageGet(CACHE_KEY);
-        var def = { advisor: null, chronicle: [], weekOrder: null, lastAuth: '', dm: defaultDm(1) };
-        if (!raw) return def;
-        try {
-            var o = JSON.parse(raw);
-            if (o && typeof o === 'object') {
-                def.advisor = o.advisor && typeof o.advisor === 'object' ? o.advisor : null;
-                def.chronicle = Array.isArray(o.chronicle) ? o.chronicle.slice(-6) : [];
-                def.weekOrder = o.weekOrder && typeof o.weekOrder === 'object' ? o.weekOrder : null;
-                def.lastAuth = typeof o.lastAuth === 'string' ? o.lastAuth : '';
-                def.dm = normDm(o.dm);
-            }
-        } catch (e) {}
-        return def;
-    }
-
-    function saveCache(c) {
-        storageSet(CACHE_KEY, JSON.stringify(c));
-    }
-
-    function getTgInitData() {
-        try {
-            return (root && root.Telegram && root.Telegram.WebApp && typeof root.Telegram.WebApp.initData === 'string')
-                ? root.Telegram.WebApp.initData : '';
-        } catch (e) { return ''; }
-    }
-
-    function isNativeRuntime() {
-        try {
-            if (!root || !root.location) return false;
-            if (root.navigator && root.navigator.webdriver) return false;
-            return root.location.origin === 'https://serwaksus.github.io' || Boolean(getTgInitData());
-        } catch (e) { return false; }
-    }
-
-    function effectiveUrl(cfg) {
-        var c = cfg || getConfig();
-        if (c.url) return c.url;
-        return isNativeRuntime() ? DEFAULT_PROXY_URL : '';
-    }
-
-    function isConfigured() {
-        var cfg = getConfig();
-        if (!cfg.enabled) return false;
-        if (cfg.url) return Boolean(cfg.pin || getTgInitData() || cfg.url === DEFAULT_PROXY_URL);
-        return isNativeRuntime();
-    }
-
-    function isEnabled(role) {
-        if (!isConfigured()) return false;
-        var cfg = getConfig();
-        return !role || cfg.roles[role] !== false;
-    }
-
-    function postOracle(role, payload, opts) {
-        var o = opts || {};
-        var cfg = o.config || getConfig();
-        var url = effectiveUrl(cfg);
-        if (!url) return Promise.reject(new Error('not_configured'));
-        var tgInit = getTgInitData();
-        var isNative = (url === DEFAULT_PROXY_URL);
-        if (!cfg.pin && !tgInit && !isNative) return Promise.reject(new Error('no_auth'));
-        var fetchFn = o.fetch || (root && root.fetch);
-        if (typeof fetchFn !== 'function') return Promise.reject(new Error('no_fetch'));
-
-        var headers = { 'Content-Type': 'application/json' };
-        if (cfg.pin) headers['X-ND-AI-Pin'] = cfg.pin;
-        if (tgInit) headers['X-TG-Init-Data'] = tgInit;
-
-        var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
-        var timer = null;
-        if (ctrl && o.timeoutMs) {
-            timer = setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, o.timeoutMs);
-        }
-
-        return fetchFn(url + '/v1/oracle', {
-            method: 'POST',
-            headers: headers,
-            body: JSON.stringify({ role: role, payload: payload || {} }),
-            signal: ctrl ? ctrl.signal : undefined
-        }).then(function(res) {
-            if (timer) clearTimeout(timer);
-            return res.json().catch(function() { return {}; }).then(function(json) {
-                if (!res.ok) {
-                    var err = new Error((json && json.error) || ('http_' + res.status));
-                    err.status = res.status;
-                    throw err;
-                }
-                return json;
-            });
-        }, function(err) {
-            if (timer) clearTimeout(timer);
-            throw err;
-        });
-    }
-
-    function ping(overrideCfg) {
-        return postOracle('ping', {}, { config: overrideCfg, timeoutMs: 8000 }).then(function(res) {
-            var cache = getCache();
-            cache.lastAuth = res.auth || 'ok';
-            saveCache(cache);
-            return res;
-        });
-    }
-
-    // --- Сбор безопасного снимка кампании и карточек ---
-    function readCards() {
-        if (hooks.getCards) return hooks.getCards() || [];
-        return (root && Array.isArray(root.CARDS)) ? root.CARDS : [];
-    }
-    function readHero() {
-        if (hooks.getHero) return hooks.getHero();
-        return (root && root.HERO) ? root.HERO : null;
-    }
-    function readDayKey() {
-        if (hooks.getDayKey) return hooks.getDayKey();
-        if (root && typeof root.getMSKDayKey === 'function') return root.getMSKDayKey();
-        return new Date().toISOString().slice(0, 10);
-    }
-
-    function summarizeMirror(s, M, D) {
-        if (!s || !M || typeof M.activeMirror !== 'function') return [];
-        var am = M.activeMirror(s) || {};
-        var sph = (D && D.SPHERES) || ['body', 'mind', 'spirit', 'ties'];
-        var sphNames = (D && D.SPHERE_NAME) || { body: 'Тело', mind: 'Ум', spirit: 'Дух', ties: 'Связи' };
-        var wdn = (D && D.WD_NAMES) || ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-        var out = [];
-        if (am.amb && !am.amb.brk) {
-            out.push({ kind: 'ambush', sphere: sphNames[sph[am.amb.f]] || '', weekday: wdn[am.amb.wd] || '' });
-        }
-        if (am.dom && !am.dom.brk) {
-            out.push({ kind: 'domino', sphere: sphNames[sph[am.dom.f]] || '', weekday: '' });
-        }
-        return out;
-    }
-
-    function buildAdvisorSnapshot() {
-        var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
-        var M = root && root.NeuroDeckC3Model;
-        var D = root && root.NeuroDeckC3Data;
-        var cards = readCards();
-        var today = readDayKey();
-        var hero = readHero();
-
-        var cardList = cards.slice(0, 12).map(function(c) {
-            return {
-                name: String(c.name || '').slice(0, 40),
-                stat: c.stat,
-                rank: c.rank,
-                streak: c.streak || 0,
-                done: c.lastCompletedDate === today
-            };
-        });
-        var snap = {
-            day: today,
-            heroLvl: hero ? (hero.level || 1) : 1,
-            cardsDone: cardList.filter(function(c) { return c.done; }).length,
-            cardsTotal: cardList.length,
-            cards: cardList
-        };
-        if (s && D) {
-            var bio = (M && typeof M.biomeMeta === 'function') ? M.biomeMeta(s) : null;
-            var gp = (M && typeof M.ghostPace === 'function') ? M.ghostPace(s) : null;
-            var facs = Array.isArray(s.fac) ? s.fac : [];
-            var shadows = facs.map(function(fc) {
-                if (M && typeof M.facShadow === 'function') return Math.round(M.facShadow(fc) * 10) / 10;
-                return Array.isArray(fc && fc.sh) ? Math.round(fc.sh.reduce(function(a, b) { return a + b; }, 0) * 10) / 10 : 0;
-            });
-            var nems = Object.keys(s.nem || {}).map(function(nid) {
-                var nm = s.nem[nid];
-                var fn = (nm && D.FACTIONS && D.FACTIONS[nm.f]) ? D.FACTIONS[nm.f].name : 'Порок';
-                return fn + ' (ур.' + ((nm && nm.lvl) || 1) + ')';
-            }).slice(0, 4);
-            snap.kingdom = {
-                map: s.mp || 1,
-                wk: (s.wk || 0) + 1,
-                dayIdx: s.day || '',
-                biome: bio ? bio.name : '',
-                gold: s.res ? s.res.g : 0,
-                debt: s.deb || 0,
-                apLeft: Array.isArray(s.ap) ? s.ap.slice(0, 4) : [0, 0, 0, 0],
-                shadow: shadows,
-                wounds: (s.wn || []).filter(function(w) { return w && (w.d > 0 || w.need > 0); }).length,
-                nemeses: nems,
-                mirror: summarizeMirror(s, M, D),
-                ghostDelta: gp ? gp.diff : null,
-                storyAct: getDmMemory().act,
-                sageFate: getDmMemory().sageFate || '',
-                storyFacts: dmMemorySummary(4)
-            };
-        }
-        return snap;
-    }
-
-    function advisorSignature(snap) {
-        var k = snap.kingdom || {};
-        return [snap.day, snap.cardsDone, snap.cardsTotal, k.map || 0, k.wk || 0, k.gold || 0, (k.apLeft || []).join(',')].join('|');
-    }
-
-    function getCachedAdvisor() {
-        var cache = getCache();
-        if (!cache.advisor || !cache.advisor.data) return null;
-        var today = readDayKey();
-        if (cache.advisor.day !== today) return null;
-        return cache.advisor;
-    }
-
-    function requestAdvisor(force) {
-        if (!isEnabled('advisor') || advisorBusy) return Promise.resolve(getCachedAdvisor());
-        var snap = buildAdvisorSnapshot();
-        var sig = advisorSignature(snap);
-        var cached = getCachedAdvisor();
-        if (!force && cached && cached.sig === sig) return Promise.resolve(cached);
-
-        advisorBusy = true;
-        lastAdvisorErr = '';
+    if (act === 'ai-toggle-role' && el) {
+      var role = el.dataset.role;
+      if (ROLES.indexOf(role) >= 0) {
+        var patch = { roles: {} };
+        patch.roles[role] = Boolean(el.checked);
+        setConfig(patch);
         if (hooks.rerender) hooks.rerender();
+      }
+      return true;
+    }
+    if (act === 'ai-forge-card' && el) {
+      openForgeModal(el.dataset.id);
+      return true;
+    }
+    if (act === 'advisor-refresh') {
+      requestAdvisor(true);
+      return true;
+    }
+    if (act === 'advisor-focus' && el) {
+      if (hooks.startFocus) hooks.startFocus(el.dataset.cid);
+      return true;
+    }
+    if (act === 'dm-choose' && el) {
+      return chooseDmOption(el.dataset.cid);
+    }
+    if (act === 'dm-toggle') {
+      dmExpanded = !dmExpanded;
+      if (hooks.rerender) hooks.rerender();
+      return true;
+    }
+    if (act === 'dm-refresh') {
+      var stDm = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
+      if (stDm) requestDmScene(stDm, true);
+      return true;
+    }
+    if (act === 'dm-reply-open') {
+      dmReplyOpen = !dmReplyOpen;
+      if (hooks.rerender) hooks.rerender();
+      return true;
+    }
+    if (act === 'dm-reply-send') {
+      var inp = root && root.document ? root.document.getElementById('ndDmSpeech') : null;
+      if (inp && inp.value.trim()) sendDmReply(inp.value);
+      return true;
+    }
+    return false;
+  }
 
-        return postOracle('advisor', snap, { timeoutMs: 15000 }).then(function(res) {
-            advisorBusy = false;
-            var entry = {
-                day: snap.day,
-                sig: sig,
-                ts: Date.now(),
-                model: res.model || '',
-                data: res.data
-            };
-            var cache = getCache();
-            cache.advisor = entry;
-            if (res.data && res.data.weekOrder && snap.kingdom) {
-                cache.weekOrder = { wk: snap.kingdom.wk, map: snap.kingdom.map, text: res.data.weekOrder };
-            }
-            saveCache(cache);
-            if (hooks.rerender) hooks.rerender();
-            return entry;
-        }).catch(function(err) {
-            advisorBusy = false;
-            lastAdvisorErr = err && err.message ? err.message : 'offline';
-            if (hooks.rerender) hooks.rerender();
-            return null;
-        });
+  function init(h) {
+    if (h && typeof h === 'object') {
+      Object.keys(h).forEach(function(k) { if (k in hooks) hooks[k] = h[k]; });
     }
+    if (root && root.document) {
+      root.document.addEventListener('keydown', function(ev) {
+        if (ev.key === 'Escape' && forgeEl && forgeEl.classList.contains('is-open')) closeForgeModal();
+        if (ev.key === 'Enter' && ev.target && ev.target.id === 'ndDmSpeech') { ev.preventDefault(); if (ev.target.value.trim()) sendDmReply(ev.target.value); }
+      });
+    }
+  }
 
-    function matchFocusCard(focusCardName) {
-        if (!focusCardName) return null;
-        var needle = String(focusCardName).toLowerCase().trim();
-        if (!needle) return null;
-        var cards = readCards();
-        for (var i = 0; i < cards.length; i++) {
-            var nm = String(cards[i].name || '').toLowerCase();
-            if (nm === needle || nm.indexOf(needle) >= 0 || needle.indexOf(nm) >= 0) return cards[i];
-        }
-        return null;
-    }
-
-    function advisorCardHtml() {
-        if (!isEnabled('advisor')) return '';
-        var entry = getCachedAdvisor();
-        var headRight = '<button type="button" class="ndai-mini-btn" data-ndai="advisor-refresh"' + (advisorBusy ? ' disabled' : '') + '>' +
-            (advisorBusy ? '⏳ …' : '🔄 Совет') + '</button>';
-        if (!entry) {
-            var sub = advisorBusy
-                ? 'Советник анализирует твой фронт и колоду…'
-                : (lastAdvisorErr ? ('Связь с советником недоступна (' + esc(lastAdvisorErr) + ') — нажми «Совет» позже.') : 'Нажми «Совет», чтобы получить тактический разбор дня от NVIDIA.');
-            return '<div class="ndai-advisor"><div class="ndai-head"><b>🧠 Совет Стратега</b>' + headRight + '</div><div class="ndai-muted">' + sub + '</div></div>';
-        }
-        var d = entry.data || {};
-        var fc = matchFocusCard(d.focusCardName);
-        var focusBtn = fc ? ('<button type="button" class="ndai-action-btn" data-ndai="advisor-focus" data-cid="' + esc(fc.id) + '">🔥 Фокус-осада: ' + esc(fc.name) + '</button>') : '';
-        var wkLine = d.weekOrder ? ('<div class="ndai-week">⚜ Девиз недели: <i>«' + esc(d.weekOrder) + '»</i></div>') : '';
-        var mdl = entry.model ? ('<span class="ndai-mdl">' + esc(entry.model.split('/').pop()) + '</span>') : '';
-        return '<div class="ndai-advisor">' +
-            '<div class="ndai-head"><b>🧠 Совет Стратега ' + mdl + '</b>' + headRight + '</div>' +
-            '<div class="ndai-verdict">' + esc(d.verdict || '') + '</div>' +
-            '<div class="ndai-row"><b>Дело дня:</b> ' + esc(d.habitAction || '') + '</div>' +
-            '<div class="ndai-row"><b>Ход на карте:</b> ' + esc(d.mapMove || '') + '</div>' +
-            wkLine +
-            focusBtn +
-        '</div>';
-    }
-
-    // --- Роль 2: Живой ИИ-Полководец и Разум Немезиды в бою Total War ---
-    function sanitizeLegalOrders(raw) {
-        var out = {};
-        if (!raw || typeof raw !== 'object') return out;
-        [1, 2, 3].forEach(function(ph) {
-            var pick = String(raw[ph] || raw[String(ph)] || '').trim();
-            if (LEGAL_ORDERS[ph].indexOf(pick) >= 0) out[ph] = pick;
-        });
-        return out;
-    }
-
-    function buildCommanderSnapshot(bt) {
-        var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
-        var M = root && root.NeuroDeckC3Model;
-        var cards = readCards();
-        var today = readDayKey();
-        var weakCards = cards.filter(function(c) { return (c.streak || 0) === 0 || c.lastCompletedDate !== today; })
-            .slice(0, 4).map(function(c) { return c.name; });
-        var flP = [0, 0, 0], flE = [0, 0, 0];
-        (bt.pRegs || []).forEach(function(r) { if (r.hp > 0 && !r.routed) flP[r.flank] += r.hp; });
-        (bt.eRegs || []).forEach(function(r) { if (r.hp > 0 && !r.routed) flE[r.flank] += r.hp; });
-        return {
-            enemyProfile: bt.enemyProfile || '',
-            nemesis: bt.nemesis ? { name: bt.nemesis.name, lvl: bt.nemesis.lvl, exposed: Boolean(bt.nemesisExposed) } : null,
-            isCitadel: Boolean(bt.isCitadel),
-            playerWalls: Boolean(bt.playerWalls),
-            terrains: bt.terrains || [],
-            playerFlanksHp: flP,
-            enemyFlanksHp: flE,
-            playerRoles: (bt.pRegs || []).map(function(r) { return r.role; }).slice(0, 6),
-            enemyRoles: (bt.eRegs || []).map(function(r) { return r.role; }).slice(0, 6),
-            inDebt: bt.inDebt || 0,
-            starving: Boolean(bt.starving),
-            wound: bt.wound ? bt.wound.name : '',
-            weakCards: weakCards,
-            mirror: summarizeMirror(s, M, root && root.NeuroDeckC3Data),
-            sageFate: getDmMemory().sageFate || '',
-            rulerStance: dmTopStance(getDmMemory()),
-            storyFacts: dmMemorySummary(4)
-        };
-    }
-
-    function requestCommanderPlan(bt, onReady) {
-        if (!bt || bt.mode === 'ghost' || !isEnabled('commander')) return Promise.resolve(null);
-        var snap = buildCommanderSnapshot(bt);
-        return postOracle('commander', snap, { timeoutMs: 7000 }).then(function(res) {
-            if (!res || !res.data) return null;
-            var orders = sanitizeLegalOrders(res.data.orders);
-            var plan = {
-                taunt: res.data.taunt || '',
-                orders: orders,
-                reason: res.data.reason || '',
-                model: res.model || ''
-            };
-            bt.aiPlan = plan;
-            if (Object.keys(orders).length) bt.aiOrders = orders;
-            if (typeof onReady === 'function') onReady(plan);
-            return plan;
-        }).catch(function() { return null; });
-    }
-
-    // --- Роль 3: Кузня Привычек с ИИ («Разбор срыва → Перековка в 1 клик») ---
-    function ensureForgeModal() {
-        if (forgeEl || !root || !root.document) return forgeEl;
-        forgeEl = root.document.createElement('div');
-        forgeEl.id = 'ndAiForgeModal';
-        forgeEl.className = 'ndai-modal';
-        forgeEl.setAttribute('role', 'dialog');
-        forgeEl.setAttribute('aria-modal', 'true');
-        forgeEl.setAttribute('aria-label', 'Кузня привычек с ИИ');
-        forgeEl.addEventListener('click', onForgeClick);
-        forgeEl.addEventListener('submit', onForgeSubmit);
-        root.document.body.appendChild(forgeEl);
-        return forgeEl;
-    }
-
-    function closeForgeModal() {
-        forgeState = null;
-        if (forgeEl) { forgeEl.classList.remove('is-open'); forgeEl.innerHTML = ''; }
-    }
-
-    function cardMirrorContext(card) {
-        var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
-        var M = root && root.NeuroDeckC3Model;
-        var D = root && root.NeuroDeckC3Data;
-        if (!s || !M || !D || !card) return null;
-        var sp = D.SPHERE_OF_STAT && D.SPHERE_OF_STAT[card.stat];
-        var si = D.SPHERES ? D.SPHERES.indexOf(sp) : -1;
-        if (si < 0) return null;
-        var wk = M.weakestWeekdayOf ? M.weakestWeekdayOf(s, si) : null;
-        return wk ? { sphere: D.SPHERE_NAME[sp], weakestDay: D.WD_NAMES[wk.wd], slips: wk.val } : null;
-    }
-
-    function sendForgeTurn(userText) {
-        if (!forgeState || forgeState.busy) return;
-        if (userText) {
-            forgeState.history.push({ role: 'user', text: String(userText).slice(0, 400) });
-        }
-        forgeState.busy = true;
-        forgeState.err = '';
-        renderForgeModal();
-
-        var c = forgeState.card;
-        var payload = {
-            card: {
-                name: c.name,
-                stat: c.stat,
-                rank: c.rank,
-                meta: c.meta || '',
-                streak: c.streak || 0,
-                totalCompletions: c.totalCompletions || 0,
-                schedule: c.schedule || 'ежедневно'
-            },
-            mirror: forgeState.mirror,
-            history: forgeState.history.slice(-8)
-        };
-        postOracle('forge', payload, { timeoutMs: 16000 }).then(function(res) {
-            if (!forgeState) return;
-            forgeState.busy = false;
-            var d = res && res.data;
-            if (d) {
-                forgeState.history.push({ role: 'assistant', text: d.reply || 'Давай перекуём эту привычку.' });
-                if (d.proposal) forgeState.proposal = d.proposal;
-            }
-            renderForgeModal();
-        }).catch(function(err) {
-            if (!forgeState) return;
-            forgeState.busy = false;
-            forgeState.err = err && err.message ? err.message : 'offline';
-            renderForgeModal();
-        });
-    }
-
-    function renderForgeModal() {
-        if (!forgeEl || !forgeState) return;
-        var c = forgeState.card;
-        var msgs = forgeState.history.map(function(m) {
-            return '<div class="ndai-msg is-' + m.role + '"><b>' + (m.role === 'assistant' ? '⚒ Мастер Кузни' : 'Ты') + ':</b> ' + esc(m.text) + '</div>';
-        }).join('');
-        if (forgeState.busy) msgs += '<div class="ndai-msg is-assistant is-wait">⏳ Мастер Кузни обдумывает ответ…</div>';
-        if (forgeState.err) msgs += '<div class="ndai-msg is-err">⚠ Нет связи с ИИ (' + esc(forgeState.err) + '). Попробуй ещё раз.</div>';
-
-        var propHtml = '';
-        if (forgeState.proposal) {
-            var pr = forgeState.proposal;
-            propHtml = '<div class="ndai-proposal">' +
-                '<div class="ndai-prop-title">⚒ Проект перековки</div>' +
-                '<div class="ndai-row"><b>Новое имя:</b> ' + esc(pr.name) + '</div>' +
-                '<div class="ndai-row"><b>Формат:</b> ' + pr.duration + ' мин · ' + esc(pr.timeOfDay) + '</div>' +
-                (pr.triggerRule ? '<div class="ndai-row"><b>Триггер:</b> ' + esc(pr.triggerRule) + '</div>' : '') +
-                (pr.why ? '<div class="ndai-muted">' + esc(pr.why) + '</div>' : '') +
-                '<button type="button" class="demo-btn primary ndai-apply-btn" data-ndai="forge-apply">⚒ Применить перековку в 1 клик</button>' +
-            '</div>';
-        }
-        var chips = QUICK_CHIPS.map(function(txt) {
-            return '<button type="button" class="ndai-chip" data-ndai="forge-chip" data-txt="' + esc(txt) + '"' + (forgeState.busy ? ' disabled' : '') + '>' + esc(txt) + '</button>';
-        }).join('');
-        var mirLine = forgeState.mirror
-            ? (' · 🪞 Слабый день: ' + esc(forgeState.mirror.weakestDay) + ' (' + forgeState.mirror.slips + ' ср.)') : '';
-
-        forgeEl.innerHTML = '<div class="ndai-dialog" role="document">' +
-            '<div class="ndai-dhead">' +
-                '<div><div class="ndai-dtitle">🧠 Кузня Привычек (ИИ)</div><div class="ndai-dsub">' + esc(c.name) + ' · ' + esc(c.meta || '') + ' · 🔥' + (c.streak || 0) + mirLine + '</div></div>' +
-                '<button type="button" class="c3tw-x" data-ndai="forge-close" aria-label="Закрыть">✕</button>' +
-            '</div>' +
-            '<div class="ndai-chat">' + msgs + '</div>' +
-            propHtml +
-            '<div class="ndai-chips">' + chips + '</div>' +
-            '<form class="ndai-form" data-ndai="forge-form">' +
-                '<input type="text" class="ndai-input" id="ndAiForgeInput" placeholder="Что мешает делать эту привычку?" maxlength="300" autocomplete="off"' + (forgeState.busy ? ' disabled' : '') + ' />' +
-                '<button type="submit" class="demo-btn primary ndai-send-btn"' + (forgeState.busy ? ' disabled' : '') + '>→</button>' +
-            '</form>' +
-        '</div>';
-        forgeEl.classList.add('is-open');
-        var chat = forgeEl.querySelector('.ndai-chat');
-        if (chat) chat.scrollTop = chat.scrollHeight;
-    }
-
-    function openForgeModal(cardId) {
-        if (!isEnabled('forge')) {
-            if (hooks.toast) hooks.toast('🧠 ИИ не подключён', 'Открой Настройки → «ИИ-Советник NVIDIA» и подключи прокси.', 'info');
-            return false;
-        }
-        var cards = readCards();
-        var card = null;
-        for (var i = 0; i < cards.length; i++) if (String(cards[i].id) === String(cardId)) { card = cards[i]; break; }
-        if (!card) return false;
-        ensureForgeModal();
-        forgeState = {
-            card: card,
-            mirror: cardMirrorContext(card),
-            history: [],
-            proposal: null,
-            busy: false,
-            err: ''
-        };
-        sendForgeTurn('');
-        return true;
-    }
-
-    function onForgeClick(ev) {
-        if (ev.target === forgeEl) { closeForgeModal(); return; }
-        var b = ev.target.closest('[data-ndai]');
-        if (!b || b.disabled) return;
-        var act = b.dataset.ndai;
-        if (act === 'forge-close') { closeForgeModal(); return; }
-        if (act === 'forge-chip') { sendForgeTurn(b.dataset.txt || ''); return; }
-        if (act === 'forge-apply' && forgeState && forgeState.proposal) {
-            var ok = hooks.applyReforge ? hooks.applyReforge(forgeState.card.id, forgeState.proposal) : false;
-            if (ok !== false) closeForgeModal();
-        }
-    }
-
-    function onForgeSubmit(ev) {
-        ev.preventDefault();
-        if (!forgeEl || !forgeState || forgeState.busy) return;
-        var inp = forgeEl.querySelector('#ndAiForgeInput');
-        var val = inp ? inp.value.trim() : '';
-        if (!val) return;
-        inp.value = '';
-        sendForgeTurn(val);
-    }
-
-    // --- Роль 4: Живой Дух Подземелья и Летописец ---
-    function triggerSpirit(eventType, detail, fallbackText) {
-        var say = hooks.spiritSay || (root && typeof root.spiritSay === 'function' ? root.spiritSay : null);
-        if (!isEnabled('spirit')) {
-            if (fallbackText && say) say(fallbackText);
-            return Promise.resolve(null);
-        }
-        var dmM = getDmMemory();
-        var payload = { event: String(eventType || 'milestone'), detail: detail || {}, sageFate: dmM.sageFate || '', storyFacts: dmMemorySummary(3) };
-        return postOracle('spirit', payload, { timeoutMs: 4000 }).then(function(res) {
-            var line = res && res.data && res.data.line;
-            if (!line) {
-                if (fallbackText && say) say(fallbackText);
-                return null;
-            }
-            if (say) say('«' + line + '»');
-            var cache = getCache();
-            cache.chronicle = (cache.chronicle || []).concat([{
-                ts: Date.now(),
-                day: readDayKey(),
-                event: String(eventType || ''),
-                line: line
-            }]).slice(-6);
-            saveCache(cache);
-            return line;
-        }).catch(function() {
-            if (fallbackText && say) say(fallbackText);
-            return null;
-        });
-    }
-
-    function chronicleHtml() {
-        var cache = getCache();
-        var list = cache.chronicle || [];
-        var dm = cache.dm || defaultDm(1);
-        var wk = cache.weekOrder && cache.weekOrder.text
-            ? '<div class="c3-chron-sub">⚜ Девиз недели (ИИ): <i>«' + esc(cache.weekOrder.text) + '»</i></div>' : '';
-        var stKey = dmTopStance(dm), stMeta = stKey && dmLore && dmLore.stances && dmLore.stances[stKey];
-        var dmList = (dm.facts || []).slice().reverse().map(function(f) { return '<li><span class="ndai-ch-day">Акт ' + (f.act || 1) + '</span> ' + esc(f.text) + '</li>'; }).join('');
-        var dmBlock = dmList ? ('<div class="ndai-chron-box"><div class="c3-chron-sub"><b>📜 Летопись Мастера (Акт ' + dm.act + '/4' + (stMeta ? ' · ' + stMeta.icon + ' ' + esc(stMeta.name) : '') + ')</b></div><ul class="ndai-chron-list">' + dmList + '</ul></div>') : '';
-        if (!list.length && !wk) return dmBlock;
-        var items = list.slice().reverse().map(function(item) {
-            return '<li><span class="ndai-ch-day">' + esc(item.day || '') + '</span> «' + esc(item.line || '') + '»</li>';
-        }).join('');
-        return dmBlock + '<div class="ndai-chron-box">' +
-            '<div class="c3-chron-sub"><b>🧠 Записи ИИ-Летописца</b></div>' +
-            wk +
-            (items ? '<ul class="ndai-chron-list">' + items + '</ul>' : '') +
-        '</div>';
-    }
-
-    // --- Данжн Мастер: память кампании, 4 Акта Карты 1 и «Плен Мудреца» ---
-    var HERO_DEF = { 0: { name: 'Воитель', icon: '⚔' }, 1: { name: 'Мудрец', icon: '📘' }, 2: { name: 'Подвижник', icon: '🕯' }, 3: { name: 'Посол', icon: '🤝' } };
-    try { if (typeof require === 'function' && typeof module === 'object') dmLore = require('../config/c3-dm-lore.v1.json'); } catch (e) {}
-    function setDmLore(data) { if (data && typeof data === 'object' && data.scenes) dmLore = data; }
-    function getDmMemory() { return getCache().dm; }
-    function dmTopStance(dm) {
-        var st = (dm && dm.stance) || {}, best = '', bv = 0;
-        ['iron', 'guile', 'vow'].forEach(function(k) { if ((st[k] || 0) > bv) { bv = st[k]; best = k; } });
-        return best;
-    }
-    function dmMemorySummary(limit) { return (getDmMemory().facts || []).slice(-(limit || 4)).map(function(f) { return f.text; }); }
-    function recordDmFact(tag, text, stanceKey, actNum) {
-        var cache = getCache(), dm = cache.dm;
-        if (actNum && actNum > dm.act) dm.act = Math.min(4, actNum);
-        if (stanceKey && dm.stance[stanceKey] !== undefined) dm.stance[stanceKey]++;
-        if (text) {
-            dm.facts = (dm.facts || []).filter(function(f) { return f.tag !== tag; });
-            dm.facts.push({ day: readDayKey(), act: dm.act, tag: String(tag || 'note'), text: String(text).slice(0, 120) });
-            dm.facts = dm.facts.slice(-8);
-        }
-        saveCache(cache); return dm;
-    }
-    function resetCampaignStory() {
-        var cache = getCache(); cache.dm = defaultDm(1); cache.chronicle = []; saveCache(cache);
-        dmExpanded = false; dmReqSig = '';
-    }
-    function onCaptivityResolved(kind) {
-        if (kind !== 'intercept' && kind !== 'exchange' && kind !== 'escape') return;
-        var cache = getCache(), dm = cache.dm;
-        dm.sageFate = kind; dm.seen.cap_ambush = 'cap_' + kind;
-        var row = dmLore && dmLore.aftermath && dmLore.aftermath[kind];
-        var st = row ? row[0] : (kind === 'intercept' ? 'iron' : (kind === 'exchange' ? 'guile' : 'vow'));
-        var txt = row ? row[1] : ('Мудрец освобождён (' + kind + ').');
-        dm.stance[st] = (dm.stance[st] || 0) + 1;
-        dm.facts = (dm.facts || []).filter(function(f) { return f.tag !== 'sage_fate'; });
-        dm.facts.push({ day: readDayKey(), act: dm.act, tag: 'sage_fate', text: txt });
-        dm.facts = dm.facts.slice(-8); saveCache(cache);
-    }
-    function isDmVisible(s) {
-        if (!s || (s.mp || 1) !== 1 || !dmLore) return false;
-        var cfg = getConfig();
-        if (!cfg.enabled || cfg.roles.spirit === false) return false;
-        var isWd = Boolean(root && root.navigator && root.navigator.webdriver);
-        return !(isWd && !isConfigured() && !s.cap);
-    }
-    function detectDmSceneId(s) {
-        var M = root && root.NeuroDeckC3Model;
-        if (s.cap) return 'cap_ambush';
-        if (s.done) return 'act4_victory';
-        if (M && M.citadelReady && M.citadelReady(s)) return 'act3_ring';
-        if (M && M.lairsLeft && M.lairsLeft(s) <= 4) return 'act2_frontier';
-        return 'act1_gates';
-    }
-    function firstSabotageTarget(s, M) {
-        if (!s || !M || !M.diploState) return -1;
-        for (var f = 0; f < 4; f++) if (s.fac[f] && !s.fac[f].dead && !M.diploState(s, f)) return f;
-        return -1;
-    }
-    function resolveDmScene(s) {
-        var sid = detectDmSceneId(s), base = dmLore && dmLore.scenes && dmLore.scenes[sid];
-        if (!base) return null;
-        var dm = getDmMemory(), M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data;
-        var sig = sid + '|' + (dm.sageFate || '') + '|' + (s.cap ? (s.cap.st || 0) : 0);
-        var c = dm.scenes && dm.scenes[sid] && dm.scenes[sid].sig === sig ? dm.scenes[sid] : null;
-        var narration = c ? c.narration : base.narration;
-        if (!c && sid !== 'act1_gates' && sid !== 'cap_ambush' && dm.sageFate && dmLore.echoes && dmLore.echoes[dm.sageFate]) {
-            narration += ' ' + dmLore.echoes[dm.sageFate];
-        }
-        var choices = (base.choices || []).map(function(ch) {
-            var dis = false, stake = (c && c.choiceNotes && c.choiceNotes[ch.id]) || ch.stake, lbl = ch.label;
-            if (ch.id === 'cap_intercept' && s.cap && M && M.canInterceptCaptive) {
-                var ic = M.canInterceptCaptive(s, 0);
-                if (ic.ok) { lbl = '⚔ Перехватить конвой (' + ic.apCost + ' ОД)'; stake = 'Воитель (' + ic.power + ' vs ' + ic.escort + ') · бой и потери'; }
-                else stake = (ic.reason === 'pos' ? 'К Воителю (нужен Обелиск Тела / рядом)' : ('Нужно ' + ic.apCost + ' ОД Воителя')) + ' · эскорт ' + ic.escort;
-            } else if (ch.id === 'cap_exchange' && s.cap && M && M.captiveInfo) {
-                var ci = M.captiveInfo(s), dip = M.diploState && M.diploState(s, 1);
-                dis = Boolean(dip || s.res['in'] < ci.exCost['in'] || s.res.g < ci.exCost.g);
-                if (dis) stake = dip ? 'Дипломатия Рассеянности занята' : ('Нужно ' + ci.exCost['in'] + '🤝 и ' + ci.exCost.g + '💰');
-            } else if (ch.id === 'act1_vow' && s.fac && (s.lz.on || s.fac.some(function(f) { return f.truce; }))) {
-                dis = true; stake = 'Перемирие уже активно / лазарет';
-            } else if (ch.id === 'act2_sabotage' && M && M.diploCost) {
-                var tf = firstSabotageTarget(s, M), cs = M.diploCost(s, 'sabotage');
-                dis = tf < 0 || s.res.g < cs.g || s.res['in'] < cs['in'];
-                stake = tf < 0 ? 'Дипломатия занята' : (dis ? ('Нужно ' + cs.g + '💰 ' + cs['in'] + '🤝') : ('Саботаж «' + D.FACTIONS[tf].name + '» (' + cs.g + '💰 ' + cs['in'] + '🤝)'));
-            }
-            return { id: ch.id, label: lbl, stake: stake, stance: ch.stance, fact: ch.fact, disabled: dis };
-        });
-        return {
-            id: sid, sig: sig, act: base.act, actLabel: base.actLabel, title: c ? c.title : base.title,
-            narration: narration, voices: (c && c.voices && c.voices.length) ? c.voices : base.voices,
-            choices: choices, source: c ? 'ai' : 'lore', model: c ? (c.model || '') : '',
-            resolved: dm.seen ? (dm.seen[sid] || '') : ''
-        };
-    }
-    function buildDmSnapshot(s, sc) {
-        var M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, dm = getDmMemory();
-        var ci = s.cap && M && M.captiveInfo ? M.captiveInfo(s) : null;
-        return {
-            sceneId: sc.id, act: sc.act, actLabel: sc.actLabel, map: s.mp || 1, wk: (s.wk || 0) + 1, day: s.day || readDayKey(),
-            gold: s.res ? s.res.g : 0, lairsLeft: M && M.lairsLeft ? M.lairsLeft(s) : 5,
-            captiveHero: ci ? ci.h : null, captiveNode: ci && D ? D.NODES[ci.node].name : '', captiveLeft: ci ? ci.left : 0, escort: ci ? ci.escort : 0,
-            sageFate: dm.sageFate || '', rulerStance: dmTopStance(dm), storyFacts: dmMemorySummary(5),
-            legalChoiceIds: sc.choices.map(function(x) { return x.id; }),
-            cards: readCards().slice(0, 6).map(function(x) { return x.name + '(' + x.stat + ')'; })
-        };
-    }
-    function requestDmScene(s, force) {
-        if (!s || dmBusy || !isEnabled('spirit') || !isConfigured() || !isDmVisible(s)) return Promise.resolve(null);
-        var sc = resolveDmScene(s);
-        if (!sc) return Promise.resolve(null);
-        if (!force && (sc.source === 'ai' || dmReqSig === sc.sig)) return Promise.resolve(sc);
-        dmBusy = true; dmReqSig = sc.sig;
-        if (hooks.rerender) hooks.rerender();
-        return postOracle('dm', buildDmSnapshot(s, sc), { timeoutMs: 12000 }).then(function(res) {
-            dmBusy = false;
-            if (res && res.data && res.data.narration) {
-                var cache = getCache();
-                cache.dm.scenes[sc.id] = { sig: sc.sig, title: res.data.title || sc.title, narration: res.data.narration, voices: Array.isArray(res.data.voices) ? res.data.voices : [], choiceNotes: res.data.choiceNotes || {}, model: res.model || '' };
-                if (res.data.memoryLine) cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: sc.id, line: res.data.memoryLine }]).slice(-6);
-                saveCache(cache);
-            }
-            if (hooks.rerender) hooks.rerender();
-            return resolveDmScene(s);
-        }).catch(function() { dmBusy = false; if (hooks.rerender) hooks.rerender(); return null; });
-    }
-    function dmCardHtml(s) {
-        if (!isDmVisible(s)) return '';
-        var sc = resolveDmScene(s); if (!sc) return '';
-        var hMap = (dmLore && dmLore.heroes) || HERO_DEF;
-        var badge = sc.source === 'ai' ? '<span class="ndai-mdl">✦ NVIDIA</span>' : '<span class="ndai-mdl">📖 Хроника</span>';
-        var refBtn = isConfigured() ? ('<button type="button" class="ndai-mini-btn" data-ndai="dm-refresh"' + (dmBusy ? ' disabled' : '') + '>' + (dmBusy ? '⏳' : '🔄') + '</button>') : '';
-        if (sc.resolved && !dmExpanded) {
-            var chObj = sc.choices.filter(function(x) { return x.id === sc.resolved; })[0];
-            return '<div class="ndai-dm is-done" role="region" aria-label="Хроника Мастера"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">📖 Совет</button></div></div><div class="ndai-muted">' + esc(chObj ? chObj.label : sc.title) + '</div></div>';
-        }
-        var voicesHtml = (sc.voices || []).map(function(v) {
-            var hm = hMap[String(v.h)] || HERO_DEF[v.h] || { icon: '⚔', name: 'Герой' };
-            return '<div class="ndai-dm-voice"><b>' + hm.icon + ' ' + esc(hm.name) + ':</b> «' + esc(v.text) + '»</div>';
-        }).join('');
-        var choicesHtml = sc.choices.map(function(ch) {
-            var picked = sc.resolved === ch.id;
-            return '<button type="button" class="ndai-dm-choice' + (picked ? ' is-picked' : '') + '" data-ndai="dm-choose" data-cid="' + esc(ch.id) + '"' + (ch.disabled ? ' disabled' : '') + '><b>' + esc(ch.label) + (picked ? ' ✓' : '') + '</b><span>' + esc(ch.stake) + '</span></button>';
-        }).join('');
-        var hideBtn = sc.resolved ? '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">▲</button>' : '';
-        return '<div class="ndai-dm" data-scene="' + esc(sc.id) + '" role="region" aria-label="Мастер Хроники"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + refBtn + hideBtn + '</div></div><div class="ndai-verdict">' + esc(sc.title) + '</div><div class="ndai-dm-prose">' + esc(sc.narration) + '</div>' + (voicesHtml ? '<div class="ndai-dm-voices">' + voicesHtml + '</div>' : '') + '<div class="ndai-dm-choices" role="group" aria-label="Решения совета">' + choicesHtml + '</div></div>';
-    }
-    function chooseDmOption(choiceId) {
-        var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
-        if (!s) return false;
-        var sc = resolveDmScene(s); if (!sc) return false;
-        var ch = sc.choices.filter(function(x) { return x.id === choiceId; })[0];
-        if (!ch || ch.disabled) return false;
-        var execRes = hooks.dmExec ? hooks.dmExec(choiceId, s) : { ok: true };
-        if (execRes && execRes.ok === false) return false;
-        var cache = getCache(); cache.dm.seen[sc.id] = choiceId;
-        if (sc.act > cache.dm.act) cache.dm.act = sc.act;
-        saveCache(cache);
-        if (choiceId !== 'cap_intercept' && choiceId !== 'cap_exchange') recordDmFact(sc.id, ch.fact, ch.stance, sc.act);
-        else if (!execRes || !execRes.resolvedCaptivity) recordDmFact(sc.id + '_plan', ch.fact, ch.stance, sc.act);
-        dmExpanded = false;
-        if (hooks.rerender) hooks.rerender();
-        return true;
-    }
-
-    // --- Настройки подключения в #syncModal ---
-    function syncSettingsUI() {
-        if (!root || !root.document) return;
-        var doc = root.document;
-        var cfg = getConfig();
-        var urlEl = doc.getElementById('ndAiUrl');
-        var pinEl = doc.getElementById('ndAiPin');
-        var stEl = doc.getElementById('ndAiStatus');
-        var disBtn = doc.getElementById('ndAiToggleBtn');
-        if (urlEl) urlEl.value = cfg.url || '';
-        if (pinEl) pinEl.value = cfg.pin || '';
-        ROLES.forEach(function(r) {
-            var cb = doc.getElementById('ndAiRole_' + r);
-            if (cb) cb.checked = cfg.roles[r] !== false;
-        });
-        if (disBtn) disBtn.textContent = cfg.enabled ? '⏸ Выключить ИИ' : '▶ Включить ИИ';
-        if (stEl) {
-            if (!cfg.enabled) {
-                stEl.textContent = 'Отключён пользователем (офлайн-режим)';
-                stEl.className = 'ndai-status';
-            } else if (isConfigured()) {
-                var tgBadge = getTgInitData() ? ' · Telegram' : '';
-                var modeLbl = cfg.url ? 'Свой прокси' : 'Встроенный ИИ активен';
-                stEl.textContent = '✅ ' + modeLbl + tgBadge;
-                stEl.className = 'ndai-status is-ok';
-            } else {
-                stEl.textContent = 'Встроенный ИИ доступен на боевом адресе (или задай свой прокси ниже)';
-                stEl.className = 'ndai-status';
-            }
-        }
-    }
-
-    function handleSettingsSaveTest() {
-        if (!root || !root.document) return;
-        var doc = root.document;
-        var urlEl = doc.getElementById('ndAiUrl');
-        var pinEl = doc.getElementById('ndAiPin');
-        var stEl = doc.getElementById('ndAiStatus');
-        var rawUrl = urlEl ? urlEl.value.trim() : '';
-        var parsed = parseSetupInput(rawUrl, pinEl ? pinEl.value : '');
-        if (rawUrl && !parsed.url) {
-            if (stEl) { stEl.textContent = 'Нужен корректный https:// адрес прокси'; stEl.className = 'ndai-status is-err'; }
-            return;
-        }
-        if (urlEl) urlEl.value = parsed.url;
-        if (pinEl) pinEl.value = parsed.pin;
-        var roles = {};
-        ROLES.forEach(function(r) {
-            var cb = doc.getElementById('ndAiRole_' + r);
-            roles[r] = cb ? Boolean(cb.checked) : true;
-        });
-        var nextCfg = setConfig({ url: parsed.url, pin: parsed.pin, enabled: true, roles: roles });
-        var targetUrl = effectiveUrl(nextCfg) || DEFAULT_PROXY_URL;
-        if (stEl) { stEl.textContent = '⏳ Проверка связи с NVIDIA…'; stEl.className = 'ndai-status'; }
-        ping(Object.assign({}, nextCfg, { url: targetUrl })).then(function(res) {
-            syncSettingsUI();
-            if (stEl) {
-                var tgInfo = res.tgUserId ? (' · TG ID ' + res.tgUserId) : '';
-                var rem = typeof res.remainingDay === 'number' ? (' · лимит ' + res.remainingDay + '/д') : '';
-                stEl.textContent = '✅ Связь OK (' + (res.auth || 'ok') + tgInfo + rem + ')';
-                stEl.className = 'ndai-status is-ok';
-            }
-            if (hooks.toast) hooks.toast('🧠 ИИ готов', 'NVIDIA NIM активен · все выбранные роли включены.', 'crit');
-            if (hooks.rerender) hooks.rerender();
-        }).catch(function(err) {
-            if (stEl) {
-                var msg = err && err.status === 401 ? 'Ошибка 401: проверь PIN или Telegram ID' : ('Ошибка: ' + (err && err.message ? err.message : 'нет связи'));
-                stEl.textContent = '⚠ ' + msg;
-                stEl.className = 'ndai-status is-err';
-            }
-        });
-    }
-
-    function handleAction(act, el) {
-        if (act === 'ai-save-test') { handleSettingsSaveTest(); return true; }
-        if (act === 'ai-disable') {
-            var cur = getConfig();
-            if (cur.enabled) {
-                setConfig({ enabled: false });
-                storageDel(CACHE_KEY);
-                lastAdvisorErr = '';
-                if (hooks.toast) hooks.toast('🧠 ИИ выключен', 'Игра перешла в чистый офлайн-режим.', 'info');
-            } else {
-                setConfig({ enabled: true });
-                if (hooks.toast) hooks.toast('🧠 ИИ включён', 'Встроенный ИИ NVIDIA снова активен.', 'save');
-            }
-            syncSettingsUI();
-            if (hooks.rerender) hooks.rerender();
-            return true;
-        }
-        if (act === 'ai-toggle-role' && el) {
-            var role = el.dataset.role;
-            if (ROLES.indexOf(role) >= 0) {
-                var patch = { roles: {} };
-                patch.roles[role] = Boolean(el.checked);
-                setConfig(patch);
-                if (hooks.rerender) hooks.rerender();
-            }
-            return true;
-        }
-        if (act === 'ai-forge-card' && el) {
-            openForgeModal(el.dataset.id);
-            return true;
-        }
-        if (act === 'advisor-refresh') {
-            requestAdvisor(true);
-            return true;
-        }
-        if (act === 'advisor-focus' && el) {
-            if (hooks.startFocus) hooks.startFocus(el.dataset.cid);
-            return true;
-        }
-        if (act === 'dm-choose' && el) {
-            return chooseDmOption(el.dataset.cid);
-        }
-        if (act === 'dm-toggle') {
-            dmExpanded = !dmExpanded;
-            if (hooks.rerender) hooks.rerender();
-            return true;
-        }
-        if (act === 'dm-refresh') {
-            var stDm = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
-            if (stDm) requestDmScene(stDm, true);
-            return true;
-        }
-        return false;
-    }
-
-    function init(h) {
-        if (h && typeof h === 'object') {
-            Object.keys(h).forEach(function(k) { if (k in hooks) hooks[k] = h[k]; });
-        }
-        if (root && root.document) {
-            root.document.addEventListener('keydown', function(ev) {
-                if (ev.key === 'Escape' && forgeEl && forgeEl.classList.contains('is-open')) closeForgeModal();
-            });
-        }
-    }
-
-    return {
-        init: init,
-        getConfig: getConfig,
-        setConfig: setConfig,
-        clearConfig: clearConfig,
-        normalizeUrl: normalizeUrl,
-        parseSetupInput: parseSetupInput,
-        isConfigured: isConfigured,
-        isNativeRuntime: isNativeRuntime,
-        DEFAULT_PROXY_URL: DEFAULT_PROXY_URL,
-        isEnabled: isEnabled,
-        ping: ping,
-        postOracle: postOracle,
-        buildAdvisorSnapshot: buildAdvisorSnapshot,
-        getCachedAdvisor: getCachedAdvisor,
-        requestAdvisor: requestAdvisor,
-        advisorCardHtml: advisorCardHtml,
-        buildCommanderSnapshot: buildCommanderSnapshot,
-        requestCommanderPlan: requestCommanderPlan,
-        sanitizeLegalOrders: sanitizeLegalOrders,
-        openForgeModal: openForgeModal,
-        closeForgeModal: closeForgeModal,
-        triggerSpirit: triggerSpirit,
-        chronicleHtml: chronicleHtml,
-        setDmLore: setDmLore,
-        getDmMemory: getDmMemory,
-        dmMemorySummary: dmMemorySummary,
-        recordDmFact: recordDmFact,
-        resetCampaignStory: resetCampaignStory,
-        onCaptivityResolved: onCaptivityResolved,
-        isDmVisible: isDmVisible,
-        resolveDmScene: resolveDmScene,
-        requestDmScene: requestDmScene,
-        dmCardHtml: dmCardHtml,
-        chooseDmOption: chooseDmOption,
-        syncSettingsUI: syncSettingsUI,
-        handleAction: handleAction,
-        LEGAL_ORDERS: LEGAL_ORDERS
-    };
+  return {
+    init: init,
+    getConfig: getConfig,
+    setConfig: setConfig,
+    clearConfig: clearConfig,
+    normalizeUrl: normalizeUrl,
+    parseSetupInput: parseSetupInput,
+    isConfigured: isConfigured,
+    isNativeRuntime: isNativeRuntime,
+    DEFAULT_PROXY_URL: DEFAULT_PROXY_URL,
+    isEnabled: isEnabled,
+    ping: ping,
+    postOracle: postOracle,
+    buildAdvisorSnapshot: buildAdvisorSnapshot,
+    getCachedAdvisor: getCachedAdvisor,
+    requestAdvisor: requestAdvisor,
+    advisorCardHtml: advisorCardHtml,
+    buildCommanderSnapshot: buildCommanderSnapshot,
+    requestCommanderPlan: requestCommanderPlan,
+    sanitizeLegalOrders: sanitizeLegalOrders,
+    openForgeModal: openForgeModal,
+    closeForgeModal: closeForgeModal,
+    triggerSpirit: triggerSpirit,
+    chronicleHtml: chronicleHtml,
+    setDmLore: setDmLore,
+    getDmMemory: getDmMemory,
+    dmMemorySummary: dmMemorySummary,
+    recordDmFact: recordDmFact,
+    resetCampaignStory: resetCampaignStory,
+    onCaptivityResolved: onCaptivityResolved,
+    isDmVisible: isDmVisible,
+    resolveDmScene: resolveDmScene,
+    requestDmScene: requestDmScene,
+    dmCardHtml: dmCardHtml,
+    chooseDmOption: chooseDmOption,
+    sendDmReply: sendDmReply,
+    syncSettingsUI: syncSettingsUI,
+    handleAction: handleAction,
+    LEGAL_ORDERS: LEGAL_ORDERS
+  };
 });

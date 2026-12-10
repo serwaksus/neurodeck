@@ -211,11 +211,31 @@ function buildRolePrompt(role, payload) {
                     content:
                         'Ты Данжн Мастер и Хронист мрачной стратегии привычек NeuroDeck (стиль «Тёмная сталь» как Frostpunk / King of Dragon Pass: кратко, веско, живой русский без воды и эмодзи-спама). ' +
                         'Герои: 0=Воитель (прямолинейный, за удар первым), 1=Мудрец (тактик, за расчёт и обход), 2=Подвижник (хранитель обета и строя), 3=Посол (дипломат, за сделки без крови). ' +
-                        'НИКОГДА не выдумывай новые механики, бесплатные ОД, золото или новые кнопки — опирайся только на факты снимка, storyFacts и legalChoiceIds. ' +
+                        'Учитывай heroTrust (−3..+3: при ≤ −1 герой спорит с уколом/скепсисом, при ≥ 2 поддерживает как верный соратник), biome, storyFacts и sageFate. ' +
+                        'НИКОГДА не выдумывай новые механики, бесплатные ОД, золото или новые кнопки — опирайся только на факты снимка и legalChoiceIds. ' +
                         'Если в снимке указан captiveHero, этот герой сейчас в плену и НЕ участвует в споре. ' +
-                        'Верни СТРОГО JSON: {"title":"заголовок сцены до 52 символов","narration":"3–4 сочные строчки от Мастера (до 340 символов), вплетая историю кампании и реальные привычки игрока языком мира","voices":[{"h":0,"text":"острая реплика героя в споре до 130 символов"},{"h":3,"text":"возражение другого героя до 130 символов"}],"choiceNotes":{"<choiceId>":"короткая лор-подводка к ставке до 90 символов"},"memoryLine":"1 краткая запись в летопись до 110 символов"}.'
+                        'Верни СТРОГО JSON: {"title":"заголовок сцены до 52 символов","narration":"3–4 сочные строчки от Мастера (до 340 символов), вплетая историю кампании, биом и реальные привычки игрока языком мира","voices":[{"h":0,"text":"острая реплика героя в споре до 130 символов"},{"h":3,"text":"возражение другого героя до 130 символов"}],"choiceNotes":{"<choiceId>":"короткая лор-подводка к ставке до 90 символов"},"memoryLine":"1 краткая запись в летопись до 110 символов"}.'
                 },
                 { role: 'user', content: 'Сцена и память кампании: ' + snap }
+            ]
+        };
+    }
+
+    if (role === 'dm_reply') {
+        const speech = clipStr(p.speech, 140);
+        return {
+            tier: 'smart',
+            maxTokens: 240,
+            temperature: 0.72,
+            messages: [
+                {
+                    role: 'system',
+                    content:
+                        'Ты Данжн Мастер NeuroDeck («Тёмная сталь»). Правитель только что бросил короткую реплику Совету героев (0=Воитель, 1=Мудрец, 2=Подвижник, 3=Посол). ' +
+                        'Отыграй живую реакцию 2 героев прямо на слова игрока с учётом heroTrust и storyFacts (пленный captiveHero не говорит). НИКОГДА не начисляй ОД, золото или бонусы. ' +
+                        'Верни СТРОГО JSON: {"voices":[{"h":0,"text":"реакция героя до 120 символов"},{"h":3,"text":"ответ другого героя до 120 символов"}],"memoryLine":"1 строка в летопись до 110 символов"}.'
+                },
+                { role: 'user', content: 'Реплика правителя: «' + speech + '». Контекст: ' + snap }
             ]
         };
     }
@@ -319,6 +339,28 @@ function sanitizeRoleOutput(role, obj, rawText, payload) {
             choiceNotes,
             memoryLine: clipStr(obj.memoryLine, 140)
         };
+    }
+    if (role === 'dm_reply') {
+        if (!obj) return null;
+        const p = (payload && typeof payload === 'object') ? payload : {};
+        const capH = (typeof p.captiveHero === 'number') ? p.captiveHero : -1;
+        const seenH = new Set();
+        const voices = [];
+        if (Array.isArray(obj.voices)) {
+            for (const v of obj.voices) {
+                if (!v || typeof v !== 'object') continue;
+                const h = Number(v.h);
+                if (!Number.isInteger(h) || h < 0 || h > 3 || h === capH || seenH.has(h)) continue;
+                const text = clipStr(v.text, 160).replace(/^[«"'`]+|[»"'`]+$/g, '').trim();
+                if (!text) continue;
+                seenH.add(h);
+                voices.push({ h, text });
+                if (voices.length >= 2) break;
+            }
+        }
+        const memoryLine = clipStr(obj.memoryLine, 140);
+        if (!voices.length && !memoryLine) return null;
+        return { voices, memoryLine };
     }
     return null;
 }

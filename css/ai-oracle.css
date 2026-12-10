@@ -71,3 +71,10 @@
 .ndai-dm-choice.is-picked { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 12%, var(--s2)); }
 .ndai-dm-choice:disabled { opacity: 0.48; cursor: not-allowed; }
 .ndai-dm-choice:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.ndai-dm-trust { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--t-xs); color: var(--tx-2); font-variant-numeric: tabular-nums; }
+.ndai-tr { padding: 1px 6px; border-radius: var(--r-pill); background: var(--s2); border: 1px solid var(--hairline); color: var(--tx-1); }
+.ndai-tr.is-ally { border-color: var(--gold); color: var(--gold-bright); }
+.ndai-tr.is-low { border-color: color-mix(in srgb, var(--ac-threat) 60%, var(--hairline)); color: var(--ac-threat); }
+.ndai-dm-rbtn { justify-self: start; }
+.ndai-dm-rform { display: flex; gap: 6px; }
+.ndai-dm-replyout { display: grid; gap: 4px; padding: 6px var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--ac-info) 10%, var(--s0)); border: 1px solid color-mix(in srgb, var(--ac-info) 40%, var(--hairline)); }

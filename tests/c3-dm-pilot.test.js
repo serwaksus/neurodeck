@@ -43,9 +43,10 @@ function httpPost(port, headers, bodyObj) {
     });
 }
 
-test('DM Lore JSON: валидная схема всех 5 сцен Карты 1, голосов героев, эха и исходов плена', () => {
-    assert.equal(LORE.version, 1);
-    for (const sid of ['act1_gates', 'cap_ambush', 'act2_frontier', 'act3_ring', 'act4_victory']) {
+test('DM Lore JSON: валидная схема всех 14 сцен (Карты 1–4 + 6 развилок недели), доверия, эха и исходов плена', () => {
+    assert.equal(LORE.version, 2);
+    const allScenes = ['act1_gates', 'cap_ambush', 'act2_frontier', 'act3_ring', 'act4_victory', 'map_frost', 'map_shattered', 'map_iron', 'wk_ultimatum', 'wk_mirror', 'wk_nemesis', 'wk_attrition', 'wk_treasury', 'wk_front'];
+    for (const sid of allScenes) {
         const sc = LORE.scenes[sid];
         assert.ok(sc, 'сцена присутствует: ' + sid);
         assert.ok(sc.narration.length >= 60, 'сочный текст Мастера: ' + sid);
@@ -58,7 +59,10 @@ test('DM Lore JSON: валидная схема всех 5 сцен Карты 1
     }
     for (const k of ['intercept', 'exchange', 'escape']) {
         assert.ok(LORE.echoes[k], 'эхо для исхода плена: ' + k);
-        assert.ok(Array.isArray(LORE.aftermath[k]) && LORE.aftermath[k].length === 2);
+        assert.ok(Array.isArray(LORE.aftermath[k]) && LORE.aftermath[k].length === 3);
+    }
+    for (const h of ['0', '1', '2', '3']) {
+        assert.ok(LORE.trustQuips[h] && LORE.trustQuips[h].low && LORE.trustQuips[h].ally);
     }
 });
 
@@ -226,6 +230,94 @@ test('DM Client: 4 Акта + Плен Мудреца, общая память, 
         NDAI.resetCampaignStory();
         assert.equal(NDAI.getDmMemory().facts.length, 0);
         assert.equal(NDAI.getDmMemory().sageFate, '');
+    } finally {
+        global.localStorage = prevLS;
+        global.NDC3 = prevNDC3;
+        global.NeuroDeckC3Model = prevM;
+        global.NeuroDeckC3Data = prevD;
+        if (prevNav !== undefined) Object.defineProperty(global, 'navigator', { value: prevNav, configurable: true });
+        delete global.fetch;
+    }
+});
+
+test('DM Этап 2: Storylet Director (недельные кризисы), доверие 4 героев (★ Соратник / Скепсис), Карты 2–4 и role=dm_reply', async () => {
+    // 1. Санитизация и HTTP 200 для role: dm_reply («Слово Правителя»)
+    const repSpec = proxy.buildRolePrompt('dm_reply', { speech: 'Идём без страха!', captiveHero: 1, heroTrust: [2, 0, 1, -1] });
+    assert.equal(repSpec.tier, 'smart');
+    assert.match(repSpec.messages[1].content, /Идём без страха!/);
+    const repClean = proxy.sanitizeRoleOutput('dm_reply', {
+        voices: [{ h: 1, text: 'пленный — вырезать' }, { h: 0, text: '«Так точно, владыка!»' }, { h: 3, text: 'Но казну береги.' }, { h: 2, text: 'Лишний 3-й голос' }],
+        memoryLine: 'Правитель обратился к совету.'
+    }, '', { captiveHero: 1 });
+    assert.deepEqual(repClean.voices.map((v) => v.h), [0, 3]);
+    assert.equal(repClean.voices[0].text, 'Так точно, владыка!');
+    assert.equal(proxy.sanitizeRoleOutput('dm_reply', {}, '', {}), null);
+
+    // 2. Клиентский тест: доверие, Storylet Director, Карты 2–4 и sendDmReply
+    const prevLS = global.localStorage, prevNDC3 = global.NDC3, prevM = global.NeuroDeckC3Model, prevD = global.NeuroDeckC3Data, prevNav = global.navigator;
+    try {
+        global.localStorage = makeStorage();
+        global.NeuroDeckC3Model = M;
+        global.NeuroDeckC3Data = D;
+        Object.defineProperty(global, 'navigator', { value: { webdriver: false }, configurable: true });
+        let s = M.newState('2026-10-08');
+        s.seen = '1'.repeat(s.seen.length);
+        global.NDC3 = { getState: () => s };
+        NDAI.init({ getCards: () => [{ id: 101, name: 'Бег', stat: 'str', rank: 'A', streak: 2 }], getHero: () => ({ level: 3 }), getDayKey: () => '2026-10-08' });
+        NDAI.setDmLore(LORE);
+        NDAI.resetCampaignStory();
+
+        // Выбор в Акте I сдвигает доверие (Воитель +1, Посол -1)
+        assert.equal(NDAI.chooseDmOption('act1_march'), true);
+        assert.deepEqual(NDAI.getDmMemory().trust, [1, 0, 0, -1]);
+
+        // Ультиматум Порока при тенях >= 3 (после закрытого Акта I)
+        s.fac[0].sh = [1, 1, 1, 0, 0, 0, 0];
+        const scUlt = NDAI.resolveDmScene(s);
+        assert.equal(scUlt.id, 'wk_ultimatum');
+        assert.match(scUlt.narration, /Лень/);
+        // Посол с доверием -1 получает скептическую приписку в голосе
+        const ambVoice = scUlt.voices.find((v) => v.h === 3);
+        assert.match(ambVoice.text, /Снова решаем мечом/);
+        // Выбор «Вызов» поднимает Воителя до +2 (Соратник) и фиксирует неделю (повторно в той же неделе не выпадает)
+        assert.equal(NDAI.chooseDmOption('wk_provoke'), true);
+        assert.equal(NDAI.getDmMemory().trust[0], 2);
+        assert.equal(NDAI.resolveDmScene(s).id, 'act1_gates', 'максимум 1 развилка в неделю');
+
+        // На следующей неделе (wk=1) Немезида запускает wk_nemesis, а вариант Соратника Воителя помечен ★
+        s.wk = 1; s.fac[0].sh = [0, 0, 0, 0, 0, 0, 0];
+        s.nem = { 4: { name: 'Гнилой Страж', f: 0, lvl: 2, mut: 'iron' } };
+        const scNem = NDAI.resolveDmScene(s);
+        assert.equal(scNem.id, 'wk_nemesis');
+        assert.match(scNem.title, /Гнилой Страж/);
+        assert.match(scNem.choices.find((c) => c.id === 'wk_nem_clash').label, /^★/);
+
+        // «Слово Правителя» через sendDmReply сохраняется в replies и Летописи
+        NDAI.setConfig({ url: 'https://example.test/nd-ai', pin: '12345678', enabled: true });
+        global.fetch = async () => ({
+            ok: true, status: 200,
+            json: async () => ({ ok: true, data: { voices: [{ h: 0, text: 'Я поведу авангард!' }, { h: 1, text: 'Прикрою с фланга.' }], memoryLine: 'Правитель объявил охоту на Немезиду.' } })
+        });
+        const rep = await NDAI.sendDmReply('Берём Немезиду на рассвете!');
+        assert.equal(rep.voices.length, 2);
+        assert.match(NDAI.dmCardHtml(s), /Берём Немезиду на рассвете!/);
+        assert.match(NDAI.chronicleHtml(), /Правитель объявил охоту на Немезиду/);
+
+        // Переход на Карту 2 «Ледяной рубеж» переносит эхо (факты, репутацию, смягчённое доверие) и открывает map_frost
+        NDAI.onCaptivityResolved('intercept');
+        const trustBeforeMap2 = NDAI.getDmMemory().trust.slice();
+        s = M.newState('2026-11-01', null, { mp: 2, cyc: 1, bio: 'frost_march' });
+        const scM2 = NDAI.resolveDmScene(s);
+        assert.equal(scM2.id, 'map_frost');
+        assert.match(scM2.narration, /Воитель кровью вырвал Мудреца/, 'Карта 2 помнит судьбу Мудреца с Карты 1');
+        assert.equal(NDAI.getDmMemory().map, 2);
+        assert.equal(NDAI.getDmMemory().trust[0], Math.max(0, trustBeforeMap2[0] - 1), 'доверие мягко сдвигается на 1 к 0 на новой карте');
+
+        // Карта 3 (shattered) и Карта 4 (iron_bastion) открывают свои прологи биомов
+        s = M.newState('2026-12-01', null, { mp: 3, cyc: 2, bio: 'shattered' });
+        assert.equal(NDAI.resolveDmScene(s).id, 'map_shattered');
+        s = M.newState('2027-01-01', null, { mp: 4, cyc: 3, bio: 'iron_bastion' });
+        assert.equal(NDAI.resolveDmScene(s).id, 'map_iron');
     } finally {
         global.localStorage = prevLS;
         global.NDC3 = prevNDC3;

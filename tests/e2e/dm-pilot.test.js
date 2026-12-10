@@ -162,3 +162,82 @@ test('DM Пилот (живой прокси NVIDIA role=dm): запрос сц�
     await expect(page.locator('.ndai-dm')).toContainText('Живой зов NVIDIA: Ворота открыты');
     expect(calls.filter((c) => c.role === 'dm').length).toBe(1);
 });
+
+test('DM Этап 2 (UI 390×844): доверие героев, «Слово Правителя» (dm_reply), развилка Ультиматума и Карта 2 «Ледяной рубеж»', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+
+    const replyCalls = [];
+    await page.route('**/v1/oracle', async (route) => {
+        if (route.request().method() === 'OPTIONS') {
+            return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-ND-AI-Pin, X-TG-Init-Data' } });
+        }
+        const cors = { 'Access-Control-Allow-Origin': '*' };
+        const reqBody = JSON.parse(route.request().postData() || '{}');
+        if (reqBody.role === 'dm_reply') {
+            replyCalls.push(reqBody);
+            return route.fulfill({
+                status: 200,
+                headers: cors,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    ok: true, role: 'dm_reply',
+                    data: {
+                        voices: [{ h: 0, text: 'Принято, владыка — клинки готовы!' }, { h: 3, text: 'Казна запомнит это слово.' }],
+                        memoryLine: 'Правитель обратился к совету: ни шагу назад.'
+                    }
+                })
+            });
+        }
+        return route.fulfill({ status: 400, headers: cors, contentType: 'application/json', body: JSON.stringify({ error: 'invalid_role' }) });
+    });
+
+    await page.addInitScript(initStorage, {
+        seedJson: JSON.stringify(makeCleanProfile()),
+        nonWebdriver: true,
+        aiCfg: { url: 'https://mock-dm.local/nd-ai', pin: 'test-pin-8888', enabled: true, roles: { advisor: true, commander: true, forge: true, spirit: true } }
+    });
+
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && NDC3.getState() && window.renderCampaign3, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+
+    // 1. «✍ Ответить Совету» в Акте I → отправляет dm_reply и показывает реакцию 2 героев + переживает reload
+    await page.locator('[data-ndai="dm-reply-open"]').click();
+    await page.locator('#ndDmSpeech').fill('Ни шагу назад — идём вперёд!');
+    await page.locator('[data-ndai="dm-reply-send"]').click();
+    await expect(page.locator('.ndai-dm-replyout')).toContainText('Принято, владыка — клинки готовы!');
+    expect(replyCalls.length).toBe(1);
+
+    await page.reload();
+    await page.waitForFunction(() => window.NDC3 && NDC3.getState() && window.renderCampaign3, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    await expect(page.locator('.ndai-dm-replyout')).toContainText('Ни шагу назад — идём вперёд!');
+
+    // 2. Выбор курса Воителя в Акте I сдвигает доверие (Воитель +1, Посол -1), а тени >= 3 открывают «Ультиматум Порока»
+    await page.locator('[data-ndai="dm-choose"][data-cid="act1_march"]').click();
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.fac[0].sh = [1, 1, 1, 0, 0, 0, 0];
+        st.res.g = 60;
+        saveGameState(); renderCampaign3();
+    });
+    await expect(page.locator('.ndai-dm')).toContainText('Ультиматум Порока');
+    await expect(page.locator('.ndai-dm-trust')).toContainText('+1');
+    await expect(page.locator('.ndai-dm-trust')).toContainText('-1');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.locator('[data-ndai="dm-choose"][data-cid="wk_provoke"]').click();
+    expect(await page.evaluate(() => ({ dp0: NDC3.getState().dp && NDC3.getState().dp[0], trust0: NDAI.getDmMemory().trust[0] }))).toEqual({ dp0: 'provoke', trust0: 2 });
+
+    // 3. Переход на Карту 2 «Ледяной рубеж» открывает пролог биома с переносом эха
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.mp = 2; st.cyc = 1; st.bio = 'frost_march'; st.wk = 0; st.done = 0;
+        saveGameState(); renderCampaign3();
+    });
+    await expect(page.locator('.ndai-dm')).toContainText('Карта 2 · Ледяной рубеж');
+    expect(await page.evaluate(() => NDAI.getDmMemory().map)).toBe(2);
+});
