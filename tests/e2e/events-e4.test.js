@@ -112,6 +112,7 @@ test('П4.3: Приказ дня (Колода + Королевство + reload
         st.ev = [[1, 1]]; // ev_smith: b promise (+5 стали)
         st.res.st = 0;
         st.apDay[0] = 0;
+        if (st.ord) st.ord.f = 1;
         renderCampaign3();
     });
     await expect(page.locator('.c3-evcard')).toContainText('Бродячий кузнец');

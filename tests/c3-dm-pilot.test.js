@@ -410,3 +410,57 @@ test('Волна 0 регрессии: краш wk_attrition, lastCompletedAt, �
         if (prevNav !== undefined) Object.defineProperty(global, 'navigator', { value: prevNav, configurable: true });
     }
 });
+
+test('Волна 0.5 (UX Relief): двурежимная Кузня (evolve|repair), очередь пакетной эволюции дня, компактный Советник и дедуп плена', () => {
+    // 1. Proxy role=forge поддерживает mode='evolve' и mode='repair' (+battleCtx)
+    const evoSpec = proxy.buildRolePrompt('forge', { mode: 'evolve', card: { name: 'Бег', rank: 'B', meta: '⚔ 15 мин · утро', streak: 9 }, history: [] });
+    assert.equal(evoSpec.tier, 'smart');
+    assert.match(evoSpec.messages[0].content, /Эволюции/);
+    assert.match(evoSpec.messages[0].content, /ПОВЫСИЛА РАНГ/);
+    const repSpec = proxy.buildRolePrompt('forge', { mode: 'repair', battleCtx: 'Поражение на Оплоте Лени', card: { name: 'Бег', rank: 'C', streak: 0 }, history: [] });
+    assert.match(repSpec.messages[0].content, /Поражение на Оплоте Лени/);
+
+    // 2. Очередь пакетной эволюции дня (дедуп по id, сброс при смене суток, 0 байт в сейве)
+    const prevLS = global.localStorage, prevNDC3 = global.NDC3, prevM = global.NeuroDeckC3Model, prevD = global.NeuroDeckC3Data, prevNav = global.navigator;
+    try {
+        global.localStorage = makeStorage();
+        global.NeuroDeckC3Model = M;
+        global.NeuroDeckC3Data = D;
+        Object.defineProperty(global, 'navigator', { value: { webdriver: false }, configurable: true });
+        let curDay = '2026-10-10';
+        const cards = [
+            { id: 101, name: 'Бег', stat: 'str', rank: 'CC', meta: '⚔ 15 мин · утро', masteryThreshold: 7 },
+            { id: 102, name: 'Чтение', stat: 'int', rank: 'B', meta: '🧠 20 мин · вечер', masteryThreshold: 8 }
+        ];
+        NDAI.init({ getCards: () => cards, getHero: () => ({ level: 3 }), getDayKey: () => curDay });
+        NDAI.clearRankupQueue();
+        assert.equal(NDAI.queueRankup(101, 'C', 'CC'), 1);
+        assert.equal(NDAI.queueRankup(102, 'CCC', 'B'), 2);
+        assert.equal(NDAI.queueRankup(101, 'CC', 'CCC'), 2, 'дедуп по cardId, без перезаписи editingCardId');
+        assert.equal(NDAI.getRankupQueue().length, 2);
+        curDay = '2026-10-11';
+        assert.equal(NDAI.getRankupQueue().length, 0, 'при смене суток очередь прошлого дня не мешает');
+
+        // 3. Компактный режим Советника и встроенная сводка конвоя в DM при плене
+        curDay = '2026-10-10';
+        NDAI.setConfig({ url: 'https://example.test/nd-ai', pin: '12345678', enabled: true });
+        const compHtml = NDAI.advisorCardHtml({ compact: true });
+        assert.match(compHtml, /is-compact/);
+        assert.match(compHtml, /advisor-toggle/);
+        const s = M.newState('2026-10-10');
+        s.heroes[1].node = 9; s.ap[1] = 2;
+        M.engage(s, 1, 10, null);
+        global.NDC3 = { getState: () => s };
+        NDAI.setDmLore(LORE);
+        NDAI.resetCampaignStory();
+        const dmHtml = NDAI.dmCardHtml(s);
+        assert.match(dmHtml, /ndai-dm-capmeta/);
+        assert.match(dmHtml, /Библиотека-копи/);
+    } finally {
+        global.localStorage = prevLS;
+        global.NDC3 = prevNDC3;
+        global.NeuroDeckC3Model = prevM;
+        global.NeuroDeckC3Data = prevD;
+        if (prevNav !== undefined) Object.defineProperty(global, 'navigator', { value: prevNav, configurable: true });
+    }
+});

@@ -397,3 +397,11 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-rday.is-on b { color: var(--gold-bright); }
 .c3-rday:disabled { opacity: 0.42; cursor: not-allowed; }
 .c3-rday:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+/* Вестник Короны (0.5A): компактная лента статусов над картой */
+.c3-herald-strip { display: grid; gap: 4px; margin-bottom: var(--sp-2); }
+.c3-herald-strip > * { margin-bottom: 0; }
+.c3-herald-strip .c3-biomebar, .c3-herald-strip .c3-ghostbar, .c3-herald-strip .c3-fsbar, .c3-herald-strip .c3-pact-bar, .c3-herald-strip .c3-comeback, .c3-herald-strip .c3-debtbar, .c3-herald-strip .c3-crisisbar, .c3-herald-strip .c3-mirrorbar, .c3-herald-strip .c3-ord-bar, .c3-herald-strip .c3-prom { padding: 4px var(--sp-2); margin: 0; font-size: var(--t-xs); line-height: 1.25; }
+.c3-herald-strip .c3-brief { padding: 4px var(--sp-2); margin: 0; }
+.c3-brief-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.c3-brief-more { min-height: 32px; min-width: 36px; padding: 2px 8px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s2); color: var(--gold-bright); font: inherit; font-size: var(--t-xs); cursor: pointer; }
+.c3-evo-btn { border-color: var(--gold); color: var(--gold-bright); }

@@ -241,3 +241,54 @@ test('DM Этап 2 (UI 390×844): доверие героев, «Слово П�
     await expect(page.locator('.ndai-dm')).toContainText('Карта 2 · Ледяной рубеж');
     expect(await page.evaluate(() => NDAI.getDmMemory().map)).toBe(2);
 });
+
+test('Волна 0.5 (UI 390×844): пакетный «Совет эволюции дня» без каскада окон + лента «Вестник Короны» + дедуп плена', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+    const prof = makeCleanProfile();
+    prof.forged[0].mastery = 6; prof.forged[0].masteryThreshold = 7; prof.forged[0].meta = '⚔ 15 мин · утро';
+    prof.forged[1].mastery = 6; prof.forged[1].masteryThreshold = 7; prof.forged[1].meta = '🧠 20 мин · вечер';
+    await page.addInitScript(initStorage, { seedJson: JSON.stringify(prof), nonWebdriver: true });
+
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && NDC3.getState() && window.renderCampaign3 && window.NDAI, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+
+    // 1. Закрываем 2 карточки, обе повышают ранг → ни одного внезапного #editCardModal!
+    await page.locator('.card-complete-btn[data-action="complete-card"][data-id="101"]').last().click();
+    await page.locator('.card-complete-btn[data-action="complete-card"][data-id="102"]').last().click();
+    await page.waitForTimeout(1200);
+    await expect(page.locator('#editCardModal')).not.toHaveClass(/show/);
+
+    // 2. Появился чип «✨ Эволюция дня (2)» — открываем единый пакетный лист и применяем +5 мин + путь к 1-й карточке
+    const evoChip = page.locator('#dashboardBar [data-action="open-evo-batch"]');
+    await expect(evoChip).toContainText('Эволюция дня (2)');
+    await evoChip.click();
+    await expect(page.locator('#ndEvoBatchModal')).toHaveClass(/is-open/);
+    await expect(page.locator('#ndEvoBatchModal .ndai-evo-item')).toHaveCount(2);
+    await page.locator('#ndEvoBatchModal [data-evo="path"][data-id="101"][data-val="depth"]').click();
+    await page.locator('#ndEvoBatchModal [data-evo="min"][data-id="101"]').click();
+    await page.locator('#ndEvoBatchModal [data-evo="apply-all"]').click();
+    await expect(page.locator('#ndEvoBatchModal')).not.toHaveClass(/is-open/);
+    await expect(evoChip).toHaveCount(0);
+    expect(await page.evaluate(() => {
+        const c = FORGED.find((x) => x.id === 101);
+        return { evo: c.evolutionPath, meta: c.meta };
+    })).toEqual({ evo: 'depth', meta: '⚔ 20 мин · утро' });
+
+    // 3. В Королевстве: лента «Вестник Короны» сворачивает статусы, а при плене с активным DM .c3-capbox не дублируется
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.seen = '1'.repeat(st.seen.length);
+        st.heroes[1].node = 9; st.ap[1] = 2;
+        st.deb = 1;
+        NeuroDeckC3Model.engage(st, 1, 10, null);
+        saveGameState(); renderCampaign3();
+    });
+    await expect(page.locator('.c3-herald-strip')).toBeVisible();
+    await expect(page.locator('.ndai-dm[data-scene="cap_ambush"] .ndai-dm-capmeta')).toBeVisible();
+    await expect(page.locator('.c3-capbox')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});

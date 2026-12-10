@@ -5,7 +5,7 @@
   if (!D || !M) return;
   var selH = 0, selN = null, tacOpen = null, evSnooze = null, walkT = null;
   var townTab = 'all', modalTownTab = 'army'; // 3.11: вкладки Штаба города (inline default='all', modal default='army')
-  var openK = { fac: false, rest: false, log: false, note: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
+  var openK = { fac: false, rest: false, log: false, note: false, brief: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
   var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, townEl = null, townModal = null, fsEl = null, fsTimer = null, tvSlot = null, tvSlotTown = null, townTreeOpen = false, justBuilt = null, justBuiltT = null, FCS = [];
   var TOWN_SLOTS = {
     body:   [['t7', 24, 46, 24], ['t6', 77, 48, 20], ['hall', 44, 50, 23], ['th', 61, 54, 20], ['t4', 35, 61, 18], ['t5', 73, 62, 20], ['t3', 23, 68, 17], ['t2', 53, 67, 18]],
@@ -841,7 +841,9 @@
     var b = ended
       ? '<button type="button" class="c3-mini" data-c3="eot" disabled title="Сводка за сегодня показана. Смена суток в 00:00 МСК — дела и действия до неё остаются доступны">Итог дня подведён ✓</button>'
       : '<button type="button" class="c3-mini" data-c3="eot" title="Показать сводку за сегодня. Смена суток в 00:00 МСК — дела, квесты и ОД до полуночи остаются доступны">📋 Подвести итог дня</button>';
-    return '<div class="c3-lz">📋 ОД <b>' + ap + '</b> · дел ' + s.deedsToday + ' · сутки до 00:00 МСК ' + b + '</div>';
+    var evoN = (typeof window.ndRankupQueueCount === 'function') ? window.ndRankupQueueCount() : 0;
+    var evoB = evoN > 0 ? ' <button type="button" class="c3-mini c3-evo-btn" data-action="open-evo-batch">✨ Эволюция (' + evoN + ')</button>' : '';
+    return '<div class="c3-lz">📋 ОД <b>' + ap + '</b> · дел ' + s.deedsToday + ' · сутки до 00:00 МСК ' + b + evoB + '</div>';
   }
   function restPanel(s) {
     var tm = nextDayKey(s.day, 1), on = M.isRestDay(s, tm), left = M.restLeft(s, tm);
@@ -1471,7 +1473,10 @@
       items.push('<li><span>🛡 Домино «' + e(D.FACTIONS[s.dom.f].name) + '»: удержи строй сегодня → −1 тень, +15💰</span></li>');
     }
     if (!items.length) return '';
-    return '<div class="c3-brief" role="region" aria-label="Сводка штаба"><div class="c3-brief-h">📋 Сводка штаба (' + items.length + ')</div><ul>' + items.slice(0, 4).join('') + '</ul></div>';
+    var exp = Boolean(openK.brief) || items.length === 1;
+    var shown = exp ? items.slice(0, 4) : items.slice(0, 1);
+    var moreBtn = items.length > 1 ? ('<button type="button" class="c3-brief-more" data-c3="brief-toggle">' + (exp ? '▲' : ('+' + (items.length - 1))) + '</button>') : '';
+    return '<div class="c3-brief' + (exp ? '' : ' is-compact') + '" role="region" aria-label="Сводка штаба"><div class="c3-brief-h"><span>📋 Штаб (' + items.length + ')</span>' + moreBtn + '</div><ul>' + shown.join('') + '</ul></div>';
   }
   function debtHtml(s) {
     if (!s || !(s.deb > 0)) return '';
@@ -1661,24 +1666,23 @@
     var curCrs = (M.activeCrisis && M.activeCrisis(s)) ? M.activeCrisis(s) : '';
     var curBio = (M.activeBiome && M.activeBiome(s)) ? M.activeBiome(s) : '';
     var bioMeta = (M.biomeMeta && M.biomeMeta(s)) ? M.biomeMeta(s) : null;
+    var dmHtml = (function() { try { return (window.NDAI && typeof NDAI.dmCardHtml === 'function') ? NDAI.dmCardHtml(s) : ''; } catch (err) { return ''; } })();
+    var dmHasCap = dmHtml && dmHtml.indexOf('data-scene="cap_ambush"') >= 0;
+    var advHtml = (window.NDAI && typeof NDAI.advisorCardHtml === 'function') ? NDAI.advisorCardHtml({ compact: Boolean(dmHtml) }) : '';
+    var pactStr = pactHtml(s), pactIsBar = pactStr.indexOf('c3-pact-bar') >= 0;
+    var ordStr = orderHtml(s), ordIsBar = ordStr.indexOf('c3-ord-bar') >= 0;
+    var stripParts = [biomeHtml(s), ghostHtml(s), focusSiegeBarHtml(s), pactIsBar ? pactStr : '', comebackHtml(s), debtHtml(s), crisisHtml(s), mirrorHtml(s), ordIsBar ? ordStr : '', promiseHtml(s), briefingHtml(s)].filter(Boolean);
+    var heraldStrip = stripParts.length ? ('<div class="c3-herald-strip" role="region" aria-label="Вестник Короны">' + stripParts.join('') + '</div>') : '';
+    var councilHtml = dmHtml + advHtml + (dmHasCap ? '' : captiveHtml(s));
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
       '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
-      biomeHtml(s) +
-      ghostHtml(s) +
-      focusSiegeBarHtml(s) +
-      pactHtml(s) +
-      comebackHtml(s) +
-      debtHtml(s) +
-      crisisHtml(s) +
-      mirrorHtml(s) +
-      briefingHtml(s) +
-      ((window.NDAI && typeof NDAI.advisorCardHtml === 'function') ? NDAI.advisorCardHtml() : '') +
+      heraldStrip +
+      (pactIsBar ? '' : pactStr) +
       ftueHtml(s) +
-      orderHtml(s) + promiseHtml(s) +
+      (ordIsBar ? '' : ordStr) +
       threatLine(s) +
-      (function() { try { return (window.NDAI && typeof NDAI.dmCardHtml === 'function') ? NDAI.dmCardHtml(s) : ''; } catch (err) { return ''; } })() +
-      captiveHtml(s) +
+      councilHtml +
       '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
       (s.done ? '<div class="c3-done">' + artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.</div>' : '') +
       (M.seasonOver(s) ? '<div class="c3-done">' + (s.done ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : 'Сезон (' + D.C.SEASON_WEEKS + ' недель) закончился.') + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
@@ -1850,6 +1854,7 @@
     var act = el.dataset.c3, n = parseInt(el.dataset.n, 10), s = NDC3.getState();
     if (act === 'hero') { selH = parseInt(el.dataset.h, 10) || 0; selN = null; tacOpen = null; renderCampaign3(); return; }
     if (act === 'intro') { NDC3.act.intro(); return; }
+    if (act === 'brief-toggle') { openK.brief = !openK.brief; renderCampaign3(); return; }
     if (act === 'chron') { chronicle(true); return; }
     if (act === 'boss') {
       var br = NDC3.act.boss();

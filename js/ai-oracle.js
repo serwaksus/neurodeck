@@ -24,8 +24,17 @@
     'Срываюсь вечером от усталости',
     'Перекуй карточку сразу!'
   ];
+  var EVOLVE_CHIPS = [
+    'Поднять планку на 20%',
+    'Углубить качество без роста времени',
+    'Добавить проверку результата',
+    'Перейти на следующий уровень',
+    'Предложи эволюцию сразу!'
+  ];
+  var EVO_Q_KEY = 'nd_evo_q_v1';
 
   var advisorBusy = false;
+  var advisorExpanded = false;
   var lastAdvisorErr = '';
   var dmBusy = false;
   var dmReplyOpen = false;
@@ -35,11 +44,15 @@
   var dmReqSig = '';
   var forgeEl = null;
   var forgeState = null;
+  var evoEl = null;
+  var evoPicks = {};
   var hooks = {
     getCards: null,
     getHero: null,
     getDayKey: null,
     applyReforge: null,
+    applyEvoPreset: null,
+    openManualEdit: null,
     spiritSay: null,
     toast: null,
     rerender: null,
@@ -423,24 +436,31 @@
     return null;
   }
 
-  function advisorCardHtml() {
+  function advisorCardHtml(opts) {
     if (!isEnabled('advisor')) return '';
+    opts = opts || {};
+    var compact = Boolean(opts.compact) && !advisorExpanded;
     var entry = getCachedAdvisor();
     var headRight = '<button type="button" class="ndai-mini-btn" data-ndai="advisor-refresh"' + (advisorBusy ? ' disabled' : '') + '>' +
-      (advisorBusy ? '⏳ …' : '🔄 Совет') + '</button>';
+      (advisorBusy ? '⏳' : '🔄') + '</button>' +
+      (opts.compact ? ('<button type="button" class="ndai-mini-btn" data-ndai="advisor-toggle">' + (advisorExpanded ? '▲' : '▼ Разбор') + '</button>') : '');
     if (!entry) {
+      if (compact && lastAdvisorErr) return '<div class="ndai-advisor is-compact"><div class="ndai-head"><b>🧠 Разбор Стратега</b><span class="ndai-muted">офлайн</span>' + headRight + '</div></div>';
       var sub = advisorBusy
         ? 'Советник анализирует твой фронт и колоду…'
-        : (lastAdvisorErr ? ('Связь с советником недоступна (' + esc(lastAdvisorErr) + ') — нажми «Совет» позже.') : 'Нажми «Совет», чтобы получить тактический разбор дня от NVIDIA.');
-      return '<div class="ndai-advisor"><div class="ndai-head"><b>🧠 Совет Стратега</b>' + headRight + '</div><div class="ndai-muted">' + sub + '</div></div>';
+        : (lastAdvisorErr ? ('Связь с советником недоступна (' + esc(lastAdvisorErr) + ') — нажми «🔄» позже.') : 'Нажми «🔄», чтобы получить тактический разбор дня от NVIDIA.');
+      return '<div class="ndai-advisor' + (compact ? ' is-compact' : '') + '"><div class="ndai-head"><b>🧠 Совет Стратега</b>' + headRight + '</div>' + (compact ? '' : ('<div class="ndai-muted">' + sub + '</div>')) + '</div>';
     }
     var d = entry.data || {};
     var fc = matchFocusCard(d.focusCardName);
     var focusBtn = fc ? ('<button type="button" class="ndai-action-btn" data-ndai="advisor-focus" data-cid="' + esc(fc.id) + '">🔥 Фокус-осада: ' + esc(fc.name) + '</button>') : '';
+    if (compact) {
+      return '<div class="ndai-advisor is-compact"><div class="ndai-head"><b>🧠 Разбор:</b><span class="ndai-verdict">' + esc(d.verdict || '') + '</span><div class="ndai-dm-hbtns">' + headRight + '</div></div>' + focusBtn + '</div>';
+    }
     var wkLine = d.weekOrder ? ('<div class="ndai-week">⚜ Девиз недели: <i>«' + esc(d.weekOrder) + '»</i></div>') : '';
     var mdl = entry.model ? ('<span class="ndai-mdl">' + esc(entry.model.split('/').pop()) + '</span>') : '';
     return '<div class="ndai-advisor">' +
-      '<div class="ndai-head"><b>🧠 Совет Стратега ' + mdl + '</b>' + headRight + '</div>' +
+      '<div class="ndai-head"><b>🧠 Совет Стратега ' + mdl + '</b><div class="ndai-dm-hbtns">' + headRight + '</div></div>' +
       '<div class="ndai-verdict">' + esc(d.verdict || '') + '</div>' +
       '<div class="ndai-row"><b>Дело дня:</b> ' + esc(d.habitAction || '') + '</div>' +
       '<div class="ndai-row"><b>Ход на карте:</b> ' + esc(d.mapMove || '') + '</div>' +
@@ -554,6 +574,8 @@
 
     var c = forgeState.card;
     var payload = {
+      mode: forgeState.mode || 'repair',
+      battleCtx: forgeState.battleCtx || '',
       card: {
         name: c.name,
         stat: c.stat,
@@ -571,7 +593,7 @@
       forgeState.busy = false;
       var d = res && res.data;
       if (d) {
-        forgeState.history.push({ role: 'assistant', text: d.reply || 'Давай перекуём эту привычку.' });
+        forgeState.history.push({ role: 'assistant', text: d.reply || (forgeState.mode === 'evolve' ? 'Давай закалим привычку на новом ранге.' : 'Давай перекуём эту привычку.') });
         if (d.proposal) forgeState.proposal = d.proposal;
       }
       renderForgeModal();
@@ -585,7 +607,7 @@
 
   function renderForgeModal() {
     if (!forgeEl || !forgeState) return;
-    var c = forgeState.card;
+    var c = forgeState.card, isEvo = forgeState.mode === 'evolve';
     var msgs = forgeState.history.map(function(m) {
       return '<div class="ndai-msg is-' + m.role + '"><b>' + (m.role === 'assistant' ? '⚒ Мастер Кузни' : 'Ты') + ':</b> ' + esc(m.text) + '</div>';
     }).join('');
@@ -596,15 +618,15 @@
     if (forgeState.proposal) {
       var pr = forgeState.proposal;
       propHtml = '<div class="ndai-proposal">' +
-        '<div class="ndai-prop-title">⚒ Проект перековки</div>' +
+        '<div class="ndai-prop-title">' + (isEvo ? '⚔ Проект эволюции' : '⚒ Проект перековки') + '</div>' +
         '<div class="ndai-row"><b>Новое имя:</b> ' + esc(pr.name) + '</div>' +
         '<div class="ndai-row"><b>Формат:</b> ' + pr.duration + ' мин · ' + esc(pr.timeOfDay) + '</div>' +
-        (pr.triggerRule ? '<div class="ndai-row"><b>Триггер:</b> ' + esc(pr.triggerRule) + '</div>' : '') +
+        (pr.triggerRule ? '<div class="ndai-row"><b>Правило:</b> ' + esc(pr.triggerRule) + '</div>' : '') +
         (pr.why ? '<div class="ndai-muted">' + esc(pr.why) + '</div>' : '') +
-        '<button type="button" class="demo-btn primary ndai-apply-btn" data-ndai="forge-apply">⚒ Применить перековку в 1 клик</button>' +
+        '<button type="button" class="demo-btn primary ndai-apply-btn" data-ndai="forge-apply">' + (isEvo ? '⚔ Закалить на новый ранг' : '⚒ Применить перековку в 1 клик') + '</button>' +
       '</div>';
     }
-    var chips = QUICK_CHIPS.map(function(txt) {
+    var chips = (isEvo ? EVOLVE_CHIPS : QUICK_CHIPS).map(function(txt) {
       return '<button type="button" class="ndai-chip" data-ndai="forge-chip" data-txt="' + esc(txt) + '"' + (forgeState.busy ? ' disabled' : '') + '>' + esc(txt) + '</button>';
     }).join('');
     var mirLine = forgeState.mirror
@@ -612,14 +634,14 @@
 
     forgeEl.innerHTML = '<div class="ndai-dialog" role="document">' +
       '<div class="ndai-dhead">' +
-        '<div><div class="ndai-dtitle">🧠 Кузня Привычек (ИИ)</div><div class="ndai-dsub">' + esc(c.name) + ' · ' + esc(c.meta || '') + ' · 🔥' + (c.streak || 0) + mirLine + '</div></div>' +
+        '<div><div class="ndai-dtitle">' + (isEvo ? '⚔ Кузня Эволюции (ИИ)' : '🧠 Кузня Привычек (ИИ)') + '</div><div class="ndai-dsub">' + esc(c.name) + ' · ' + esc(c.meta || '') + ' · 🔥' + (c.streak || 0) + mirLine + '</div></div>' +
         '<button type="button" class="c3tw-x" data-ndai="forge-close" aria-label="Закрыть">✕</button>' +
       '</div>' +
       '<div class="ndai-chat">' + msgs + '</div>' +
       propHtml +
       '<div class="ndai-chips">' + chips + '</div>' +
       '<form class="ndai-form" data-ndai="forge-form">' +
-        '<input type="text" class="ndai-input" id="ndAiForgeInput" placeholder="Что мешает делать эту привычку?" maxlength="300" autocomplete="off"' + (forgeState.busy ? ' disabled' : '') + ' />' +
+        '<input type="text" class="ndai-input" id="ndAiForgeInput" placeholder="' + (isEvo ? 'Как хочешь усложнить привычку на новом ранге?' : 'Что мешает делать эту привычку?') + '" maxlength="300" autocomplete="off"' + (forgeState.busy ? ' disabled' : '') + ' />' +
         '<button type="submit" class="demo-btn primary ndai-send-btn"' + (forgeState.busy ? ' disabled' : '') + '>→</button>' +
       '</form>' +
     '</div>';
@@ -628,7 +650,8 @@
     if (chat) chat.scrollTop = chat.scrollHeight;
   }
 
-  function openForgeModal(cardId) {
+  function openForgeModal(cardId, opts) {
+    opts = opts || {};
     if (!isEnabled('forge')) {
       if (hooks.toast) hooks.toast('🧠 ИИ не подключён', 'Открой Настройки → «ИИ-Советник NVIDIA» и подключи прокси.', 'info');
       return false;
@@ -640,6 +663,8 @@
     ensureForgeModal();
     forgeState = {
       card: card,
+      mode: opts.mode === 'evolve' ? 'evolve' : 'repair',
+      battleCtx: opts.battleCtx ? String(opts.battleCtx).slice(0, 180) : '',
       mirror: cardMirrorContext(card),
       history: [],
       proposal: null,
@@ -648,6 +673,139 @@
     };
     sendForgeTurn('');
     return true;
+  }
+
+  // --- Пакетный «Совет эволюции дня» (0.5B: 1 лист вместо каскада модалок «Пропустить») ---
+  function getRankupQueue() {
+    var day = readDayKey(), raw = storageGet(EVO_Q_KEY);
+    if (!raw) return [];
+    try {
+      var o = JSON.parse(raw);
+      if (!o || o.day !== day || !Array.isArray(o.items)) return [];
+      var cards = readCards(), byId = {};
+      cards.forEach(function(c) { byId[String(c.id)] = c; });
+      return o.items.filter(function(it) { return it && byId[String(it.id)]; });
+    } catch (e) { return []; }
+  }
+  function saveRankupQueue(items) {
+    var day = readDayKey();
+    if (!items || !items.length) { storageDel(EVO_Q_KEY); return; }
+    storageSet(EVO_Q_KEY, JSON.stringify({ day: day, items: items.slice(0, 20) }));
+  }
+  function queueRankup(cardId, oldRank, newRank) {
+    var q = getRankupQueue().filter(function(it) { return String(it.id) !== String(cardId); });
+    q.push({ id: cardId, oldRank: String(oldRank || 'C'), newRank: String(newRank || 'CC') });
+    saveRankupQueue(q);
+    return q.length;
+  }
+  function dismissRankup(cardId) {
+    var q = getRankupQueue().filter(function(it) { return String(it.id) !== String(cardId); });
+    saveRankupQueue(q);
+    delete evoPicks[String(cardId)];
+    return q;
+  }
+  function clearRankupQueue() {
+    storageDel(EVO_Q_KEY);
+    evoPicks = {};
+  }
+  function closeEvoBatch() {
+    if (evoEl) { evoEl.classList.remove('is-open'); evoEl.innerHTML = ''; }
+  }
+  function ensureEvoModal() {
+    if (evoEl || !root || !root.document) return evoEl;
+    evoEl = root.document.createElement('div');
+    evoEl.id = 'ndEvoBatchModal';
+    evoEl.className = 'ndai-modal';
+    evoEl.setAttribute('role', 'dialog');
+    evoEl.setAttribute('aria-modal', 'true');
+    evoEl.setAttribute('aria-label', 'Совет эволюции дня');
+    evoEl.addEventListener('click', onEvoClick);
+    root.document.body.appendChild(evoEl);
+    return evoEl;
+  }
+  function renderEvoBatch() {
+    if (!evoEl) return;
+    var q = getRankupQueue(), cards = readCards(), byId = {};
+    cards.forEach(function(c) { byId[String(c.id)] = c; });
+    if (!q.length) { closeEvoBatch(); return; }
+    var aiOn = isEnabled('forge');
+    var rows = q.map(function(it) {
+      var c = byId[String(it.id)]; if (!c) return '';
+      var pk = evoPicks[String(c.id)] || {};
+      var dur = parseInt(((c.meta || '').match(/\d+/) || [])[0], 10) || 15;
+      var pathRow = (!c.evolutionPath && c.rank !== 'SSS') ? (
+        '<div class="ndai-evo-paths" role="group" aria-label="Путь эволюции">' +
+        [['depth', '🧘 Глубже'], ['frequency', '⚡ Чаще'], ['stability', '🌟 Стабильнее']].map(function(p) {
+          var on = pk.path === p[0];
+          return '<button type="button" class="ndai-chip' + (on ? ' is-on' : '') + '" data-evo="path" data-id="' + c.id + '" data-val="' + p[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + p[1] + '</button>';
+        }).join('') + '</div>'
+      ) : '';
+      return '<div class="ndai-evo-item" data-id="' + c.id + '">' +
+        '<div class="ndai-evo-head"><b>' + esc(c.name) + '</b><span class="ndai-evo-rk">' + esc(it.oldRank) + ' → <b>' + esc(it.newRank) + '</b></span></div>' +
+        '<div class="ndai-muted">' + esc(c.meta || '') + ' · порог ' + (c.masteryThreshold || 7) + '</div>' +
+        pathRow +
+        '<div class="ndai-evo-acts">' +
+          '<button type="button" class="ndai-chip' + (pk.addMin ? ' is-on' : '') + '" data-evo="min" data-id="' + c.id + '">+5 мин (' + (dur + 5) + ')</button>' +
+          '<button type="button" class="ndai-chip' + (pk.addThr ? ' is-on' : '') + '" data-evo="thr" data-id="' + c.id + '">+2 порог</button>' +
+          (aiOn ? ('<button type="button" class="ndai-chip" data-evo="ai" data-id="' + c.id + '">⚔ ИИ-Кузня</button>') : '') +
+          '<button type="button" class="ndai-chip" data-evo="manual" data-id="' + c.id + '">✏ Вручную</button>' +
+          '<button type="button" class="ndai-chip" data-evo="skip" data-id="' + c.id + '">Оставить</button>' +
+        '</div></div>';
+    }).join('');
+    evoEl.innerHTML = '<div class="ndai-dialog ndai-evo-dialog" role="document">' +
+      '<div class="ndai-dhead"><div><div class="ndai-dtitle">✨ Совет эволюции дня (' + q.length + ')</div><div class="ndai-dsub">Все повышенные карточки за сегодня — усиль нужные или оставь как есть в 1 клик.</div></div>' +
+      '<button type="button" class="c3tw-x" data-evo="close" aria-label="Закрыть">✕</button></div>' +
+      '<div class="ndai-evo-list">' + rows + '</div>' +
+      '<div class="ndai-btn-row">' +
+        '<button type="button" class="demo-btn" data-evo="skip-all">Оставить всё</button>' +
+        '<button type="button" class="demo-btn primary" data-evo="apply-all">✓ Применить выбранное</button>' +
+      '</div></div>';
+    evoEl.classList.add('is-open');
+  }
+  function openEvoBatch() {
+    if (!getRankupQueue().length) return false;
+    ensureEvoModal();
+    renderEvoBatch();
+    return true;
+  }
+  function onEvoClick(ev) {
+    if (ev.target === evoEl) { closeEvoBatch(); return; }
+    var b = ev.target.closest('[data-evo]'); if (!b) return;
+    var act = b.dataset.evo, id = b.dataset.id;
+    if (act === 'close') { closeEvoBatch(); return; }
+    if (act === 'skip-all') { clearRankupQueue(); closeEvoBatch(); if (hooks.rerender) hooks.rerender(); return; }
+    if (act === 'skip' && id) { dismissRankup(id); renderEvoBatch(); if (hooks.rerender) hooks.rerender(); return; }
+    if (act === 'path' && id) {
+      var pk = evoPicks[id] || (evoPicks[id] = {});
+      pk.path = pk.path === b.dataset.val ? null : b.dataset.val;
+      renderEvoBatch(); return;
+    }
+    if (act === 'min' && id) { var pk2 = evoPicks[id] || (evoPicks[id] = {}); pk2.addMin = !pk2.addMin; renderEvoBatch(); return; }
+    if (act === 'thr' && id) { var pk3 = evoPicks[id] || (evoPicks[id] = {}); pk3.addThr = !pk3.addThr; renderEvoBatch(); return; }
+    if (act === 'manual' && id) {
+      dismissRankup(id); closeEvoBatch();
+      if (hooks.openManualEdit) hooks.openManualEdit(parseInt(id, 10));
+      if (hooks.rerender) hooks.rerender();
+      return;
+    }
+    if (act === 'ai' && id) {
+      dismissRankup(id); closeEvoBatch();
+      openForgeModal(id, { mode: 'evolve' });
+      if (hooks.rerender) hooks.rerender();
+      return;
+    }
+    if (act === 'apply-all') {
+      var q = getRankupQueue(), applied = 0;
+      q.forEach(function(it) {
+        var pk4 = evoPicks[String(it.id)];
+        if (pk4 && (pk4.path || pk4.addMin || pk4.addThr) && hooks.applyEvoPreset) {
+          if (hooks.applyEvoPreset(parseInt(it.id, 10), pk4)) applied++;
+        }
+      });
+      clearRankupQueue(); closeEvoBatch();
+      if (hooks.rerender) hooks.rerender();
+      if (hooks.toast) hooks.toast(applied ? '✨ Эволюция применена' : '✓ Ранги сохранены', applied ? ('Усилено карточек: ' + applied) : 'Все карточки оставлены без изменений', applied ? 'crit' : 'save');
+    }
   }
 
   function onForgeClick(ev) {
@@ -796,7 +954,7 @@
     var cfg = getConfig();
     if (!cfg.enabled || cfg.roles.spirit === false) return false;
     var isWd = Boolean(root && root.navigator && root.navigator.webdriver);
-    return !(isWd && !isConfigured() && !s.cap);
+    return !(isWd && !isConfigured());
   }
   function prologueIdOf(s) {
     if ((s.mp || 1) === 1) return 'act1_gates';
@@ -1018,7 +1176,16 @@
     }).join('');
     var hideBtn = sc.resolved ? '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">▲</button>' : '';
     var trBar = (dm.trust || []).some(Boolean) ? ('<div class="ndai-dm-trust">Совет: ' + dmTrustStrip(dm) + '</div>') : '';
-    return '<div class="ndai-dm" data-scene="' + esc(sc.id) + '" role="region" aria-label="Мастер Хроники"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + refBtn + hideBtn + '</div></div><div class="ndai-verdict">' + esc(sc.title) + '</div><div class="ndai-dm-prose">' + esc(sc.narration) + '</div>' + trBar + (voicesHtml ? '<div class="ndai-dm-voices">' + voicesHtml + '</div>' : '') + repHtml + '<div class="ndai-dm-choices" role="group" aria-label="Решения совета">' + choicesHtml + '</div></div>';
+    var capMetaHtml = '';
+    if (sc.id === 'cap_ambush') {
+      var M0 = root && root.NeuroDeckC3Model, D0 = root && root.NeuroDeckC3Data;
+      var ci0 = M0 && M0.captiveInfo ? M0.captiveInfo(s) : null;
+      if (ci0 && D0) {
+        var rt0 = ci0.route.map(function(nid) { return D0.NODES[nid].name; }).join(' → ');
+        capMetaHtml = '<div class="ndai-dm-capmeta">⛓ Конвой: <b>' + esc(D0.NODES[ci0.node].name) + '</b> (' + ci0.left + ' дн.) · ' + esc(rt0) + ' · ОД → <b>' + esc(D0.HERO_NAME[D0.SPHERES[ci0.to]]) + '</b></div>';
+      }
+    }
+    return '<div class="ndai-dm" data-scene="' + esc(sc.id) + '" role="region" aria-label="Мастер Хроники"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + refBtn + hideBtn + '</div></div><div class="ndai-verdict">' + esc(sc.title) + '</div><div class="ndai-dm-prose">' + esc(sc.narration) + '</div>' + capMetaHtml + trBar + (voicesHtml ? '<div class="ndai-dm-voices">' + voicesHtml + '</div>' : '') + repHtml + '<div class="ndai-dm-choices" role="group" aria-label="Решения совета">' + choicesHtml + '</div></div>';
   }
   function chooseDmOption(choiceId) {
     var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
@@ -1149,6 +1316,11 @@
       requestAdvisor(true);
       return true;
     }
+    if (act === 'advisor-toggle') {
+      advisorExpanded = !advisorExpanded;
+      if (hooks.rerender) hooks.rerender();
+      return true;
+    }
     if (act === 'advisor-focus' && el) {
       if (hooks.startFocus) hooks.startFocus(el.dataset.cid);
       return true;
@@ -1185,7 +1357,8 @@
     }
     if (root && root.document) {
       root.document.addEventListener('keydown', function(ev) {
-        if (ev.key === 'Escape' && forgeEl && forgeEl.classList.contains('is-open')) closeForgeModal();
+        if (ev.key === 'Escape' && evoEl && evoEl.classList.contains('is-open')) closeEvoBatch();
+        else if (ev.key === 'Escape' && forgeEl && forgeEl.classList.contains('is-open')) closeForgeModal();
         if (ev.key === 'Enter' && ev.target && ev.target.id === 'ndDmSpeech') { ev.preventDefault(); if (ev.target.value.trim()) sendDmReply(ev.target.value); }
       });
     }
@@ -1213,6 +1386,11 @@
     sanitizeLegalOrders: sanitizeLegalOrders,
     openForgeModal: openForgeModal,
     closeForgeModal: closeForgeModal,
+    queueRankup: queueRankup,
+    getRankupQueue: getRankupQueue,
+    clearRankupQueue: clearRankupQueue,
+    openEvoBatch: openEvoBatch,
+    closeEvoBatch: closeEvoBatch,
     triggerSpirit: triggerSpirit,
     chronicleHtml: chronicleHtml,
     setDmLore: setDmLore,
