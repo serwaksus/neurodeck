@@ -636,10 +636,11 @@
             var dpOut = {}, dpN = 0;
             [0, 1, 2, 3].forEach(function(fi) {
                 var v = src.dp[fi];
-                if (v === 'sabotage' || v === 'provoke' || v === 'exchange') { dpOut[fi] = v; dpN++; }
+                if (v === 'sabotage' || v === 'provoke' || v === 'exchange' || v === 'bargain') { dpOut[fi] = v; dpN++; }
             });
             if (dpN > 0) out.dp = dpOut;
         }
+        if (src.dp2) out.dp2 = 1;
         if (src.ug && typeof src.ug === 'object' && !Array.isArray(src.ug)) { // 3.6 Т6: Арсенал войск (wpn/arm/rng/bnr 0..3)
             var ugOut = {}, ugN = 0;
             ['wpn', 'arm', 'rng', 'bnr'].forEach(function(k) {
@@ -887,10 +888,12 @@
             }
         }
         if (src.capd) out.capd = 1;
-        // 3.15 Волна 1: механический Данжн Мастер 3.0 (доверие tr, вектор dst, доктрина doc, исход плена sf, ультиматум ult)
-        if (Array.isArray(src.tr) && src.tr.length === 4) {
-            var trOut = src.tr.map(function(v) { return int(v, -3, 3, 0); });
-            if (trOut.some(Boolean)) out.tr = trOut;
+        // 3.15 Волна 1: механический Данжн Мастер 3.0 (доверие dtr — отдельно от черт tr, вектор dst, доктрина doc, исход плена sf, ультиматум ult)
+        var dtrSrc = Array.isArray(src.dtr) && src.dtr.length === 4 ? src.dtr
+            : (Array.isArray(src.tr) && src.tr.length === 4 && src.tr.every(function(v) { return typeof v === 'number'; }) ? src.tr : null);
+        if (dtrSrc) {
+            var dtrOut = dtrSrc.map(function(v) { return int(v, -3, 3, 0); });
+            if (dtrOut.some(Boolean)) out.dtr = dtrOut;
         }
         if (Array.isArray(src.dst) && src.dst.length === 3) {
             var dstOut = src.dst.map(function(v) { return int(v, 0, 99, 0); });

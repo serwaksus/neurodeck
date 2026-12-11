@@ -364,14 +364,15 @@
             signalText: function(r) {
                 if (!r || !state) return '';
                 var cap = D.C.AP_CAP_DAY;
+                var extra = (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '') + (r.mirrorBonus ? (r.mirrorBonus.kind === 'ambush' ? ' · 🪞 Слом Проклятия!' : ' · 🛡 Домино сорвано!') : '') + (r.ultimatumDone ? ' · 🤝 ультиматум снят!' : '') + (r.borderPactOn ? ' · 🤝 Боевое братство!' : '') + (r.triznaDone ? (' · 🕯 Тризна: «' + r.triznaDone.name + '» ★!') : '');
                 if (r.gained > 0) {
                     var sp = D.SPHERES[r.hero], origSp = (typeof r.redirectedFrom === 'number') ? D.SPHERES[r.redirectedFrom] : sp, k = D.RES_KEY[origSp];
                     var pref = (typeof r.redirectedFrom === 'number') ? ('⛓ ' + D.HERO_NAME[origSp] + ' в плену → ' + HERO_ICON[sp] + ' ' + D.HERO_NAME[sp]) : (HERO_ICON[sp] + ' ' + D.HERO_NAME[sp]);
-                    return pref + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '') + (r.mirrorBonus ? (r.mirrorBonus.kind === 'ambush' ? ' · 🪞 Слом Проклятия!' : ' · 🛡 Домино сорвано!') : '');
+                    return pref + ': +' + r.gained + ' ' + plural(r.gained, 'ход', 'хода', 'ходов') + ' (' + state.apDay[r.hero] + '/' + cap + ' сегодня) · +1 ' + D.RES_ICON[k] + ' ' + D.RES_NAME[k] + (r.comeback ? ' · возвращение: ходы ×2' : '') + extra;
                 }
                 if (r.reason !== 'cap') return '';
-                if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': ходы дня собраны (' + cap + '/' + cap + ') · дело растит ранг и серию';
-                return 'Задачи: ходы дня собраны (' + D.C.TASK_CAP_DAY + '/' + D.C.TASK_CAP_DAY + ') · дело идёт в прогресс';
+                if (typeof r.hero === 'number') return D.HERO_NAME[D.SPHERES[r.hero]] + ': ходы дня собраны (' + cap + '/' + cap + ') · дело растит ранг и серию' + extra;
+                return 'Задачи: ходы дня собраны (' + D.C.TASK_CAP_DAY + '/' + D.C.TASK_CAP_DAY + ') · дело идёт в прогресс' + extra;
             },
             comeback: function() {
                 if (!state) return null;

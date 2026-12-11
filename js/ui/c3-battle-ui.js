@@ -78,8 +78,9 @@
             '<span class="c3tw-rstat' + (r.routed ? ' is-rout' : '') + '">' + (r.hp <= 0 ? '✕ Разбит' : e(ms.label)) + '</span>';
         if (r.side === 'p') {
             var vetTip = r.vetRank > 0 ? (' · ' + r.vetName + ' ' + r.vetStars + ' (' + r.vetXp + ' XP)') : (r.vetXp > 0 ? (' · опыт ' + r.vetXp + ' XP') : '');
+            var mottoTip = r.motto ? (' · «' + r.motto + '»') : '';
             var canTap = isDeploy && r.hp > 0 && !r.routed;
-            return '<button type="button" class="' + cls + '" data-tw="pick" data-id="' + e(r.id) + '"' + (canTap ? '' : ' disabled') + ' title="' + e(B.roleInfo(r.role).name + vetTip + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</button>';
+            return '<button type="button" class="' + cls + '" data-tw="pick" data-id="' + e(r.id) + '"' + (canTap ? '' : ' disabled') + ' title="' + e(B.roleInfo(r.role).name + vetTip + mottoTip + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</button>';
         }
         return '<div class="' + cls + '" title="' + e(B.roleInfo(r.role).name + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</div>';
     }
@@ -89,9 +90,11 @@
         var btns = bt.offer.map(function(t, i) {
             var T = D.TACTICS[t.kind], on = bt.tactic && bt.tactic.kind === t.kind;
             var cnt = stObj && stObj.counter === t.kind;
+            var bpT = M.battleParams ? M.battleParams(s, bt.hero, bt.node, t) : null;
+            var pctLbl = bpT ? Math.round(bpT.effP * 100) : Math.round(t.p * (cnt ? 200 : 100));
             return '<button type="button" class="c3tw-tbtn' + (on ? ' is-on' : '') + (cnt ? ' is-counter' : '') + '" data-tw="tac" data-i="' + i + '">' +
                 '<span>' + T.icon + ' <b>' + e(T.name) + '</b>' + (cnt ? ' <span class="c3-tac2x">×2</span>' : '') + '</span>' +
-                '<span class="c3-bmuted">' + (t.rank ? 'ранг ' + e(t.rank) : 'база') + ' · +' + Math.round(t.p * (cnt ? 200 : 100)) + '%</span></button>';
+                '<span class="c3-bmuted">' + (t.rank ? 'ранг ' + e(t.rank) : 'база') + ' · +' + pctLbl + '%</span></button>';
         }).join('');
         btns += '<button type="button" class="c3tw-tbtn' + (!bt.tactic ? ' is-on' : '') + '" data-tw="tac" data-i="none"><span>🏳 <b>Без тактики</b></span><span class="c3-bmuted">стойка врага действует</span></button>';
         return '<div class="c3tw-tstrip" role="group" aria-label="Тактика-знамя">' + btns + '</div>';
@@ -146,7 +149,7 @@
                     '<button type="button" class="c3tw-pbtn" data-tw="deploy-res" data-f="2">➡ Прав</button>' +
                     '</div></div>';
             }
-            return '<div class="c3tw-resbox"><span>↪ Манёвр Фазы 2 (1×): ' + (pickedReg ? 'выбери фланг ↪ сверху для переброски полка' : 'коснись своего полка, чтобы перебросить его на другой фланг') + '</span></div>';
+            return '<div class="c3tw-resbox"><span>↪ Манёвр Фазы 2 (' + bt.maneuverLeft + '×): ' + (pickedReg ? 'выбери фланг ↪ сверху для переброски полка' : 'коснись своего полка, чтобы перебросить его на другой фланг') + '</span></div>';
         }
         return '';
     }

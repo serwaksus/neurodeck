@@ -368,7 +368,7 @@
         ghostDelta: gp ? gp.diff : null,
         storyAct: getDmMemory().act,
         sageFate: getDmMemory().sageFate || '',
-        heroTrust: getDmMemory().trust.slice(0, 4),
+        heroTrust: modelTrust(s, getDmMemory()),
         storyFacts: dmMemorySummary(4),
         activeBargain: s && s.brg ? s.brg.id : ''
       };
@@ -508,7 +508,7 @@
       mirror: summarizeMirror(s, M, root && root.NeuroDeckC3Data),
       sageFate: getDmMemory().sageFate || '',
       rulerStance: dmTopStance(getDmMemory()),
-      heroTrust: getDmMemory().trust.slice(0, 4),
+      heroTrust: modelTrust(s, getDmMemory()),
       storyFacts: dmMemorySummary(4),
       activeBargain: s && s.brg ? s.brg.id : ''
     };
@@ -871,7 +871,9 @@
     var wk = cache.weekOrder && cache.weekOrder.text
       ? '<div class="c3-chron-sub">⚜ Девиз недели (ИИ): <i>«' + esc(cache.weekOrder.text) + '»</i></div>' : '';
     var stKey = dmTopStance(dm), stMeta = stKey && dmLore && dmLore.stances && dmLore.stances[stKey];
-    var trustLine = (dm.trust || []).some(Boolean) ? ('<div class="c3-chron-sub">Совет: ' + dmTrustStrip(dm) + '</div>') : '';
+    var sChron = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
+    var trChron = modelTrust(sChron, dm);
+    var trustLine = trChron.some(Boolean) ? ('<div class="c3-chron-sub">Совет: ' + dmTrustStrip({ trust: trChron }) + '</div>') : '';
     var dmList = (dm.facts || []).slice().reverse().map(function(f) { return '<li><span class="ndai-ch-day">Акт ' + (f.act || 1) + '</span> ' + esc(f.text) + '</li>'; }).join('');
     var dmBlock = dmList ? ('<div class="ndai-chron-box"><div class="c3-chron-sub"><b>📜 Летопись Мастера (Карта ' + (dm.map || 1) + ' · Акт ' + dm.act + '/4' + (stMeta ? ' · ' + stMeta.icon + ' ' + esc(stMeta.name) : '') + ')</b></div>' + trustLine + '<ul class="ndai-chron-list">' + dmList + '</ul></div>') : '';
     if (!list.length && !wk) return dmBlock;
@@ -915,6 +917,10 @@
       if (d) dm.trust[h] = Math.max(-3, Math.min(3, (dm.trust[h] || 0) + Math.round(d)));
     }
   }
+  function modelTrust(s, dm) {
+    if (s && Array.isArray(s.dtr) && s.dtr.length === 4) return s.dtr.slice(0, 4);
+    return (dm && Array.isArray(dm.trust) && dm.trust.length === 4) ? dm.trust.slice(0, 4) : [0, 0, 0, 0];
+  }
   function dmTrustStrip(dm) {
     var rMap = (dmLore && dmLore.trustRanks) || { low: 'Скепсис', mid: 'Сдержан', high: 'Уважает', ally: 'Соратник' };
     var hMap = (dmLore && dmLore.heroes) || HERO_DEF;
@@ -950,6 +956,8 @@
     dm.facts = (dm.facts || []).filter(function(f) { return f.tag !== 'sage_fate'; });
     dm.facts.push({ day: readDayKey(), act: dm.act, tag: 'sage_fate', text: txt });
     dm.facts = dm.facts.slice(-8); saveCache(cache);
+    var sCap = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
+    if (sCap) syncDmTrustToModel(sCap, row && row[2] ? row[2] : null, st);
   }
   function isDmVisible(s) {
     if (!s || !dmLore) return false;
@@ -1013,7 +1021,8 @@
   }
   function firstSabotageTarget(s, M) {
     if (!s || !M || !M.diploState) return -1;
-    for (var f = 0; f < 4; f++) if (s.fac[f] && !s.fac[f].dead && !M.diploState(s, f)) return f;
+    var can = function(f) { return M.diploCanAct ? M.diploCanAct(s, f) : !M.diploState(s, f); };
+    for (var f = 0; f < 4; f++) if (s.fac[f] && !s.fac[f].dead && can(f)) return f;
     return -1;
   }
   function firstOpenableTrade(s, M, D) {
@@ -1029,42 +1038,47 @@
     var sid = detectDmSceneId(s), base = dmLore && dmLore.scenes && dmLore.scenes[sid];
     if (!base) return null;
     var dm = getDmMemory(), M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, ctx = dmContextMeta(s);
-    var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (s.cap ? (s.cap.st || 0) : 0) + '|' + dm.trust.join(',');
+    var trCur = modelTrust(s, dm);
+    var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (s.cap ? (s.cap.st || 0) : 0) + '|' + trCur.join(',');
     var c = dm.scenes && dm.scenes[seenK] && dm.scenes[seenK].sig === sig ? dm.scenes[seenK] : null;
     var narration = c ? c.narration : fillDmTpl(base.narration, s, ctx);
     if (!c && sid !== 'act1_gates' && sid !== 'cap_ambush' && dm.sageFate && dmLore.echoes && dmLore.echoes[dm.sageFate]) {
       narration += ' ' + dmLore.echoes[dm.sageFate];
     }
     var rawVoices = (c && c.voices && c.voices.length) ? c.voices : (base.voices || []).map(function(v) {
-      var txt = fillDmTpl(v.text, s, ctx), q = dmLore.trustQuips && dmLore.trustQuips[String(v.h)], tv = (dm.trust && dm.trust[v.h]) || 0;
+      var txt = fillDmTpl(v.text, s, ctx), q = dmLore.trustQuips && dmLore.trustQuips[String(v.h)], tv = trCur[v.h] || 0;
       if (q && tv <= -1 && q.low) txt = q.low + ' ' + txt;
       else if (q && tv >= 2 && q.ally && (sid === 'act3_ring' || sid.indexOf('wk_') === 0)) txt = txt + ' ' + q.ally;
       return { h: v.h, text: txt };
     });
+    var canDip = function(f) { return M && (M.diploCanAct ? M.diploCanAct(s, f) : !M.diploState(s, f)); };
     var choices = (base.choices || []).map(function(ch) {
       var dis = false, stake = (c && c.choiceNotes && c.choiceNotes[ch.id]) || ch.stake, lbl = fillDmTpl(ch.label, s, ctx);
-      if (typeof ch.hero === 'number' && dm.trust && dm.trust[ch.hero] >= 2 && (sid === 'act3_ring' || sid.indexOf('wk_') === 0)) lbl = '★ ' + lbl;
+      if (typeof ch.hero === 'number' && trCur[ch.hero] >= 2 && (sid === 'act3_ring' || sid.indexOf('wk_') === 0)) lbl = '★ ' + lbl;
       if (ch.id === 'cap_intercept' && s.cap && M && M.canInterceptCaptive) {
-        var ic = M.canInterceptCaptive(s, 0);
-        if (ic.ok) { lbl = '⚔ Перехватить конвой (' + ic.apCost + ' ОД)'; stake = 'Воитель (' + ic.power + ' vs ' + ic.escort + ') · бой и потери'; }
-        else stake = (ic.reason === 'pos' ? 'К Воителю (нужен Обелиск Тела / рядом)' : ('Нужно ' + ic.apCost + ' ОД Воителя')) + ' · эскорт ' + ic.escort;
+        var ciI = M.captiveInfo ? M.captiveInfo(s) : null, resH = ciI ? ciI.to : 0;
+        var resNm = (D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[resH]] : 'Воитель';
+        var ic = M.canInterceptCaptive(s, resH);
+        if (ic.ok) { lbl = '⚔ Перехватить конвой (' + ic.apCost + ' ОД)'; stake = resNm + ' (' + ic.power + ' vs ' + ic.escort + ') · бой и потери'; }
+        else stake = (ic.reason === 'pos' ? ('К «' + resNm + '» (подведи к рубежу / конвою)') : ('Нужно ' + ic.apCost + ' ОД «' + resNm + '»')) + ' · эскорт ' + ic.escort;
       } else if (ch.id === 'cap_exchange' && s.cap && M && M.captiveInfo) {
-        var ci = M.captiveInfo(s), dip = M.diploState && M.diploState(s, 1);
+        var ci = M.captiveInfo(s), dip = M.diploState && M.diploState(s, ci.h);
+        var facNm = (D && D.FACTIONS && D.FACTIONS[ci.h]) ? D.FACTIONS[ci.h].name : 'фракции';
         dis = Boolean(dip || s.res['in'] < ci.exCost['in'] || s.res.g < ci.exCost.g);
-        if (dis) stake = dip ? 'Дипломатия Рассеянности занята' : ('Нужно ' + ci.exCost['in'] + '🤝 и ' + ci.exCost.g + '💰');
+        if (dis) stake = dip ? ('Дипломатия «' + facNm + '» занята') : ('Нужно ' + ci.exCost['in'] + '🤝 и ' + ci.exCost.g + '💰');
       } else if ((ch.id === 'act1_vow' || ch.id === 'wk_truce') && s.fac && (s.lz.on || s.fac.some(function(f) { return f.truce; }) || (ch.id === 'act1_vow' && s.fac[1] && s.fac[1].dead))) {
         dis = true; stake = (ch.id === 'act1_vow' && s.fac[1] && s.fac[1].dead) ? 'Рассеянность уже разбита' : 'Перемирие уже активно / лазарет';
       } else if ((ch.id === 'act2_sabotage' || ch.id === 'wk_sabotage') && M && M.diploCost) {
-        var tf = (ch.id === 'wk_sabotage' && ctx.nemObj && !M.diploState(s, ctx.nemObj.f)) ? ctx.nemObj.f : (ch.id === 'wk_sabotage' && ctx.worstF >= 0 && !M.diploState(s, ctx.worstF) ? ctx.worstF : firstSabotageTarget(s, M));
+        var tf = (ch.id === 'wk_sabotage' && ctx.nemObj && canDip(ctx.nemObj.f)) ? ctx.nemObj.f : (ch.id === 'wk_sabotage' && ctx.worstF >= 0 && canDip(ctx.worstF) ? ctx.worstF : firstSabotageTarget(s, M));
         var cs = M.diploCost(s, 'sabotage');
         dis = tf < 0 || s.res.g < cs.g || s.res['in'] < cs['in'];
         stake = tf < 0 ? 'Дипломатия занята' : (dis ? ('Нужно ' + cs.g + '💰 ' + cs['in'] + '🤝') : ('Саботаж «' + D.FACTIONS[tf].name + '» (' + cs.g + '💰 ' + cs['in'] + '🤝)'));
       } else if (ch.id === 'wk_provoke' && M && M.diploCost) {
-        var cp = M.diploCost(s, 'provoke'), dpW = ctx.worstF >= 0 && M.diploState && M.diploState(s, ctx.worstF);
+        var cp = M.diploCost(s, 'provoke'), dpW = ctx.worstF >= 0 && !canDip(ctx.worstF);
         dis = ctx.worstF < 0 || Boolean(dpW) || s.res.g < cp.g;
         stake = dpW ? 'Дипломатия уже занята' : (dis ? ('Нужно ' + cp.g + '💰') : ('Вызов «' + ctx.viceName + '» → Натиск (' + cp.g + '💰)'));
       } else if (ch.id === 'wk_nem_scout' && M && M.isScouted) {
-        var scCost = (D && D.C && D.C.SCOUT_COST) || 15;
+        var scCost = M.scoutCost ? M.scoutCost(s) : ((D && D.C && D.C.SCOUT_COST) || 15);
         dis = ctx.nemNode < 0 || M.isScouted(s, ctx.nemNode) || s.res.g < scCost;
         stake = ctx.nemNode < 0 || M.isScouted(s, ctx.nemNode) ? 'Немезида уже разведан' : (dis ? ('Нужно ' + scCost + '💰') : ('Разведка узла Немезиды (−20% силы · ' + scCost + '💰)'));
       } else if (ch.id === 'wk_rest' && M && M.restLeft) {
@@ -1073,7 +1087,7 @@
         dis = !tmr || rl <= 0 || isR;
         stake = isR ? 'На завтра уже объявлен отдых' : (rl <= 0 ? 'Лимит отдыха на неделе исчерпан (2/2)' : ('Объявить отдых на завтра (осталось ' + rl + '/2 на неделе)'));
       } else if (ch.id === 'wk_trade') {
-        var trt = firstOpenableTrade(s, M, D), tc = (D && D.C && D.C.TRADE_OPEN_COST) || 35;
+        var trt = firstOpenableTrade(s, M, D), tc = (trt && M && M.tradeOpenCost) ? M.tradeOpenCost(s, trt.id) : ((D && D.C && D.C.TRADE_OPEN_COST) || 35);
         dis = !trt || s.res.g < tc;
         stake = !trt ? 'Нет связанного свободного торгового пути' : (dis ? ('Нужно ' + tc + '💰') : ('Открыть путь «' + trt.name + '» (' + tc + '💰)'));
       } else if (ch.id === 'wk_mirror_focus' && M && M.focusSiege) {
@@ -1098,7 +1112,7 @@
       sceneId: sc.id, act: sc.act, actLabel: sc.actLabel, map: s.mp || 1, biome: bio ? bio.name : '', wk: (s.wk || 0) + 1, day: s.day || readDayKey(),
       gold: s.res ? s.res.g : 0, lairsLeft: M && M.lairsLeft ? M.lairsLeft(s) : 5,
       captiveHero: ci ? ci.h : null, captiveNode: ci && D ? D.NODES[ci.node].name : '', captiveLeft: ci ? ci.left : 0, escort: ci ? ci.escort : 0,
-      sageFate: dm.sageFate || '', rulerStance: dmTopStance(dm), heroTrust: dm.trust.slice(0, 4), storyFacts: dmMemorySummary(5),
+      sageFate: dm.sageFate || '', rulerStance: dmTopStance(dm), heroTrust: modelTrust(s, dm), storyFacts: dmMemorySummary(5),
       legalChoiceIds: sc.choices.map(function(x) { return x.id; }),
       cards: readCards().slice(0, 6).map(function(x) { return x.name + '(' + x.stat + ')'; })
     };
@@ -1216,7 +1230,7 @@
       return '<button type="button" class="ndai-dm-choice' + (picked ? ' is-picked' : '') + '" data-ndai="dm-choose" data-cid="' + esc(ch.id) + '"' + (isDis ? ' disabled' : '') + '><b>' + esc(ch.label) + (picked ? ' ✓' : '') + '</b><span>' + esc(ch.stake) + '</span></button>';
     }).join('');
     var hideBtn = sc.resolved ? '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">▲</button>' : '';
-    var trSource = (M1 && Array.isArray(s.tr)) ? s.tr : (dm.trust || [0, 0, 0, 0]);
+    var trSource = modelTrust(s, dm);
     var trBar = trSource.some(Boolean) ? ('<div class="ndai-dm-trust">Совет: ' + dmTrustStrip({ trust: trSource }) + '</div>') : '';
     var capMetaHtml = '';
     if (sc.id === 'cap_ambush') {

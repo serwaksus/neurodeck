@@ -55,7 +55,7 @@ const SHELL = [
 const TG_SDK = 'https://telegram.org/js/telegram-web-app.js';
 const NAV_TIMEOUT_MS = 4000;
 
-const isCriticalShell = (url) => url === './' || url === 'index.html' || /^(?:js|css)\//.test(url);
+const isCriticalShell = (url) => url === './' || url === 'index.html' || url === 'config/c3-world.v1.json' || /^(?:js|css)\//.test(url);
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

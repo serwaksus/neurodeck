@@ -161,7 +161,8 @@ test('Волна 1.3: Данжн Мастер 3.0 — доверие (+2 Сор�
     assert.equal(M.adoptDoctrine(s, 'vow').reason, 'chosen', 'доктрина необратима на карту');
     const docClean = G.sanitizeC3(JSON.parse(JSON.stringify(s)));
     assert.equal(docClean.doc, 'iron');
-    assert.deepEqual(docClean.tr, s.tr);
+    assert.deepEqual(docClean.dtr, s.dtr);
+    assert.equal(docClean.dp2, 1, '2-й слот дипломатии Посла переживает sanitizeC3');
     assert.deepEqual(docClean.dst, s.dst);
     assert.ok(JSON.stringify(docClean).length <= 4096, 'сейв с DM 3.0 ≤ 4096 Б');
 
@@ -172,4 +173,49 @@ test('Волна 1.3: Данжн Мастер 3.0 — доверие (+2 Сор�
         memoryLine: 'Слово сказано.'
     }, '', { captiveHero: 1 });
     assert.deepEqual(repClean.trustDelta, { '0': 1, '2': -1 }, 'trustDelta клампит к ±1, исключает пленного и ограничивает 2 героями');
+});
+
+test('Волна 1.4 (регресс): сосуществование черт героев (s.tr) и доверия DM (s.dtr), Раскол Воителя в подкреплениях и подкоп Теневого Двора', () => {
+    const s = fresh();
+    // 1. Черты героя (s.tr) и доверие DM (s.dtr) не перезаписывают друг друга
+    M.awardTrait(s, 0, 'guardian');
+    M.adjustHeroTrust(s, { 0: 2, 1: -2 });
+    assert.deepEqual(M.heroTraits(s, 0), ['guardian']);
+    assert.equal(M.heroTrust(s, 0), 2);
+    assert.equal(M.heroTrust(s, 1), -2);
+    // Серия 7 дней (WEAKEN_STREAK) на dayEnd выдаёт черту unbroken и не ломает dtr
+    s.stk[0] = D.C.WEAKEN_STREAK - 1; s.apDay[0] = 1;
+    M.dayEnd(s, '2026-10-13');
+    assert.ok(M.heroTraits(s, 0).includes('unbroken'), 'черта unbroken добавлена в s.tr');
+    assert.equal(M.heroTrust(s, 0), 2, 'доверие s.dtr не повреждено после dayEnd');
+    const clean = G.sanitizeC3(JSON.parse(JSON.stringify(s)));
+    assert.deepEqual(M.heroTraits(clean, 0), ['guardian', 'unbroken']);
+    assert.deepEqual(clean.dtr, [2, -2, 0, 0]);
+    // Перенос на новую карту ослабляет dtr на 1 к 0 и не ломается от s.tr
+    clean.done = true;
+    const next = M.newMap(clean);
+    assert.deepEqual(next.dtr, [1, -1, 0, 0]);
+    // Миграция легаси-сейва с числовым src.tr → out.dtr
+    const legacyNum = JSON.parse(JSON.stringify(fresh()));
+    legacyNum.tr = [2, 0, -2, 1];
+    const mig = G.sanitizeC3(legacyNum);
+    assert.deepEqual(mig.dtr, [2, 0, -2, 1]);
+    assert.equal(mig.tr, undefined);
+
+    // 2. Раскол Воителя (≤ −2): отказывается приходить подкреплением на чужие штурмы (кроме Цитадели)
+    const sr = fresh();
+    sr.heroes[0].node = 4; sr.heroes[1].node = 11; // оба рядом с узлом 12
+    assert.equal(M.alliedReinforcements(sr, 1, 12).length, 1, 'при доверии 0 Воитель приходит подкреплением');
+    M.adjustHeroTrust(sr, { 0: -2 });
+    assert.equal(M.alliedReinforcements(sr, 1, 12).length, 0, 'при Расколе −2 Воитель отказывается от подкрепления');
+    sr.heroes[0].node = 7; sr.heroes[1].node = 15; // оба у Цитадели 32
+    assert.equal(M.alliedReinforcements(sr, 1, D.LAIR).length, 1, 'на штурм Цитадели Воитель приходит даже при Расколе');
+
+    // 3. Доктрина «Теневой Двор» (guile) усиливает подкоп (sap) на +25% (−31% vs −25% центру врага)
+    const sg0 = fresh(), sg1 = fresh();
+    sg0.heroes[1].node = 13; sg0.bs = { '15': { h: 1, d: 2, ram: 1, eq: 'sap' } };
+    sg1.heroes[1].node = 13; sg1.bs = { '15': { h: 1, d: 2, ram: 1, eq: 'sap' } }; sg1.doc = 'guile';
+    const cHp0 = B.createBattle(sg0, 1, 15, null, []).eRegs.filter(r => r.flank === 1).reduce((a, r) => a + r.hp, 0);
+    const cHp1 = B.createBattle(sg1, 1, 15, null, []).eRegs.filter(r => r.flank === 1).reduce((a, r) => a + r.hp, 0);
+    assert.ok(cHp1 < cHp0, 'подкоп под Теневым Двором сильнее бьёт по центру: ' + cHp1 + ' < ' + cHp0);
 });

@@ -1,0 +1,234 @@
+// E2E-приёмка Волн 1–3 + 3.17.1 (Вестник Короны, DM 3.0 dtr/tr, Сделки, Последний приказ, Именные полки и Печать Призрака без window.prompt, Плен 2.0 и Железный Обет) на 390×844.
+const { test, expect } = require('@playwright/test');
+const seedSave = require('./seed.cjs');
+
+test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+
+function makeProfile() {
+    const s = seedSave();
+    s.forged = [
+        { id: 101, name: 'Бег 30 мин', rank: 'A', stat: 'str', mastery: 0, masteryThreshold: 7, streak: 3, totalCompletions: 8, daysActive: 5 },
+        { id: 102, name: 'Чтение 20 мин', rank: 'A', stat: 'int', mastery: 0, masteryThreshold: 7, streak: 2, totalCompletions: 6, daysActive: 4 },
+        { id: 103, name: 'Медитация', rank: 'B', stat: 'wil', mastery: 0, masteryThreshold: 7, streak: 2, totalCompletions: 5, daysActive: 4 }
+    ];
+    s.strongholds = [];
+    s.army = { units: {}, week: 1 };
+    return s;
+}
+
+function initStorage(opts) {
+    if (opts.nonWebdriver) {
+        try { Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: true }); } catch (e) {}
+    }
+    if (sessionStorage.getItem('__ndW13Seed')) return;
+    sessionStorage.setItem('__ndW13Seed', '1');
+    localStorage.clear();
+    localStorage.setItem('neurodeck_onboarding_done', '1');
+    localStorage.setItem('neurodeck_starter_done', '1');
+    localStorage.setItem('neurodeck_perf_mode', 'eco');
+    ['deck', 'quests', 'strongholds', 'hero', 'inv', 'stats'].forEach((k) => localStorage.setItem('neurodeck_hint_view_' + k, '1'));
+    localStorage.setItem('neurodeck_full_save', opts.seedJson);
+    localStorage.setItem('neurodeck_gen', '1');
+}
+
+async function openMap(page, nonWebdriver) {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+    await page.addInitScript(initStorage, { seedJson: JSON.stringify(makeProfile()), nonWebdriver: !!nonWebdriver });
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && NDC3.getState() && window.renderCampaign3 && window.NDC3BattleUI && window.NeuroDeckC3Model, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+}
+
+test('Волны 1–3 UI: компактный Вестник Короны (5+ статусов → чипы ≥44px), DM 3.0 dtr+tr и Сделка переживают reload', async ({ page }) => {
+    test.setTimeout(60000);
+    await openMap(page, true);
+
+    // Загружаем насыщенный стейт Карты 2 с 7 одновременными статусами + чертами героя (tr) + доверием DM (dtr) + кризисной сделкой Уныния
+    await page.evaluate(() => {
+        const s = NDC3.getState(), M = NeuroDeckC3Model;
+        s.nw = 0; s.mp = 2; s.cyc = 1; s.bio = 'frost_march'; s.wk = 0;
+        s.seen = '1'.repeat(s.seen.length);
+        M.awardTrait(s, 0, 'guardian');
+        M.adjustHeroTrust(s, { 0: 2, 2: -2 }); // Соратник Воитель + Раскол/Ультиматум Подвижника
+        M.bumpStance(s, 'iron'); M.bumpStance(s, 'iron');
+        M.adoptDoctrine(s, 'iron');
+        s.trzn = { h: 0, tier: 't4', name: 'Железный Клинок', cid: 101, left: 2 };
+        M.chooseBorderPact(s, 0);
+        s.bp.on = 1;
+        s.bcv = { f: 0, rt: [7, 4, 32], st: 1, left: 2 };
+        s.gh = { mp: 1, wk: 9, h: 0, army: { t1: 12, t4: 2 }, pow: 140, lw: [0, 1, 2, 3, 5], pillar: 'Бег 30 мин', beaten: 0 };
+        s.pend.s[0] = 10; // гарантированный натиск Лени → доступна сделка Уныния
+        saveGameState();
+        renderCampaign3();
+    });
+
+    // 1. Вестник Короны свёрнут в компактный режим (.is-compact): 2 верхние плашки + ряд чипов ≥ 44px, 0px overflow
+    const strip = page.locator('.c3-herald-strip');
+    await expect(strip).toHaveClass(/is-compact/);
+    const chipMetrics = await page.evaluate(() => {
+        const chips = [...document.querySelectorAll('.c3-herald-chips .c3-hchip')];
+        return {
+            cnt: chips.length,
+            minH: Math.min(...chips.map((b) => Math.round(b.getBoundingClientRect().height))),
+            stripH: Math.round(document.querySelector('.c3-herald-strip').getBoundingClientRect().height),
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
+        };
+    });
+    expect(chipMetrics.cnt).toBeGreaterThanOrEqual(4);
+    expect(chipMetrics.minH).toBeGreaterThanOrEqual(44);
+    expect(chipMetrics.overflow).toBeLessThanOrEqual(0);
+
+    // Раскрытие по чипу показывает все плашки и кнопку «▲ Свернуть», а затем снова сворачивает
+    await page.locator('.c3-herald-chips .c3-hchip.is-more').click();
+    await expect(strip).not.toHaveClass(/is-compact/);
+    await expect(page.locator('.c3-biomebar')).toBeVisible();
+    await expect(page.locator('.c3-ghostbar[aria-label="Чёрный обоз"]')).toBeVisible();
+    await expect(page.locator('.c3-ghostbar[aria-label="Призрак Прошлого Себя"]')).toBeVisible();
+    const expandedH = await page.evaluate(() => Math.round(document.querySelector('.c3-herald-strip').getBoundingClientRect().height));
+    expect(expandedH).toBeGreaterThan(chipMetrics.stripH + 100);
+    await page.locator('[data-c3="herald-toggle"]').click();
+    await expect(strip).toHaveClass(/is-compact/);
+
+    // 2. Принимаем Железный Обет (нед. 1 Карты 2) и Сделку Уныния («Тихая уступка») в блоке Фракций
+    await page.locator('[data-c3="iron-vow"]').click();
+    await page.locator('.c3-facs[data-k="fac"] > summary').click();
+    await expect(page.locator('[data-c3="brg-accept"][data-brg="gloom"]')).toBeVisible();
+    await page.locator('[data-c3="brg-accept"][data-brg="gloom"]').click();
+
+    // 3. Перезагрузка страницы: черты (s.tr), доверие (s.dtr), доктрина (s.doc), Железный Обет (s.im) и сделка (dp[0]='bargain') переживают sanitizeC3!
+    await page.reload();
+    await page.waitForFunction(() => window.NDC3 && NDC3.getState() && window.renderCampaign3, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+
+    const persisted = await page.evaluate(() => {
+        const s = NDC3.getState(), M = NeuroDeckC3Model;
+        return {
+            traits0: M.heroTraits(s, 0),
+            trust0: M.heroTrust(s, 0),
+            trust2: M.heroTrust(s, 2),
+            doc: M.activeDoctrine(s),
+            iron: M.isIronVow(s),
+            dp0: s.dp && s.dp[0],
+            fc0: M.planForecast(s, 0)
+        };
+    });
+    expect(persisted.traits0).toEqual(['guardian']);
+    expect(persisted.trust0).toBe(2);
+    expect(persisted.trust2).toBe(-2);
+    expect(persisted.doc).toBe('iron');
+    expect(persisted.iron).toBe(true);
+    expect(persisted.dp0).toBe('bargain');
+    expect(persisted.fc0.out).toBe('broken');
+    expect(persisted.fc0.why).toBe('bargain');
+});
+
+test('Волны 2–3 UI (Telegram Mini App safe): Именной полк и Печать Призрака через #c3PromptSheet (0 window.prompt), Последний приказ и Засада на конвой', async ({ page }) => {
+    test.setTimeout(60000);
+    await openMap(page, false);
+
+    // Блокируем нативный window.prompt — его вызов мгновенно провалит тест!
+    await page.evaluate(() => {
+        window.prompt = function() { throw new Error('window.prompt запрещён в Telegram Mini App!'); };
+        const s = NDC3.getState(), M = NeuroDeckC3Model;
+        s.nw = 0; s.mp = 2; s.cyc = 1; s.bio = 'frost_march';
+        s.seen = '1'.repeat(s.seen.length);
+        s.heroes[0].node = 0; s.ap[0] = 4; s.heroes[0].army = { t1: 12, t4: 3 };
+        M.grantUnitXp(s, 0, 5); // ★ на полках → можно наречь полк
+        s.sg[0] = 1; // осада 1/2 → доступен Приказ гарнизону
+        saveGameState();
+        renderCampaign3();
+    });
+
+    // 1. В городе (вкладка Войска) нарекаем Именной полк через Dark Steel #c3PromptSheet с выбором девиза
+    await page.locator('.c3-node[data-n="0"]').click();
+    await page.locator('[data-c3="name-reg"]').first().click();
+    const sheet = page.locator('#c3PromptSheet');
+    await expect(sheet).toBeVisible();
+    await sheet.locator('#c3PromptIn').fill('Клинок Зари');
+    await sheet.locator('[data-pr="motto"]').nth(2).click();
+    await sheet.locator('[data-pr="ok"]').click();
+    await expect(sheet).toHaveCount(0);
+
+    const nrSaved = await page.evaluate(() => NeuroDeckC3Model.namedRegiments(NDC3.getState(), 0));
+    expect(nrSaved.length).toBe(1);
+    expect(nrSaved[0].name).toBe('Клинок Зари');
+    expect(nrSaved[0].motto).toBe('Сталь и слово');
+
+    // 2. В городе (вкладка Власть): Приказ гарнизону «Уйти в подполье» + «Печать Призрака» (копировать → ошибка на битом коде → валидная дуэль 0 ОД)
+    await page.locator('[data-c3="town-tab"][data-tab="power"]').click();
+    await page.locator('[data-c3="gar-ord"][data-ord="underground"]').click();
+    expect(await page.evaluate(() => NeuroDeckC3Model.garrisonOrder(NDC3.getState(), 0))).toBe('underground');
+
+    await page.locator('[data-c3="ghost-copy"]').click();
+    await expect(sheet).toBeVisible();
+    const sealCode = await sheet.locator('#c3PromptIn').inputValue();
+    expect(sealCode.startsWith('NDG1.')).toBe(true);
+    await sheet.locator('[data-pr="cancel"]').click();
+
+    await page.locator('[data-c3="ghost-paste"]').click();
+    await expect(sheet).toBeVisible();
+    // Битый код показывает ошибку прямо в модалке и не закрывает её
+    await sheet.locator('#c3PromptIn').fill('NDG1.broken.0000');
+    await sheet.locator('[data-pr="ok"]').click();
+    await expect(sheet.locator('#c3PromptErr')).toBeVisible();
+    // Валидный код открывает Дуэль Чести (0 ОД) с нашим именным полком внутри!
+    await sheet.locator('#c3PromptIn').fill(sealCode);
+    await sheet.locator('[data-pr="ok"]').click();
+    await expect(page.locator('#c3TwBattle')).toBeVisible();
+    await expect(page.locator('#c3TwBattle')).toContainText('Призрак: «Клинок Зари»');
+    await page.locator('#c3TwBattle [data-tw="x"]').click();
+
+    // 3. Фаза 3 Total War «Последний приказ»: симметричная раскладка (3-я кнопка на всю ширину) и срабатывание ls_shields без ранения
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.heroes[0].node = 5; s.ap[0] = 3; s.heroes[0].army = { t1: 10, t5: 2 };
+        NDC3BattleUI.open(0, 7);
+        const bt = NDC3BattleUI.getBattle();
+        NeuroDeckC3Battle.startBattle(bt);
+        bt.phase = 3;
+        bt.pRegs.forEach((r) => { r.hp = Math.max(1, Math.round(r.maxHp * 0.1)); });
+        // Триггерим перерисовку поля через повторный клик-рендер — вызываем через DOM или pick
+    });
+    // Выходим и переоткрываем? Нет, проверим через openConvoy + отдельный рендер фазы 3 через естественный бой или trigger render
+    await page.evaluate(() => {
+        // Естественно обновляем UI Total War кликом по закрытию подтверждения (stay) после x
+        const xb = document.querySelector('#c3TwBattle [data-tw="x"]');
+        if (xb) xb.click();
+    });
+    await page.locator('#c3TwBattle [data-tw="stay"]').click();
+    const lsBtns = page.locator('#c3TwBattle .c3tw-obtn.is-laststand');
+    await expect(lsBtns).toHaveCount(3);
+    const lsLayout = await page.evaluate(() => {
+        const btns = [...document.querySelectorAll('#c3TwBattle .c3tw-obtn.is-laststand')].map((b) => b.getBoundingClientRect());
+        return { w0: Math.round(btns[0].width), w2: Math.round(btns[2].width), ov: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    expect(lsLayout.w2).toBeGreaterThan(lsLayout.w0 + 50); // 3-я кнопка занимает всю ширину (2 колонки)
+    expect(lsLayout.ov).toBeLessThanOrEqual(0);
+    await page.locator('#c3TwBattle [data-tw="order"][data-o="ls_shields"]').click();
+    await expect(page.locator('#c3TwBattle .c3tw-grade')).toBeVisible();
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
+    const afterLs = await page.evaluate(() => ({ t5: NDC3.getState().heroes[0].army.t5, wound: NeuroDeckC3Model.heroWound(NDC3.getState(), 0) }));
+    expect(afterLs.t5).toBe(2);
+    expect(afterLs.wound).toBeNull();
+
+    // 4. Плен 2.0: ручная 3-фланговая «Засада на конвой» (openConvoy)
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
+        s.heroes[1].node = 4; s.ap[1] = 2; s.heroes[1].army = { t1: 40 };
+        renderCampaign3();
+    });
+    await page.locator('[data-c3="cap-tw"]').click();
+    await expect(page.locator('#c3TwBattle')).toBeVisible();
+    await expect(page.locator('#c3TwBattle .c3tw-title')).toContainText('Засада');
+    await page.locator('#c3TwBattle [data-tw="start"]').click();
+    for (let step = 0; step < 4; step++) {
+        if (await page.locator('#c3TwBattle [data-tw="close"]').count()) break;
+        await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    }
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
+    expect(await page.evaluate(() => NeuroDeckC3Model.captiveInfo(NDC3.getState()))).toBeNull();
+});

@@ -137,8 +137,11 @@ test('Волна 3.3: Печать Призрака (офлайн PvP-код + C
     im.own = '1' + f0c + im.own.slice(2, 8) + f0c + im.own.slice(9, 16) + f0c + im.own.slice(17, 24) + f0c + im.own.slice(25);
     assert.equal(M.townsOwned(im), 1);
     assert.equal(M.facPower(im, 0) > 0, true);
-    // Падение последнего города при Железном Обете завершает карту (s.imfail = 1), сохраняя hof и bk
-    im.sg[0] = 1; im.fac[0].sh[6] = 20; im.fac[0].pl = [M.PLAN.ATK, 0, 1, 0]; im.heroes[0].node = 2;
+    // Падение последнего города при Железном Обете честно прогнозируется (C15) и завершает карту (s.imfail = 1)
+    im.sg[0] = 1; im.pend.s[0] = 20; im.fac[0].sh[6] = 20; im.fac[0].pl = [M.PLAN.ATK, 0]; im.heroes[0].node = 2;
+    assert.equal(M.planForecast(im, 0).falls, 1, 'C15: при Железном Обете прогноз честно предупреждает о падении последнего города');
+    const imOff = JSON.parse(JSON.stringify(im)); delete imOff.im;
+    assert.equal(M.planForecast(imOff, 0).falls, 0, 'без Железного Обета последний город не падает');
     M.weekEnd(im);
     assert.equal(im.done, true);
     assert.equal(im.imfail, 1, 'зафиксировано поражение по Железному Обету');
@@ -172,4 +175,24 @@ test('Волна 3.3: Печать Призрака (офлайн PvP-код + C
     assert.equal(clean.hof[0].im, 1);
     const bytes = Buffer.byteLength(JSON.stringify(clean), 'utf8');
     assert.ok(bytes <= 4096, 'размер сейва с активными Волнами 1–3 ≤ 4096 B: ' + bytes);
+});
+
+test('Волна 3.4 (Telegram Mini App & сигнал): 0 нативных window.prompt и сигналы Тризны/Братства/Ультиматума даже на капе 6/6 ОД', () => {
+    const fs = require('node:fs'), path = require('node:path');
+    const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'ui', 'campaign3.js'), 'utf8');
+    assert.equal(uiSrc.includes('window.prompt'), false, 'в campaign3.js нет нативного window.prompt (ломается в Telegram WebView)');
+    assert.ok(uiSrc.includes('c3PromptSheet'), 'есть Dark Steel диалог #c3PromptSheet');
+    const R = require('../js/campaign3/c3-runtime.js');
+    const rt = R.create({
+        getFlag: () => true, dayKey: () => '2026-10-12', sanitize: G.sanitizeC3,
+        save: () => {}, render: () => {}, toast: () => {}, signal: () => {},
+        cardsBySphere: () => [1, 1, 1, 1], sphereRanks: () => ['C'], forgedCards: () => []
+    });
+    const st = rt.ensure();
+    st.apDay[0] = D.C.AP_CAP_DAY; // кап 6/6 ОД уже выбран
+    st.trzn = { h: 0, tier: 't4', name: 'Железный Клинок', cid: 42, left: 2 };
+    const rCap = rt.onDeed({ kind: 'habit', stat: 'str', rank: 'D', cardId: 42 });
+    assert.ok(rCap && rCap.triznaDone, 'Тризна сработала даже при капе 6/6 ОД');
+    const sig = rt.signalText(rCap);
+    assert.ok(sig.includes('Тризна') && sig.includes('Железный Клинок'), 'сигнал на капе ОД сообщает о Тризне: ' + sig);
 });

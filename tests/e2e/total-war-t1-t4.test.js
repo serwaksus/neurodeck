@@ -736,6 +736,7 @@ test('3.14.2 Фиксы прогона: сравнение 17.6 vs 18.0 и 18=18
             st.wk = wk;
             if (NeuroDeckC3Model.nodeStance(st, 2) === 'onslaught') break;
         }
+        delete st.wn; // сбрасываем случайное ранение от поражения в 1а (напр. concuss −10% в отдельные календарные даты)
         st.heroes[0].army = { t1: 8, t3: 0, t5: 0 }; // 16.0 vs 18 / 1.105 = 16.29 → round 16 vs 16 (симметричная Хитрость 3.15)
         st.ap[0] = 4;
         renderCampaign3();

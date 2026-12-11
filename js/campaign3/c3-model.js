@@ -884,7 +884,7 @@
                 }
                 captiveTriggered = true;
             }
-            if (!captiveTriggered && !meta.retreated && (effAttr >= 0.25 || lsOrder === 'ls_breach')) {
+            if (!captiveTriggered && !meta.retreated && lsOrder !== 'ls_shields' && (effAttr >= 0.25 || lsOrder === 'ls_breach')) {
                 var infW = inflictWound(s, h);
                 if (infW) effects.push(infW.icon + ' Ранение «' + infW.name + '» (' + infW.desc + ') — вылечат ' + C.WOUND_DEEDS + ' дела сферы');
             }
@@ -1278,9 +1278,9 @@
         var n = newState(s.day, carryLegacy(s), opts);
         n.bk = s.bk || 0; n.gd = s.gd || 0;
         if (s.nemk > 0) n.nemk = s.nemk;
-        if (Array.isArray(s.tr) && s.tr.length === 4) {
-            var trCarry = s.tr.map(function(v) { return v > 0 ? v - 1 : (v < 0 ? v + 1 : 0); });
-            if (trCarry.some(Boolean)) n.tr = trCarry;
+        if (Array.isArray(s.dtr) && s.dtr.length === 4) {
+            var dtrCarry = s.dtr.map(function(v) { return v > 0 ? v - 1 : (v < 0 ? v + 1 : 0); });
+            if (dtrCarry.some(Boolean)) n.dtr = dtrCarry;
         }
         if (Array.isArray(s.mw)) n.mw = s.mw.map(function(row) { return row.slice(); });
         if (s.mww > 0) n.mww = s.mww;
@@ -1527,7 +1527,7 @@
         ev.push({ f: f, kind: 'retreat', node: far, text: text + ' («' + NODES[far].name + '» свободна)' });
     }
     var PL_ATK = 0, PL_TAKE = 1, PL_FORT = 2, PL_HOLD = 3;
-    var PLAN_WHY = { hero: 'на узле герой', far: 'цель отрезана', owner: 'узел уже не свободен', gone: 'цели нет' };
+    var PLAN_WHY = { hero: 'на узле герой', far: 'цель отрезана', owner: 'узел уже не свободен', gone: 'цели нет', bargain: 'тихая уступка (сделка)' };
     function planRnd(s, f, salt) { return mulberry32(hashStr(weekKey(s.day) + '|' + FAC[f].id + (salt || ''))); }
     function isPlan(p) { return Array.isArray(p) && p.length === 2 && p[0] >= 0 && p[0] <= 3 && (p[0] === PL_HOLD ? p[1] === -1 : p[1] >= 0 && p[1] < N); }
     function choosePlan(s, f, apWk) {
@@ -1609,6 +1609,7 @@
         if (v.lz.on && v.lz.left > daysToMonday(v)) o.out = 'lazaret';
         else if (T === 0) o.out = 'retreat';
         else if (T < C.FAC_MIN_SHADOW) o.out = 'idle';
+        else if (v.dp && v.dp[f] === 'bargain') { o.out = 'broken'; o.why = 'bargain'; }
         else if (pl[0] === PL_FORT) o.out = 'fortify';
         else if (pl[0] === PL_HOLD) o.out = 'hold';
         else if (o.why) o.out = 'broken';
@@ -1619,7 +1620,7 @@
             o.fxThr = planThreshold(v, f, d2, truce, stk);
             o.fxOut = o.power / d2 <= C.FAC_RATIO ? 'repel' : 'pass';
         }
-        if (atk && NODES[id] && NODES[id].type === 'town' && v.own.charAt(id) === '1') { var tt = SPHERES.indexOf(NODES[id].sphere); o.siege = v.sg[tt] + 1 + (sgAdd[id] || 0); o.falls = o.out === 'pass' && o.siege >= C.SIEGE_WEEKS && townsOwned(v) > 1 ? 1 : 0; }
+        if (atk && NODES[id] && NODES[id].type === 'town' && v.own.charAt(id) === '1') { var tt = SPHERES.indexOf(NODES[id].sphere); o.siege = v.sg[tt] + 1 + (sgAdd[id] || 0); o.falls = o.out === 'pass' && o.siege >= C.SIEGE_WEEKS && (townsOwned(v) > 1 || !!v.im) ? 1 : 0; }
         return o;
     }
     function fxOn(s, id) { return Array.isArray(s.fx) && s.fx.indexOf(id) >= 0; }
@@ -2497,6 +2498,7 @@
         var maxCount = targetNode === LAIR ? 2 : 1, cands = [];
         for (var o = 0; o < 4; o++) {
             if (o === h || isHeroCaptive(s, o)) continue;
+            if (o === 0 && targetNode !== LAIR && heroTrust(s, 0) <= -2) continue;
             var on = s.heroes[o].node;
             if (on !== targetNode && ADJ[on].indexOf(targetNode) < 0) continue;
             var p = armyPower(s, o);
@@ -3515,11 +3517,11 @@
 
     // --- 3.15 Волна 1: Данжн Мастер 3.0 (Доверие, Раскол/Ультиматум, Доктрина Королевства) ---
     var STANCE_IDX = { iron: 0, guile: 1, vow: 2 };
-    function heroTrust(s, h) { return (s && Array.isArray(s.tr) && h >= 0 && h < 4) ? Math.max(-3, Math.min(3, Math.round(Number(s.tr[h]) || 0))) : 0; }
+    function heroTrust(s, h) { return (s && Array.isArray(s.dtr) && h >= 0 && h < 4) ? Math.max(-3, Math.min(3, Math.round(Number(s.dtr[h]) || 0))) : 0; }
     function heroTrustState(s, h) { var v = heroTrust(s, h); return v >= 2 ? 'ally' : (v <= -2 ? 'rift' : 'mid'); }
     function adjustHeroTrust(s, delta) {
         if (!s || !delta || typeof delta !== 'object') return [0, 0, 0, 0];
-        var arr = Array.isArray(s.tr) ? s.tr.slice(0, 4) : [0, 0, 0, 0];
+        var arr = Array.isArray(s.dtr) ? s.dtr.slice(0, 4) : [0, 0, 0, 0];
         while (arr.length < 4) arr.push(0);
         for (var h = 0; h < 4; h++) {
             var d = Number(delta[h] !== undefined ? delta[h] : delta[String(h)]);
@@ -3532,7 +3534,7 @@
                 }
             }
         }
-        if (arr.some(Boolean)) s.tr = arr; else delete s.tr;
+        if (arr.some(Boolean)) s.dtr = arr; else delete s.dtr;
         if (s.ult && heroTrust(s, s.ult.h) > -2) delete s.ult;
         return arr;
     }
@@ -3903,7 +3905,7 @@
         envoyCurseActive: envoyCurseActive, onBossDefeated: onBossDefeated, vicePersonality: vicePersonality,
         encodeGhostSeal: encodeGhostSeal, decodeGhostSeal: decodeGhostSeal, isIronVow: isIronVow, enableIronVow: enableIronVow,
         edictUnlocked: edictUnlocked, regionEdict: regionEdict, setEdict: setEdict,
-        diploState: diploState, diploCost: diploCost, diploSabotage: diploSabotage, diploProvoke: diploProvoke,
+        diploState: diploState, diploCanAct: diploCanAct, diploCost: diploCost, diploSabotage: diploSabotage, diploProvoke: diploProvoke,
         upgradeLvl: upgradeLvl, upgradeCost: upgradeCost, buyUpgrade: buyUpgrade, upgradesSummary: upgradesSummary,
         unitXp: unitXp, unitVet: unitVet, grantUnitXp: grantUnitXp, drillCost: drillCost, drilledToday: drilledToday, drillArmy: drillArmy,
         currentSeason: currentSeason, heroTraits: heroTraits, hasTrait: hasTrait, awardTrait: awardTrait, bestHeroTitle: bestHeroTitle,

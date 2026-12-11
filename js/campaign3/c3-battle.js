@@ -130,7 +130,8 @@
         for (var j = 0; j < regCount; j++) {
             var role = prof.roles[j % prof.roles.length];
             var hp = Math.max(4, Math.round(defTotal * weights[j] / wSum));
-            if (siegeEngine === 'sap' && flankOrder[j] === 1) hp = Math.max(2, Math.round(hp * 0.75));
+            var sapMult = (typeof M.activeDoctrine === 'function' && M.activeDoctrine(s) === 'guile') ? 0.69 : 0.75;
+            if (siegeEngine === 'sap' && flankOrder[j] === 1) hp = Math.max(2, Math.round(hp * sapMult));
             var rc = roleInfo(role);
             var mor = clamp(rc.morale + morPen + (nodeId === D.LAIR ? 10 : 0), 30, 100);
             out.push({

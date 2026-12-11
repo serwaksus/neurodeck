@@ -15,7 +15,8 @@ test('Волна 2.1: Сделки с Пороками (4 кризисных с�
 
     // 1. Лень: долг/рана → снимает долг, лечит рану, +2.5 тени Лени, −15 обороны Тела на 5 дн.
     const s1 = fresh();
-    s1.deb = 2; s1.wn = [{ id: 'limp', d: 2, need: 2 }, null, null, null];
+    s1.deb = 2; s1.wn = [{ id: 'lame', d: 2, need: 2 }, null, null, null];
+    assert.ok(M.heroWound(s1, 0), 'рана активна до сделки');
     const defBefore = M.nodeDefense(s1, 0);
     const av1 = M.availableBargain(s1);
     assert.equal(av1 && av1.id, 'sloth');
@@ -53,6 +54,13 @@ test('Волна 2.1: Сделки с Пороками (4 кризисных с�
     assert.equal(M.availableBargain(s3).id, 'gloom');
     assert.equal(M.acceptBargain(s3, 'gloom').ok, true);
     assert.equal(s3.dp[0], 'bargain', 'натиск Лени сорван сделкой');
+    assert.equal(M.planForecast(s3, 0).out, 'broken', 'C15: прогноз честно показывает срыв натиска сделкой');
+    assert.equal(M.planForecast(s3, 0).why, 'bargain');
+    const s3Reload = G.sanitizeC3(JSON.parse(JSON.stringify(s3)));
+    assert.equal(s3Reload.dp && s3Reload.dp[0], 'bargain', 'dp[f]="bargain" переживает sanitizeC3 и перезагрузку');
+    s3Reload.fac[0].sh[6] = 10; // коммит теней недели до понедельника
+    const wkG = M.weekEnd(s3Reload);
+    assert.equal(wkG.summary[0].why, 'bargain', 'в понедельник натиск действительно отменён после перезагрузки');
     assert.equal(s3.gar[D.FACTIONS[2].bastion], Math.round(gbBefore * 1.15), 'Оплот Уныния +15%');
     const btG = B.createBattle(s3, 0, 2, null, []);
     const btNoG = B.createBattle(fresh(), 0, 2, null, []);
@@ -92,6 +100,7 @@ test('Волна 2.2: Последний приказ в Фазе 3 Total War (l
     const res1 = M.engageManual(s1, 0, 7, null, st1.outcome);
     assert.equal(res1.win, false);
     assert.equal(s1.heroes[0].army.t5, 2, 'элита t5 вынесена без потерь');
+    assert.equal(M.heroWound(s1, 0), null, 'ls_shields гарантирует отход без ранения героя');
 
     // 2. ls_breach: −18% гарнизона навсегда и срыв способности командира (s.brk) на след. штурме
     const s2 = fresh();
@@ -255,4 +264,30 @@ test('Волна 2.4: Пограничный Пакт Союзников (0 пе
     assert.deepEqual(clean.bp, s.bp);
     const bytes = Buffer.byteLength(JSON.stringify(clean), 'utf8');
     assert.ok(bytes <= 4096, 'размер сейва с активной Волной 2 ≤ 4096 B: ' + bytes);
+});
+
+test('Волна 2.5 (регресс): DM 3.0 в Плену 2.0 Карты 2+ (Воитель в плену) предлагает Мудреца и дипломатию Лени', () => {
+    const NDAI = require('../js/ai-oracle.js');
+    const LORE = require('../config/c3-dm-lore.v1.json');
+    const prevD = globalThis.NeuroDeckC3Data, prevM = globalThis.NeuroDeckC3Model;
+    globalThis.NeuroDeckC3Data = D; globalThis.NeuroDeckC3Model = M;
+    NDAI.setDmLore(LORE);
+    try {
+        const s = fresh({ mp: 2, cyc: 1 });
+        s.heroes[0].node = 5; s.ap[0] = 3; s.heroes[0].army = { t1: 8 };
+        M.engageManual(s, 0, 7, null, { win: false, attritionPct: 0.42 });
+        assert.equal(s.cap && s.cap.h, 0);
+        // Мудрец (to=1) стоит на конвое с 2 ОД — DM должен разрешить перехват!
+        s.heroes[1].node = M.captiveInfo(s).node; s.ap[1] = 2; s.heroes[1].army = { t1: 30 };
+        const sc = NDAI.resolveDmScene(s);
+        const icCh = sc.choices.find(c => c.id === 'cap_intercept');
+        assert.ok(icCh && icCh.label.includes('Перехватить конвой') && icCh.stake.includes('Мудрец'), 'DM предлагает спасение Мудрецом, а не самим пленным Воителем: ' + (icCh && icCh.stake));
+        // Дипломатия Рассеянности (1) занята, но Лень (0) свободна → обмен должен быть доступен!
+        s.res.g = 50; s.res['in'] = 5; s.dp = { 1: 'sabotage' };
+        const sc2 = NDAI.resolveDmScene(s);
+        const exCh = sc2.choices.find(c => c.id === 'cap_exchange');
+        assert.equal(exCh.disabled, false, 'cap_exchange проверяет дипломатию фракции пленника (0), а не 1');
+    } finally {
+        globalThis.NeuroDeckC3Data = prevD; globalThis.NeuroDeckC3Model = prevM;
+    }
 });

@@ -5,8 +5,8 @@
   if (!D || !M) return;
   var selH = 0, selN = null, tacOpen = null, evSnooze = null, walkT = null;
   var townTab = 'all', modalTownTab = 'army'; // 3.11: вкладки Штаба города (inline default='all', modal default='army')
-  var openK = { fac: false, rest: false, log: false, note: false, brief: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
-  var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, townEl = null, townModal = null, fsEl = null, fsTimer = null, tvSlot = null, tvSlotTown = null, townTreeOpen = false, justBuilt = null, justBuiltT = null, FCS = [];
+  var openK = { fac: false, rest: false, log: false, note: false, brief: false, herald: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
+  var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, townEl = null, townModal = null, fsEl = null, fsTimer = null, promptEl = null, promptCfg = null, tvSlot = null, tvSlotTown = null, townTreeOpen = false, justBuilt = null, justBuiltT = null, FCS = [];
   var TOWN_SLOTS = {
     body:   [['t7', 24, 46, 24], ['t6', 77, 48, 20], ['hall', 44, 50, 23], ['th', 61, 54, 20], ['t4', 35, 61, 18], ['t5', 73, 62, 20], ['t3', 23, 68, 17], ['t2', 53, 67, 18]],
     mind:   [['t7', 50, 50, 23], ['t6', 77, 52, 19], ['hall', 32, 55, 22], ['th', 63, 59, 22], ['t4', 44, 64, 19], ['t5', 78, 68, 20], ['t3', 27, 72, 18], ['t2', 57, 75, 20]],
@@ -335,7 +335,7 @@
           if (k !== 't1' && !town.dw[k]) return;
           var u = D.UNITS[k], n = k === 't1' ? Math.max(1, Math.min(5, town.pool.t1 || 0)) : 1;
           var r = check(s, function(c) { return M.hire(c, h, k, n); });
-          var ct = costTxt(M.hireGold(s, k, n), M.resNeed(u, n, t));
+          var ct = costTxt(M.hireGold(s, k, n, t), M.resNeed(u, n, t));
           acts += btn(unitIcon(k) + ' +' + n + ' (' + ct + ')', { data: 'data-c3="hire" data-t="' + k + '" data-k="' + n + '"' }, r.ok, REASON[r.reason] || '');
         });
         html += '<div class="c3-acts">' + acts + '</div>';
@@ -956,7 +956,7 @@
   }
   var VICE_ART = ['hooded-figure', 'masked-spider', 'reaper-scythe', 'drama-masks'];
   var SHORT = { mine: 'шахта', path: 'дорога', obelisk: 'обелиск', camp: 'застава', swamp: 'топь', cache: 'святилище', bastion: 'оплот' };
-  var WHY = { hero: 'на узле герой', far: 'цель отрезана от владений порока', owner: 'узел уже не свободен', gone: 'цели нет' };
+  var WHY = { hero: 'на узле герой', far: 'цель отрезана от владений порока', owner: 'узел уже не свободен', gone: 'цели нет', bargain: 'тихая уступка (сделка)' };
   var GEN = { body: 'Тела', mind: 'Разума', spirit: 'Духа', ties: 'Связей' };
   function nodeShort(id) { var n = D.NODES[id]; return n.type === 'town' ? n.name : (SHORT[n.type] || n.name) + ' ' + GEN[n.sphere]; }
   function tn(v) { return String(Math.round(v * 10) / 10).replace('.', ','); }
@@ -1549,7 +1549,8 @@
     };
     document.addEventListener('keydown', function(ev) {
       if (ev.key === 'Escape') {
-        if (window.NDC3BattleUI && NDC3BattleUI.isOpen()) {
+        if (promptEl) closePrompt();
+        else if (window.NDC3BattleUI && NDC3BattleUI.isOpen()) {
           var xb = document.querySelector('#c3TwBattle [data-tw="x"]');
           if (xb) xb.click(); else NDC3BattleUI.close();
         } else if (battleEl) openBattle(null);
@@ -1647,6 +1648,60 @@
       return '<div class="c3-mirrorbar" role="status">🩸 <b>Охота на домино («' + e(dName) + '»):</b> после вчерашнего срыва удержи «' + e(dSp) + '» сегодня → −1 тень, +15 💰!</div>';
     }
     return '';
+  }
+  function closePrompt() { promptCfg = null; if (promptEl) { promptEl.remove(); promptEl = null; } }
+  function openPrompt(cfg) {
+    closePrompt(); promptCfg = cfg || {};
+    var ms = promptCfg.mottos || [], pm = promptCfg.motto || ms[0] || '';
+    promptEl = document.createElement('div'); promptEl.id = 'c3PromptSheet'; promptEl.className = 'c3-sheet';
+    promptEl.setAttribute('role', 'dialog'); promptEl.setAttribute('aria-modal', 'true'); promptEl.setAttribute('aria-label', promptCfg.title || 'Ввод');
+    var mh = ms.length ? ('<div class="c3-motto-row" role="group" aria-label="Девиз">' + ms.map(function(m) { return '<button type="button" class="c3-hchip' + (m === pm ? ' is-on' : '') + '" data-pr="motto" data-m="' + e(m) + '">' + e(m) + '</button>'; }).join('') + '</div>') : '';
+    promptEl.innerHTML = '<div class="c3-sheet-card c3-promptcard" role="document"><div class="c3-sheet-h">' + e(promptCfg.title || '') + '</div>' + (promptCfg.sub ? '<div class="c3-dline">' + e(promptCfg.sub) + '</div>' : '') + '<input type="text" class="c3-prompt-in" id="c3PromptIn" value="' + e(promptCfg.value || '') + '" placeholder="' + e(promptCfg.placeholder || '') + '" maxlength="' + (promptCfg.max || 180) + '" autocomplete="off"' + (promptCfg.readonly ? ' readonly' : '') + ' />' + mh + '<div class="c3-dline c3-bad" id="c3PromptErr" hidden></div><div class="c3-sheet-foot"><button type="button" class="demo-btn" data-pr="cancel">' + e(promptCfg.cancelLbl || 'Отмена') + '</button><button type="button" class="demo-btn primary" data-pr="ok">' + e(promptCfg.okLbl || 'Принять') + '</button></div></div>';
+    promptEl.addEventListener('click', function(ev) {
+      if (ev.target === promptEl || ev.target.closest('[data-pr="cancel"]')) { closePrompt(); return; }
+      var mb = ev.target.closest('[data-pr="motto"]');
+      if (mb) { pm = mb.dataset.m || pm; [].forEach.call(promptEl.querySelectorAll('[data-pr="motto"]'), function(x) { x.classList.toggle('is-on', x === mb); }); return; }
+      if (ev.target.closest('[data-pr="ok"]')) {
+        var inp = promptEl.querySelector('#c3PromptIn'), errEl = promptEl.querySelector('#c3PromptErr');
+        var err = promptCfg.onSubmit ? promptCfg.onSubmit(inp ? inp.value.trim() : '', pm, inp) : '';
+        if (err) { if (errEl) { errEl.textContent = err; errEl.hidden = false; } if (inp) inp.focus(); } else closePrompt();
+      }
+    });
+    promptEl.addEventListener('keydown', function(ev) { if (ev.key === 'Enter' && promptEl) { ev.preventDefault(); var b = promptEl.querySelector('[data-pr="ok"]'); if (b) b.click(); } });
+    document.body.appendChild(promptEl);
+    var inp0 = promptEl.querySelector('#c3PromptIn'); if (inp0) { inp0.focus(); if (promptCfg.readonly && inp0.select) inp0.select(); }
+  }
+  function heraldStripHtml(s, docBar, ultBar, pactStr, pactIsBar, ordStr, ordIsBar) {
+    var items = [], add = function(chip, html) { if (html) items.push({ chip: chip, html: html }); };
+    var bm = M.biomeMeta && M.biomeMeta(s), docId = M.activeDoctrine && M.activeDoctrine(s), docM = docId && D.DOCTRINES && D.DOCTRINES[docId];
+    var ult = M.heroUltimatum && M.heroUltimatum(s), tz = M.triznaInfo && M.triznaInfo(s), bp = M.borderPactInfo && M.borderPactInfo(s);
+    var bc = M.blackConvoyInfo && M.blackConvoyInfo(s), brgM = s.brg && D.BARGAINS && D.BARGAINS[s.brg.id];
+    var cid = M.activeCrisis && M.activeCrisis(s), cm = cid && D.CRISES && D.CRISES[cid], cp = M.activePact && M.activePact(s), pm = cp && D.PACTS && D.PACTS[cp];
+    add('🔥 Осада', focusSiegeBarHtml(s));
+    add(ult ? ('💢 ' + D.HERO_NAME[SPH[ult.h]] + ' ' + ult.left + 'д') : '', ultBar);
+    add(brgM ? ('😈 ' + brgM.name) : '', bargainStripHtml(s));
+    add(bc ? ('🏴 Обоз ' + bc.left + 'д') : '', blackConvoyStripHtml(s));
+    add(s.deb > 0 ? ('💸 Долг ' + s.deb + 'д') : '', debtHtml(s));
+    add(cm ? (cm.icon + ' ' + cm.name) : '', crisisHtml(s));
+    add('🪞 Зеркало', mirrorHtml(s));
+    add(tz ? ('🕯 Тризна ' + tz.left + 'д') : '', triznaStripHtml(s));
+    add('🤝 Обещание', promiseHtml(s));
+    add('📜 Приказ', ordIsBar ? ordStr : '');
+    add('⚡ ×2 ОД', comebackHtml(s));
+    add('👤 Призрак', ghostHtml(s));
+    add(bm ? (bm.icon + ' ' + bm.name) : '', biomeHtml(s));
+    add(docM ? (docM.icon + ' ' + docM.name) : '', docBar);
+    add(bp ? ('🤝 ' + (bp.active ? 'Братство' : 'Пакт')) : '', borderPactStripHtml(s));
+    add(pm ? (pm.icon + ' ' + pm.name) : '', pactIsBar ? pactStr : '');
+    add('📋 Штаб', briefingHtml(s));
+    if (!items.length) return '';
+    if (items.length <= 4 || openK.herald) {
+      var cb = items.length > 4 ? '<div class="c3-herald-chips"><button type="button" class="c3-hchip is-on" data-c3="herald-toggle" aria-expanded="true">▲ Свернуть (' + items.length + ')</button></div>' : '';
+      return '<div class="c3-herald-strip" role="region" aria-label="Вестник Короны">' + items.map(function(x) { return x.html; }).join('') + cb + '</div>';
+    }
+    var rest = items.slice(2);
+    var chips = rest.map(function(x) { return '<button type="button" class="c3-hchip" data-c3="herald-toggle" aria-expanded="false">' + e(x.chip) + '</button>'; }).join('') + '<button type="button" class="c3-hchip is-more" data-c3="herald-toggle" aria-expanded="false">+' + rest.length + ' ▾</button>';
+    return '<div class="c3-herald-strip is-compact" role="region" aria-label="Вестник Короны">' + items[0].html + items[1].html + '<div class="c3-herald-chips">' + chips + '</div></div>';
   }
   function ghostHtml(s) {
     var gp = M.ghostPace ? M.ghostPace(s) : null;
@@ -1816,8 +1871,7 @@
     var docBar = docMeta ? ('<div class="c3-pact-bar" role="status">' + docMeta.icon + ' <b>Доктрина: ' + e(docMeta.name) + '</b> — <span class="c3-pact-plus">' + e(docMeta.plus) + '</span> · <span class="c3-pact-minus">' + e(docMeta.minus) + '</span></div>') : '';
     var ult = M.heroUltimatum ? M.heroUltimatum(s) : null;
     var ultBar = ult ? ('<div class="c3-debtbar" role="alert">💢 <b>Ультиматум «' + e(D.HERO_NAME[SPH[ult.h]]) + '» (' + ult.left + ' дн.):</b> закрой дело «' + e(D.SPHERE_NAME[SPH[ult.h]]) + '», чтобы снять раскол</div>') : '';
-    var stripParts = [biomeHtml(s), docBar, ultBar, triznaStripHtml(s), borderPactStripHtml(s), bargainStripHtml(s), blackConvoyStripHtml(s), ghostHtml(s), focusSiegeBarHtml(s), pactIsBar ? pactStr : '', comebackHtml(s), debtHtml(s), crisisHtml(s), mirrorHtml(s), ordIsBar ? ordStr : '', promiseHtml(s), briefingHtml(s)].filter(Boolean);
-    var heraldStrip = stripParts.length ? ('<div class="c3-herald-strip" role="region" aria-label="Вестник Короны">' + stripParts.join('') + '</div>') : '';
+    var heraldStrip = heraldStripHtml(s, docBar, ultBar, pactStr, pactIsBar, ordStr, ordIsBar);
     var councilHtml = dmHtml + advHtml + (dmHasCap ? '' : captiveHtml(s));
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
@@ -1902,14 +1956,16 @@
     if (cid === 'act1_cautious') { selH = 1; selN = 8; if (M.townOwned(s, 1)) openTown(1); return { ok: true }; }
     if (cid === 'act1_vow') { var tr = NDC3.act.truce(1, true); return { ok: Boolean(tr && tr.ok) }; }
     if (cid === 'cap_intercept') {
-      var resH = 0, ic = M.canInterceptCaptive(s, resH);
+      var ciI = M.captiveInfo ? M.captiveInfo(s) : null;
+      var resH = ciI ? ciI.to : 0, ic = M.canInterceptCaptive(s, resH);
       if (ic.ok) {
         var cr = NDC3.act.interceptCaptive(resH);
         if (cr && cr.ok) { tapHaptic(cr.win ? 'heavy' : 'light'); battleSfx(cr.win); return { ok: true, resolvedCaptivity: Boolean(cr.win) }; }
         return { ok: false };
       }
-      selH = resH; selN = visible(s, 3) ? 3 : 1;
-      if (typeof showToast === 'function') showToast('⚔ Курс на перехват', 'Подведи «Воитель» к рубежу и нажми «Перехватить конвой»', 'save');
+      var resNm = D.HERO_NAME[SPH[resH]];
+      selH = resH; selN = ciI && visible(s, ciI.node) ? ciI.node : (visible(s, 3) ? 3 : 1);
+      if (typeof showToast === 'function') showToast('⚔ Курс на перехват', 'Подведи «' + resNm + '» к рубежу и нажми «Перехватить конвой»', 'save');
       return { ok: true, focusOnly: true };
     }
     if (cid === 'cap_exchange') {
@@ -1925,8 +1981,9 @@
     }
     if (cid === 'act2_econ' || cid === 'wk_supply') { if (M.townOwned(s, selH)) { if (cid === 'wk_supply') modalTownTab = 'armory'; openTown(selH); } return { ok: true }; }
     if (cid === 'act2_sabotage' || cid === 'wk_sabotage') {
-      var tf = (cid === 'wk_sabotage' && ctx.nemObj && !M.diploState(s, ctx.nemObj.f)) ? ctx.nemObj.f : (cid === 'wk_sabotage' && ctx.worstF >= 0 && !M.diploState(s, ctx.worstF) ? ctx.worstF : -1);
-      if (tf < 0) for (var f = 0; f < 4; f++) if (!s.fac[f].dead && !M.diploState(s, f)) { tf = f; break; }
+      var canD = function(f) { return M.diploCanAct ? M.diploCanAct(s, f) : !M.diploState(s, f); };
+      var tf = (cid === 'wk_sabotage' && ctx.nemObj && canD(ctx.nemObj.f)) ? ctx.nemObj.f : (cid === 'wk_sabotage' && ctx.worstF >= 0 && canD(ctx.worstF) ? ctx.worstF : -1);
+      if (tf < 0) for (var f = 0; f < 4; f++) if (!s.fac[f].dead && canD(f)) { tf = f; break; }
       if (tf < 0) return { ok: false };
       var sr = NDC3.act.sabotage(tf); return { ok: Boolean(sr && sr.ok) };
     }
@@ -2001,6 +2058,7 @@
     if (act === 'intro') { NDC3.act.intro(); return; }
     if (act === 'adopt-doc') { if (NDC3.act.adoptDoctrine) { var adr = NDC3.act.adoptDoctrine(el.dataset.doc); if (adr && adr.ok) tapHaptic('heavy'); } return; }
     if (act === 'brief-toggle') { openK.brief = !openK.brief; renderCampaign3(); return; }
+    if (act === 'herald-toggle') { openK.herald = !openK.herald; tapHaptic('light'); renderCampaign3(); return; }
     if (act === 'chron') { chronicle(true); return; }
     if (act === 'boss') {
       var br = NDC3.act.boss();
@@ -2097,24 +2155,60 @@
       var code = M.encodeGhostSeal(s, fC ? fC.name : '');
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).catch(function() {});
       if (typeof showToast === 'function') showToast('📋 Печать Призрака скопирована', code, 'save');
+      openPrompt({
+        title: '📋 Печать Призрака',
+        sub: 'Перешли этот код другу в Telegram — он сможет вызвать твою армию на Дуэль Чести (0 ОД, 0 потерь).',
+        value: code,
+        readonly: true,
+        cancelLbl: 'Закрыть',
+        okLbl: '📋 Скопировать',
+        onSubmit: function(v, _m, inp) {
+          if (inp && inp.select) inp.select();
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).catch(function() {});
+          if (typeof showToast === 'function') showToast('📋 Скопировано', 'Код Печати Призрака в буфере', 'save');
+          return '';
+        }
+      });
       return;
     }
     if (act === 'ghost-paste') {
-      var raw = (typeof window.prompt === 'function') ? window.prompt('Вставь код Печати Призрака (NDG1....):', '') : '';
-      var seal = raw && M.decodeGhostSeal ? M.decodeGhostSeal(raw) : null;
-      if (!seal) { if (raw && typeof showToast === 'function') showToast('⚠ Неверная Печать', 'Код повреждён или неполный', 'blood'); return; }
-      chronicle(false);
-      if (window.NDC3BattleUI && typeof NDC3BattleUI.openGhost === 'function' && NDC3BattleUI.openGhost(selH, seal)) tapHaptic('medium');
+      openPrompt({
+        title: '⚔ Дуэль по Печати Призрака',
+        sub: 'Вставь код Печати друга (NDG1.…) — бой 0 ОД и без потерь армии.',
+        placeholder: 'NDG1.…',
+        max: 240,
+        okLbl: '⚔ В дуэль (0 ОД)',
+        onSubmit: function(raw) {
+          var seal = raw && M.decodeGhostSeal ? M.decodeGhostSeal(raw) : null;
+          if (!seal) return '⚠ Неверная Печать: код повреждён или неполный';
+          chronicle(false);
+          if (window.NDC3BattleUI && typeof NDC3BattleUI.openGhost === 'function' && NDC3BattleUI.openGhost(selH, seal)) tapHaptic('medium');
+          return '';
+        }
+      });
       return;
     }
     if (act === 'name-reg') {
       var tkNr = el.dataset.tier, defNm = 'Гвардия ' + (D.UNITS[tkNr] ? D.UNITS[tkNr].name : tkNr);
-      var nmIn = (typeof window.prompt === 'function') ? window.prompt('Название именного полка (до 24 симв.):', defNm) : defNm;
-      if (!nmIn) return;
-      var mottos = D.NAMED_MOTTOS || ['Не отступим'];
-      var motto = mottos[(s.nr ? s.nr.length : 0) % mottos.length];
-      var nrr = NDC3.act.nameRegiment && NDC3.act.nameRegiment(selH, tkNr, nmIn, motto);
-      if (nrr && nrr.ok) tapHaptic('success');
+      var mottos = (D.NAMED_MOTTOS && D.NAMED_MOTTOS.length) ? D.NAMED_MOTTOS : ['Не отступим'];
+      var defMotto = mottos[(s.nr ? s.nr.length : 0) % mottos.length];
+      openPrompt({
+        title: '🏅 Наречь именной полк',
+        sub: 'Полк «' + (D.UNITS[tkNr] ? D.UNITS[tkNr].name : tkNr) + '» получит имя и девиз в боях, Летописи и Призраке (0 ОД).',
+        value: defNm,
+        placeholder: 'Название полка (до 24 симв.)',
+        max: 24,
+        mottos: mottos,
+        motto: defMotto,
+        okLbl: '🏅 Наречь',
+        onSubmit: function(nmIn, pickedM) {
+          if (!nmIn) return 'Введи название полка';
+          var nrr = NDC3.act.nameRegiment && NDC3.act.nameRegiment(selH, tkNr, nmIn, pickedM || defMotto);
+          if (!nrr || !nrr.ok) return 'Не удалось наречь полк';
+          tapHaptic('success');
+          return '';
+        }
+      });
       return;
     }
     if (act === 'iron-vow') {
