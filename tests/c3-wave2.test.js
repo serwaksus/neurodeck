@@ -287,7 +287,73 @@ test('Волна 2.5 (регресс): DM 3.0 в Плену 2.0 Карты 2+ (�
         const sc2 = NDAI.resolveDmScene(s);
         const exCh = sc2.choices.find(c => c.id === 'cap_exchange');
         assert.equal(exCh.disabled, false, 'cap_exchange проверяет дипломатию фракции пленника (0), а не 1');
+        // Динамический текст DM для Плена 2.0 (без «Плен Мудреца» и без голоса пленного Воителя) + кнопка ручной засады cap-tw
+        assert.match(sc2.actLabel, /Плен: Воитель/);
+        assert.equal(sc2.voices.some(v => v.h === 0), false, 'пленный Воитель не говорит в совете');
+        const prevBui = globalThis.NDC3BattleUI, prevNav = globalThis.navigator;
+        globalThis.NDC3BattleUI = { openConvoy: () => true };
+        Object.defineProperty(globalThis, 'navigator', { value: { webdriver: false }, configurable: true });
+        try {
+            const html = NDAI.dmCardHtml(s);
+            assert.ok(html.includes('data-c3="cap-tw"'), 'в карточке DM при плене доступна ручная Засада (cap-tw)');
+            assert.equal(html.includes('Плен Мудреца'), false, 'для плена Воителя не показывается текст Мудреца');
+        } finally {
+            globalThis.NDC3BattleUI = prevBui;
+            if (prevNav !== undefined) Object.defineProperty(globalThis, 'navigator', { value: prevNav, configurable: true });
+        }
+        // Засада на конвой на узле с Немезидой не подмешивает мутатор Немезиды
+        s.nem = { [M.captiveInfo(s).node]: { f: 0, mut: 'iron', lvl: 2, gold: 40 } };
+        const btConvNem = B.createBattle(s, 1, M.captiveInfo(s).node, null, [], { mode: 'convoy' });
+        assert.equal(btConvNem.nemesis, null, 'конвой не перенимает мутатор Немезиды');
     } finally {
         globalThis.NeuroDeckC3Data = prevD; globalThis.NeuroDeckC3Model = prevM;
+    }
+});
+
+test('Волна 2.6 (регресс 3.17.2): защита bargain от перезаписи Послом + без двойного bumpStance в DM Плене + Плен 2.0 trust/chronicle', () => {
+    // 1. Соратник Посол (+2) не может перезаписать dp[f]='bargain' (Тихая уступка)
+    const sb = fresh();
+    sb.pend.s[0] = 10; sb.res.g = 200; sb.res['in'] = 10;
+    M.adjustHeroTrust(sb, { 3: 2 });
+    assert.equal(M.acceptBargain(sb, 'gloom').ok, true);
+    assert.equal(M.diploCanAct(sb, 0), false, 'bargain не должен перезаписываться 2-м слотом Посла');
+    assert.equal(M.diploSabotage(sb, 0).ok, false);
+    assert.equal(sb.dp[0], 'bargain');
+
+    // 2. Карта 1 Плен Мудреца через DM cap_exchange даёт ровно +1 guile (без двойного бампа!)
+    const NDAI = require('../js/ai-oracle.js');
+    const LORE = require('../config/c3-dm-lore.v1.json');
+    const prevLS = global.localStorage, prevNDC3 = global.NDC3, prevM = global.NeuroDeckC3Model, prevD = global.NeuroDeckC3Data, prevNav = global.navigator;
+    const lsMap = new Map();
+    try {
+        global.localStorage = { getItem: k => lsMap.has(k) ? lsMap.get(k) : null, setItem: (k, v) => lsMap.set(k, String(v)), removeItem: k => lsMap.delete(k), clear: () => lsMap.clear() };
+        global.NeuroDeckC3Data = D; global.NeuroDeckC3Model = M;
+        Object.defineProperty(global, 'navigator', { value: { webdriver: false }, configurable: true });
+        NDAI.setDmLore(LORE);
+
+        const s1 = fresh(); s1.seen = '1'.repeat(s1.seen.length);
+        s1.heroes[1].node = 9; s1.ap[1] = 2; M.engage(s1, 1, 10, null);
+        s1.res.g = 100; s1.res['in'] = 5;
+        global.NDC3 = { getState: () => s1 };
+        NDAI.resetCampaignStory();
+        NDAI.init({ getDayKey: () => s1.day, dmExec: (cid) => { if (cid === 'cap_exchange') { const r = M.exchangeCaptive(s1); if (r.ok) { NDAI.onCaptivityResolved('exchange', 1); return { ok: true, resolvedCaptivity: true }; } } return { ok: true }; } });
+        assert.equal(NDAI.chooseDmOption('cap_exchange'), true);
+        assert.equal(M.rulerStance(s1).guile, 1, 'стойка guile увеличена строго на 1, не на 2');
+        assert.equal(M.canAdoptDoctrine(s1), false, '1 обмен не должен преждевременно открывать Доктрину');
+
+        // 3. Карта 2 Плен Воителя (capH=0) через DM cap_exchange обновляет s.dtr и летопись, не затирая sageFate!
+        const s2 = fresh({ mp: 2, cyc: 1 }); s2.seen = '1'.repeat(s2.seen.length);
+        s2.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
+        s2.res.g = 100; s2.res['in'] = 5;
+        global.NDC3 = { getState: () => s2 };
+        NDAI.resetCampaignStory();
+        NDAI.init({ getDayKey: () => s2.day, dmExec: (cid) => { if (cid === 'cap_exchange') { const r = M.exchangeCaptive(s2); if (r.ok) { NDAI.onCaptivityResolved('exchange', 0); return { ok: true, resolvedCaptivity: true }; } } return { ok: true }; } });
+        assert.equal(NDAI.chooseDmOption('cap_exchange'), true);
+        assert.equal(M.heroTrust(s2, 3), 1, 'доверие Посла +1 при обмене на Карте 2');
+        assert.equal(NDAI.getDmMemory().sageFate, '', 'sageFate не загрязнён пленом Воителя');
+        assert.ok(NDAI.getDmMemory().facts.some(f => f.text.includes('Воитель')), 'факт об освобождении Воителя записан в летопись');
+    } finally {
+        global.localStorage = prevLS; global.NDC3 = prevNDC3; global.NeuroDeckC3Model = prevM; global.NeuroDeckC3Data = prevD;
+        if (prevNav !== undefined) Object.defineProperty(global, 'navigator', { value: prevNav, configurable: true });
     }
 });

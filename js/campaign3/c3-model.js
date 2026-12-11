@@ -746,8 +746,8 @@
         var preWipeMeta = {};
         D.UNIT_KEYS.forEach(function(k) {
             if ((hero.army[k] || 0) > 0) {
-                var nr = namedRegimentOf(s, h, k);
-                if (nr || unitVet(s, h, k).rank >= 1) preWipeMeta[k] = nr || { name: D.UNITS[k].name, cid: (s.po && s.po.h === h && s.po.tier === k) ? s.po.cid : 0 };
+                var nr = namedRegimentOf(s, h, k), poCid = (s.po && s.po.h === h && s.po.tier === k) ? s.po.cid : 0;
+                if (nr || unitVet(s, h, k).rank >= 1) preWipeMeta[k] = nr ? Object.assign({}, nr, { cid: nr.cid || poCid }) : { name: D.UNITS[k].name, cid: poCid };
             }
         });
         var losses = applyLoss(hero.army, effAttr, { regLoss: regLossMod, wipedTiers: wipedMod, soloThr: b.soloThr });
@@ -1285,9 +1285,9 @@
         if (Array.isArray(s.mw)) n.mw = s.mw.map(function(row) { return row.slice(); });
         if (s.mww > 0) n.mww = s.mww;
         if (s.ghw > 0) n.ghw = s.ghw;
-        var candGh = (s.done || (s.wk || 0) >= 4) ? buildGhostSnapshot(s, pillarName) : null;
+        var candGh = (won || (s.wk || 0) >= 4) ? buildGhostSnapshot(s, pillarName) : null;
         var prevGh = (s.gh && typeof s.gh === 'object') ? Object.assign({}, s.gh, { beaten: 0 }) : null;
-        if (candGh && (!prevGh || s.done || candGh.pow > prevGh.pow)) n.gh = candGh;
+        if (candGh && (!prevGh || won || candGh.pow > prevGh.pow)) n.gh = candGh;
         else if (prevGh) n.gh = prevGh;
         var hof = Array.isArray(s.hof) ? s.hof.slice(-8) : [];
         if (won) {
@@ -1447,7 +1447,7 @@
                     ev.push({ f: f, kind: 'fall', node: id, text: '«' + FAC[f].name + '» взяла город «' + n.name + '»! Освободи его' });
                 }
                 if (Array.isArray(s.tg) && s.tg[t]) { s.tg[t] = null; if (s.tg.every(function(x) { return !x; })) delete s.tg; }
-            } else ev.push({ f: f, kind: 'siege', node: id, text: 'Осада «' + n.name + '»: «' + FAC[f].name + '» (' + s.sg[t] + '/' + C.SIEGE_WEEKS + ', доход и прирост −' + Math.round((1 - C.SIEGE_TOLL) * 100) + '%)' + (townsOwned(s) <= 1 ? ' — последний город не падёт' : '') });
+            } else ev.push({ f: f, kind: 'siege', node: id, text: 'Осада «' + n.name + '»: «' + FAC[f].name + '» (' + s.sg[t] + '/' + C.SIEGE_WEEKS + ', доход и прирост −' + Math.round((1 - C.SIEGE_TOLL) * 100) + '%)' + (townsOwned(s) <= 1 && !s.im ? ' — последний город не падёт' : '') });
             return;
         }
         var wasMine = s.own.charAt(id) === '1';
@@ -1659,8 +1659,8 @@
         var summary = [null, null, null, null];
         if (s.done) return { events: ev, summary: summary };
         if (!s.lz.on) {
-            for (var f = 0; f < 4; f++) { if (s.fac[f].dead) summary[f] = { f: f, kind: 'dead' }; else factionTurn(s, f, ev, apWk, summary); }
-            if (bastionTraitActive(s, 1)) {
+            for (var f = 0; f < 4; f++) { if (s.done) break; if (s.fac[f].dead) summary[f] = { f: f, kind: 'dead' }; else factionTurn(s, f, ev, apWk, summary); }
+            if (!s.done && bastionTraitActive(s, 1)) {
                 var fogId = -1;
                 for (var mi = 14; mi >= 9; mi--) {
                     if (s.own.charAt(mi) === '0' && s.seen.charAt(mi) === '1' && !playerSees(s, mi)) { fogId = mi; break; }
@@ -1681,11 +1681,13 @@
         delete s.brgd;
         delete s.brgp;
         delete s.bp;
-        tickCrisis(s);
-        planWeek(s, apWk);
-        spawnEvents(s);
-        spawnMercs(s);
-        spawnBlackConvoy(s);
+        if (!s.done) {
+            tickCrisis(s);
+            planWeek(s, apWk);
+            spawnEvents(s);
+            spawnMercs(s);
+            spawnBlackConvoy(s);
+        } else delete s.bcv;
         ev.forEach(function(e) { pushLog(s, e.text); });
         return { events: ev, summary: summary };
     }
@@ -2151,7 +2153,9 @@
 
     function diploState(s, f) { return (s && s.dp && s.dp[f]) || null; }
     function diploCanAct(s, f) {
-        if (!diploState(s, f)) return true;
+        var st = diploState(s, f);
+        if (!st) return true;
+        if (st === 'bargain') return false;
         return !!(heroTrust(s, 3) >= 2 && !s.dp2);
     }
     function diploCost(s, kind) {

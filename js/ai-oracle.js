@@ -919,6 +919,7 @@
   }
   function modelTrust(s, dm) {
     if (s && Array.isArray(s.dtr) && s.dtr.length === 4) return s.dtr.slice(0, 4);
+    if (s && Array.isArray(s.dst) && s.dst.some(Boolean)) return [0, 0, 0, 0];
     return (dm && Array.isArray(dm.trust) && dm.trust.length === 4) ? dm.trust.slice(0, 4) : [0, 0, 0, 0];
   }
   function dmTrustStrip(dm) {
@@ -944,20 +945,25 @@
     var cache = getCache(); cache.dm = defaultDm(1); cache.chronicle = []; saveCache(cache);
     dmExpanded = false; dmReplyOpen = false; dmReqSig = '';
   }
-  function onCaptivityResolved(kind) {
+  function onCaptivityResolved(kind, capHero) {
     if (kind !== 'intercept' && kind !== 'exchange' && kind !== 'escape') return;
+    var ch = (typeof capHero === 'number' && capHero >= 0 && capHero <= 3) ? capHero : 1;
     var cache = getCache(), dm = cache.dm;
-    dm.sageFate = kind; dm.seen.cap_ambush = 'cap_' + kind;
-    var row = dmLore && dmLore.aftermath && dmLore.aftermath[kind];
+    if (ch === 1) dm.sageFate = kind;
+    dm.seen.cap_ambush = 'cap_' + kind;
+    var row = ch === 1 ? (dmLore && dmLore.aftermath && dmLore.aftermath[kind]) : null;
     var st = row ? row[0] : (kind === 'intercept' ? 'iron' : (kind === 'exchange' ? 'guile' : 'vow'));
-    var txt = row ? row[1] : ('Мудрец освобождён (' + kind + ').');
+    var hNm = (HERO_DEF[ch] && HERO_DEF[ch].name) || 'Герой';
+    var txt = row ? row[1] : (kind === 'intercept' ? ('Конвой разбит — «' + hNm + '» освобождён в бою.') : (kind === 'exchange' ? ('Посол выменял «' + hNm + '» без боя.') : ('«' + hNm + '» сам вырвался из плена спустя 3 дня.')));
+    var trDelta = row ? row[2] : (kind === 'intercept' ? (function() { var o = {}; o[(ch + 1) % 4] = 1; o[ch] = 1; return o; })() : (kind === 'exchange' ? { 3: 1 } : { 2: 1 }));
     dm.stance[st] = (dm.stance[st] || 0) + 1;
-    if (row && row[2]) applyTrust(dm, row[2]);
-    dm.facts = (dm.facts || []).filter(function(f) { return f.tag !== 'sage_fate'; });
-    dm.facts.push({ day: readDayKey(), act: dm.act, tag: 'sage_fate', text: txt });
+    if (trDelta) applyTrust(dm, trDelta);
+    var factTag = ch === 1 ? 'sage_fate' : ('cap_fate_' + ch);
+    dm.facts = (dm.facts || []).filter(function(f) { return f.tag !== factTag; });
+    dm.facts.push({ day: readDayKey(), act: dm.act, tag: factTag, text: txt });
     dm.facts = dm.facts.slice(-8); saveCache(cache);
     var sCap = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
-    if (sCap) syncDmTrustToModel(sCap, row && row[2] ? row[2] : null, st);
+    if (sCap) syncDmTrustToModel(sCap, trDelta, st);
   }
   function isDmVisible(s) {
     if (!s || !dmLore) return false;
@@ -1039,18 +1045,31 @@
     if (!base) return null;
     var dm = getDmMemory(), M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, ctx = dmContextMeta(s);
     var trCur = modelTrust(s, dm);
-    var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (s.cap ? (s.cap.st || 0) : 0) + '|' + trCur.join(',');
+    var ciM = (sid === 'cap_ambush' && s.cap && M && M.captiveInfo) ? M.captiveInfo(s) : null;
+    var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (ciM ? (ciM.h + ':' + (s.cap.st || 0)) : 0) + '|' + trCur.join(',');
     var c = dm.scenes && dm.scenes[seenK] && dm.scenes[seenK].sig === sig ? dm.scenes[seenK] : null;
-    var narration = c ? c.narration : fillDmTpl(base.narration, s, ctx);
+    var actLbl = base.actLabel, narration = c ? c.narration : fillDmTpl(base.narration, s, ctx);
+    if (!c && ciM && ciM.h !== 1) {
+      var capNm = (D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[ciM.h]] : (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'Герой');
+      var facNm0 = (D && D.FACTIONS && D.FACTIONS[ciM.h]) ? D.FACTIONS[ciM.h].name : 'Порока';
+      var toNm0 = (D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[ciM.to]] : (HERO_DEF[ciM.to] ? HERO_DEF[ciM.to].name : 'союзник');
+      var spNm0 = (D && D.SPHERE_NAME && D.SPHERES) ? D.SPHERE_NAME[D.SPHERES[ciM.h]] : '';
+      actLbl = 'Кризис · Плен: ' + capNm;
+      narration = 'Штурм захлебнулся: «' + capNm + '» в плену у «' + facNm0 + '». Конвой ведёт пленника к Оплоту (' + ciM.left + ' дн.). Дела сферы «' + spNm0 + '» работают как обычно — их ОД перехватывает «' + toNm0 + '».';
+    }
     if (!c && sid !== 'act1_gates' && sid !== 'cap_ambush' && dm.sageFate && dmLore.echoes && dmLore.echoes[dm.sageFate]) {
       narration += ' ' + dmLore.echoes[dm.sageFate];
     }
-    var rawVoices = (c && c.voices && c.voices.length) ? c.voices : (base.voices || []).map(function(v) {
+    var rawVoices = (c && c.voices && c.voices.length) ? c.voices : (base.voices || []).filter(function(v) { return !(ciM && v.h === ciM.h); }).map(function(v) {
       var txt = fillDmTpl(v.text, s, ctx), q = dmLore.trustQuips && dmLore.trustQuips[String(v.h)], tv = trCur[v.h] || 0;
+      if (ciM && ciM.h !== 1) txt = txt.replace(/Мудреца/g, (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'пленника')).replace(/Мудрец/g, (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'пленник'));
       if (q && tv <= -1 && q.low) txt = q.low + ' ' + txt;
       else if (q && tv >= 2 && q.ally && (sid === 'act3_ring' || sid.indexOf('wk_') === 0)) txt = txt + ' ' + q.ally;
       return { h: v.h, text: txt };
     });
+    if (!c && ciM && ciM.h !== 1 && !rawVoices.some(function(v) { return v.h === ciM.to; })) {
+      rawVoices.unshift({ h: ciM.to, text: 'Я готов перехватить конвой на рубеже — вытащим «' + (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'союзника') + '» силой!' });
+    }
     var canDip = function(f) { return M && (M.diploCanAct ? M.diploCanAct(s, f) : !M.diploState(s, f)); };
     var choices = (base.choices || []).map(function(ch) {
       var dis = false, stake = (c && c.choiceNotes && c.choiceNotes[ch.id]) || ch.stake, lbl = fillDmTpl(ch.label, s, ctx);
@@ -1097,7 +1116,7 @@
       return { id: ch.id, label: lbl, stake: stake, stance: ch.stance, trust: ch.trust, fact: ch.fact, disabled: dis };
     });
     return {
-      id: sid, seenKey: seenK, sig: sig, act: base.act, actLabel: base.actLabel, title: c ? c.title : fillDmTpl(base.title, s, ctx),
+      id: sid, seenKey: seenK, sig: sig, act: base.act, actLabel: actLbl, title: c ? c.title : fillDmTpl(base.title, s, ctx),
       narration: narration, voices: rawVoices, choices: choices,
       source: c ? 'ai' : 'lore', model: c ? (c.model || '') : '',
       resolved: dm.seen ? (dm.seen[seenK] || '') : '',
@@ -1238,7 +1257,18 @@
       var ci0 = M0 && M0.captiveInfo ? M0.captiveInfo(s) : null;
       if (ci0 && D0) {
         var rt0 = ci0.route.map(function(nid) { return D0.NODES[nid].name; }).join(' → ');
-        capMetaHtml = '<div class="ndai-dm-capmeta">⛓ Конвой: <b>' + esc(D0.NODES[ci0.node].name) + '</b> (' + ci0.left + ' дн.) · ' + esc(rt0) + ' · ОД → <b>' + esc(D0.HERO_NAME[D0.SPHERES[ci0.to]]) + '</b></div>';
+        var resH0 = ci0.to, ic0 = M0.canInterceptCaptive ? M0.canInterceptCaptive(s, resH0) : null;
+        if (M0.canInterceptCaptive && (!ic0 || !ic0.ok)) {
+          for (var hi0 = 0; hi0 < 4; hi0++) {
+            if (hi0 === ci0.h) continue;
+            var icTry = M0.canInterceptCaptive(s, hi0);
+            if (icTry && icTry.ok) { resH0 = hi0; ic0 = icTry; break; }
+          }
+        }
+        var twBtn0 = (root && root.NDC3BattleUI && typeof root.NDC3BattleUI.openConvoy === 'function')
+          ? ('<div class="ndai-evo-acts"><button type="button" class="ndai-chip" data-c3="cap-tw" data-h="' + resH0 + '"' + (ic0 && ic0.ok ? '' : ' disabled title="Подведи героя к конвою (нужно ' + ((ic0 && ic0.apCost) || 1) + ' ОД)"') + '>🎯 Засада вручную (' + ((ic0 && ic0.apCost) || 1) + ' ОД · ' + esc(D0.HERO_NAME[D0.SPHERES[resH0]]) + ')</button></div>')
+          : '';
+        capMetaHtml = '<div class="ndai-dm-capmeta">⛓ Конвой: <b>' + esc(D0.NODES[ci0.node].name) + '</b> (' + ci0.left + ' дн.) · ' + esc(rt0) + ' · ОД → <b>' + esc(D0.HERO_NAME[D0.SPHERES[ci0.to]]) + '</b>' + twBtn0 + '</div>';
       }
     }
     return '<div class="ndai-dm" data-scene="' + esc(sc.id) + '" role="region" aria-label="Мастер Хроники"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + refBtn + hideBtn + '</div></div><div class="ndai-verdict">' + esc(sc.title) + '</div><div class="ndai-dm-prose">' + esc(sc.narration) + '</div>' + capMetaHtml + docHtml + trBar + (voicesHtml ? '<div class="ndai-dm-voices">' + voicesHtml + '</div>' : '') + repHtml + '<div class="ndai-dm-choices" role="group" aria-label="Решения совета">' + choicesHtml + '</div></div>';
@@ -1255,8 +1285,10 @@
     var cache = getCache(); cache.dm.seen[sc.seenKey] = choiceId;
     if (sc.id.indexOf('wk_') === 0) cache.dm.wkSeen[(s.mp || 1) + ':' + (s.wk || 0)] = sc.id;
     if (sc.act > cache.dm.act) cache.dm.act = sc.act;
-    if (ch.trust && !(execRes && execRes.resolvedCaptivity)) { applyTrust(cache.dm, ch.trust); syncDmTrustToModel(s, ch.trust, ch.stance); }
-    else if (ch.stance) syncDmTrustToModel(s, null, ch.stance);
+    if (!(execRes && execRes.resolvedCaptivity)) {
+      if (ch.trust) { applyTrust(cache.dm, ch.trust); syncDmTrustToModel(s, ch.trust, ch.stance); }
+      else if (ch.stance) syncDmTrustToModel(s, null, ch.stance);
+    }
     saveCache(cache);
     if (choiceId !== 'cap_intercept' && choiceId !== 'cap_exchange') recordDmFact(sc.seenKey, ch.fact, ch.stance, sc.act);
     else if (!execRes || !execRes.resolvedCaptivity) recordDmFact(sc.seenKey + '_plan', ch.fact, ch.stance, sc.act);

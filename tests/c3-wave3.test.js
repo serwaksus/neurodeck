@@ -196,3 +196,47 @@ test('Волна 3.4 (Telegram Mini App & сигнал): 0 нативных wind
     const sig = rt.signalText(rCap);
     assert.ok(sig.includes('Тризна') && sig.includes('Железный Клинок'), 'сигнал на капе ОД сообщает о Тризне: ' + sig);
 });
+
+test('Волна 3.5 (регресс 3.17.2): r.motto в бою, cid Присяги при гибели Именного, глухая оборона Лени К2+ и Призрак после imfail', () => {
+    // 1. Девиз r.motto пробрасывается в bt.pRegs (в т.ч. при делении стека)
+    const s = fresh();
+    s.heroes[0].army = { t1: 12, t4: 2 };
+    M.grantUnitXp(s, 0, 5);
+    M.nameRegiment(s, 0, 't4', 'Клинок Зари', 'Сталь и слово');
+    const bt = B.createBattle(s, 0, 2, null, []);
+    const regT4 = bt.pRegs.find(r => r.tier === 't4');
+    assert.equal(regT4 && regT4.motto, 'Сталь и слово', 'девиз именного полка доходит до Total War UI');
+
+    // 2. Именной полк + Присяга полка: при гибели cid Присяги сохраняется в Тризне
+    M.swearRegimentOath(s, 0, 't4', 77, 'Бег');
+    s.heroes[0].army.t4 = 1;
+    s.heroes[0].node = 5; s.ap[0] = 3;
+    M.engageManual(s, 0, 7, null, { win: false, attritionPct: 0.45, wipedTiers: { t4: true } });
+    assert.equal(M.triznaInfo(s) && M.triznaInfo(s).cid, 77, 'cid Присяги сохранён в Тризне именного полка');
+
+    // 3. Хранитель тишины (Лень на Карте 2+): тянет бой в глухую оборону (e_phalanx → e_brace → e_iron)
+    const m2 = fresh({ mp: 2, cyc: 1, bio: 'frost_march' });
+    m2.heroes[0].node = 5; m2.heroes[0].army = { t1: 30 };
+    const btSl = B.createBattle(m2, 0, 7, null, []);
+    assert.equal(btSl.slothTurtle, true);
+    B.startBattle(btSl);
+    B.stepPhase(btSl, 'charge');
+    assert.equal(btSl.lastEnemyOrder.id, 'e_phalanx', 'Ф1 Лени на К2+ — глухая оборона');
+
+    // 4. Железный Обет (imfail): НЕ затирает сильного Призрака прошлой победы, не пишет «последний город не падёт» и не спавнит после поражения
+    const im = fresh({ mp: 2, cyc: 1 });
+    M.enableIronVow(im);
+    im.gh = { mp: 1, wk: 9, h: 0, army: { t1: 20, t6: 5 }, pow: 2500, lw: [0, 1, 2, 3, 5], pillar: 'Бег', beaten: 0 };
+    const f0c = M.facCode(0);
+    im.own = '1' + f0c + im.own.slice(2, 8) + f0c + im.own.slice(9, 16) + f0c + im.own.slice(17, 24) + f0c + im.own.slice(25);
+    im.sg[0] = 0; im.fac[0].sh[6] = 20; im.fac[0].pl = [M.PLAN.ATK, 0]; im.heroes[0].node = 2;
+    const wk1 = M.weekEnd(im);
+    assert.equal(wk1.events.some(ev => ev.text.includes('последний город не падёт')), false, 'под Железным Обетом не врём про неуязвимость последнего города');
+    im.fac[0].sh[6] = 20; im.fac[0].pl = [M.PLAN.ATK, 0]; im.heroes[0].node = 2;
+    M.weekEnd(im);
+    assert.equal(im.done, true);
+    assert.equal(im.imfail, 1);
+    assert.equal(M.blackConvoyInfo(im), null, 'после imfail в weekEnd не спавнится Чёрный обоз');
+    const nextIm = M.newMap(im);
+    assert.equal(nextIm.gh && nextIm.gh.pow, 2500, 'поражение по Железному Обету не затирает Призрака прежней победы');
+});

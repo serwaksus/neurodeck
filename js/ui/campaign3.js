@@ -495,8 +495,9 @@
     if (!unl) return '<div class="c3-twbox"><div class="c3-twbox-h"><span>📜 Указ провинции</span><span class="c3-bmuted">закрыт</span></div><div class="c3-bsub">Возьми шахту или 4 узла региона «' + e(D.SPHERE_NAME[SPH[regIdx]]) + '», чтобы издавать указы (0 ОД).</div></div>';
     var btns = (D.EDICT_KEYS || []).map(function(id) {
       var ed = D.EDICTS[id], on = cur === id;
-      return '<button type="button" class="c3-stbtn' + (on ? ' is-on' : '') + '" data-c3="edict" data-r="' + regIdx + '" data-ed="' + (on ? 'none' : id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-        '<span>' + ed.icon + ' <b>' + e(ed.name) + '</b></span><span class="c3-stsub">' + e(ed.plus) + ' · ' + e(ed.minus) + '</span></button>';
+      var riftLock = (regIdx === 2 && id === 'guard' && !on && M.heroTrust && M.heroTrust(s, 2) <= -2);
+      return '<button type="button" class="c3-stbtn' + (on ? ' is-on' : '') + '" data-c3="edict" data-r="' + regIdx + '" data-ed="' + (on ? 'none' : id) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (riftLock ? ' disabled title="Раскол Подвижника (≤ −2): указ «Осадное положение» заблокирован"' : '') + '>' +
+        '<span>' + ed.icon + ' <b>' + e(ed.name) + '</b></span><span class="c3-stsub">' + e(riftLock ? 'Заблокировано Расколом Подвижника' : (ed.plus + ' · ' + ed.minus)) + '</span></button>';
     }).join('');
     return '<div class="c3-twbox"><div class="c3-twbox-h"><span>📜 Указ провинции (0 ОД)</span><span class="c3-bmuted">' + (cur ? 'активен — нажми снова, чтобы снять' : 'выбери 1 из 3') + '</span></div><div class="c3-edgrid" role="group" aria-label="Указ провинции">' + btns + '</div></div>';
   }
@@ -1033,10 +1034,13 @@
         if (ds === 'sabotage') dipHtml = '<div class="c3-dline c3-ok">🕵 Саботаж проведён: натиск −20% до понедельника</div>';
         else if (ds === 'provoke') dipHtml = '<div class="c3-dline c3-ok">📯 Вызов брошен: стойка фракции — Натиск</div>';
         else if (ds === 'exchange') dipHtml = '<div class="c3-dline c3-ok">🤝 Обмен пленника проведён (дипломатия недели занята)</div>';
-        else {
+        else if (ds === 'bargain') dipHtml = '<div class="c3-dline c3-ok">🌑 Тихая уступка: натиск остановлен без боя до понедельника</div>';
+        var canActDip = M.diploCanAct ? M.diploCanAct(s, f) : !ds;
+        if (canActDip) {
           var cs = M.diploCost(s, 'sabotage'), cp = M.diploCost(s, 'provoke');
           var okS = s.res.g >= cs.g && s.res['in'] >= cs['in'], okP = s.res.g >= cp.g;
-          dipHtml = '<div class="c3-diprow">' +
+          var extraLbl = ds ? '<span class="c3-bmuted">🤝 2-й слот Посла:</span> ' : '';
+          dipHtml += '<div class="c3-diprow">' + extraLbl +
             '<button type="button" class="c3-mini" data-c3="sabotage" data-f="' + f + '"' + (okS ? '' : ' disabled title="Нужно ' + cs.g + '💰 и ' + cs['in'] + '🤝"') + '>🕵 Саботаж (' + cs.g + '💰 ' + cs['in'] + '🤝)</button>' +
             '<button type="button" class="c3-mini" data-c3="provoke" data-f="' + f + '"' + (okP ? '' : ' disabled title="Нужно ' + cp.g + '💰"') + '>📯 Вызов (' + cp.g + '💰)</button></div>';
         }
@@ -1671,7 +1675,7 @@
     document.body.appendChild(promptEl);
     var inp0 = promptEl.querySelector('#c3PromptIn'); if (inp0) { inp0.focus(); if (promptCfg.readonly && inp0.select) inp0.select(); }
   }
-  function heraldStripHtml(s, docBar, ultBar, pactStr, pactIsBar, ordStr, ordIsBar) {
+  function heraldStripHtml(s, docBar, ultBar, pactStr, pactIsBar, ironBar, ordStr, ordIsBar) {
     var items = [], add = function(chip, html) { if (html) items.push({ chip: chip, html: html }); };
     var bm = M.biomeMeta && M.biomeMeta(s), docId = M.activeDoctrine && M.activeDoctrine(s), docM = docId && D.DOCTRINES && D.DOCTRINES[docId];
     var ult = M.heroUltimatum && M.heroUltimatum(s), tz = M.triznaInfo && M.triznaInfo(s), bp = M.borderPactInfo && M.borderPactInfo(s);
@@ -1693,6 +1697,7 @@
     add(docM ? (docM.icon + ' ' + docM.name) : '', docBar);
     add(bp ? ('🤝 ' + (bp.active ? 'Братство' : 'Пакт')) : '', borderPactStripHtml(s));
     add(pm ? (pm.icon + ' ' + pm.name) : '', pactIsBar ? pactStr : '');
+    add('☠ Обет', ironBar);
     add('📋 Штаб', briefingHtml(s));
     if (!items.length) return '';
     if (items.length <= 4 || openK.herald) {
@@ -1797,17 +1802,20 @@
       }, 1000);
     }
   }
+  function ironVowHtml(s) {
+    if (!s || (s.mp || 1) < 2) return { bar: '', btn: '' };
+    if (M.isIronVow && M.isIronVow(s)) return { bar: '<div class="c3-debtbar" role="status">☠ <b>Железный Обет активен:</b> без анти-спирали; падение последнего города = поражение карты</div>', btn: '' };
+    if (!s.done && (s.wk || 0) === 0 && M.enableIronVow) return { bar: '', btn: '<div class="c3-acts"><button type="button" class="c3-mini" data-c3="iron-vow" title="Без анти-спирали; падение последнего города = поражение карты (карточки и Зал Славы целы)">☠ Принять Железный Обет (хардкор · нед. 1)</button></div>' };
+    return { bar: '', btn: '' };
+  }
   function pactHtml(s) {
     if (!s || (s.mp || 1) < 2 || !D.PACTS) return '';
     var cur = M.activePact(s);
-    var ironHtml = (M.isIronVow && M.isIronVow(s))
-      ? '<div class="c3-debtbar" role="status">☠ <b>Железный Обет активен:</b> без анти-спирали; падение последнего города = поражение карты</div>'
-      : (!s.done && (s.wk || 0) === 0 && M.enableIronVow ? '<div class="c3-acts"><button type="button" class="c3-mini" data-c3="iron-vow" title="Без анти-спирали; падение последнего города = поражение карты (карточки и Зал Славы целы)">☠ Принять Железный Обет (хардкор · нед. 1)</button></div>' : '');
     if (cur) {
       var p = D.PACTS[cur];
-      return '<div class="c3-pact-bar" role="status">' + p.icon + ' <b>Пакт: ' + e(p.name) + '</b> — <span class="c3-pact-plus">' + e(p.plus) + '</span> · <span class="c3-pact-minus">' + e(p.minus) + '</span></div>' + ironHtml;
+      return '<div class="c3-pact-bar" role="status">' + p.icon + ' <b>Пакт: ' + e(p.name) + '</b> — <span class="c3-pact-plus">' + e(p.plus) + '</span> · <span class="c3-pact-minus">' + e(p.minus) + '</span></div>';
     }
-    if (s.done || (s.wk || 0) > 0) return ironHtml;
+    if (s.done || (s.wk || 0) > 0) return '';
     var btns = (D.PACT_KEYS || []).map(function(id) {
       var p = D.PACTS[id];
       return '<button type="button" class="c3-pact-btn" data-c3="pact" data-p="' + id + '">' +
@@ -1815,7 +1823,7 @@
         '<span class="c3-pact-plus">' + e(p.plus) + '</span>' +
         '<span class="c3-pact-minus">' + e(p.minus) + '</span></button>';
     }).join('');
-    return '<div class="c3-pact"><div class="c3-pact-h">⚡ Пакт Карты ' + s.mp + ' <span class="c3-ord-hint">выбери 1 из 3 на неделю 1 · по желанию</span></div><div class="c3-pact-grid">' + btns + '</div>' + ironHtml + '</div>';
+    return '<div class="c3-pact"><div class="c3-pact-h">⚡ Пакт Карты ' + s.mp + ' <span class="c3-ord-hint">выбери 1 из 3 на неделю 1 · по желанию</span></div><div class="c3-pact-grid">' + btns + '</div></div>';
   }
   function captiveHtml(s) {
     if (!M.captiveInfo) return '';
@@ -1865,26 +1873,27 @@
     var dmHtml = (function() { try { return (window.NDAI && typeof NDAI.dmCardHtml === 'function') ? NDAI.dmCardHtml(s) : ''; } catch (err) { return ''; } })();
     var dmHasCap = dmHtml && dmHtml.indexOf('data-scene="cap_ambush"') >= 0;
     var advHtml = (window.NDAI && typeof NDAI.advisorCardHtml === 'function') ? NDAI.advisorCardHtml({ compact: Boolean(dmHtml) }) : '';
-    var pactStr = pactHtml(s), pactIsBar = pactStr.indexOf('c3-pact-bar') >= 0;
+    var pactStr = pactHtml(s), pactIsBar = pactStr.indexOf('c3-pact-bar') >= 0, iron = ironVowHtml(s);
     var ordStr = orderHtml(s), ordIsBar = ordStr.indexOf('c3-ord-bar') >= 0;
     var docId = M.activeDoctrine ? M.activeDoctrine(s) : null, docMeta = docId && D.DOCTRINES && D.DOCTRINES[docId];
     var docBar = docMeta ? ('<div class="c3-pact-bar" role="status">' + docMeta.icon + ' <b>Доктрина: ' + e(docMeta.name) + '</b> — <span class="c3-pact-plus">' + e(docMeta.plus) + '</span> · <span class="c3-pact-minus">' + e(docMeta.minus) + '</span></div>') : '';
     var ult = M.heroUltimatum ? M.heroUltimatum(s) : null;
     var ultBar = ult ? ('<div class="c3-debtbar" role="alert">💢 <b>Ультиматум «' + e(D.HERO_NAME[SPH[ult.h]]) + '» (' + ult.left + ' дн.):</b> закрой дело «' + e(D.SPHERE_NAME[SPH[ult.h]]) + '», чтобы снять раскол</div>') : '';
-    var heraldStrip = heraldStripHtml(s, docBar, ultBar, pactStr, pactIsBar, ordStr, ordIsBar);
+    var heraldStrip = heraldStripHtml(s, docBar, ultBar, pactStr, pactIsBar, iron.bar, ordStr, ordIsBar);
     var councilHtml = dmHtml + advHtml + (dmHasCap ? '' : captiveHtml(s));
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
       '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
       heraldStrip +
       (pactIsBar ? '' : pactStr) +
+      iron.btn +
       ftueHtml(s) +
       (ordIsBar ? '' : ordStr) +
       threatLine(s) +
       councilHtml +
       '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
       (s.done ? '<div class="c3-done">' + (s.imfail ? '💀 Железный Обет нарушен — пал последний город. Карточки, ключи и Зал Славы целы!' : (artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.')) + '</div>' : '') +
-      (M.seasonOver(s) ? '<div class="c3-done">' + (s.done ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : 'Сезон (' + D.C.SEASON_WEEKS + ' недель) закончился.') + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
+      (M.seasonOver(s) ? '<div class="c3-done">' + (s.done && !s.imfail ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : (s.imfail ? 'Железный Обет не пройден — новая карта начнётся на прежней сложности.' : 'Сезон (' + D.C.SEASON_WEEKS + ' недель) закончился.')) + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
       '<div class="c3-mapwrap"><div class="c3-map" data-season="' + e(curSe) + '"' + (curCrs ? ' data-crisis="' + e(curCrs) + '"' : '') + (curBio ? ' data-biome="' + e(curBio) + '"' : '') + '>' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
       detailHtml(s) +
       '<div class="c3-stats">' + resChips(s) + '</div>' +
@@ -2153,8 +2162,19 @@
       if (!M.encodeGhostSeal || !s) return;
       var fC = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).slice().sort(function(a, b) { return (b.totalCompletions || 0) - (a.totalCompletions || 0); })[0];
       var code = M.encodeGhostSeal(s, fC ? fC.name : '');
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).catch(function() {});
-      if (typeof showToast === 'function') showToast('📋 Печать Призрака скопирована', code, 'save');
+      var copySeal = function(v, inp) {
+        var doneToast = function(ok) { if (typeof showToast === 'function') showToast(ok ? '📋 Скопировано' : '📋 Выдели код вручную', ok ? 'Код Печати Призрака в буфере' : 'Нажми на поле кода и скопируй', 'save'); };
+        var fallback = function() {
+          var ok = false, ta = null;
+          try {
+            if (inp && inp.isConnected && inp.select) { inp.select(); ok = document.execCommand('copy'); }
+            else { ta = document.createElement('textarea'); ta.value = v; ta.style.cssText = 'position:fixed;opacity:0;left:-9999px'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); }
+          } catch (e0) { if (ta) ta.remove(); }
+          doneToast(ok);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(function() { doneToast(true); }, fallback);
+        else fallback();
+      };
       openPrompt({
         title: '📋 Печать Призрака',
         sub: 'Перешли этот код другу в Telegram — он сможет вызвать твою армию на Дуэль Чести (0 ОД, 0 потерь).',
@@ -2162,12 +2182,7 @@
         readonly: true,
         cancelLbl: 'Закрыть',
         okLbl: '📋 Скопировать',
-        onSubmit: function(v, _m, inp) {
-          if (inp && inp.select) inp.select();
-          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).catch(function() {});
-          if (typeof showToast === 'function') showToast('📋 Скопировано', 'Код Печати Призрака в буфере', 'save');
-          return '';
-        }
+        onSubmit: function(v, _m, inp) { copySeal(v, inp); return ''; }
       });
       return;
     }
@@ -2181,7 +2196,7 @@
         onSubmit: function(raw) {
           var seal = raw && M.decodeGhostSeal ? M.decodeGhostSeal(raw) : null;
           if (!seal) return '⚠ Неверная Печать: код повреждён или неполный';
-          chronicle(false);
+          chronicle(false); openTown(null);
           if (window.NDC3BattleUI && typeof NDC3BattleUI.openGhost === 'function' && NDC3BattleUI.openGhost(selH, seal)) tapHaptic('medium');
           return '';
         }

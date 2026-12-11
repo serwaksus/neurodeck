@@ -232,3 +232,94 @@ test('Волны 2–3 UI (Telegram Mini App safe): Именной полк и �
     await page.locator('#c3TwBattle [data-tw="close"]').click();
     expect(await page.evaluate(() => NeuroDeckC3Model.captiveInfo(NDC3.getState()))).toBeNull();
 });
+
+test('Регресс 3.17.2 (prod DM + 320px): Плен 2.0 ручная засада в DM, Железный Обет после Пакта, 2-й слот Посла, Раскол Подвижника и 320×568', async ({ page }) => {
+    test.setTimeout(60000);
+    await openMap(page, true);
+
+    // 1. Карта 2 нед. 1: выбор Пакта НЕ скрывает кнопку Железного Обета; принятие Обета даёт отдельный чип в компактном Вестнике
+    await page.evaluate(() => {
+        const s = NDC3.getState(), M = NeuroDeckC3Model;
+        s.nw = 0; s.mp = 2; s.cyc = 1; s.bio = 'frost_march'; s.wk = 0;
+        s.seen = '1'.repeat(s.seen.length);
+        M.choosePact(s, 'frost');
+        M.adjustHeroTrust(s, { 2: -2, 3: 2 }); // Раскол Подвижника + Соратник Посол
+        M.bumpStance(s, 'iron'); M.bumpStance(s, 'iron');
+        M.adoptDoctrine(s, 'iron');
+        s.trzn = { h: 0, tier: 't4', name: 'Клинок Зари', cid: 101, left: 2 };
+        s.bcv = { f: 0, rt: [7, 4, 32], st: 1, left: 2 };
+        s.res.g = 200; s.res['in'] = 10;
+        s.pend.s[0] = 10;
+        saveGameState(); renderCampaign3();
+    });
+    await expect(page.locator('[data-c3="iron-vow"]')).toBeVisible();
+    await page.locator('[data-c3="iron-vow"]').click();
+    await expect(page.locator('.c3-herald-strip')).toHaveClass(/is-compact/);
+    await expect(page.locator('.c3-herald-chips')).toContainText('Обет');
+
+    // 2. Фракции: Тихая уступка (bargain) без кнопок саботажа; на соседней фракции Соратник Посол открывает 2-й слот дипломатии!
+    await page.locator('.c3-facs[data-k="fac"] > summary').click();
+    await page.locator('[data-c3="brg-accept"][data-brg="gloom"]').click();
+    const fac0 = page.locator('.c3-vcard[data-f="0"]');
+    await expect(fac0).toContainText('Тихая уступка');
+    await expect(fac0.locator('[data-c3="sabotage"]')).toHaveCount(0);
+    const fac1 = page.locator('.c3-vcard[data-f="1"]');
+    await fac1.locator('[data-c3="sabotage"]').click();
+    await expect(fac1).toContainText('2-й слот Посла');
+    await fac1.locator('[data-c3="provoke"]').click();
+    await expect(fac1.locator('[data-c3="provoke"]')).toHaveCount(0);
+
+    // 3. Раскол Подвижника (dtr[2] = -2) визуально блокирует указ «Осадное положение» (guard) в Духе
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.own = s.own.slice(0, 18) + '1' + s.own.slice(19);
+        renderCampaign3();
+    });
+    await page.locator('.c3-node[data-n="16"]').click();
+    await expect(page.locator('[data-c3="edict"][data-r="2"][data-ed="guard"]')).toBeDisabled();
+
+    // 4. Прод-режим DM + Плен 2.0 Воителя: динамический текст (без «Плен Мудреца») + кнопка ручной засады cap-tw ≥ 44px
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
+        s.heroes[1].node = 4; s.ap[1] = 2; s.heroes[1].army = { t1: 40 };
+        saveGameState(); renderCampaign3();
+    });
+    const dmCap = page.locator('.ndai-dm[data-scene="cap_ambush"]');
+    await expect(dmCap).toContainText('Плен: Воитель');
+    await expect(dmCap).not.toContainText('Плен Мудреца');
+    const twBtn = dmCap.locator('[data-c3="cap-tw"]');
+    await expect(twBtn).toBeVisible();
+    expect(await twBtn.evaluate((b) => Math.round(b.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44);
+    await twBtn.click();
+    await expect(page.locator('#c3TwBattle')).toBeVisible();
+    await page.locator('#c3TwBattle [data-tw="start"]').click();
+    for (let step = 0; step < 4; step++) {
+        if (await page.locator('#c3TwBattle [data-tw="close"]').count()) break;
+        await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    }
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
+    expect(await page.evaluate(() => NeuroDeckC3Model.captiveInfo(NDC3.getState()))).toBeNull();
+
+    // 5. Узкий экран 320×568: компактный Вестник и #c3PromptSheet без горизонтального скролла и с тап-целями ≥ 44px
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.heroes[0].node = 0; s.heroes[0].army = { t1: 12, t4: 2 };
+        NeuroDeckC3Model.grantUnitXp(s, 0, 5);
+        renderCampaign3();
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.locator('.c3-node[data-n="0"]').click();
+    await page.locator('[data-c3="name-reg"]').first().click();
+    await expect(page.locator('#c3PromptSheet')).toBeVisible();
+    const m320 = await page.evaluate(() => ({
+        ov: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        inH: Math.round(document.getElementById('c3PromptIn').getBoundingClientRect().height),
+        okH: Math.round(document.querySelector('#c3PromptSheet [data-pr="ok"]').getBoundingClientRect().height)
+    }));
+    expect(m320.ov).toBeLessThanOrEqual(0);
+    expect(m320.inH).toBeGreaterThanOrEqual(44);
+    expect(m320.okH).toBeGreaterThanOrEqual(44);
+    await page.locator('#c3PromptSheet [data-pr="cancel"]').click();
+});

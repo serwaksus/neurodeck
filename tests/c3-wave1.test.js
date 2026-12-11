@@ -218,4 +218,34 @@ test('Волна 1.4 (регресс): сосуществование черт �
     const cHp0 = B.createBattle(sg0, 1, 15, null, []).eRegs.filter(r => r.flank === 1).reduce((a, r) => a + r.hp, 0);
     const cHp1 = B.createBattle(sg1, 1, 15, null, []).eRegs.filter(r => r.flank === 1).reduce((a, r) => a + r.hp, 0);
     assert.ok(cHp1 < cHp0, 'подкоп под Теневым Двором сильнее бьёт по центру: ' + cHp1 + ' < ' + cHp0);
+
+    // 4. Регресс 3.17.2: смешанный/битый src.tr (числа + массивы черт + null) и усечённый dtr не теряют ни черт, ни доверия
+    const mixed = JSON.parse(JSON.stringify(fresh()));
+    mixed.tr = [2, ['guardian'], -2, null];
+    const mixClean = G.sanitizeC3(mixed);
+    assert.deepEqual(mixClean.tr, [[], ['guardian'], [], []], 'черты сохранились из смешанного tr');
+    assert.deepEqual(mixClean.dtr, [2, 0, -2, 0], 'числовое доверие мигрировало из смешанного tr');
+    const trunc = JSON.parse(JSON.stringify(fresh()));
+    trunc.dtr = [2, -1];
+    assert.deepEqual(G.sanitizeC3(trunc).dtr, [2, -1, 0, 0], 'усечённый dtr дополнен нулями до 4');
+
+    // 5. Регресс 3.17.2: при возврате s.dtr к [0,0,0,0] (удаление ленивого поля) modelTrust НЕ воскрешает устаревший dm.trust
+    const prevLS = global.localStorage, prevNDC3 = global.NDC3, prevM = global.NeuroDeckC3Model, prevD = global.NeuroDeckC3Data, prevNav = global.navigator;
+    const lsMap = new Map();
+    try {
+        global.localStorage = { getItem: k => lsMap.has(k) ? lsMap.get(k) : null, setItem: (k, v) => lsMap.set(k, String(v)), removeItem: k => lsMap.delete(k), clear: () => lsMap.clear() };
+        global.NeuroDeckC3Model = M; global.NeuroDeckC3Data = D;
+        Object.defineProperty(global, 'navigator', { value: { webdriver: false }, configurable: true });
+        const st0 = fresh();
+        global.NDC3 = { getState: () => st0 };
+        NDAI.setDmLore(LORE); NDAI.resetCampaignStory();
+        NDAI.init({ getDayKey: () => st0.day });
+        assert.equal(NDAI.chooseDmOption('act1_march'), true); // dtr = [1, 0, 0, -1], dst = [1, 0, 0]
+        M.adjustHeroTrust(st0, { 0: -1, 3: 1 }); // обнуляет и удаляет s.dtr
+        assert.equal(st0.dtr, undefined);
+        assert.deepEqual(NDAI.buildAdvisorSnapshot().kingdom.heroTrust, [0, 0, 0, 0], 'нулевое доверие не подменяется старым dm.trust');
+    } finally {
+        global.localStorage = prevLS; global.NDC3 = prevNDC3; global.NeuroDeckC3Model = prevM; global.NeuroDeckC3Data = prevD;
+        if (prevNav !== undefined) Object.defineProperty(global, 'navigator', { value: prevNav, configurable: true });
+    }
 });
