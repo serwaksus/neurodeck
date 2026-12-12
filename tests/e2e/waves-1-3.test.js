@@ -643,8 +643,18 @@ test('Волна A.1 «Искра»: кнопка ≥ 44px и 0px overflow на 
     expect(after.spk.n).toBe(1);
     expect(after.silent0).toBe(0);
 
+    // После Искры кнопка «Выполнить» остаётся видимой и кликабельной, а полное дело засчитывается
+    const compBtn = page.locator('[data-action="complete-card"][data-id="501"]');
+    await expect(compBtn).toBeVisible();
+    await compBtn.click();
+    const afterFull = await page.evaluate(() => ({ ap0: NDC3.getState().ap[0], st: FORGED[0].streak, spkN: FORGED[0].spk.n }));
+    expect(afterFull.ap0).toBeGreaterThan(0);
+    expect(afterFull.st).toBe(6);
+    expect(afterFull.spkN).toBe(1);
+
     // Проверка лимита 2/нед.: при spk.n === 2 на другой день той же недели кнопка disabled
     await page.evaluate(() => {
+        FORGED[0].lastCompletedAt = Date.parse('2026-10-05T10:00:00Z');
         FORGED[0].spk = { w: getThisMondayKey(), n: 2, d: '2026-10-05' };
         renderCards();
     });

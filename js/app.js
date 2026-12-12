@@ -486,10 +486,10 @@ oathBadge +
 '<div class="card-btn-row">' +
 (doneToday
     ? '<div class="card-complete-btn done">' + ndIcon('check') + ' Выполнено</div>'
-    : (sparkedToday
-        ? '<div class="card-complete-btn sparked">⚡ Искра сегодня (' + spkUsed + '/2)</div>'
-        : '<button class="card-complete-btn" data-action="complete-card" data-id="' + card.id + '">' + ndIcon('sword') + ' ' + _completeLabel + '</button>' +
-          '<button class="card-spark-btn" data-action="spark-card" data-id="' + card.id + '"' + (spkDis ? ' disabled title="Лимит Искр: 2/2 на этой неделе"' : ' title="2-минутная версия: 0 тени, серия заморожена, 0 ОД (' + spkUsed + '/2 на нед.)"') + '>⚡ Искра</button>' +
+    : '<button class="card-complete-btn" data-action="complete-card" data-id="' + card.id + '">' + ndIcon('sword') + ' ' + _completeLabel + '</button>' +
+      (sparkedToday
+        ? '<span class="card-spark-btn is-today" title="Искра уже засчитана сегодня (' + spkUsed + '/2 на нед.)">⚡ Искра (' + spkUsed + '/2)</span>'
+        : '<button class="card-spark-btn" data-action="spark-card" data-id="' + card.id + '"' + (spkDis ? ' disabled title="Лимит Искр: 2/2 на этой неделе"' : ' title="2-минутная версия: 0 тени, серия заморожена, 0 ОД (' + spkUsed + '/2 на нед.)"') + '>⚡ Искра</button>' +
           (isSkippable ? '<button class="card-skip-btn" data-action="fail-card" data-id="' + card.id + '" title="Пропустить (−1💰)" aria-label="Пропустить (−1 золото)">' + ndIcon('x') + '</button>' : ''))
 ) +
 '<div class="card-corner-actions">' + _cardTools + '</div>' +
