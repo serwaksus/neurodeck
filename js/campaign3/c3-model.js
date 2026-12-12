@@ -3915,6 +3915,37 @@
         pushLog(s, '☠ Железный Обет принят: без анти-спирали; падение последнего города = поражение карты (карточки и Зал Славы целы)');
         return { ok: true };
     }
+    function buildBeaconLines(s) {
+        if (!s || s.done) return [];
+        var clip = function(str, max) {
+            return String(str || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 90);
+        };
+        var out = [];
+        if (s.cap && s.cap.left > 0 && SPHERES[s.cap.h]) {
+            var spC = SPHERES[s.cap.h];
+            out.push(clip('⛓ ' + D.HERO_NAME[spC] + ' в плену (' + s.cap.left + ' дн.): дело «' + D.SPHERE_NAME[spC] + '» → выкуп или засада', 90));
+        }
+        var fcs = planForecasts(s).filter(function(fc) { return fc && fc.out === 'pass' && fc.node >= 0 && NODES[fc.node]; });
+        if (fcs.length && out.length < 2) {
+            fcs.sort(function(a, b) {
+                return (b.falls ? 1 : 0) - (a.falls ? 1 : 0) || (b.siege || 0) - (a.siege || 0) || (b.power - b.def) - (a.power - a.def);
+            });
+            var top = fcs[0], spF = SPHERES[top.f];
+            out.push(clip('⚔ ' + FAC[top.f].name + ' идёт на ' + NODES[top.node].name + ' (' + top.power + ' против ' + top.def + '). Дело «' + D.SPHERE_NAME[spF] + '» сорвёт набег', 90));
+        }
+        if (out.length < 2 && s.brg && D.BARGAINS && D.BARGAINS[s.brg.id]) {
+            if (s.brg.id === 'estrange' && s.brg.debt > 0) {
+                out.push(clip('😈 Сделка «' + D.BARGAINS.estrange.name + '»: долг ' + s.brg.debt + '💰 (' + (s.brg.left || 0) + ' дн.)', 90));
+            } else if (s.brg.left > 0) {
+                out.push(clip('😈 Сделка «' + D.BARGAINS[s.brg.id].name + '»: осталось ' + s.brg.left + ' дн.', 90));
+            }
+        }
+        var tr = triznaInfo(s);
+        if (out.length < 2 && tr) {
+            out.push(clip('🕯 Тризна «' + tr.name + '» (' + tr.left + ' дн.): штурмуй узел, чтобы вернуть ★ полку', 90));
+        }
+        return out.slice(0, 2);
+    }
 
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
@@ -3939,7 +3970,7 @@
         namedRegiments: namedRegiments, namedRegimentOf: namedRegimentOf, nameRegiment: nameRegiment, fallenWall: fallenWall, triznaInfo: triznaInfo,
         envoyCurseActive: envoyCurseActive, onBossDefeated: onBossDefeated, vicePersonality: vicePersonality,
         encodeGhostSeal: encodeGhostSeal, decodeGhostSeal: decodeGhostSeal, isIronVow: isIronVow, enableIronVow: enableIronVow,
-        townTraditionDef: townTraditionDef, setTraditions: setTraditions,
+        townTraditionDef: townTraditionDef, setTraditions: setTraditions, buildBeaconLines: buildBeaconLines,
         edictUnlocked: edictUnlocked, regionEdict: regionEdict, setEdict: setEdict,
         diploState: diploState, diploCanAct: diploCanAct, diploCost: diploCost, diploSabotage: diploSabotage, diploProvoke: diploProvoke,
         upgradeLvl: upgradeLvl, upgradeCost: upgradeCost, buyUpgrade: buyUpgrade, upgradesSummary: upgradesSummary,

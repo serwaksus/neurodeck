@@ -121,3 +121,43 @@ test('handleMessage: /start при выключенном чате снова в
     await bot.handleMessage({ chat: { id: 5 }, text: '/start' });
     assert.equal(readChats()['5'].mode, 'daily');
 });
+
+test('Волна B.1 «Гонец Короны»: свежая депеша, простой 3+ дня (×2 хода) и фолбэк при ошибке прокси', async () => {
+    const origFetch = bot.fetchBeacon;
+    try {
+        // 1) Свежий beacon → контекстная депеша
+        writeChats({ '901': { mode: 'daily', hour: 21, minute: 30, lastFire: '' } });
+        bot.setApiForTests(mockApi());
+        bot.setBeaconFetcherForTests(async () => ({
+            ok: true,
+            fresh: true,
+            idleDays: 0,
+            lines: ['⚔ Лень идёт на Монастырь (96 против 80). Дело «Тело» сорвёт набег']
+        }));
+        await bot.schedulerTick(THU_2131);
+        const sent1 = calls.filter((c) => c.method === 'sendMessage');
+        assert.equal(sent1.length, 1);
+        assert.ok(sent1[0].body.text.includes('Депеша Короны'));
+        assert.ok(sent1[0].body.text.includes('Лень идёт на Монастырь'));
+
+        // 2) Простой 3+ дня (lines протухли после 48ч) → возвращение ×2 хода
+        calls.length = 0;
+        writeChats({ '902': { mode: 'daily', hour: 21, minute: 30, lastFire: '' } });
+        bot.setBeaconFetcherForTests(async () => ({ ok: true, fresh: false, idleDays: 3, lines: [] }));
+        await bot.schedulerTick(THU_2131);
+        const sent2 = calls.filter((c) => c.method === 'sendMessage');
+        assert.equal(sent2.length, 1);
+        assert.ok(sent2[0].body.text.includes('×2 хода'));
+
+        // 3) Ошибка fetchBeacon → тихий фолбэк на стандартное напоминание
+        calls.length = 0;
+        writeChats({ '903': { mode: 'daily', hour: 21, minute: 30, lastFire: '' } });
+        bot.setBeaconFetcherForTests(async () => { throw new Error('ECONNREFUSED'); });
+        await bot.schedulerTick(THU_2131);
+        const sent3 = calls.filter((c) => c.method === 'sendMessage');
+        assert.equal(sent3.length, 1);
+        assert.ok(sent3[0].body.text.includes('Герои Королевства ждут ходов'));
+    } finally {
+        bot.setBeaconFetcherForTests(origFetch);
+    }
+});

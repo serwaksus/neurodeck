@@ -5,6 +5,7 @@
 // Ключи NVIDIA и TELEGRAM_BOT_TOKEN живут ТОЛЬКО в /etc/neurodeck-ai/env (chmod 600) — никогда не попадают в браузер или репо.
 // Авторизация: либо HMAC-SHA256 подпись Telegram.WebApp.initData (+ whitelist user_id), либо личный PIN (timing-safe).
 
+const fs = require('fs');
 const http = require('http');
 const https = require('https');
 const net = require('net');
@@ -13,6 +14,11 @@ const crypto = require('crypto');
 
 const VERSION = 1;
 const MAX_BODY_BYTES = 24 * 1024;
+const BEACON_MAX_BODY = 1024;
+const BEACON_LINES_TTL_MS = 48 * 3600 * 1000;
+const BEACON_RECORD_TTL_MS = 14 * 24 * 3600 * 1000;
+const BEACON_MAX_USERS = 2000;
+const BEACON_RATE_PER_HOUR = 6;
 const DEFAULT_SMART_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
 const DEFAULT_FAST_MODEL = 'nvidia/nemotron-3.5-bolt-e4b';
 const NVIDIA_HOST = 'integrate.api.nvidia.com';
@@ -82,6 +88,23 @@ function isOriginAllowed(origin, extraOrigins) {
 function clipStr(v, maxLen) {
     if (typeof v !== 'string') return '';
     return v.replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function sanitizeBeaconLines(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (let i = 0; i < raw.length && out.length < 2; i++) {
+        if (typeof raw[i] !== 'string') continue;
+        const clean = raw[i].replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
+        if (clean) out.push(clean);
+    }
+    return out;
+}
+
+function isLoopbackReq(req) {
+    if (!req || req.headers['x-forwarded-for'] || req.headers['x-real-ip']) return false;
+    const addr = String((req.socket && req.socket.remoteAddress) || '').trim();
+    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
 function extractJsonObject(raw) {
@@ -564,10 +587,61 @@ function createHandler(userCfg) {
         rateIpMin: parseInt(process.env.ND_AI_RATE_IP_MIN || '10', 10) || 10,
         rateIpDay: parseInt(process.env.ND_AI_RATE_IP_DAY || '60', 10) || 60,
         upstreamTimeoutMs: parseInt(process.env.ND_AI_TIMEOUT_MS || '16000', 10) || 16000,
+        beaconFile: process.env.ND_AI_BEACON_FILE || '',
+        beaconSecret: process.env.ND_AI_BEACON_SECRET || '',
+        beaconMaxUsers: parseInt(process.env.ND_AI_BEACON_MAX_USERS || String(BEACON_MAX_USERS), 10) || BEACON_MAX_USERS,
+        nowFn: null,
         llmCall: null // тест-хук для подмены вызова NVIDIA в юнит-тестах
     }, userCfg || {});
 
     const limiter = createRateLimiter(cfg.ratePerMin, cfg.ratePerDay, cfg.rateIpMin, cfg.rateIpDay);
+    const beaconStore = new Map();
+    const beaconRate = new Map();
+    const nowMs = () => (typeof cfg.nowFn === 'function' ? cfg.nowFn() : Date.now());
+    if (cfg.beaconFile) {
+        try {
+            const loaded = JSON.parse(fs.readFileSync(cfg.beaconFile, 'utf8'));
+            if (loaded && typeof loaded === 'object' && !Array.isArray(loaded)) {
+                Object.keys(loaded).forEach((k) => {
+                    const r = loaded[k];
+                    if (/^\d{1,20}$/.test(k) && r && typeof r === 'object' && Number.isFinite(r.at)) {
+                        beaconStore.set(k, { lines: sanitizeBeaconLines(r.lines), day: typeof r.day === 'string' ? r.day : '', at: r.at });
+                    }
+                });
+            }
+        } catch (e) {}
+    }
+    function pruneBeacons(now) {
+        for (const [k, rec] of beaconStore.entries()) {
+            if (!rec || (now - rec.at) > BEACON_RECORD_TTL_MS) beaconStore.delete(k);
+        }
+        while (beaconStore.size > cfg.beaconMaxUsers) {
+            const firstKey = beaconStore.keys().next().value;
+            if (firstKey === undefined) break;
+            beaconStore.delete(firstKey);
+        }
+    }
+    function persistBeacons() {
+        if (!cfg.beaconFile) return;
+        try {
+            const obj = {};
+            for (const [k, rec] of beaconStore.entries()) obj[k] = rec;
+            const tmp = cfg.beaconFile + '.tmp-' + process.pid;
+            fs.writeFileSync(tmp, JSON.stringify(obj));
+            fs.renameSync(tmp, cfg.beaconFile);
+        } catch (e) {}
+    }
+    function takeBeaconRate(userId, now) {
+        const hourKey = Math.floor(now / 3600000);
+        const prev = beaconRate.get(userId);
+        if (!prev || prev.h !== hourKey) {
+            beaconRate.set(userId, { h: hourKey, n: 1 });
+            return true;
+        }
+        if (prev.n >= BEACON_RATE_PER_HOUR) return false;
+        prev.n++;
+        return true;
+    }
 
     function clientIp(req) {
         const xri = req.headers['x-real-ip'];
@@ -628,10 +702,11 @@ function createHandler(userCfg) {
         return { ok: false };
     }
 
-    function readBody(req) {
+    function readBody(req, maxBytes) {
+        const limit = maxBytes || MAX_BODY_BYTES;
         return new Promise((resolve, reject) => {
             const cl = parseInt(req.headers['content-length'] || '0', 10);
-            if (cl > MAX_BODY_BYTES) {
+            if (cl > limit) {
                 req.resume();
                 return reject(Object.assign(new Error('too_large'), { status: 413 }));
             }
@@ -640,7 +715,7 @@ function createHandler(userCfg) {
             let tooLarge = false;
             req.on('data', (c) => {
                 size += c.length;
-                if (size > MAX_BODY_BYTES) {
+                if (size > limit) {
                     tooLarge = true;
                     return;
                 }
@@ -672,6 +747,65 @@ function createHandler(userCfg) {
                 service: 'nd-ai-proxy',
                 version: VERSION,
                 models: { smart: cfg.smartModel, fast: cfg.fastModel }
+            });
+        }
+
+        if (req.method === 'POST' && urlPath === '/v1/beacon') {
+            const now = nowMs();
+            const tgInit = req.headers['x-tg-init-data'];
+            const tgCheck = (tgInit && cfg.botToken)
+                ? verifyTelegramInitData(String(tgInit), cfg.botToken, { nowSec: Math.floor(now / 1000) })
+                : { ok: false };
+            if (!tgCheck.ok || !/^\d{1,20}$/.test(tgCheck.userId)) {
+                return sendJson(res, 401, { error: 'telegram_auth_required' });
+            }
+            if (cfg.allowedTgIds.length > 0 && !cfg.allowedTgIds.includes(tgCheck.userId) && !cfg.nativeOpen) {
+                return sendJson(res, 401, { error: 'unauthorized' });
+            }
+            if (!takeBeaconRate(tgCheck.userId, now)) {
+                return sendJson(res, 429, { error: 'beacon_rate_limit' });
+            }
+            let bBody;
+            try {
+                const rawB = await readBody(req, BEACON_MAX_BODY);
+                bBody = rawB ? JSON.parse(rawB) : {};
+                if (!bBody || typeof bBody !== 'object' || Array.isArray(bBody)) throw new Error('bad_json');
+            } catch (e) {
+                return sendJson(res, e.status === 413 ? 413 : 400, { error: e.status === 413 ? 'payload_too_large' : 'invalid_json' });
+            }
+            const lines = sanitizeBeaconLines(bBody.lines);
+            const day = (typeof bBody.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(bBody.day)) ? bBody.day : '';
+            beaconStore.set(tgCheck.userId, { lines, day, at: now });
+            pruneBeacons(now);
+            persistBeacons();
+            return sendJson(res, 200, { ok: true, stored: lines.length, ttlHours: 48 });
+        }
+
+        const mBeacon = req.method === 'GET' ? urlPath.match(/^\/v1\/beacon\/(\d{1,20})$/) : null;
+        if (mBeacon) {
+            if (!isLoopbackReq(req)) {
+                return sendJson(res, 403, { error: 'loopback_only' });
+            }
+            if (cfg.beaconSecret && !timingSafeStrEq(String(req.headers['x-nd-beacon-secret'] || ''), cfg.beaconSecret)) {
+                return sendJson(res, 401, { error: 'unauthorized' });
+            }
+            const now = nowMs();
+            const uid = mBeacon[1];
+            const rec = beaconStore.get(uid);
+            if (!rec || (now - rec.at) > BEACON_RECORD_TTL_MS) {
+                if (rec) beaconStore.delete(uid);
+                return sendJson(res, 404, { ok: false, error: 'not_found' });
+            }
+            const ageMs = Math.max(0, now - rec.at);
+            const fresh = ageMs <= BEACON_LINES_TTL_MS;
+            const idleDays = Math.floor(ageMs / 86400000);
+            return sendJson(res, 200, {
+                ok: true,
+                lines: fresh ? rec.lines.slice() : [],
+                fresh,
+                idleDays,
+                at: rec.at,
+                day: rec.day || ''
             });
         }
 
@@ -769,6 +903,7 @@ module.exports = {
     extractJsonObject,
     buildRolePrompt,
     sanitizeRoleOutput,
+    sanitizeBeaconLines,
     LEGAL_ORDERS
 };
 

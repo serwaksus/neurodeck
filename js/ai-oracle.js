@@ -1485,6 +1485,47 @@
     return false;
   }
 
+    var BEACON_KEY = 'nd_beacon_v1';
+    var BEACON_INTERVAL_MS = 6 * 3600 * 1000;
+    function buildBeaconPayload() {
+      var s = hooks.getC3State ? hooks.getC3State() : null;
+      var M = root && root.NeuroDeckC3Model;
+      if (!s || !M || typeof M.buildBeaconLines !== 'function') return null;
+      return { lines: M.buildBeaconLines(s), day: String(s.day || '') };
+    }
+    function maybeSendBeacon(opts) {
+      var o = opts || {};
+      var tgInit = getTgInitData();
+      if (!tgInit) return Promise.resolve({ skipped: 'no_tg' });
+      var cfg = o.config || getConfig();
+      if (!cfg.enabled) return Promise.resolve({ skipped: 'disabled' });
+      var url = effectiveUrl(cfg);
+      if (!url) return Promise.resolve({ skipped: 'no_url' });
+      var payload = o.payload || buildBeaconPayload();
+      if (!payload) return Promise.resolve({ skipped: 'no_state' });
+      var now = o.now || Date.now();
+      if (!o.force) {
+        try {
+          var prev = JSON.parse(storageGet(BEACON_KEY) || 'null');
+          if (prev && Number.isFinite(prev.at) && (now - prev.at) < BEACON_INTERVAL_MS) {
+            return Promise.resolve({ skipped: 'throttled' });
+          }
+        } catch (e) {}
+      }
+      var fetchFn = o.fetch || (root && root.fetch);
+      if (typeof fetchFn !== 'function') return Promise.resolve({ skipped: 'no_fetch' });
+      storageSet(BEACON_KEY, JSON.stringify({ at: now }));
+      return fetchFn(url + '/v1/beacon', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TG-Init-Data': tgInit },
+        body: JSON.stringify(payload)
+      }).then(function(res) {
+        return { ok: Boolean(res && res.ok), status: res ? res.status : 0 };
+      }, function() {
+        return { ok: false };
+      });
+    }
+
   function init(h) {
     if (h && typeof h === 'object') {
       Object.keys(h).forEach(function(k) { if (k in hooks) hooks[k] = h[k]; });
@@ -1511,6 +1552,8 @@
     isEnabled: isEnabled,
     ping: ping,
     postOracle: postOracle,
+    buildBeaconPayload: buildBeaconPayload,
+    maybeSendBeacon: maybeSendBeacon,
     buildAdvisorSnapshot: buildAdvisorSnapshot,
     getCachedAdvisor: getCachedAdvisor,
     requestAdvisor: requestAdvisor,

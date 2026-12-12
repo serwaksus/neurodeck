@@ -227,6 +227,9 @@
       if (Array.isArray(by)) { for (var i = 0; i < 4; i++) target[i] += Math.max(0, Math.floor(by[i]) || 0); }
       else target[1] += Math.max(0, Math.floor(by) || 0);
     }
+    function pingBeacon() {
+      try { if (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.maybeSendBeacon === 'function') window.NDAI.maybeSendBeacon(); } catch (e) {}
+    }
     var api = {
       enabled: enabled,
       getState: function() { loadFromStash(); return state; },
@@ -256,6 +259,7 @@
         hydrate(true);
         env.render();
         if (env.refreshRelicUI) env.refreshRelicUI();
+        pingBeacon();
       },
 
       onDeed: function(deed) { // deed: {kind:'habit', stat, rank, cardId?} | {kind:'task', sphere?}
@@ -269,6 +273,7 @@
           window.NDAI.triggerSpirit('mirror_broken', { kind: r.mirrorBonus.kind, sphere: sphere, weekday: r.mirrorBonus.wdName || '' });
         }
         env.render();
+        pingBeacon();
         return r;
       },
       onHonestSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i]++; },
@@ -498,6 +503,7 @@
         if (pick) env.toast(pick.kind === 'fall' ? '🏚 Город пал' : (pick.kind === 'retreat' ? '🛡 Пороки отступают' : (pick.kind === 'broken' ? '🛡 План порока сорван' : '🌑 Ход фракций')), pick.text, pick.kind === 'retreat' || pick.kind === 'broken' ? 'save' : 'blood');
         if (weekly && events.length && env.weekly) env.weekly();
         env.render();
+        pingBeacon();
         return { days: closed, weekly: weekly, events: events };
       },
 

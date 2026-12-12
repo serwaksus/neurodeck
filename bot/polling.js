@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 const tls = require('tls');
+const http = require('http');
 const https = require('https');
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -20,6 +21,8 @@ const WEBAPP_URL = process.env.NEURODECK_WEBAPP_URL || 'https://serwaksus.github
 // Прямая ссылка на Mini App после BotFather /newapp (https://t.me/<bot>/<app>):
 // тогда напоминание получает вторую кнопку с контекстом (startapp=strongholds).
 const TG_LINK = process.env.NEURODECK_TG_LINK || '';
+const BEACON_URL = (process.env.ND_BEACON_URL || '').replace(/\/+$/, '');
+const BEACON_SECRET = process.env.ND_AI_BEACON_SECRET || '';
 const REMIND_HOUR = 21, REMIND_MIN = 30; // дефолт, МСК
 const FIRE_WINDOW_MIN = 5;    // штатное окно срабатывания
 const CATCHUP_MIN = 120;      // бот молчал ≤2 ч — догоняем пропущенное
@@ -173,12 +176,54 @@ function keyboard(ctx) {
   return { inline_keyboard: rows };
 }
 
+let fetchBeacon = async function (chatId) {
+  if (!BEACON_URL || !/^\d{1,20}$/.test(String(chatId))) return null;
+  const target = BEACON_URL + '/v1/beacon/' + chatId;
+  const mod = target.startsWith('https:') ? https : http;
+  const headers = BEACON_SECRET ? { 'X-ND-Beacon-Secret': BEACON_SECRET } : {};
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    try {
+      const req = mod.get(target, { headers, timeout: 1500 }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); return finish(null); }
+        let raw = '';
+        res.on('data', (c) => { raw += c; if (raw.length > 2048) req.destroy(); });
+        res.on('end', () => {
+          try { finish(JSON.parse(raw)); } catch (e) { finish(null); }
+        });
+      });
+      req.on('timeout', () => { req.destroy(); finish(null); });
+      req.on('error', () => finish(null));
+    } catch (e) { finish(null); }
+  });
+};
+function setBeaconFetcherForTests(fn) { fetchBeacon = fn; }
+
 async function sendReminder(chatId, mode, c3Sunday) {
   const siege = mode === 'sunday';
+  let beacon = null;
+  try { beacon = await fetchBeacon(chatId); } catch (e) { beacon = null; }
+  let text = (siege ? SIEGE_TEXT : REMINDER_TEXT) + (c3Sunday ? C3_TEXT : '');
+  let ctx = siege ? { label: '🗺 В Королевство', startapp: 'strongholds' } : null;
+  if (beacon && beacon.fresh && Array.isArray(beacon.lines) && beacon.lines.length > 0) {
+    const cleanLines = beacon.lines.slice(0, 2)
+      .map((s) => String(s || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90))
+      .filter(Boolean);
+    if (cleanLines.length > 0) {
+      const head = siege ? '🌑 NeuroDeck: завтра ходят пороки!' : '🗺 NeuroDeck · Депеша Короны';
+      text = head + '\n' + cleanLines.join('\n') + (c3Sunday ? C3_TEXT : '');
+      ctx = { label: '🗺 В Королевство', startapp: 'strongholds' };
+    }
+  } else if (beacon && !beacon.fresh && Number(beacon.idleDays) >= 3) {
+    const head = siege ? '🌑 NeuroDeck: завтра ходят пороки!' : '🗺 NeuroDeck';
+    text = head + '\n⚡ Возвращение: первое дело сегодня даст ×2 хода герою — города ждут приказа.' + (c3Sunday ? C3_TEXT : '');
+    ctx = { label: '⚔ Вернуться в строй', startapp: 'deck' };
+  }
   await api('sendMessage', {
     chat_id: chatId,
-    text: (siege ? SIEGE_TEXT : REMINDER_TEXT) + (c3Sunday ? C3_TEXT : ''),
-    reply_markup: keyboard(siege ? { label: '🗺 В Королевство', startapp: 'strongholds' } : null)
+    text,
+    reply_markup: keyboard(ctx)
   });
 }
 
@@ -335,4 +380,4 @@ async function main() {
 if (require.main === module) {
   main().catch((e) => { console.error('[bot] fatal:', e.message); process.exit(1); });
 }
-module.exports = { loadChats, saveChats, isPermanentSendError, mskParts, schedulerTick, handleMessage, pollOnce, setApiForTests, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };
+module.exports = { loadChats, saveChats, isPermanentSendError, mskParts, schedulerTick, handleMessage, pollOnce, setApiForTests, setBeaconFetcherForTests, fetchBeacon, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };

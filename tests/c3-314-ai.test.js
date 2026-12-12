@@ -301,3 +301,128 @@ test('3.14 Интеграционные пины: index.html, sw.js, app.js, cam
     assert.ok(bui.includes('NDAI.requestCommanderPlan') && bui.includes('c3tw-ai-taunt'));
     assert.ok(rt.includes('NDAI.chronicleHtml') && rt.includes('NDAI.triggerSpirit'));
 });
+
+test('Волна B.1: M.buildBeaconLines строит ≤2 строки ≤90 симв. (плен/набег/сделка/тризна) без имён карточек', () => {
+    const s = M.newState('2026-10-05');
+    s.cap = { h: 1, n: 10, rt: [10, 15], st: 0, left: 3, to: 0 };
+    s.brg = { id: 'estrange', debt: 45, left: 4 };
+    s.trzn = { h: 0, name: 'Железный полк', tier: 't2', left: 2, cid: 0 };
+    const lines = M.buildBeaconLines(s);
+    assert.equal(lines.length, 2);
+    assert.ok(lines[0].includes('в плену'));
+    assert.ok(lines[1].includes('долг 45'));
+    lines.forEach((l) => assert.ok(l.length <= 90, 'строка ≤ 90 симв.: ' + l.length));
+
+    delete s.cap;
+    delete s.brg;
+    const linesTr = M.buildBeaconLines(s);
+    assert.ok(linesTr.some((l) => l.includes('Тризна')));
+    s.done = true;
+    assert.deepEqual(M.buildBeaconLines(s), [], 'на пройденной карте депеш нет');
+});
+
+test('Волна B.1 Proxy /v1/beacon: только Telegram initData (без PIN), 48ч TTL, 3д простой, 14д очистка, loopback-only', async () => {
+    const tok = '123456:BEACON_TEST_TOKEN';
+    let fakeNow = Date.UTC(2026, 9, 10, 12, 0, 0);
+    const handler = proxy.createHandler({
+        botToken: tok,
+        pin: 'secret-pin-123456',
+        nativeOpen: true,
+        nowFn: () => fakeNow
+    });
+    const srv = http.createServer(handler);
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
+    try {
+        // 1) PIN-only отклонён 401
+        const rPin = await httpReq(port, 'POST', '/v1/beacon', { 'X-ND-AI-Pin': 'secret-pin-123456' }, { lines: ['test'] });
+        assert.equal(rPin.status, 401);
+        assert.equal(rPin.json.error, 'telegram_auth_required');
+
+        // 2) Native origin без TG отклонён 401
+        const rNat = await httpReq(port, 'POST', '/v1/beacon', { Origin: 'https://serwaksus.github.io' }, { lines: ['test'] });
+        assert.equal(rNat.status, 401);
+
+        // 3) > 1024 B отклонён 413
+        const tgInit = makeTgInitData(tok, { id: 424242, username: 'hero' }, Math.floor(fakeNow / 1000) - 30);
+        const rBig = await httpReq(port, 'POST', '/v1/beacon', { 'X-TG-Init-Data': tgInit }, { lines: ['x'.repeat(1200)] });
+        assert.equal(rBig.status, 413);
+
+        // 4) Валидный TG initData → 200, санитизация <> и переносов, ≤ 2 × 90
+        const rOk = await httpReq(port, 'POST', '/v1/beacon', { 'X-TG-Init-Data': tgInit }, {
+            lines: ['<b>Лень\nидёт</b> на Монастырь', 'Вторая строка', 'Третья лишняя'],
+            day: '2026-10-10'
+        });
+        assert.equal(rOk.status, 200);
+        assert.equal(rOk.json.stored, 2);
+
+        // 5) GET с X-Forwarded-For / X-Real-IP → 403 loopback_only
+        const rXff = await httpReq(port, 'GET', '/v1/beacon/424242', { 'X-Forwarded-For': '1.2.3.4' });
+        assert.equal(rXff.status, 403);
+        const rXri = await httpReq(port, 'GET', '/v1/beacon/424242', { 'X-Real-IP': '1.2.3.4' });
+        assert.equal(rXri.status, 403);
+
+        // 6) Локальный GET в пределах 48 ч → fresh: true + 2 чистые строки
+        const rGet1 = await httpReq(port, 'GET', '/v1/beacon/424242', {});
+        assert.equal(rGet1.status, 200);
+        assert.equal(rGet1.json.fresh, true);
+        assert.equal(rGet1.json.idleDays, 0);
+        assert.equal(rGet1.json.lines.length, 2);
+        assert.equal(/[<>]|\n/.test(rGet1.json.lines[0]), false);
+
+        // 7) Через 73 ч (> 48 ч, 3 дня простоя) → fresh: false, lines: [], idleDays: 3
+        fakeNow += 73 * 3600 * 1000;
+        const rGet2 = await httpReq(port, 'GET', '/v1/beacon/424242', {});
+        assert.equal(rGet2.status, 200);
+        assert.equal(rGet2.json.fresh, false);
+        assert.deepEqual(rGet2.json.lines, []);
+        assert.equal(rGet2.json.idleDays, 3);
+
+        // 8) Через 15 дней → 404 (очищено)
+        fakeNow += 15 * 24 * 3600 * 1000;
+        const rGet3 = await httpReq(port, 'GET', '/v1/beacon/424242', {});
+        assert.equal(rGet3.status, 404);
+    } finally {
+        await new Promise((r) => srv.close(r));
+    }
+});
+
+test('Волна B.1 Клиент NDAI.maybeSendBeacon: пропуск без TG, троттлинг 6ч, отправка после 6ч', async () => {
+    const prevTg = global.Telegram;
+    const prevLS = global.localStorage;
+    const mem = {};
+    global.localStorage = {
+        getItem: (k) => (k in mem ? mem[k] : null),
+        setItem: (k, v) => { mem[k] = String(v); },
+        removeItem: (k) => { delete mem[k]; }
+    };
+    const posted = [];
+    const fakeFetch = async (u, opts) => { posted.push({ u, opts }); return { ok: true, status: 200 }; };
+    try {
+        // Без Telegram initData → skipped: no_tg
+        global.Telegram = undefined;
+        const r0 = await NDAI.maybeSendBeacon({ config: { enabled: true, url: 'https://mock.nd' }, payload: { lines: ['A'], day: '2026-10-10' }, fetch: fakeFetch, now: 1000000 });
+        assert.equal(r0.skipped, 'no_tg');
+        assert.equal(posted.length, 0);
+
+        // С Telegram initData → отправляет
+        global.Telegram = { WebApp: { initData: 'auth_date=1&user=%7B%22id%22%3A1%7D&hash=' + 'a'.repeat(64) } };
+        const r1 = await NDAI.maybeSendBeacon({ config: { enabled: true, url: 'https://mock.nd' }, payload: { lines: ['A'], day: '2026-10-10' }, fetch: fakeFetch, now: 1000000 });
+        assert.equal(r1.ok, true);
+        assert.equal(posted.length, 1);
+        assert.equal(posted[0].u, 'https://mock.nd/v1/beacon');
+
+        // Повтор через 2 часа → throttled
+        const r2 = await NDAI.maybeSendBeacon({ config: { enabled: true, url: 'https://mock.nd' }, payload: { lines: ['A'], day: '2026-10-10' }, fetch: fakeFetch, now: 1000000 + 2 * 3600 * 1000 });
+        assert.equal(r2.skipped, 'throttled');
+        assert.equal(posted.length, 1);
+
+        // Повтор через 6+ часов → отправляет снова
+        const r3 = await NDAI.maybeSendBeacon({ config: { enabled: true, url: 'https://mock.nd' }, payload: { lines: ['A'], day: '2026-10-10' }, fetch: fakeFetch, now: 1000000 + 6 * 3600 * 1000 + 1 });
+        assert.equal(r3.ok, true);
+        assert.equal(posted.length, 2);
+    } finally {
+        global.Telegram = prevTg;
+        global.localStorage = prevLS;
+    }
+});
