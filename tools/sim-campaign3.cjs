@@ -195,6 +195,13 @@ function run(p, seed, opts) {
     const missedBy = [0, 0, 0, 0], overdue = [0, 0, 0, 0];
     let deeds = 0, goldDay = 0, askedDay = 0, ordAct = 0;
     if (OPTS.orders && !s.done && M.chooseOrder(s, 0).ok) ordAct = 1;
+    if (opts.bargains && !s.done) {
+      if (s.brg && s.brg.id === 'estrange' && s.res.g >= (s.brg.due || 100)) M.repayBargain(s);
+      if (!s.brg && !s.brgd && M.availableBargain(s)) M.acceptBargain(s);
+    }
+    if (opts.borderPactAndDoc && i === 0 && !s.done) {
+      s.dst = [3, 0, 0]; M.adoptDoctrine(s, 'iron'); M.chooseBorderPact(s, 0);
+    }
     if (opts.noDeeds !== true) {
       SPH.forEach((sp, k) => {
         if (opts.skipSphere === sp) { missedBy[k] += CARDS[sp]; return; }
@@ -692,6 +699,86 @@ t40p.lw = [0, 1, 1, 2, 3, 4]; t40p.gh = t49b.gh; t40p.ghw = 1;
 const s50Bytes = JSON.stringify(t40p).length;
 gate('C50', s50Bytes <= 4096,
   '3.13 Полный сейв со всеми 3 фишками (Зеркало + Фокус-осада + Призрак) = ' + s50Bytes + ' Б (≤ 4096)');
+
+// C51 (3.15–3.17): злоупотребление Сделками — бот всегда принимает доступную Сделку и гасит заём → окна C1 и C8 держатся
+const brgRes = {};
+PROFILES.forEach((p) => { brgRes[p] = SEEDS.map((seed) => run(p, seed, { bargains: true })); });
+const brgWk = (p) => brgRes[p].map((r) => r.doneWeek);
+const brgMed = (p) => medOf(brgRes[p].map((r) => r.doneWeek === null ? Infinity : r.doneWeek));
+const c51C1Ok = brgWk(0.7).every((w) => w !== null && w >= 11 && w <= 18);
+const c51C8Ok = brgMed(0.9) < brgMed(0.7) && brgMed(0.7) < brgMed(0.4) && brgMed(0.4) <= brgMed(0.1);
+gate('C51', c51C1Ok && c51C8Ok,
+  '3.16 Сделки (бот берёт каждую и гасит заём): 70% = [' + brgWk(0.7).join(', ') + '] (окно 11–18), медианы 90/70/40/10 = ' + [0.9, 0.7, 0.4, 0.1].map(brgMed).join(' < '));
+
+// C52 (3.15–3.16): Пограничный Пакт + Доктрина дают 0 ОД без закрытых дел
+const c52 = run(0.7, 11, { noDeeds: true, borderPactAndDoc: true });
+gate('C52', c52.apGained.every((v) => v === 0) && c52.maxFar.every((v) => v === 0) && !c52.state.done && c52.state.heroes.every((h, i) => h.node === D.TOWNS[i]),
+  '3.16 Пограничный Пакт + Доктрина без дел: ОД = 0, герои в городах');
+
+// C53 (3.15): Раскол доверия (≤ −2) и Ультиматум — все 4 героя применяют штрафы без крашей
+const t53Base = M.newState('2026-10-05');
+t53Base.heroes[0].node = 15; t53Base.heroes[0].army = { t1: 10, t5: 2 };
+t53Base.heroes[1].node = 14; t53Base.heroes[1].army = { t1: 10 };
+const t53Rift = M.newState('2026-10-05');
+t53Rift.heroes[0].node = 15; t53Rift.heroes[0].army = { t1: 10, t5: 2 };
+t53Rift.heroes[1].node = 14; t53Rift.heroes[1].army = { t1: 10 };
+t53Rift.own = t53Rift.own.slice(0, D.MINES[2]) + '1' + t53Rift.own.slice(D.MINES[2] + 1);
+M.adjustHeroTrust(t53Rift, { 0: -2, 1: -2, 2: -2, 3: -2 });
+const ultObj53 = M.heroUltimatum(t53Rift);
+const ultsOk = [0, 1, 2, 3].every((h) => M.heroTrustState(t53Rift, h) === 'rift') && !!ultObj53;
+const reinfNoRift = M.alliedReinforcements(t53Base, 1, 15).some((r) => r.hero === 0);
+const reinfRift = M.alliedReinforcements(t53Rift, 1, 15).some((r) => r.hero === 0);
+const edictLock = M.setEdict(t53Rift, 2, 'guard');
+const upBase = M.armyUpkeep(t53Base), upRift = M.armyUpkeep(t53Rift);
+const btRift2 = B.createBattle(t53Rift, 2, 17, null, []);
+const btBase2 = B.createBattle(t53Base, 2, 17, null, []);
+const morBase2 = btBase2.pRegs[0] ? btBase2.pRegs[0].morale : 0;
+const morRift2 = btRift2.pRegs[0] ? btRift2.pRegs[0].morale : 0;
+const deedHealUlt = M.applyDeed(t53Rift, { kind: 'habit', sphere: D.SPHERES[ultObj53.h], rank: 'A' });
+gate('C53', ultsOk && reinfNoRift && !reinfRift && edictLock && !edictLock.ok && edictLock.reason === 'rift' && upRift > upBase && morRift2 < morBase2 && !!(deedHealUlt && deedHealUlt.ultimatumDone),
+  '3.15 Раскол (trust ≤ −2) + Ультиматум: штрафы 4 героев (подкрепление ' + reinfNoRift + '→' + reinfRift + ', указ=' + edictLock.reason + ', жалование ' + upBase + '→' + upRift + ', дух ' + morBase2 + '→' + morRift2 + '), дело снимает ультиматум');
+
+// C54 (3.17): цепочка Карт 2→4 с Железным Обетом и Личностями Пороков (вкл. imfail сохраняет Призрака и не растит сложность)
+const m54_1 = M.newState('2026-10-05');
+m54_1.heroes[0].army = { t1: 40, t5: 6 }; m54_1.done = true; M.weekEnd(m54_1);
+const m54_2 = M.newMap(m54_1, undefined, 'Бег');
+const ivOk = M.enableIronVow(m54_2).ok && M.isIronVow(m54_2);
+const persOk = [0, 1, 2, 3].every((f) => !!M.vicePersonality(m54_2, f));
+const ghPowBefore = m54_2.gh ? m54_2.gh.pow : 0;
+m54_2.heroes[0].node = 10; m54_2.heroes[0].army = { t1: 1 };
+m54_2.own = '1' + M.facCode(0).repeat(m54_2.own.length - 1);
+m54_2.sg = [2, 0, 0, 0];
+m54_2.fac[0].sh[m54_2.fac[0].sh.length - 1] = 20;
+m54_2.fac[0].pl = [0, 0];
+m54_2.wk = 5; M.weekEnd(m54_2);
+const imFailOk = m54_2.done === true && m54_2.imfail === 1;
+const m54_retry = M.newMap(m54_2);
+const retryOk = m54_retry.cyc === m54_2.cyc && (m54_retry.gh ? m54_retry.gh.pow : 0) === ghPowBefore;
+const m54_w2 = M.newMap(m54_1); m54_w2.done = true;
+const m54_3 = M.newMap(m54_w2); m54_3.done = true;
+const m54_4 = M.newMap(m54_3);
+gate('C54', ivOk && persOk && imFailOk && retryOk && m54_3.mp === 3 && m54_4.mp === 4 && [0, 1, 2, 3].every((f) => !!M.vicePersonality(m54_4, f)),
+  '3.17 Карты 2→4 + Железный Обет + Личности: imfail сохранил Призрака (' + ghPowBefore + ') и cyc=' + m54_retry.cyc + ', К3/К4 ок');
+
+// C55 (3.17): тяжёлый сейв 3.17 (brg, bp, nr, cap, bcv, im, dtr, dst, wf, trzn) ≤ 4096 Б + раундтрип sanitizeC3 байт-стабилен
+const SG = require(ROOT + '/js/state-guards.js');
+const h55 = JSON.parse(JSON.stringify(t40p));
+h55.mp = 2; h55.im = 1;
+h55.dtr = [2, -1, 1, 3]; h55.dst = [3, 1, 2]; h55.doc = 'iron'; h55.sf = 'i';
+h55.ult = { h: 1, left: 2 };
+h55.brg = { id: 'estrange', left: 3, due: 100 }; h55.brgd = 1;
+h55.bp = { pair: 0, d0: 1, d1: 1, act: 1 };
+h55.nr = [{ h: 0, tier: 't5', name: 'Гвардия Тела', motto: 'Не отступим', b: 4 }];
+h55.wf = [{ h: 1, tier: 't3', name: 'Искатели', motto: 'Заря', b: 2, cid: 55 }];
+h55.trzn = { h: 1, cid: 55, name: 'Искатели', motto: 'Заря', left: 2, done: 1 };
+h55.cap = { h: 1, n: 10, rt: [10, 12, 15], st: 1, left: 2, to: 0 };
+h55.bcv = { f: 0, rt: [7, 15, 32], st: 0, left: 2, pow: 45, g: 30 };
+const san1 = SG.sanitizeC3(h55);
+const san2 = SG.sanitizeC3(JSON.parse(JSON.stringify(san1)));
+const s55Str1 = JSON.stringify(san1), s55Str2 = JSON.stringify(san2);
+const s55Bytes = s55Str1.length;
+gate('C55', s55Bytes <= 4096 && s55Str1 === s55Str2,
+  '3.17 Тяжёлый сейв (brg+bp+nr+cap+bcv+im+dtr+dst+wf+trzn): ' + s55Bytes + ' Б (≤ 4096), раундтрип sanitizeC3 байт-стабилен');
 
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);
