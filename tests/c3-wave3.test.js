@@ -383,3 +383,34 @@ test('Волна A.2 «Якорь»: sanitizeCard cue (≤40, без <> и пе�
     assert.equal(out.proposal.cue.length <= 40, true);
     assert.equal(/[<>]/.test(out.proposal.cue), false);
 });
+
+test('Волна A.3 «Традиция»: nodeDefense +10/+20, sanitizeCard.trad, sanitizeC3.tdn и schedule.js', () => {
+    const SG = require('../js/state-guards.js');
+    const S = require('../js/schedule.js');
+    const s = fresh();
+    const baseDef = M.nodeDefense(s, 0);
+    M.setTraditions(s, [1, 0, 0, 0]);
+    assert.deepEqual(s.tdn, [1, 0, 0, 0]);
+    assert.equal(M.nodeDefense(s, 0), baseDef + 10, '+10 защиты города за 1 традицию');
+    M.setTraditions(s, [5, 0, 0, 0]);
+    assert.deepEqual(s.tdn, [2, 0, 0, 0], 'лимит 2 традиции на сферу');
+    assert.equal(M.nodeDefense(s, 0), baseDef + 20, '+20 защиты города за 2 традиции');
+    M.setTraditions(s, [0, 0, 0, 0]);
+    assert.equal(s.tdn, undefined, 'при нулях tdn не хранится в сейве');
+
+    const sanCard = SG.sanitizeCard({ id: 14, name: 'Чтение', stat: 'int', rank: 'S', trad: { s: '2026-10-06' } });
+    assert.deepEqual(sanCard.trad, { s: '2026-10-06' });
+    assert.equal(SG.sanitizeCard({ id: 15, name: 'Бег', stat: 'str', trad: { s: 'bad' } }).trad, undefined);
+
+    const sanS = SG.sanitizeC3(Object.assign(fresh(), { tdn: [2, 9, -1, 1] }));
+    assert.deepEqual(sanS.tdn, [2, 2, 0, 1]);
+
+    const tradCard = {
+        id: 14, stat: 'int', rank: 'S', streak: 30, trad: true,
+        firstCompletedAt: Date.parse('2026-06-01T10:00:00Z'),
+        lastCompletedAt: Date.parse('2026-10-01T10:00:00Z')
+    };
+    assert.equal(S.isSilentMissOnDay(tradCard, '2026-10-06', {}), false, 'Традиция не даёт молчаливого пропуска');
+    assert.equal(S.shouldBreakStreak(tradCard, '2026-10-07', {}), false, 'Традиция не ломает серию');
+    assert.equal(S.anyRequiredOnDay([tradCard], '2026-10-06', {}), false, 'Традиция не считается ежедневным обязательством');
+});

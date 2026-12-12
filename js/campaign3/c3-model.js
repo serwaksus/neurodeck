@@ -317,7 +317,7 @@
                 var nd = Math.max(5, Math.round((C.NODE_DEF + C.HALL_DEF * hall(s, 'spirit') + (fxOn(s, id) ? planFxDef(s) : 0) + wd + edDef + guardDef + crsDef + spCampDef + brgDefPen) * campMult));
                 return _rb.def > 0 ? Math.round(nd * (1 + _rb.def)) : nd;
             }
-            var t = SPHERES.indexOf(NODES[id].sphere), def = Math.max(10, C.TOWN_DEF + C.TOWN_HALL_DEF * townHall(s, t) + C.HALL_DEF * hall(s, 'spirit') + townGar(s, t) + Math.round(townGarrisonPower(s, t) * (C.GARRISON_DEF_MULT || 0.6)) + wd + edDef + guardDef + crsDef + spCampDef + brgDefPen);
+            var t = SPHERES.indexOf(NODES[id].sphere), def = Math.max(10, C.TOWN_DEF + C.TOWN_HALL_DEF * townHall(s, t) + C.HALL_DEF * hall(s, 'spirit') + townGar(s, t) + Math.round(townGarrisonPower(s, t) * (C.GARRISON_DEF_MULT || 0.6)) + townTraditionDef(s, t) + wd + edDef + guardDef + crsDef + spCampDef + brgDefPen);
             for (var hh = 0; hh < 4; hh++) if (s.heroes[hh].node === id) def += heroDefPower(s, hh);
             if (campMult > 1) def = Math.round(def * campMult);
             if (freedLeft(s, t, atDay) > 0) def = Math.round(def * C.FREE_DEF);
@@ -1286,6 +1286,7 @@
         if (Array.isArray(s.mw)) n.mw = s.mw.map(function(row) { return row.slice(); });
         if (s.mww > 0) n.mww = s.mww;
         if (s.ghw > 0) n.ghw = s.ghw;
+        if (Array.isArray(s.tdn) && s.tdn.some(Boolean)) n.tdn = s.tdn.slice(0, 4);
         var candGh = (won || (s.wk || 0) >= 4) ? buildGhostSnapshot(s, pillarName) : null;
         var prevGh = (s.gh && typeof s.gh === 'object') ? Object.assign({}, s.gh, { beaten: 0 }) : null;
         if (candGh && (!prevGh || won || candGh.pow > prevGh.pow)) n.gh = candGh;
@@ -3899,6 +3900,14 @@
             };
         } catch (e) { return null; }
     }
+    function townTraditionDef(s, t) {
+        return (s && Array.isArray(s.tdn) && t >= 0 && t < 4) ? Math.min(2, Math.max(0, s.tdn[t] || 0)) * 10 : 0;
+    }
+    function setTraditions(s, arr) {
+        if (!s || !Array.isArray(arr)) return;
+        var out = [0, 1, 2, 3].map(function(i) { return Math.min(2, Math.max(0, Math.round(Number(arr[i]) || 0))); });
+        if (out.some(Boolean)) s.tdn = out; else delete s.tdn;
+    }
     function isIronVow(s) { return !!(s && s.im && (s.mp || 1) >= 2); }
     function enableIronVow(s) {
         if (!s || s.done || (s.mp || 1) < 2 || (s.wk || 0) > 0 || s.im) return { ok: false, reason: 'locked' };
@@ -3930,6 +3939,7 @@
         namedRegiments: namedRegiments, namedRegimentOf: namedRegimentOf, nameRegiment: nameRegiment, fallenWall: fallenWall, triznaInfo: triznaInfo,
         envoyCurseActive: envoyCurseActive, onBossDefeated: onBossDefeated, vicePersonality: vicePersonality,
         encodeGhostSeal: encodeGhostSeal, decodeGhostSeal: decodeGhostSeal, isIronVow: isIronVow, enableIronVow: enableIronVow,
+        townTraditionDef: townTraditionDef, setTraditions: setTraditions,
         edictUnlocked: edictUnlocked, regionEdict: regionEdict, setEdict: setEdict,
         diploState: diploState, diploCanAct: diploCanAct, diploCost: diploCost, diploSabotage: diploSabotage, diploProvoke: diploProvoke,
         upgradeLvl: upgradeLvl, upgradeCost: upgradeCost, buyUpgrade: buyUpgrade, upgradesSummary: upgradesSummary,

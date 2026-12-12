@@ -182,7 +182,7 @@
 
     // Молчаливый пропуск при закрытии суток dayKey (opts.closedSunday — закрывшееся Вс при возврате после разрыва)
     function isSilentMissOnDay(card, dayKey, cardHistory, opts) {
-        if (!card || !card.firstCompletedAt || !DAY_RE.test(String(dayKey || ''))) return false;
+        if (!card || card.trad || !card.firstCompletedAt || !DAY_RE.test(String(dayKey || ''))) return false;
         var firstKey = mskDayFromTs(card.firstCompletedAt);
         var s = normalize(card);
         if (s.type === 'daily') {
@@ -213,7 +213,7 @@
 
     // Нужно ли обнулить стрик карточки при наступлении todayKey
     function shouldBreakStreak(card, todayKey, cardHistory) {
-        if (!card || !(card.streak > 0)) return false;
+        if (!card || card.trad || !(card.streak > 0)) return false;
         var lastKey = card.lastCompletedAt ? mskDayFromTs(card.lastCompletedAt) : null;
         if (!lastKey) return true;
         if (lastKey >= todayKey) return false;
@@ -253,7 +253,7 @@
             ? opts.closedSunday : (wd === 7 ? dayKey : null);
         for (var i = 0; i < cards.length; i++) {
             var c = cards[i];
-            if (!c) continue;
+            if (!c || c.trad) continue;
             var s = normalize(c);
             if (s.type === 'daily') return true;
             if (s.type === 'days' && s.days.indexOf(wd) !== -1) return true;

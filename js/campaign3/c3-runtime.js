@@ -45,15 +45,29 @@
       },
       cardsBySphere: function() {
         var out = [0, 0, 0, 0], idx = { body: 0, mind: 1, spirit: 2, ties: 3 };
-        try { (typeof FORGED !== 'undefined' ? FORGED : []).forEach(function(c) { var sp = c && c.firstCompletedAt ? w.NeuroDeckC3Data.SPHERE_OF_STAT[c.stat] : null; if (sp) out[idx[sp]]++; }); } catch (e) {}
+        try { (typeof FORGED !== 'undefined' ? FORGED : []).forEach(function(c) { var sp = (c && !c.trad && c.firstCompletedAt) ? w.NeuroDeckC3Data.SPHERE_OF_STAT[c.stat] : null; if (sp) out[idx[sp]]++; }); } catch (e) {}
         return out;
       },
       forgedCards: function() {
         try {
-          return (typeof FORGED !== 'undefined' && Array.isArray(FORGED) ? FORGED : []).map(function(c) {
+          return (typeof FORGED !== 'undefined' && Array.isArray(FORGED) ? FORGED : []).filter(function(c) { return c && !c.trad; }).map(function(c) {
             return { id: c.id, name: c.name, stat: c.stat, rank: c.rank, cue: c.cue || '' };
           });
         } catch (e) { return []; }
+      },
+      traditionsBySphere: function() {
+        return (typeof w.ndTraditionsBySphere === 'function') ? w.ndTraditionsBySphere() : [0, 0, 0, 0];
+      },
+      traditionCards: function() {
+        try {
+          return (typeof FORGED !== 'undefined' && Array.isArray(FORGED) ? FORGED : []).filter(function(c) { return !!(c && c.trad); }).map(function(c) {
+            return { id: c.id, name: c.name, stat: c.stat, since: c.trad.s };
+          });
+        } catch (e) { return []; }
+      },
+      breakTradition: function(id) {
+        if (typeof w.breakTradition === 'function') { w.breakTradition(id); return true; }
+        return false;
       },
       sanitize: function(raw) { return w.STATE_GUARDS ? w.STATE_GUARDS.sanitizeC3(raw) : null; },
       canBootSave: function() {
@@ -164,6 +178,7 @@
           migrated = false;
           if (!fromBoot) unsavedFresh = true;
         }
+        if (typeof M.setTraditions === 'function' && env.traditionsBySphere) M.setTraditions(state, env.traditionsBySphere());
         if (early && !fresh) {
           early.forEach(function(e) {
             if (e[0] === 'onSilentMisses' || e[0] === 'onTaskOverdue') api[e[0]](e[1]);
@@ -176,7 +191,7 @@
         }
         if (early) {
           early.forEach(function(e) {
-            if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp' || e[0] === 'onCardMiss') {
+            if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp' || e[0] === 'onCardMiss' || e[0] === 'setTraditions') {
               if (typeof api[e[0]] === 'function') { api[e[0]](e[1]); replayedEarly = true; }
             }
           });
@@ -259,6 +274,9 @@
       onHonestSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i]++; },
       onCardMiss: function(cardId) { if (!ensure() || typeof M.onOathCardMiss !== 'function') return null; var r = M.onOathCardMiss(state, cardId); if (r) { env.save(); env.render(); } return r; },
       onCardDelete: function(cardId) { if (!ensure()) return; if (state.po && state.po.cid === cardId) { M.clearRegimentOath(state); env.save(); env.render(); } },
+      setTraditions: function(arr) { if (!ensure() || !M.setTraditions) return; M.setTraditions(state, arr); env.save(); env.render(); },
+      traditionCards: function() { return (env && typeof env.traditionCards === 'function') ? env.traditionCards() : []; },
+      breakTradition: function(id) { return !!(env && typeof env.breakTradition === 'function' && env.breakTradition(id)); },
       forgedCards: function() { return (env && typeof env.forgedCards === 'function') ? env.forgedCards() : []; },
       cardWarBadge: function(cardId, stat) {
         if (!state) return null;

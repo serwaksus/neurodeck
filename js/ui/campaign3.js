@@ -1523,6 +1523,16 @@
           }).join('') + '</div></div>';
         body.insertAdjacentHTML('beforeend', bpQuick);
       }
+      var tradList = (typeof NDC3.traditionCards === 'function') ? NDC3.traditionCards() : [];
+      if (tradList.length && !body.querySelector('.c3-wk-trad')) {
+        var tradHtml = '<div class="c3-wk-trad c3-twbox"><div class="c3-twbox-h"><span>🏛 Традиции держатся?</span><span class="c3-bmuted">+10 обороны города за каждую</span></div>' +
+          tradList.map(function(tc) {
+            return '<div class="c3-trad-row" data-trad-id="' + tc.id + '"><span class="c3-trad-lbl">🏛 ' + e(tc.name) + '</span>' +
+              '<div class="c3-trad-btns"><button type="button" class="c3-mini c3-trad-btn" data-c3-ritual="trad-hold" data-id="' + tc.id + '">✓ Держится</button>' +
+              '<button type="button" class="c3-mini c3-trad-btn" data-c3-ritual="trad-break" data-id="' + tc.id + '">↩ Сорвалась</button></div></div>';
+          }).join('') + '</div>';
+        body.insertAdjacentHTML('beforeend', tradHtml);
+      }
       var modal = document.getElementById('weeklyReportModal');
       if (modal && !modal.dataset.c3RitualBound) {
         modal.dataset.c3RitualBound = '1';
@@ -1538,6 +1548,16 @@
           } else if (kind === 'bp') {
             var brp = NDC3.act.chooseBorderPact && NDC3.act.chooseBorderPact(parseInt(b.dataset.pair, 10));
             if (brp && brp.ok) { var box = b.closest('.c3-wk-bp'); if (box) box.innerHTML = '<div class="c3-dline c3-ok">✓ Пограничный Пакт скреплён на неделю!</div>'; }
+          } else if (kind === 'trad-hold') {
+            var rowH = b.closest('.c3-trad-row');
+            if (rowH) rowH.querySelectorAll('button').forEach(function(btn) { btn.disabled = true; });
+            b.textContent = '✓ Держится';
+          } else if (kind === 'trad-break') {
+            var tid = parseInt(b.dataset.id, 10);
+            if (NDC3.breakTradition && NDC3.breakTradition(tid)) {
+              var rowB = b.closest('.c3-trad-row');
+              if (rowB) rowB.innerHTML = '<span class="c3-dline">↩ Возвращена в колоду (ранг A)</span>';
+            }
           } else if (kind === 'map') {
             if (typeof w.closeWeeklyReportModal === 'function') w.closeWeeklyReportModal();
             else modal.classList.remove('show');

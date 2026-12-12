@@ -100,6 +100,9 @@
       var cleanCue = card.cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (cleanCue) out.cue = cleanCue;
     }
+    if (card.trad && typeof card.trad === 'object' && typeof card.trad.s === 'string' && DAY_KEY_RE.test(card.trad.s)) {
+      out.trad = { s: card.trad.s };
+    }
     return out;
   }
 
@@ -982,6 +985,10 @@
     if (typeof src.ec === 'number' && src.ec >= 0) out.ec = int(src.ec, 0, 99, 0);
     if (src.im && out.mp >= 2) out.im = 1;
     if (src.imfail && out.mp >= 2) out.imfail = 1;
+    if (Array.isArray(src.tdn)) {
+      var tdnArr = [0, 1, 2, 3].map(function(i) { return int(src.tdn[i], 0, 2, 0); });
+      if (tdnArr.some(Boolean)) out.tdn = tdnArr;
+    }
     return out;
   }
 

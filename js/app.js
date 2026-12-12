@@ -240,6 +240,7 @@ case 'claim-task-xp': claimTaskChest(parseInt(el.dataset.id), 'xp'); break;
 case 'delete-task': deleteTask(parseInt(el.dataset.id)); break;
 case 'complete-card': completeCard(e, parseInt(el.dataset.id)); break;
 case 'spark-card': sparkCard(e, parseInt(el.dataset.id)); break;
+case 'crown-tradition': crownTradition(e, parseInt(el.dataset.id)); break;
 case 'fail-card': failCard(e, parseInt(el.dataset.id)); break;
 case 'edit-card': openEditCardDirect(parseInt(el.dataset.id)); break;
 case 'delete-card': deleteCard(parseInt(el.dataset.id)); break;
@@ -286,6 +287,7 @@ function dailyCardPair() {
     var seed = parseInt(tk.replace(/-/g, ''), 10) || 0;
     var S = ndSched();
     var eligible = FORGED.filter(function(c) {
+        if (c.trad) return false;
         if (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk) return false;
         if (S && !S.isPlannedToday(c, tk, HERO.cardHistory)) return false;
         return true;
@@ -364,10 +366,28 @@ function comboHint(c) { // силуэт: подсказка-условие бе�
     return c.need.map(function(s) { return STATS[s].icon; }).join('+') + ' за один день';
 }
 
+function renderTraditionsSection(grid) {
+    if (!grid) return;
+    var trads = FORGED.filter(function(c) { return !!(c && c.trad); });
+    if (!trads.length) return;
+    var sec = document.createElement('div');
+    sec.className = 'traditions-section';
+    var html = '<div class="traditions-head">🏛 Традиции Королевства (' + trads.length + ')</div>';
+    trads.forEach(function(c) {
+        var st = STATS[c.stat] || { icon: '🏛', name: c.stat };
+        var cue = c.cue ? ' <span class="card-cue">⚓ ' + esc(c.cue) + '</span>' : '';
+        html += '<div class="trad-item" data-id="' + c.id + '">' +
+            '<span class="trad-name">' + st.icon + ' ' + esc(c.name) + cue + '</span>' +
+            '<span class="trad-badge">+10 🛡</span>' +
+            '</div>';
+    });
+    sec.innerHTML = html;
+    grid.appendChild(sec);
+}
 function renderCards() {
 const grid = document.getElementById('cardGrid');
 grid.innerHTML = '';
-let all = [...FORGED];
+let all = FORGED.filter(function(c) { return !c.trad; });
 document.getElementById('deckCount').textContent = all.length;
 _dailyPairIds = {};
 dailyCardPair().forEach(function(c) { _dailyPairIds[c.id] = true; });
@@ -391,6 +411,7 @@ var appendDivider = function() {
 if (all.length <= 100) {
     planned.forEach(c => renderOneCard(c, grid));
     if (offday.length) { appendDivider(); offday.forEach(c => renderOneCard(c, grid)); }
+    renderTraditionsSection(grid);
     renderGrimoire();
     return;
 }
@@ -400,7 +421,7 @@ var _ri = 0;
 (function renderChunk() { // QA2-H3: чанкованный рендер (50/rAF) — 500 карт больше не блокируют кадр
     var end = Math.min(_ri + 50, all.length);
     for (; _ri < end; _ri++) if (_ri === splitAt) { appendDivider(); renderOneCard(all[_ri], grid); } else renderOneCard(all[_ri], grid);
-    if (_ri < all.length) requestAnimationFrame(renderChunk); else renderGrimoire();
+    if (_ri < all.length) requestAnimationFrame(renderChunk); else { renderTraditionsSection(grid); renderGrimoire(); }
 })();
 }
 function renderOneCard(card, grid) {
@@ -455,6 +476,7 @@ var _cardTools =
    '<div class="card-btn edit" data-action="edit-card" data-id="' + card.id + '" title="Редактировать" role="button" aria-label="Редактировать"><svg class="icn" aria-hidden="true"><use href="#i-edit"/></svg></div>' +
    '<div class="card-btn delete" data-action="delete-card" data-id="' + card.id + '" title="Удалить" role="button" aria-label="Удалить"><svg class="icn" aria-hidden="true"><use href="#i-trash"/></svg></div>' +
    '<div class="card-btn pomodoro" data-action="pomodoro-toggle" data-id="' + card.id + '" title="Помодоро 25 мин (+5 XP, +1 ресурс сферы, 1/день)" role="button" aria-label="Помодоро"><svg class="icn" aria-hidden="true"><use href="#i-timer"/></svg></div>' + // #65 + Ф13: помодоро в карточке
+   (ndCanCrownTradition(card, todayKey) ? '<div class="card-btn tradition" data-action="crown-tradition" data-id="' + card.id + '" title="Возвести в Традицию (+10 защиты города)" role="button" aria-label="Традиция">🏛</div>' : '') +
    (window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') ? '<div class="card-btn" data-action="ai-forge-card" data-id="' + card.id + '" title="Разобрать срыв и перековать с ИИ" role="button" aria-label="ИИ-Кузня">🧠</div>' : '') +
    (card.rank === 'SSS' && (card.prestige || 0) < 3 ? '<div class="card-btn prestige" data-action="prestige-card" data-id="' + card.id + '" title="Переродить" role="button" aria-label="Переродить"><svg class="icn" aria-hidden="true"><use href="#i-star"/></svg></div>' : '');
 var _nameHtml = schedBadge
@@ -599,8 +621,8 @@ window.addEventListener('pagehide', function() { if (_ndMetricsFlushTimer) { cle
 function completeCard(e, id) {
 e.stopPropagation();
 const card = findCard(id);
-if (!card) {
-console.warn('Card not found:', id);
+if (!card || card.trad) {
+if (!card) console.warn('Card not found:', id);
 return;
 }
 if (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey()) {
@@ -724,6 +746,7 @@ function sparkCard(e, id) {
     saveGameState();
 }
 function ndIsSilentMiss(c, dayKey, opts) {
+    if (!c || c.trad) return false;
     var S = ndSched();
     if (S) return S.isSilentMissOnDay(c, dayKey, HERO.cardHistory, opts);
     if (!c.firstCompletedAt) return false;
@@ -762,6 +785,65 @@ function applySilentMisses(dayKey, opts) {
     ndGold(-n);
     if (!(opts && opts.quiet)) showToast('🌫 Молчание — тоже пропуск', n + ' ' + (n === 1 ? 'дело' : 'дел') + ' без отметки: −' + n + ' 💰 и ' + ndT('гнев +' + n + '. Честная отметка ✕ стоит вдвое меньше гнева.', 'miss'), 'blood');
     return n;
+}
+function ndTraditionSphereCount(stat) {
+    var n = 0;
+    for (var i = 0; i < FORGED.length; i++) if (FORGED[i] && FORGED[i].trad && FORGED[i].stat === stat) n++;
+    return n;
+}
+function ndTraditionsBySphere() {
+    var arr = [0, 0, 0, 0];
+    var map = { str: 0, wil: 1, agi: 2, end: 3 };
+    for (var i = 0; i < FORGED.length; i++) {
+        var c = FORGED[i];
+        if (!c || !c.trad) continue;
+        var idx = map[c.stat];
+        if (idx != null) arr[idx] = Math.min(2, arr[idx] + 1);
+    }
+    return arr;
+}
+function ndCanCrownTradition(card, todayKey) {
+    if (!card || card.trad) return false;
+    if (card.rank !== 'S' && card.rank !== 'SS' && card.rank !== 'SSS') return false;
+    if (getCardDaysActive(card) < 66) return false;
+    if (ndTraditionSphereCount(card.stat) >= 2) return false;
+    if (bloodOath && bloodOath.status === 'active' && bloodOath.cardId === card.id) return false;
+    var keys = [];
+    var now = Date.now();
+    for (var i = 0; i < 28; i++) keys.push(getMSKDayKey(now - i * 86400000));
+    var S = ndSched();
+    var exp28 = S ? S.expectedInDays(card, keys) : 28;
+    if (exp28 <= 0) return false;
+    var done28 = 0;
+    var hist = HERO.cardHistory || {};
+    for (var j = 0; j < keys.length; j++) if (hist[keys[j]] && hist[keys[j]][card.id]) done28++;
+    return (done28 / exp28) >= 0.8;
+}
+function crownTradition(e, id) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    var card = findCard(id);
+    var tk = getMSKDayKey();
+    if (!card || !ndCanCrownTradition(card, tk)) return false;
+    card.trad = { s: tk };
+    saveGameState();
+    if (window.NDC3 && typeof NDC3.setTraditions === 'function') NDC3.setTraditions(ndTraditionsBySphere());
+    renderCards();
+    if (window.NDC3 && typeof NDC3.render === 'function') NDC3.render();
+    showToast('🏛 ТРАДИЦИЯ', '«' + card.name + '» стала Традицией (+10 защиты города).', 'success');
+    return true;
+}
+function breakTradition(id) {
+    var card = findCard(id);
+    if (!card || !card.trad) return false;
+    delete card.trad;
+    card.rank = 'A';
+    card.streak = 0;
+    saveGameState();
+    if (window.NDC3 && typeof NDC3.setTraditions === 'function') NDC3.setTraditions(ndTraditionsBySphere());
+    renderCards();
+    if (window.NDC3 && typeof NDC3.render === 'function') NDC3.render();
+    showToast('↩ ТРАДИЦИЯ СОРВАЛАСЬ', '«' + card.name + '» вернулась в колоду в ранге A.', 'warn');
+    return true;
 }
 var MASTERY_MIN = 5; // Ф0.3
 function failCard(e, id) {
@@ -2845,8 +2927,9 @@ function getThisMondayKey() {
 function assignBloodOath() {
     if (FORGED.length === 0) return;
     var S = ndSched();
-    var eligible = FORGED.filter(function(c) { return !c.lastCompletedAt || getMSKDayKey(c.lastCompletedAt) !== getMSKDayKey(); });
-    if (eligible.length === 0) eligible = FORGED.slice();
+    var eligible = FORGED.filter(function(c) { return !c.trad && (!c.lastCompletedAt || getMSKDayKey(c.lastCompletedAt) !== getMSKDayKey()); });
+    if (eligible.length === 0) eligible = FORGED.filter(function(c) { return !c.trad; });
+    if (eligible.length === 0) return;
     var dailyOnly = S ? eligible.filter(function(c) { return S.isDaily(c); }) : eligible;
     if (dailyOnly.length > 0) eligible = dailyOnly;
     var card = eligible[ndHashStr('oath|' + getThisMondayKey()) % eligible.length];
@@ -2959,7 +3042,7 @@ function showReturnScreen() {
     var phaseLabel = ndT('💰 Казна: ' + (HERO.gold || 0) + ' · 🏰 Твердыни: ' + capturedCount() + '/20', 'ret');
     var todayKey = getMSKDayKey();
     var S = ndSched();
-    var plannedToday = S ? FORGED.filter(function(c) { return S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED;
+    var plannedToday = S ? FORGED.filter(function(c) { return !c.trad && S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED.filter(function(c) { return !c.trad; });
     var doneToday = plannedToday.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
     var oathInfo = bloodOath && bloodOath.status === 'active' ? '🩸 Клятва: ' + bloodOath.streak + '/' + bloodOath.requiredDays + ' дней' : '🩸 Клятва: не активна';
     var failedGoals = GOALS.filter(function(g) { return g.failed && g.lastStepAt && (now - g.lastStepAt) < gapMs + 86400000; }).length;
@@ -2973,9 +3056,9 @@ function showReturnScreen() {
             if (dayData) totalDone += Object.values(dayData).filter(function(v) { return v; }).length;
         });
         if (S && FORGED.length) {
-            FORGED.forEach(function(c) { totalPossible += S.expectedInDays(c, recent); });
+            FORGED.forEach(function(c) { if (!c.trad) totalPossible += S.expectedInDays(c, recent); });
         } else {
-            totalPossible = recent.length * (FORGED.length || 1);
+            totalPossible = recent.length * (FORGED.filter(function(c) { return !c.trad; }).length || 1);
         }
         completionRate = totalPossible > 0 ? Math.min(100, Math.round(totalDone / totalPossible * 100)) + '%' : '—';
     }
@@ -3151,7 +3234,7 @@ function renderDashboard() {
 function renderDashboardBeginner() {
     var todayKey = getMSKDayKey();
     var S = ndSched();
-    var planned = S ? FORGED.filter(function(c) { return S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED;
+    var planned = S ? FORGED.filter(function(c) { return !c.trad && S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED.filter(function(c) { return !c.trad; });
     var doneToday = planned.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
     var remaining = planned.length - doneToday;
     var openTasks = TASKS.filter(function(t) { return t.status === 'active'; }).length;
@@ -3167,7 +3250,7 @@ function renderDashboardBeginner() {
 function renderDashboardVeteran() {
     var todayKey = getMSKDayKey();
     var S = ndSched();
-    var planned = S ? FORGED.filter(function(c) { return S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED;
+    var planned = S ? FORGED.filter(function(c) { return !c.trad && S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED.filter(function(c) { return !c.trad; });
     var doneToday = planned.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
     var remaining = planned.length - doneToday;
     var openTasks = TASKS.filter(function(t) { return t.status === 'active'; }).length;
@@ -3198,7 +3281,7 @@ function renderDashboardVeteran() {
 // Порядок приоритета: (1) срочные / с горящим стриком — сначала больший стрик,
 // (2) ближе всех к ранг-апу, (3) первая невыполненная в колоде.
 function pickTodayCard(cards, todayKey, mskKey, cardHistory) {
-    var list = (Array.isArray(cards) ? cards : []).filter(function(c) { return c && c.id; });
+    var list = (Array.isArray(cards) ? cards : []).filter(function(c) { return c && c.id && !c.trad; });
     if (!list.length) return null;
     var key = mskKey || function(ts) { return new Date(ts + 3 * 3600000).toISOString().slice(0, 10); };
     var S = (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && typeof NeuroDeckSchedule.isPlannedToday === 'function') ? NeuroDeckSchedule : null;
@@ -3459,8 +3542,8 @@ function showWeeklyReport() {
         weekDays.push(dayDone);
     }
     var _S = (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && typeof NeuroDeckSchedule.expectedInDays === 'function') ? NeuroDeckSchedule : null;
-    if (_S) FORGED.forEach(function(c) { totalCount += _S.expectedInDays(c, elapsedKeys); });
-    else totalCount = FORGED.length * elapsedKeys.length;
+    if (_S) FORGED.forEach(function(c) { if (!c.trad) totalCount += _S.expectedInDays(c, elapsedKeys); });
+    else totalCount = FORGED.filter(function(c) { return !c.trad; }).length * elapsedKeys.length;
     var rate = totalCount > 0 ? Math.min(100, Math.round(doneCount / totalCount * 100)) : 0;
     var bestStreak = FORGED.reduce(function(m, c) { return Math.max(m, c.streak || 0); }, 0);
     var goalsDone = GOALS.filter(function(g) { return g.completed && g.lastStepAt && (Date.now() - g.lastStepAt) < 604800000; }).length;
@@ -3584,7 +3667,7 @@ FORGED.forEach(c => {
 if (c.firstCompletedAt) {
 c.daysActive = getCardDaysActive(c);
 }
-if (c.streak) {
+if (c.streak && !c.trad) {
 if (_S) { if (_S.shouldBreakStreak(c, todayKey, HERO.cardHistory)) c.streak = 0; }
 else {
 var lastPlayKey = c.lastCompletedAt ? getMSKDayKey(c.lastCompletedAt) : null;
@@ -3687,6 +3770,7 @@ var diff = ((22 - h) * 60 - m) * 60;
 if (diff > 0 && diff <= 7200) {
 setTimeout(function() {
 var uncompleted = FORGED.filter(function(c) {
+if (c.trad) return false;
 if (!c.lastCompletedAt) return true;
 return getMSKDayKey(c.lastCompletedAt) !== getMSKDayKey();
 });

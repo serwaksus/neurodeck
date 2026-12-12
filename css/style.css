@@ -1880,6 +1880,15 @@ body.asc-3 { --gold: #a78bfa; --gold-bright: #c4b5fd; --gold-3: #a78bfa; --gold-
 .card-complete-btn.done { color: var(--ac-success); cursor: default; background: color-mix(in srgb, var(--ac-success) 10%, var(--s1)); border-color: color-mix(in srgb, var(--ac-success) 50%, transparent); box-shadow: none; }
 .card-spark-btn.is-today { color: var(--gold-bright); cursor: default; background: color-mix(in srgb, var(--gold) 12%, var(--s1)); border-color: color-mix(in srgb, var(--gold) 50%, transparent); }
 .card-cue { font-size: var(--t-xs); color: var(--gold-bright); opacity: 0.92; line-height: 1.25; }
+.traditions-section { grid-column: 1 / -1; display: grid; gap: var(--sp-2); }
+.trad-item { padding: 8px 10px; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); background: color-mix(in srgb, var(--gold) 6%, var(--s1)); }
+.trad-name { font-size: var(--t-sm); font-weight: 700; color: var(--tx-1); }
+.trad-cue { font-weight: 400; color: var(--gold-bright); font-size: var(--t-xs); }
+.trad-meta { font-size: var(--t-xs); color: var(--tx-2); margin-top: 2px; }
+.c3-trad-row { display: grid; gap: 4px; padding-top: 6px; border-top: 1px solid var(--hairline); }
+.c3-trad-lbl { font-size: var(--t-xs); font-weight: 700; color: var(--tx-1); }
+.c3-trad-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.c3-trad-btn { min-height: 44px; min-width: 0; }
 .card-spark-btn { min-width: 44px; min-height: 44px; padding: 0 8px; flex: 0 0 auto; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer;
   color: var(--gold-bright); background: var(--s1); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: var(--r-md); font: inherit; font-size: var(--t-xs); font-weight: 600;
   transition: border-color var(--dur-2), background var(--dur-2), transform var(--dur-1); }

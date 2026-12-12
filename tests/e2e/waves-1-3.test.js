@@ -715,3 +715,91 @@ test('Волна A.2 «Якорь»: правка в #editCardModal, отобр�
     const updatedCue = await page.evaluate(() => FORGED[0].cue);
     expect(updatedCue).toBe('после утреннего душа');
 });
+
+test('Волна A.3 «Традиция»: коронация, секция внизу колоды, недельный отчёт (390×844 и 320×568) и срыв в ранг A', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('neurodeck_onboarding_done', '1');
+        localStorage.setItem('neurodeck_starter_done', '1');
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.waitForSelector('.app-wrap', { timeout: 8000 });
+    await page.evaluate(() => {
+        const now = Date.now();
+        const hist = {};
+        for (let i = 0; i < 28; i++) {
+            const dk = getMSKDayKey(now - i * 86400000);
+            hist[dk] = { '601': true };
+        }
+        HERO.cardHistory = hist;
+        FORGED = [
+            STATE_GUARDS.sanitizeCard({
+                id: 601, name: 'Утренний бег', stat: 'str', rank: 'S', streak: 40,
+                firstCompletedAt: now - 70 * 86400000, lastCompletedAt: now - 86400000
+            }),
+            STATE_GUARDS.sanitizeCard({
+                id: 602, name: 'Вода', stat: 'end', rank: 'B', streak: 2
+            })
+        ];
+        renderCards(); saveGameState();
+    });
+
+    const crownBtn = page.locator('[data-action="crown-tradition"][data-id="601"]');
+    await expect(crownBtn).toBeVisible();
+    await crownBtn.click();
+
+    await expect(page.locator('.traditions-section')).toBeVisible();
+    await expect(page.locator('.traditions-section .trad-item')).toContainText('Утренний бег');
+    expect(await page.locator('.traditions-section [data-action="complete-card"], .traditions-section [data-action="fail-card"], .traditions-section [data-action="spark-card"]').count()).toBe(0);
+
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        for (let d = 1; d <= 7; d++) {
+            const next = new Date(Date.parse(s.day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+            NDC3.dayEnd(next);
+        }
+        delete s.bp;
+        HERO.weeklyPrev = { gold: 10, xp: 100, completions: 5, week: 0 };
+        renderCampaign3();
+        showWeeklyReport();
+    });
+
+    const wkModal = page.locator('#weeklyReportModal');
+    await expect(wkModal).toBeVisible();
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+        await page.setViewportSize(vp);
+        const chk = await page.evaluate(() => {
+            const modal = document.querySelector('#weeklyReportModal .modal');
+            const footer = document.querySelector('#weeklyReportModal .modal-footer');
+            modal.scrollTop = modal.scrollHeight;
+            const bpBtns = [...document.querySelectorAll('#weeklyReportModal [data-c3-ritual="bp"]')];
+            const tradBtns = [...document.querySelectorAll('#weeklyReportModal .c3-trad-btn')];
+            const allRects = [...bpBtns, ...tradBtns].map(b => b.getBoundingClientRect());
+            return {
+                hasBp: bpBtns.length === 4,
+                hasTrad: Boolean(document.querySelector('#weeklyReportModal .c3-wk-trad')) && tradBtns.length === 2,
+                minH: Math.min(...allRects.map(r => Math.round(r.height))),
+                maxBottom: Math.max(...allRects.map(r => Math.round(r.bottom))),
+                fTop: Math.round(footer.getBoundingClientRect().top),
+                modOv: modal.scrollWidth - modal.clientWidth,
+                docOv: document.documentElement.scrollWidth - document.documentElement.clientWidth
+            };
+        });
+        expect(chk.hasBp).toBe(true);
+        expect(chk.hasTrad).toBe(true);
+        expect(chk.minH).toBeGreaterThanOrEqual(44);
+        expect(chk.maxBottom).toBeLessThanOrEqual(chk.fTop);
+        expect(chk.modOv).toBeLessThanOrEqual(0);
+        expect(chk.docOv).toBeLessThanOrEqual(0);
+    }
+
+    await page.locator('#weeklyReportModal .c3-trad-btn[data-c3-ritual="trad-break"][data-id="601"]').click();
+    const afterBreak = await page.evaluate(() => {
+        const c = FORGED.find(x => x.id === 601);
+        const s = NDC3.getState();
+        return { trad: Boolean(c && c.trad), rank: c && c.rank, tdn: s.tdn || null };
+    });
+    expect(afterBreak.trad).toBe(false);
+    expect(afterBreak.rank).toBe('A');
+    expect(afterBreak.tdn).toBeNull();
+});
