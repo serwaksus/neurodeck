@@ -224,6 +224,12 @@ function run(p, seed, opts) {
     const a = opts.noDeeds === true ? 0 : (ordAct + bot(s, opts.policy));
     if (opts.noDeeds === true && OPTS.events) for (let eh = 0; eh < 4; eh++) M.resolveEvent(s, eh, 'a');
     out.maxActions = Math.max(out.maxActions, a);
+    if (opts.milestones) {
+      // Первое владение после действий бота и до ответа фракций.
+      const ownsType = type => D.NODES.some(n => n.type === type && s.own.charAt(n.id) === '1');
+      if (!out.firstMine && ownsType('mine')) out.firstMine = i+1;
+      if (!out.firstFort && ownsType('bastion')) out.firstFort = i+1;
+    }
     for (let h = 0; h < 4; h++) { const far = M.shortestPath(D.TOWNS[h], s.heroes[h].node); out.maxFar[h] = Math.max(out.maxFar[h], far ? far.cost : 0); }
     const honest = missedBy.map((m) => Math.round(m * 0.2)), silent = missedBy.map((m, k) => Math.min(3, m - honest[k]));
     M.dayEnd(s, dayKey(i + 1), { silent, honest, overdue });
@@ -245,6 +251,44 @@ function run(p, seed, opts) {
   out.towns = M.townsOwned(s); out.facNodes = [0, 1, 2, 3].map((f) => (s.own.split(M.facCode(f)).length - 1));
   out.armyPower = [0, 1, 2, 3].reduce((x, h) => x + M.armyPower(s, h), 0);
   return out;
+}
+
+// Эксперимент вне порогов CI. На каждом seed меняется одно решение.
+// Каждая пара использует ту же последовательность выполнений. Проигрыш или
+// незавершённая за 365 дней карта получает Infinity при расчёте медианы.
+if (process.argv.includes('--compare')) {
+  const seeds = Array.from({length:31}, (_, i) => 101 + i);
+  const median = xs => xs.slice().sort((a,b) => a-b)[Math.floor(xs.length / 2)];
+  const compare = (base, alt, field) => {
+    const score = {better:0, same:0, worse:0};
+    alt.forEach((v,i) => {
+      const x=v[field], y=base[i][field];
+      score[x<y ? 'better' : x===y ? 'same' : 'worse']++;
+    });
+    return score;
+  };
+  const profiles = [
+    {p:0.7, name:'base70'}, {p:0.7, name:'noTactics', tactics:false},
+    {p:0.7, name:'allDeals', bargains:true}, {p:0.7, name:'incomeFirst', policy:'income'},
+    {p:0.7, name:'defend70', defend:true}, {p:0.4, name:'base40'},
+    {p:0.4, name:'defend40', defend:true}
+  ];
+  const base = {};
+  for (const profile of profiles) {
+    OPTS.defend = !!profile.defend;
+    OPTS.tactics = profile.tactics !== false;
+    const runs = seeds.map(seed => {
+      const r = run(profile.p, seed, {policy:profile.policy, bargains:profile.bargains, milestones:true});
+      return {seed, week:r.doneWeek ?? Infinity, lost:r.lostNodes, mine:r.firstMine ?? Infinity, fort:r.firstFort ?? Infinity};
+    });
+    const ref = base[profile.p] || (base[profile.p]=runs);
+    const summary = {variant:profile.name, n:runs.length, finished:runs.filter(r=>Number.isFinite(r.week)).length,
+      medianWeek:median(runs.map(r=>r.week)), medianLost:median(runs.map(r=>r.lost)),
+      medianFirstMineDay:median(runs.map(r=>r.mine)), medianFirstFortDay:median(runs.map(r=>r.fort)),
+      firstWeekFort:runs.filter(r=>r.fort<=7).length, time:compare(ref,runs,'week'), losses:compare(ref,runs,'lost')};
+    console.log(JSON.stringify(process.argv.includes('--raw') ? {summary,runs} : summary, (_,v)=>v===Infinity ? null : v));
+  }
+  return;
 }
 
 let failed = 0;
