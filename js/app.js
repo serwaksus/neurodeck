@@ -344,6 +344,7 @@ function comboApplyEffect(c, finalXp) {
     else if (c.id === 'vortex') HERO.comboDayXp = 1.1;
 }
 function renderGrimoire() { // Г2-4: раздел «📖 Гримуар связей» в Колоде — найденные полные vs «???»
+    if (typeof renderTraditionsSection === 'function') renderTraditionsSection();
     var box = document.getElementById('grimoireBox');
     if (!box) return;
     var found = HERO.combosFound || [];
@@ -367,7 +368,10 @@ function comboHint(c) { // силуэт: подсказка-условие бе�
 }
 
 function renderTraditionsSection(grid) {
+    grid = grid || document.getElementById('cardGrid');
     if (!grid) return;
+    var old = grid.querySelector('.traditions-section');
+    if (old) old.remove();
     var trads = FORGED.filter(function(c) { return !!(c && c.trad); });
     if (!trads.length) return;
     var sec = document.createElement('div');
@@ -411,7 +415,6 @@ var appendDivider = function() {
 if (all.length <= 100) {
     planned.forEach(c => renderOneCard(c, grid));
     if (offday.length) { appendDivider(); offday.forEach(c => renderOneCard(c, grid)); }
-    renderTraditionsSection(grid);
     renderGrimoire();
     return;
 }
@@ -421,7 +424,7 @@ var _ri = 0;
 (function renderChunk() { // QA2-H3: чанкованный рендер (50/rAF) — 500 карт больше не блокируют кадр
     var end = Math.min(_ri + 50, all.length);
     for (; _ri < end; _ri++) if (_ri === splitAt) { appendDivider(); renderOneCard(all[_ri], grid); } else renderOneCard(all[_ri], grid);
-    if (_ri < all.length) requestAnimationFrame(renderChunk); else { renderTraditionsSection(grid); renderGrimoire(); }
+    if (_ri < all.length) requestAnimationFrame(renderChunk); else renderGrimoire();
 })();
 }
 function renderOneCard(card, grid) {
