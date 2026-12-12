@@ -806,7 +806,7 @@
     var h = selH, hero = s.heroes[h];
     if (M.isHeroCaptive && M.isHeroCaptive(s, h)) {
       var ciD = M.captiveInfo(s);
-      return '<div class="c3-detail c3-hint">⛓ <b>' + e(D.HERO_NAME[SPH[h]]) + ' в плену</b> (узел «' + e(D.NODES[ciD.node].name) + '», осталось ' + ciD.left + ' дн.). Выбери другого героя для перехвата или используй обмен через Посла выше.</div>';
+      return '<div class="c3-detail c3-hint">⛓ <b>' + e(D.HERO_NAME[SPH[h]]) + ' в плену</b> (узел «' + e(D.NODES[ciD.node].name) + '», осталось ' + ciD.left + ' дн.). Выбери другого героя для перехвата или используй ' + (h === 3 ? 'дипломатический выкуп' : 'обмен через Посла') + ' выше.</div>';
     }
     if (selN === null || !visible(s, selN)) return '<div class="c3-detail c3-hint">Выбери узел на карте: путь, бой, найм в городе. Каждый герой ходит на свои очки движения.</div>';
     var n = D.NODES[selN], html = '<div class="c3-detail"><div class="c3-dname">' + e(n.name) + ' <span class="c3-dtype">' + e(TYPE_NAME[n.type] || '') + (n.sphere ? ' · ' + e(D.SPHERE_NAME[n.sphere]) : '') + '</span></div>' + seasonLineHtml(s), acts = '';
@@ -1830,9 +1830,11 @@
     var ci = M.captiveInfo(s);
     if (!ci) return '';
     var isSage = ci.h === 1, capNm = D.HERO_NAME[SPH[ci.h]], capTitle = isSage ? 'Плен Мудреца' : ('Плен: ' + capNm);
-    var resH = selH !== ci.h ? selH : ci.to, rNm = D.HERO_NAME[SPH[resH]], toNm = D.HERO_NAME[SPH[ci.to]];
+    var pick = M.captiveRescuer ? M.captiveRescuer(s) : null;
+    var resH = selH !== ci.h ? selH : (pick ? pick.h : ci.to), rNm = D.HERO_NAME[SPH[resH]], toNm = D.HERO_NAME[SPH[ci.to]];
     var ic = M.canInterceptCaptive(s, resH), ec = check(s, function(c) { return M.exchangeCaptive(c); });
-    var posHint = resH === 0 ? 'Подведи «Воитель» к Обелиску / шахте Тела или вплотную к конвою' : (resH === 2 ? 'Подведи «Подвижник» к Топи / Святилищу Духа или вплотную к конвою' : ('Подведи «' + rNm + '» к рубежу или вплотную к конвою'));
+    var canonSage = isSage && (s.mp || 1) === 1;
+    var posHint = (canonSage && resH === 0) ? 'Подведи «Воитель» к Обелиску / шахте Тела или вплотную к конвою' : ((canonSage && resH === 2) ? 'Подведи «Подвижник» к Топи / Святилищу Духа или вплотную к конвою' : ('Подведи «' + rNm + '» к рубежу или вплотную к конвою'));
     var iWhy = ic.ok ? '' : (ic.reason === 'pos' ? posHint : ('Нужно ' + ic.apCost + ' ОД героя «' + rNm + '»'));
     var eWhy = ec.ok ? '' : (ec.reason === 'diplo' ? 'Дипломатия фракции уже занята на неделе' : (ec.reason === 'res' ? ('Нужно ' + ci.exCost['in'] + ' 🤝 Влияния') : ('Нужно ' + ci.exCost.g + ' 💰')));
     var nxt = ci.nextNode !== null ? ('следующий шаг: <b>' + e(D.NODES[ci.nextNode].name) + '</b> (завтра)') : ('последний день — завтра побег в ' + (isSage ? 'Академию' : 'город'));
@@ -1976,7 +1978,8 @@
       }
       var resNm = D.HERO_NAME[SPH[resH]];
       selH = resH; selN = ciI && visible(s, ciI.node) ? ciI.node : (visible(s, 3) ? 3 : 1);
-      if (typeof showToast === 'function') showToast('⚔ Курс на перехват', 'Подведи «' + resNm + '» к рубежу и нажми «Перехватить конвой»', 'save');
+      var focusMsg = (ic && ic.reason === 'ap') ? ('Нужно ' + ic.apCost + ' ОД героя «' + resNm + '», затем нажми «Перехватить конвой»') : ('Подведи «' + resNm + '» к рубежу и нажми «Перехватить конвой»');
+      if (typeof showToast === 'function') showToast('⚔ Курс на перехват', focusMsg, 'save');
       return { ok: true, focusOnly: true };
     }
     if (cid === 'cap_exchange') {

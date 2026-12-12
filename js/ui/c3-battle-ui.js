@@ -235,6 +235,9 @@
     if (bt.bpEarlyReinf) factors.push('🤝 Боевое братство (подкрепление прибыло в Ф1)');
     if (out.lastStand) factors.push('🩸 Последний приказ выполнен');
     if (bt.mode === 'convoy') factors.push('⛓ Засада на конвой');
+    if (bt.slothTurtle) factors.push('⛓ Хранитель тишины (глухая оборона Лени)');
+    if (bt.distractWeaver) factors.push('🕸 Ткач суеты (охота за флангами' + (bt.distractMirror ? ' + Зеркало' : '') + ')');
+    if (bt.gloomReaper) factors.push('💀 Жнец уныния (−6 духа в Ф2)');
     if (bt.mode === 'ghost') factors.push('👤 Дуэль Чести с Призраком Прошлого Себя (0 потерь)');
     if (bt.inDebt > 0) factors.push('💸 Долг (−15 духа)');
     if (bt.starving && out.usedSupply !== 'train') factors.push('🍞 Голод (−10 духа)');

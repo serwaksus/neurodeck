@@ -794,7 +794,7 @@
           var capHFs = state.cap ? state.cap.h : -1;
           var r = M.tickFocusSiege(state, nowMs);
           if (r && (r.done || r.milestone > 0)) {
-            if (r.done && r.freedCaptive && capHFs >= 0 && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept', capHFs);
+            if (r.done && r.freedCaptive && capHFs >= 0 && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept', capHFs, r.hero);
             env.save(); env.render();
             if (r.done) {
               var capNote = (r.freedCaptive && capHFs >= 0) ? (' · ⛓ ' + D.HERO_NAME[D.SPHERES[capHFs]] + ' освобождён!') : '';
@@ -848,35 +848,38 @@
         },
         interceptCaptive: function(h) {
           if (!ensure() || !M.interceptCaptive) return null;
-          var capH = state.cap ? state.cap.h : 1;
+          var ci0 = M.captiveInfo ? M.captiveInfo(state) : null;
+          var capH = ci0 ? ci0.h : 1;
           var r = M.interceptCaptive(state, h);
           if (r && r.ok) {
-            if (r.win && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept', capH);
+            if (r.win && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept', capH, h);
             env.save(); env.render();
             var capNm = D.HERO_NAME[D.SPHERES[capH]];
-            env.toast(r.win ? ('⚔ ' + capNm + ' освобождён!') : '💢 Перехват отбит', r.win ? (D.HERO_NAME[D.SPHERES[h]] + ' разбил конвой (потери ' + Math.round(r.attritionPct * 100) + '%) — ' + capNm + ' вернулся в город') : ('Эскорт выстоял (' + r.atk + ' vs ' + r.def + ', потери ' + Math.round(r.attritionPct * 100) + '%) — можно повторить, обменять через Посла или дождаться побега'), r.win ? 'save' : 'blood');
+            env.toast(r.win ? ('⚔ ' + capNm + ' освобождён!') : '💢 Перехват отбит', r.win ? (D.HERO_NAME[D.SPHERES[h]] + ' разбил конвой (потери ' + Math.round(r.attritionPct * 100) + '%) — ' + capNm + ' вернулся в город') : ('Эскорт выстоял (' + r.atk + ' vs ' + r.def + ', потери ' + Math.round(r.attritionPct * 100) + '%) — можно повторить, ' + (capH === 3 ? 'выкупить дипломатией' : 'обменять через Посла') + ' или дождаться побега'), r.win ? 'save' : 'blood');
           }
           return r;
         },
         resolveCaptiveManual: function(h, manualOut) {
           if (!ensure() || !M.resolveCaptiveBattle) return null;
-          var capH = state.cap ? state.cap.h : 1;
+          var ci0 = M.captiveInfo ? M.captiveInfo(state) : null;
+          var capH = ci0 ? ci0.h : 1;
           var r = M.resolveCaptiveBattle(state, h, manualOut);
           if (r && r.ok) {
-            if (r.win && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept', capH);
+            if (r.win && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept', capH, h);
             env.save(); env.render();
           }
           return r;
         },
         exchangeCaptive: function() {
           if (!ensure() || !M.exchangeCaptive) return null;
-          var capH = state.cap ? state.cap.h : 1;
+          var ci0 = M.captiveInfo ? M.captiveInfo(state) : null;
+          var capH = ci0 ? ci0.h : 1;
           var r = M.exchangeCaptive(state);
           if (r && r.ok) {
             if (typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('exchange', capH);
             env.save(); env.render();
             var capNm = D.HERO_NAME[D.SPHERES[capH]];
-            env.toast('🤝 Обмен состоялся', capNm + ' вернулся в город (−' + r.costIn + ' 🤝, −' + r.costGold + ' 💰, дипломатия фракции на неделю занята)', 'save');
+            env.toast(capH === 3 ? '🤝 Дипломатический выкуп' : '🤝 Обмен состоялся', capNm + ' вернулся в город (−' + r.costIn + ' 🤝, −' + r.costGold + ' 💰, дипломатия фракции на неделю занята)', 'save');
           }
           return r;
         },

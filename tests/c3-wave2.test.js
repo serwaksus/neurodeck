@@ -464,13 +464,63 @@ test('Волна 2.7 (регресс 3.17.3): отбитый DM-перехват
         assert.equal(NDAI.resolveDmScene(sDip).choices.find(c => c.id === 'cap_exchange').disabled, true, 'bargain блокирует cap_exchange');
         assert.equal(M.exchangeCaptive(sDip).reason, 'diplo', 'bargain блокирует exchangeCaptive');
         sDip.dp = { 0: 'sabotage' }; // Обычный слот занят, но у Соратника Посла есть 2-й слот!
+        sDip.fac[0].sh = [2, 2, 2, 2, 2, 2, 2];
+        const powSabBefore = M.facPower(sDip, 0);
         assert.equal(NDAI.resolveDmScene(sDip).choices.find(c => c.id === 'cap_exchange').disabled, false, '2-й слот Посла открывает cap_exchange');
         assert.equal(M.exchangeCaptive(sDip).ok, true, '2-й слот Посла разрешает exchangeCaptive');
         assert.equal(sDip.dp2, 1, 'обмен через 2-й слот Посла тратит s.dp2');
+        assert.equal(sDip.dp[0], 'sabotage', 'обмен через 2-й слот НЕ затирает активный саботаж в s.dp[0]');
+        assert.equal(M.facPower(sDip, 0), powSabBefore, 'ослабление натиска −20% от саботажа сохранено после выкупа');
         // Если dp2 уже потрачен — оба блокируют
         sDip.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
         assert.equal(NDAI.resolveDmScene(sDip).choices.find(c => c.id === 'cap_exchange').disabled, true);
         assert.equal(M.exchangeCaptive(sDip).reason, 'diplo');
+
+        // 6. Реальный спасатель в onCaptivityResolved + отсутствие дубля «Путь Посла» + К2+ стейджинг Мудреца + битый cap.h + sig по left
+        const sRes = fresh({ mp: 2, cyc: 1 }); sRes.seen = '1'.repeat(sRes.seen.length);
+        global.NDC3 = { getState: () => sRes };
+        NDAI.resetCampaignStory();
+        NDAI.onCaptivityResolved('intercept', 0, 2); // Подвижник (2) спас Воителя (0)
+        assert.deepEqual([0, 1, 2, 3].map(i => M.heroTrust(sRes, i)), [1, 0, 1, 0], 'доверие получает реальный спасатель (Подвижник), а не Мудрец');
+        assert.ok(NDAI.getDmMemory().facts.slice(-1)[0].text.includes('Подвижник'), 'факт называет реального спасателя');
+
+        const sResSage = fresh({ mp: 2, cyc: 1 }); sResSage.seen = '1'.repeat(sResSage.seen.length);
+        global.NDC3 = { getState: () => sResSage };
+        NDAI.resetCampaignStory();
+        NDAI.onCaptivityResolved('intercept', 1, 2); // На К2+ Подвижник (2) спас Мудреца (1)
+        assert.deepEqual([0, 1, 2, 3].map(i => M.heroTrust(sResSage, i)), [0, 1, 1, 0], 'при спасении Мудреца Подвижником доверие получает Подвижник, а не Воитель');
+        assert.equal(NDAI.getDmMemory().facts.slice(-1)[0].text.includes('Воитель'), false, 'факт не приписывает спасение Воителю');
+
+        // Плен Подвижника (h=2, to=3): нет двух кнопок «🤝 Путь Посла»
+        assert.equal(scA.choices.find(c => c.id === 'cap_intercept').label.includes('Путь Посла'), false, 'cap_intercept не дублирует «Путь Посла» с cap_exchange');
+        assert.ok(scA.choices.find(c => c.id === 'cap_intercept').label.startsWith('⚔'), 'cap_intercept сохраняет боевую иконку ⚔');
+
+        // Карта 2+ плен Мудреца на дальнем узле 28: стейджинг по shortestPath <= 2 (без телепорта от Обелиска 2!) и голоса без Обелиска
+        const sM2Sage = fresh({ mp: 2, cyc: 1 }); sM2Sage.seen = '1'.repeat(sM2Sage.seen.length);
+        sM2Sage.cap = { h: 1, n: 28, rt: [28, 30, 31], st: 0, left: 3, to: 2 };
+        sM2Sage.heroes[0].node = 2; sM2Sage.ap[0] = 3; // Обелиск Тела — 5 шагов от узла 28!
+        sM2Sage.heroes[3].node = 25; sM2Sage.ap[3] = 3; // 2 шага от узла 28
+        assert.equal(M.canInterceptCaptive(sM2Sage, 0).ok, false, 'на К2+ герой у Обелиска (5 шагов) не телепортируется к конвою Мудреца на 28');
+        assert.equal(M.canInterceptCaptive(sM2Sage, 3).ok, true, 'на К2+ герой в 2 шагах от конвоя Мудреца может перехватить');
+        global.NDC3 = { getState: () => sM2Sage };
+        NDAI.resetCampaignStory();
+        assert.equal(NDAI.resolveDmScene(sM2Sage).voices.some(v => v.text.includes('Обелиску')), false, 'голоса на К2+ при плене Мудреца не зовут к Обелиску');
+
+        // Битый s.cap без h не даёт пленнику перехватывать себя и безопасно обменивается
+        const sBadH = fresh(); sBadH.res.g = 100; sBadH.res['in'] = 5;
+        sBadH.cap = { n: 10, rt: [10, 12, 15], st: 0, left: 3 };
+        sBadH.heroes[1].node = 10; sBadH.ap[1] = 2;
+        assert.equal(M.canInterceptCaptive(sBadH, 1).ok, false, 'при битом s.cap без h пленник не перехватывает сам себя');
+        assert.equal(M.exchangeCaptive(sBadH).ok, true, 'exchangeCaptive безопасно обрабатывает битый s.cap без h');
+
+        // sig кеша DM обновляется при уменьшении left на последнем узле 2-узлового маршрута
+        const sSig = fresh({ mp: 2, cyc: 1 }); sSig.seen = '1'.repeat(sSig.seen.length);
+        sSig.cap = { h: 0, n: 7, rt: [4, 7], st: 1, left: 2, to: 1 };
+        global.NDC3 = { getState: () => sSig };
+        NDAI.resetCampaignStory();
+        const sig2 = NDAI.resolveDmScene(sSig).sig;
+        sSig.cap.left = 1;
+        assert.notEqual(NDAI.resolveDmScene(sSig).sig, sig2, 'sig DM-кеша обновляется при смене оставшихся дней плена');
     } finally {
         global.localStorage = prevLS; global.NDC3 = prevNDC3; global.NeuroDeckC3Model = prevM; global.NeuroDeckC3Data = prevD; global.NDC3BattleUI = prevBui;
         if (prevNav !== undefined) Object.defineProperty(global, 'navigator', { value: prevNav, configurable: true });

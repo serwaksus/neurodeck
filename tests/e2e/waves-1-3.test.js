@@ -416,7 +416,35 @@ test('Регресс 3.17.3: отбитый DM-перехват не лочит 
     await dmCap.locator('[data-ndai="dm-choose"][data-cid="cap_exchange"]').click();
     expect(await page.evaluate(() => Boolean(NDC3.getState().cap))).toBe(false);
 
-    // 3. Плен Посла (h=3): естественные тексты выкупа без «Путь Посла» и «Посол выменял «Посол»»
+    // 3. Победа не-ci.to спасателя (Подвижник h=2 спасает Воителя h=0) начисляет доверие Подвижнику, а не Мудрецу!
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        delete s.dtr; delete s.dst; delete s.dp; delete s.dp2;
+        s.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
+        s.heroes[1].node = 8; s.ap[1] = 0;
+        s.heroes[2].node = 4; s.ap[2] = 2; s.heroes[2].army = { t1: 40 };
+        NDAI.resetCampaignStory();
+        saveGameState(); renderCampaign3();
+    });
+    await dmCap.locator('[data-ndai="dm-choose"][data-cid="cap_intercept"]').click();
+    const afterWinRes = await page.evaluate(() => ({
+        cap: Boolean(NDC3.getState().cap),
+        trust: [0, 1, 2, 3].map(i => NeuroDeckC3Model.heroTrust(NDC3.getState(), i))
+    }));
+    expect(afterWinRes).toEqual({ cap: false, trust: [1, 0, 1, 0] });
+
+    // 4. Плен Подвижника (h=2, to=3): нет дублирующих кнопок «Путь Посла»
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.cap = { h: 2, n: 20, rt: [20, 23], st: 0, left: 2, to: 3 };
+        s.ap = [0, 0, 0, 0];
+        NDAI.resetCampaignStory();
+        saveGameState(); renderCampaign3();
+    });
+    await expect(dmCap.locator('[data-ndai="dm-choose"][data-cid="cap_intercept"]')).not.toContainText('Путь Посла');
+    await expect(dmCap.locator('[data-ndai="dm-choose"][data-cid="cap_intercept"]')).toContainText('Перехват (Посол)');
+
+    // 5. Плен Посла (h=3): естественные тексты в DM, вкладке героя (detailHtml) и журнале без «Путь Посла» и «Посол выменял «Посол»»
     await page.evaluate(() => {
         const s = NDC3.getState();
         delete s.dp; delete s.dp2;
@@ -425,6 +453,9 @@ test('Регресс 3.17.3: отбитый DM-перехват не лочит 
         NDAI.resetCampaignStory();
         saveGameState(); renderCampaign3();
     });
+    await page.locator('.c3-tab[data-h="3"]').click();
+    await expect(page.locator('.c3-detail')).toContainText('дипломатический выкуп');
+    await expect(page.locator('.c3-detail')).not.toContainText('обмен через Посла');
     const dmEmb = page.locator('.ndai-dm[data-scene="cap_ambush"]');
     await expect(dmEmb).toContainText('Плен: Посол');
     await expect(dmEmb.locator('[data-ndai="dm-choose"][data-cid="cap_exchange"]')).toContainText('Дипломатический выкуп');
@@ -441,4 +472,66 @@ test('Регресс 3.17.3: отбитый DM-перехват не лочит 
         };
     });
     expect(embCheck).toEqual({ cap: false, lastHasRansom: true, badSelfLog: false, badFact: false });
+
+    // 6. Полный 4-блочный Военный Совет (delta + weekPlans + ritual + border pacts) на 390×844 и вкладка Власть города на 320×568
+    await page.evaluate(() => {
+        delete HERO.lastWeeklyReport;
+        const s = NDC3.getState();
+        for (let d = 1; d <= 7; d++) {
+            const next = new Date(Date.parse(s.day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+            NDC3.dayEnd(next);
+        }
+        delete s.bp;
+        HERO.weeklyPrev = { gold: 10, xp: 100, completions: 5, week: 0 };
+        renderCampaign3();
+        showWeeklyReport();
+    });
+    await expect(wkModal).toBeVisible();
+    const wkFull = await page.evaluate(() => {
+        const modal = document.querySelector('#weeklyReportModal .modal');
+        const footer = document.querySelector('#weeklyReportModal .modal-footer');
+        modal.scrollTop = modal.scrollHeight;
+        const btns = [...document.querySelectorAll('#weeklyReportModal [data-c3-ritual="bp"]')];
+        const rects = btns.map(b => b.getBoundingClientRect());
+        return {
+            hasDelta: Boolean(document.querySelector('#weeklyReportModal .wk-delta-h')),
+            hasPlans: Boolean(document.querySelector('#weeklyReportModal .c3-wkplans')),
+            hasRitual: Boolean(document.querySelector('#weeklyReportModal .c3-ritual')),
+            rows: new Set(rects.map(r => Math.round(r.top))).size,
+            cols: new Set(rects.map(r => Math.round(r.left))).size,
+            minH: Math.min(...rects.map(r => Math.round(r.height))),
+            maxBottom: Math.max(...rects.map(r => Math.round(r.bottom))),
+            fTop: Math.round(footer.getBoundingClientRect().top),
+            modOv: modal.scrollWidth - modal.clientWidth
+        };
+    });
+    expect(wkFull.hasDelta).toBe(true);
+    expect(wkFull.hasPlans).toBe(true);
+    expect(wkFull.hasRitual).toBe(true);
+    expect(wkFull.rows).toBe(2);
+    expect(wkFull.cols).toBe(2);
+    expect(wkFull.minH).toBeGreaterThanOrEqual(44);
+    expect(wkFull.maxBottom).toBeLessThanOrEqual(wkFull.fTop);
+    expect(wkFull.modOv).toBeLessThanOrEqual(0);
+    await page.locator('#weeklyReportModal [data-action="close-weekly-report"]').first().click();
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator('.c3-node[data-n="0"]').click();
+    await page.locator('[data-c3="town-tab"][data-tab="power"]').click();
+    const townBp320 = await page.evaluate(() => {
+        const btns = [...document.querySelectorAll('[data-c3="bp-pick"]')];
+        const rects = btns.map(b => b.getBoundingClientRect());
+        return {
+            cnt: btns.length,
+            rows: new Set(rects.map(r => Math.round(r.top))).size,
+            cols: new Set(rects.map(r => Math.round(r.left))).size,
+            minH: Math.min(...rects.map(r => Math.round(r.height))),
+            docOv: document.documentElement.scrollWidth - document.documentElement.clientWidth
+        };
+    });
+    expect(townBp320.cnt).toBe(4);
+    expect(townBp320.rows).toBe(2);
+    expect(townBp320.cols).toBe(2);
+    expect(townBp320.minH).toBeGreaterThanOrEqual(44);
+    expect(townBp320.docOv).toBeLessThanOrEqual(0);
 });

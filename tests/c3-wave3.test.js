@@ -295,6 +295,24 @@ test('Волна 3.6 (регресс 3.17.3): Личности Пороков К
     m2.amb.brk = 1;
     assert.equal(B.createBattle(m2, 1, 15, null, []).distractWeaver, false);
 
+    // Комбинация: неразведанный узел + слабый день Зеркала пишет в лог +8% флангам и −10 духа
+    m2.sc = []; m2.amb = { f: 1, wd: 2, brk: 0 };
+    const btBoth = B.createBattle(m2, 1, 15, null, []);
+    B.startBattle(btBoth);
+    const bothP1 = B.stepPhase(btBoth, 'shieldwall');
+    assert.ok(bothP1.log.some(l => l.includes('+8% флангам') && l.includes('−10 духа')), 'комбо-лог Ф1 явно фиксирует +8% флангам и −10 духа');
+
+    // Оборона против авангарда Рассеянности (mode: defense, defenseFac: 1): активна только в слабый день Зеркала
+    const btDefMir = B.createBattle(m2, 1, 9, null, [], { mode: 'defense', defenseFac: 1 });
+    assert.equal(btDefMir.distractMirror, true);
+    assert.equal(btDefMir.distractWeaver, true, 'оборона против Рассеянности в слабый день Зеркала включает Ткача суеты');
+    B.startBattle(btDefMir);
+    const defP1 = B.stepPhase(btDefMir, 'shieldwall');
+    assert.equal(btDefMir.lastEnemyOrder.id, 'e_flank');
+    assert.ok(defP1.log.some(l => l.includes('Зеркала') && l.includes('−5 духа')));
+    delete m2.amb;
+    assert.equal(B.createBattle(m2, 1, 9, null, [], { mode: 'defense', defenseFac: 1 }).distractWeaver, false, 'в обычный день оборона без Ткача суеты');
+
     // Конвой Рассеянности и Карта 1 исключены
     m2.sc = []; m2.amb = { f: 1, wd: 2, brk: 0 };
     m2.cap = { h: 1, n: 10, rt: [10, 15], st: 0, left: 3, to: 0 };

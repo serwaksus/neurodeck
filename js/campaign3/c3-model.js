@@ -3405,7 +3405,7 @@
 
     var CAP_HERO = 1, CAP_NODE = 10, CAP_ROUTE = [10, 12, 15], CAP_ESCORT = [20, 24, 30], CAP_DAYS = 3;
     var CAP_STAGING = [2, 3, 4, 21, 22], CAP_EX_GOLD = 15, CAP_EX_IN = 2;
-    function isHeroCaptive(s, h) { return !!(s && s.cap && s.cap.h === h); }
+    function isHeroCaptive(s, h) { var ci = captiveInfo(s); return !!(ci && ci.h === h); }
     function captiveInfo(s) {
         if (!s || !s.cap) return null;
         var c = s.cap, rt = Array.isArray(c.rt) && c.rt.length ? c.rt : CAP_ROUTE;
@@ -3427,8 +3427,9 @@
         pushLog(s, '⛓ Мудрец попал в плен у «Библиотеки-копи»! Конвой идёт к Оплоту Рассеянности (' + CAP_DAYS + ' дн.)');
     }
     function releaseCaptive(s, logMsg) {
-        if (!s || !s.cap) return false;
-        var h = s.cap.h;
+        var ci = captiveInfo(s);
+        if (!ci) return false;
+        var h = ci.h;
         delete s.cap; s.capd = 1;
         s.heroes[h].node = D.TOWNS[h];
         setHeroSupply(s, h, C.SUPPLY_MAX);
@@ -3439,10 +3440,12 @@
     }
     function canInterceptCaptive(s, h) {
         if (!s || s.done || !s.cap) return { ok: false, reason: 'none' };
-        if (!(h >= 0 && h < 4) || h === s.cap.h) return { ok: false, reason: 'hero' };
-        var ci = captiveInfo(s), hn = s.heroes[h].node;
+        var ci = captiveInfo(s);
+        if (!ci || !(h >= 0 && h < 4) || h === ci.h) return { ok: false, reason: 'hero' };
+        var hn = s.heroes[h].node;
         var direct = (hn === ci.node || ADJ[hn].indexOf(ci.node) >= 0);
-        var staging = !direct && (ci.h === CAP_HERO ? (CAP_STAGING.indexOf(hn) >= 0) : (function() { var sp = shortestPath(hn, ci.node); return !!(sp && sp.path && sp.path.length <= 2); })());
+        var canonSage = (ci.h === CAP_HERO && (s.mp || 1) === 1);
+        var staging = !direct && (canonSage ? (CAP_STAGING.indexOf(hn) >= 0) : (function() { var sp = shortestPath(hn, ci.node); return !!(sp && sp.path && sp.path.length <= 2); })());
         var apCost = direct ? 1 : 2;
         if (!direct && !staging) return { ok: false, reason: 'pos', apCost: 2, escort: ci.escort, node: ci.node };
         if (s.ap[h] < apCost) return { ok: false, reason: 'ap', apCost: apCost, escort: ci.escort, node: ci.node, direct: direct };
@@ -3484,7 +3487,7 @@
         var out = manualOut ? { win: !!manualOut.win, ratio: def > 0 ? atk / def : Infinity, attritionPct: Math.max(0.04, Math.min(0.55, Number(manualOut.attritionPct) || (manualOut.win ? 0.14 : 0.30))) }
             : assaultOutcome(atk, def, { rand: mulberry32(hashStr(s.day + '|' + s.bc + '|cap')), attritionMult: 1 });
         var losses = applyLoss(s.heroes[h].army, out.attritionPct, manualOut ? { regLoss: manualOut.regLoss, wipedTiers: manualOut.wipedTiers } : null);
-        var capH = s.cap.h;
+        var capH = captiveInfo(s).h;
         if (out.win) {
             if (capH === 1) setSageFate(s, 'i');
             releaseCaptive(s, '⚔ ' + D.HERO_NAME[SPHERES[h]] + ' перехватил конвой — ' + D.HERO_NAME[SPHERES[capH]] + ' освобождён и вернулся в город');
@@ -3496,14 +3499,13 @@
     function interceptCaptive(s, h) { return resolveCaptiveBattle(s, h, null); }
     function exchangeCaptive(s) {
         if (!s || s.done || !s.cap) return { ok: false, reason: 'none' };
-        var ch = s.cap.h;
+        var ci = captiveInfo(s), ch = ci.h;
         if (!diploCanAct(s, ch)) return { ok: false, reason: 'diplo' };
         if (s.res['in'] < CAP_EX_IN) return { ok: false, reason: 'res', res: 'in', need: CAP_EX_IN };
         if (s.res.g < CAP_EX_GOLD) return { ok: false, reason: 'gold', need: CAP_EX_GOLD };
         s.res['in'] -= CAP_EX_IN; s.res.g -= CAP_EX_GOLD;
         if (diploState(s, ch)) s.dp2 = 1;
-        if (!s.dp) s.dp = {};
-        s.dp[ch] = 'exchange';
+        else { if (!s.dp) s.dp = {}; s.dp[ch] = 'exchange'; }
         if (ch === CAP_HERO) setSageFate(s, 'e');
         var msg = ch === CAP_HERO
             ? ('🤝 Посол выменял Мудреца (−' + CAP_EX_IN + ' 🤝, −' + CAP_EX_GOLD + ' 💰) — герой в Академии')
@@ -3514,8 +3516,9 @@
         return { ok: true, freed: true, hero: ch, costGold: CAP_EX_GOLD, costIn: CAP_EX_IN };
     }
     function tickCaptivity(s, protectedDay) {
-        if (!s || !s.cap) return null;
-        var ch = s.cap.h;
+        var ci = captiveInfo(s);
+        if (!ci) return null;
+        var ch = ci.h;
         s.cap.left = (s.cap.left || 1) - 1;
         if (s.cap.left <= 0) {
             if (ch === CAP_HERO) setSageFate(s, 'x');

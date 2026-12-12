@@ -994,8 +994,8 @@
         if (!dwTgts.length) dwTgts = allActive(bt.pRegs);
         dwTgts.forEach(function(r) { applyMoraleHit(r, dwPen, false, events, phLog, pNoRout); });
         if (bt.distractMirror) { eAtk[0] *= 1.08; eAtk[2] *= 1.08; }
-        events.push({ flank: 0, kind: 'boss', side: 'e', text: '🕸 Ткач −' + dwPen });
-        phLog.push('🕸 Ткач суеты (Карта 2+): ' + (bt.distractMirror && dwUnsc ? 'слабый день Зеркала и фланги без разведки' : (bt.distractMirror ? 'засада в слабый день Зеркала (+8% флангам)' : 'охота за флангами без разведки')) + ' (−' + dwPen + ' духа; контр: разведка и дело Зеркала)!');
+        events.push({ flank: dwTgts[0].flank, kind: 'boss', side: 'e', text: '🕸 Ткач −' + dwPen });
+        phLog.push('🕸 Ткач суеты (Карта 2+): ' + (bt.distractMirror && dwUnsc ? 'слабый день Зеркала (+8% флангам) и фланги без разведки' : (bt.distractMirror ? 'засада в слабый день Зеркала (+8% флангам)' : 'охота за флангами без разведки')) + ' (−' + dwPen + ' духа; контр: разведка и дело Зеркала)!');
       }
     }
     // 3.12 Гранд-штурм Цитадели: смена боевой фазы Владыки Пороков (Ф1 Стена → Ф2 Ярость → Ф3 Отчаяние)
