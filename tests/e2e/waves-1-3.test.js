@@ -991,3 +991,90 @@ test('Атлас · портрет в колоде, доступные пути 
     await expect(page.locator('.c3-cost')).toHaveCount(0);
     expect(await page.evaluate(()=>JSON.stringify([NDC3.getState().ap,NDC3.getState().heroes]))).toEqual(before);
 });
+
+test('3.19 · Гримуар похода, Глава 1, Оборона или поход, Цена тактики, Эстафета, Заклинания боя и Рекорды', async ({ page }) => {
+    await openMap(page, false);
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.nw = 0; s.mpw = 3; s.seen = '1'.repeat(s.seen.length);
+        s.own = s.own.slice(0, 4) + '1' + s.own.slice(5);
+        s.ch1 = { sp: 0, st: 1 };
+        s.fac[0].pl = [0, 4]; s.pend.s[0] = 2;
+        s.heroes[0].node = 1; s.heroes[1].node = 3;
+        s.heroes[0].army = { t1: 12, t4: 1 }; s.ux = [{ t4: 6 }, {}, {}, {}];
+        s.ap = [4, 2, 0, 0]; s.dc = [1, 0, 0, 0];
+        s.tdn = [2, 0, 0, 0];
+        s.rec = { m1: 1, b1: 4 };
+        s.hof = [{ mp: 1, wk: 11, cyc: 0, d: '2026-10-01', ct: 1 }];
+        saveGameState();
+        renderCampaign3();
+    });
+
+    // Глава 1 видна и выбирается; кнопки ≥ 44 px (узел 4 уже наш → Прорыв сразу закрывается и даёт +1✨: 3→4)
+    const pushBtn = page.locator('[data-c3="ch1-pick"][data-p="push"]');
+    await expect(pushBtn).toBeVisible();
+    expect(await pushBtn.evaluate((b) => Math.round(b.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44);
+    await pushBtn.click();
+    expect(await page.evaluate(() => NDC3.getState().ch1.p)).toBe('push');
+    expect(await page.evaluate(() => NDC3.getState().ch1.st)).toBe(3);
+
+    // Гримуар похода: Попутный ветер (1✨: 4→3)
+    const hasteBtn = page.locator('[data-c3="spell-map"][data-sp="haste"]');
+    await expect(hasteBtn).toBeVisible();
+    expect(await hasteBtn.evaluate((b) => Math.round(b.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44);
+    await hasteBtn.click();
+    expect(await page.evaluate(() => NDC3.getState().hst)).toBe(1);
+    expect(await page.evaluate(() => NDC3.getState().mpw)).toBe(3);
+
+    // Оборона или поход (внутри Фракций пороков по клику «Угрозы недели»)
+    await page.locator('#c3Root .c3-threats').click();
+    await expect(page.locator('.c3-dilemma').first()).toBeVisible();
+
+    // Эстафета полков при выборе узла героя 0 (node=1, соседний герой 1 на node=3; у героя 0 есть дело сегодня → data-from="0" активна)
+    await page.locator('.c3-node[data-n="1"]').click();
+    const relayBtn = page.locator('[data-c3="relay"][data-from="0"]');
+    await expect(relayBtn).toBeVisible();
+    await expect(relayBtn).toBeEnabled();
+    await relayBtn.click();
+    expect(await page.evaluate(() => NDC3.getState().rly)).toBeGreaterThan(0);
+
+    // Перезагрузка сохраняет 3.19 состояние
+    await page.reload();
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    const persisted = await page.evaluate(() => {
+        const s = NDC3.getState();
+        return { mpw: s.mpw, hst: s.hst, ch1p: s.ch1 && s.ch1.p, rly: s.rly };
+    });
+    expect(persisted).toEqual({ mpw: 3, hst: 1, ch1p: 'push', rly: 1 });
+
+    // Заклинания в 3-фланговом бою Total War + аура Традиций + Цена тактики
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.heroes[0].node = 5; s.heroes[0].army = { t1: 12, t4: 1 }; s.ap[0] = 3; s.mpw = 3; s.tdn = [2, 0, 0, 0];
+        renderCampaign3();
+    });
+    await page.locator('.c3-node[data-n="7"]').click();
+    await page.locator('[data-c3="tw-open"]').click();
+    await expect(page.locator('#c3TwBattle')).toBeVisible();
+    await expect(page.locator('#c3TwBattle')).toContainText('Традиции +12');
+    await page.locator('[data-tw="start"]').click();
+    const spBtn = page.locator('[data-tw="spell"][data-sp="blind"]');
+    await expect(spBtn).toBeVisible();
+    expect(await spBtn.evaluate((b) => Math.round(b.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44);
+    await spBtn.click();
+    await expect(page.locator('#c3TwBattle')).toContainText('Ослепление');
+    await page.locator('[data-tw="x"]').click();
+    await page.locator('[data-tw="force-retreat"]').click();
+    await expect(page.locator('#c3TwBattle .c3-decisive')).toBeVisible();
+    await page.locator('[data-tw="close"]').click();
+
+    // Личные рекорды в Летописи + 0 px переполнения на 390 и 320
+    await page.locator('[data-c3="chron"]').click();
+    await expect(page.locator('#c3Chronicle')).toContainText('Личные рекорды');
+    await page.locator('[data-c3="chron-close"]').click();
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+        await page.setViewportSize(vp);
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        expect(over).toBeLessThanOrEqual(0);
+    }
+});

@@ -4306,6 +4306,7 @@
         if (isHeroCaptive(s, from) || isHeroCaptive(s, to)) return Object.assign({}, empty, { reason: 'captive' });
         if (ADJ[s.heroes[from].node].indexOf(s.heroes[to].node) < 0) return Object.assign({}, empty, { reason: 'far' });
         var motivated = heroMotivated(s, from), usedToday = !!((s.rly || 0) & (1 << from));
+        if (usedToday) return Object.assign({}, empty, { reason: 'used', motivated: motivated, usedToday: true });
         var army = s.heroes[from].army || {}, po = regimentOath(s), units = {}, totalCount = 0, powerMoved = 0;
         var keepTier = null, totalArmy = 0;
         D.UNIT_KEYS.forEach(function(k) {

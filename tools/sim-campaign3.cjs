@@ -826,5 +826,69 @@ const s55Bytes = s55Str1.length;
 gate('C55', s55Bytes <= 4096 && s55Str1 === s55Str2,
   '3.17 Тяжёлый сейв (brg+bp+nr+cap+bcv+im+dtr+dst+wf+trzn): ' + s55Bytes + ' Б (≤ 4096), раундтрип sanitizeC3 байт-стабилен');
 
+// C56 (3.19): Гримуар похода — 0 дел = 0 маны и 0 ОД; 2+ сферы → +1 мана; Попутный ветер / Орлиный глаз / Ослепление — строго 0 лишних ОД
+const c56NoDeeds = run(0.7, 11, { noDeeds: true });
+const s56 = M.newState('2026-10-05');
+M.applyDeed(s56, { kind: 'habit', sphere: 'body', rank: 'B' });
+M.applyDeed(s56, { kind: 'habit', sphere: 'mind', rank: 'B' });
+const m56After2 = M.mana(s56);
+M.applyPomodoro(s56, 'body'); M.applyCombo(s56, 'blades');
+const ap56Before = s56.ap.slice();
+const h56 = M.castMapSpell(s56, 0, 'haste');
+const v56 = M.castMapSpell(s56, 0, 'vision', 7);
+s56.heroes[0].node = 5; s56.heroes[0].army = { t1: 12, t3: 4 };
+const bt56 = B.createBattle(s56, 0, 7, null, []);
+B.startBattle(bt56);
+const sp56 = B.castBattleSpell(bt56, 'stoneskin');
+while (bt56.phase >= 1 && bt56.phase <= 3) B.stepPhase(bt56, B.ORDERS[bt56.phase][0].id);
+gate('C56', M.mana(c56NoDeeds.state) === 0 && m56After2 === 1 && h56.ok && v56.ok && sp56.ok && s56.ap.every((v, i) => v === ap56Before[i]),
+  '3.19 Гримуар похода: 0 дел → 0 ✨, 2 сферы → +1 ✨, Ветер/Глаз/Каменная кожа OK (строго 0 ОД)');
+
+// C57 (3.19): Первая глава (hold & push) завершается с 0 ОД и не ломает окна C1/C8
+const s57 = M.newState('2026-10-05');
+s57.heroes[0].node = 1; s57.heroes[0].army = { t1: 40 }; s57.ap[0] = 3;
+M.engage(s57, 0, 2, null);
+const c57Pick = M.chooseChapter1(s57, 'push');
+const ap57Pre = s57.ap[0];
+M.engage(s57, 0, 4, null);
+const c57Info = M.chapter1Info(s57);
+gate('C57', c57Pick.ok && c57Info && c57Info.done && c57Info.inTime && s57.ap[0] === ap57Pre - 1,
+  '3.19 Первая глава (Прорыв): закрыта в срок с наградой (+35💰, +1✨, +2 XP ★), строго 0 бесплатных ОД');
+
+// C58 (3.19): Цена тактики, Решающий фактор и Оборона/Поход — чистый read-only (stateHash неизменен)
+const s58 = M.newState('2026-10-05');
+s58.own = s58.own.slice(0, 4) + '1' + s58.own.slice(5);
+s58.fac[0].pl = [M.PLAN.ATK, 4]; s58.pend.s[0] = 2;
+s58.heroes[0].node = 5; s58.heroes[0].army = { t1: 8, t4: 1 }; s58.ux = [{ t4: 6 }, {}, {}, {}];
+const h58Before = M.stateHash(s58);
+const rep58 = M.tacticLossReport(s58, 0, 7, null);
+const dil58 = M.topThreatDilemma(s58);
+const df58 = M.decisiveFactor({ win: true, countered: true, stance: 'wall', tactic: { kind: 'cunning' }, ratio: 1.2 });
+gate('C58', M.stateHash(s58) === h58Before && rep58.vetRisks.length > 0 && !!dil58 && df58.length > 10,
+  '3.19 Цена тактики + Оборона/Поход + Решающий фактор: read-only stateHash OK');
+
+// C59 (3.19): HoMM3 Эстафета полков — блок без дела, 1×/день с делом, бережёт ≥1 юнита и Присягу (0 ОД)
+const s59 = M.newState('2026-10-05');
+s59.heroes[0].node = 1; s59.heroes[1].node = 3; s59.heroes[0].army = { t1: 8, t3: 1 }; s59.ux = [{ t3: 6 }, {}, {}, {}];
+M.swearRegimentOath(s59, 0, 't3', 10, 'Спорт');
+const r59NoDeed = M.relayTransfer(s59, 0, 1);
+M.applyDeed(s59, { kind: 'habit', sphere: 'body', rank: 'C' });
+const ap59Pre = s59.ap.slice();
+const r59Ok = M.relayTransfer(s59, 0, 1);
+const r59Twice = M.relayTransfer(s59, 0, 1);
+gate('C59', r59NoDeed.reason === 'deed' && r59Ok.ok && r59Twice.reason === 'used' && s59.heroes[0].army.t3 === 1 && s59.ap.every((v, i) => v === ap59Pre[i]),
+  '3.19 Эстафета полков: блок без дела → 1×/день с делом, Присяга цела, 0 ОД');
+
+// C60 (3.19): Полный сейв 3.19 (mpw+mpd+hst+ch1+rly+rec + все поля 3.17) ≤ 4096 Б и байт-стабилен
+const h60 = JSON.parse(JSON.stringify(san1));
+h60.mpw = 4; h60.mpd = h60.day; h60.hst = 5;
+h60.ch1 = { sp: 0, st: 2, p: 'push' }; h60.rly = 3; h60.rec = { m1: 1, b1: 4 };
+const san60a = SG.sanitizeC3(h60);
+const san60b = SG.sanitizeC3(JSON.parse(JSON.stringify(san60a)));
+const s60Str1 = JSON.stringify(san60a), s60Str2 = JSON.stringify(san60b);
+const s60Bytes = Buffer.byteLength(s60Str1, 'utf8');
+gate('C60', s60Bytes <= 4096 && s60Str1 === s60Str2,
+  '3.19 Полный сейв (mpw+mpd+hst+ch1+rly+rec + 3.17): ' + s60Bytes + ' Б UTF-8 (≤ 4096), байт-стабилен');
+
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

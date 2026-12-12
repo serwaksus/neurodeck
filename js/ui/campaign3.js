@@ -482,10 +482,10 @@
     var okV = !cap && hostTarget >= 0 && mp >= (spV ? spV.cost : 1);
     var whyH = cap ? 'Герой в плену' : (hasH ? 'Уже действует сегодня' : ('Нужна ' + (spH ? spH.cost : 1) + ' ✨ Мана Дисциплины'));
     var whyV = cap ? 'Герой в плену' : (hostTarget < 0 ? 'Выбери враждебный узел на карте' : ('Нужна ' + (spV ? spV.cost : 1) + ' ✨ Мана Дисциплины'));
-    var potTag = trC > 0 ? (' · 🏛 +' + Math.round(trC * (D.C.TRAD_SPELL_BONUS || 0.15) * 100) + '% сила') : '';
+    var potTag = trC > 0 ? (' · 🏛 +' + Math.round(trC * (D.C.TRAD_SPELL_BONUS || 0.15) * 100) + '%') : '';
     var hint = mp === 0 ? '<div class="c3-bsub">Заряжается от жизни (0 ОД): дела 2+ сфер за день, Помодоро, комбо Гримуара или цель.</div>' : '';
-    return '<div class="c3-twbox c3-spellbox" role="region" aria-label="Книга заклинаний похода">' +
-      '<div class="c3-twbox-h"><span>✨ Гримуар похода: <b>' + mp + '/' + maxMp + '</b>' + potTag + '</span><span class="c3-bmuted">' + (hasH ? '⚡ Ветер активен' : '0 ОД') + '</span></div>' +
+    var isOpen = (openK.spell !== undefined) ? Boolean(openK.spell) : (mp > 0 || hasH);
+    return det('spell', '✨ Гримуар похода · <b>' + mp + '/' + maxMp + '</b>' + potTag + (hasH ? ' · ⚡ Ветер' : ''),
       '<div class="c3-spellrow">' +
         '<button type="button" class="c3-spbtn' + (hasH ? ' is-on' : '') + '" data-c3="spell-map" data-sp="haste"' + (okH ? '' : ' disabled title="' + e(whyH) + '"') + '>' +
           '<span>⚡ <b>' + e(spH ? spH.name : 'Попутный ветер') + '</b> (' + (spH ? spH.cost : 1) + '✨)</span>' +
@@ -493,7 +493,7 @@
         '<button type="button" class="c3-spbtn" data-c3="spell-map" data-sp="vision" data-n="' + hostTarget + '"' + (okV ? '' : ' disabled title="' + e(whyV) + '"') + '>' +
           '<span>👁 <b>' + e(spV ? spV.name : 'Орлиный глаз') + '</b> (' + (spV ? spV.cost : 1) + '✨)</span>' +
           '<span class="c3-stsub">' + (hostTarget >= 0 ? ('На «' + e(D.NODES[hostTarget].name) + '»: разведка и −5% гарн.') : 'Выбери враждебный узел на карте') + '</span></button>' +
-      '</div>' + hint + '</div>';
+      '</div>' + hint, isOpen);
   }
   function chapter1Html(s) {
     if (!s || s.done || !M.chapter1Info) return '';
@@ -1802,7 +1802,7 @@
     var exp = Boolean(openK.brief) || items.length === 1;
     var shown = exp ? items.slice(0, 4) : items.slice(0, 1);
     var moreBtn = items.length > 1 ? ('<button type="button" class="c3-brief-more" data-c3="brief-toggle">' + (exp ? '▲' : ('+' + (items.length - 1))) + '</button>') : '';
-    var dil = exp ? threatDilemmaHtml(s) : '';
+    var dil = openK.brief ? threatDilemmaHtml(s) : '';
     return '<div class="c3-brief' + (exp ? '' : ' is-compact') + '" role="region" aria-label="Сводка штаба"><div class="c3-brief-h"><span>📋 Штаб (' + items.length + ')</span>' + moreBtn + '</div><ul>' + shown.join('') + '</ul>' + dil + '</div>';
   }
   function debtHtml(s) {
