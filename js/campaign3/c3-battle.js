@@ -242,7 +242,7 @@
     var ciConv = isConvoy ? M.captiveInfo(s) : null;
     if (isConvoy && ciConv) nodeId = ciConv.node;
     var isDefense = !isGhost && !isConvoy && opts.mode === 'defense' && opts.defenseFac >= 0 && opts.defenseFac < 4;
-    var facIdx = isGhost ? -1 : (isConvoy ? ciConv.h : (isDefense ? opts.defenseFac : M.facOf(s.own.charAt(nodeId))));
+    var facIdx = isGhost ? -1 : (isConvoy ? ciConv.f : (isDefense ? opts.defenseFac : M.facOf(s.own.charAt(nodeId))));
     var sg = (isDefense || isGhost || isConvoy) ? null : siegeInfoOf(s, nodeId);
     var focusBreach = !isDefense && !isGhost && !isConvoy && s && s.fsb === nodeId;
     var siegeEngine = (sg && sg.ram) ? (sg.eq || 'ram') : null;
@@ -325,7 +325,7 @@
     var docMor = docId === 'vow' ? 8 : (docId === 'guile' ? -6 : 0);
     var trSpirit = (h === 2 && typeof M.heroTrust === 'function') ? M.heroTrust(s, 2) : 0;
     var trMor = trSpirit <= -2 ? -8 : 0;
-    var brgMor = (s && s.brg && s.brg.id === 'gloom') ? -8 : 0;
+    var brgMor = (!isGhost && s && s.brg && s.brg.id === 'gloom') ? -8 : 0;
     var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor + (focusBreach ? 15 : 0) + docMor + trMor + brgMor;
     var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraMor);
     var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride);
@@ -407,7 +407,7 @@
       hasRam: hasRam,
       siegeEngine: siegeEngine,
       terrains: terrains,
-      enemyProfile: isConvoy ? ('Конвой: ' + D.FACTIONS[ciConv.h].name) : (isDefense ? ('Авангард: ' + D.FACTIONS[facIdx].name) : en.profileName),
+      enemyProfile: isConvoy ? ('Конвой: ' + D.FACTIONS[ciConv.f].name) : (isDefense ? ('Авангард: ' + D.FACTIONS[facIdx].name) : en.profileName),
       enemyIntent: isConvoy ? ('Засада на конвой — освободи «' + D.HERO_NAME[D.SPHERES[ciConv.h]] + '»!') : en.intent,
       pRegs: pRegs,
       eRegs: en.regs,

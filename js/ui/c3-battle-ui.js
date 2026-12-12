@@ -199,7 +199,7 @@
     var lossParts = D.UNIT_KEYS.filter(function(k) { return cr.losses && cr.losses[k] > 0; }).map(function(k) {
       return '<span class="c3-upill">' + unitIcon(k) + ' −' + cr.losses[k] + '</span>';
     });
-    var lossLine = lossParts.length ? lossParts.join(' · ') + ' <span class="c3-bmuted">(' + Math.round((out.attritionPct || 0) * 100) + '%)</span>' : 'Без потерь';
+    var lossLine = lossParts.length ? lossParts.join(' · ') + ' <span class="c3-bmuted">(' + Math.round((cr.attritionPct || out.attritionPct || 0) * 100) + '%)</span>' : 'Без потерь';
     var bonusBadge = '';
     if (out.win && !out.autoWin) bonusBadge = '<div class="c3tw-savebadge">⚡ Тактический триумф: ты выиграл бой, где авторасчёт давал поражение!</div>';
     else if (out.win && out.savedPct >= 3) bonusBadge = '<div class="c3tw-savebadge">🛡 Искусство полководца: спасено ~' + out.savedPct + '% армии против авторасчёта!</div>';

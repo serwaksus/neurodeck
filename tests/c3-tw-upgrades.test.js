@@ -75,5 +75,5 @@ test('Т6 carryLegacy и sanitizeC3: снаряжение >= 2 переноси�
     assert.equal(M.upgradeLvl(next, 'wpn'), 0, 'уровень 1 не переносится');
     assert.equal(M.upgradeLvl(next, 'arm'), 1, 'уровень 2 переносится на 1');
     assert.equal(M.upgradeLvl(next, 'bnr'), 1, 'уровень 3 переносится на 1');
-    assert.ok(JSON.stringify(next).length <= 4096, 'размер сейва <= 4096 Б');
+    assert.ok(Buffer.byteLength(JSON.stringify(next), 'utf8') <= 4096, 'размер сейва <= 4096 Б');
 });

@@ -920,3 +920,44 @@ test('Волна B «Гонец Короны»: TG 8.0 (SettingsButton, fullscre
     await expect(page.locator('.c3-fs-btn')).toHaveCount(0);
     await expect(page.locator('.nd-home-line')).toHaveCount(0);
 });
+
+test('Пакт открывает нужное дело без автозачёта, а Тайный побег выбирает оплот пленителей', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openMap(page, false);
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.nw = 0;
+        NeuroDeckC3Model.chooseBorderPact(s, 0);
+        renderCampaign3();
+    });
+    const more = page.locator('.c3-herald-chips .is-more');
+    if (await more.isVisible()) await more.click();
+    const card = page.locator('.c3-pair [data-c3="mission"][data-id="102"]');
+    await expect(card).toContainText('Чтение');
+    expect((await card.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await card.click();
+    await expect(page.locator('#cardGrid [data-action="complete-card"][data-id="102"]')).toBeFocused();
+    expect(await page.evaluate(() => NDC3.getState().deedsToday)).toBe(0);
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.mp = 2;
+        s.cap = {h:0, n:12, rt:[12,15], left:2, st:0, to:1};
+        s.heroes[0].node = 12;
+        renderCampaign3();
+    });
+    const rescue = page.locator('[data-c3="rescue"]');
+    await expect(rescue).toContainText('Бег');
+    await expect(rescue).toContainText('Оплот Рассеянности');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await rescue.click();
+    await expect(page.locator('#c3FocusSiege')).toBeVisible();
+    const result = await page.evaluate(() => {
+        const s = NDC3.getState();
+        const { h, n, cid, dur, end } = s.fs;
+        const r = NDC3.act.tickFocusSiege(end);
+        return { h, n, cid, dur, freed:r.freedCaptive, count:s.deedsToday };
+    });
+    expect(result).toEqual({ h:1, n:15, cid:101, dur:1500, freed:true, count:0 });
+    await expect(page.locator('[data-c3="rescue"]')).toHaveCount(0);
+});

@@ -369,6 +369,8 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-pact-minus { font-size: var(--t-xs); color: var(--tx-2); line-height: 1.2; }
 .c3-pact-bar { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); font-size: var(--t-xs); line-height: 1.4; color: var(--tx-1); background: color-mix(in srgb, var(--ac-info) 9%, var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-info) 38%, var(--hairline)); border-radius: var(--r-sm); }
 .c3-pact-bar b { color: var(--gold-bright); }
+.c3-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-1); }
+.c3-mission { display: block; width: 100%; min-width: 0; margin: var(--sp-1) 0; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 440px) { .c3-pact-grid { grid-template-columns: 1fr; } }
 .ret-body { font-size: var(--t-sm); line-height: 1.75; color: var(--tx-1); }
 .ret-title { text-align: center; font-size: var(--t-lg); color: var(--gold-bright); margin-bottom: var(--sp-2); font-family: var(--font-display); }

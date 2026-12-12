@@ -43,6 +43,9 @@
         try { (typeof FORGED !== 'undefined' ? FORGED : []).forEach(function(c) { if (c && D2.SPHERE_OF_STAT[c.stat] === sphere && D2.RANKS.indexOf(c.rank) >= 0) out.push(c.rank); }); } catch (e) {}
         return out.sort(function(a, b) { return D2.RANKS.indexOf(b) - D2.RANKS.indexOf(a); }).slice(0, 3);
       },
+      silentByDay: function(day) {
+        return typeof w.ndSilentBySphere === 'function' ? w.ndSilentBySphere(day) : null;
+      },
       cardsBySphere: function() {
         var out = [0, 0, 0, 0], idx = { body: 0, mind: 1, spirit: 2, ties: 3 };
         try { (typeof FORGED !== 'undefined' ? FORGED : []).forEach(function(c) { var sp = (c && !c.trad && c.firstCompletedAt) ? w.NeuroDeckC3Data.SPHERE_OF_STAT[c.stat] : null; if (sp) out[idx[sp]]++; }); } catch (e) {}
@@ -50,8 +53,14 @@
       },
       forgedCards: function() {
         try {
+          var today = w.getMSKDayKey(), schedule = w.NeuroDeckSchedule;
+          var history = typeof HERO !== 'undefined' && HERO ? HERO.cardHistory : {};
           return (typeof FORGED !== 'undefined' && Array.isArray(FORGED) ? FORGED : []).filter(function(c) { return c && !c.trad; }).map(function(c) {
-            return { id: c.id, name: c.name, stat: c.stat, rank: c.rank, cue: c.cue || '' };
+            var pending = c.lastFailDay !== today && !(c.lastCompletedAt && w.getMSKDayKey(c.lastCompletedAt) === today);
+            return { id: c.id, name: c.name, stat: c.stat, rank: c.rank, cue: c.cue || '', streak: c.streak || 0,
+              totalCompletions: c.totalCompletions || 0,
+              due: pending && (!schedule || schedule.isPlannedToday(c, today, history)),
+              urgent: pending && !!(schedule && schedule.isUrgentToday(c, today, history)) };
           });
         } catch (e) { return []; }
       },
@@ -145,7 +154,7 @@
     var needEventsOnCatalog = false;
     var hydrating = false;
     var tick = { asked: 0, added: 0 };
-    var lastWk = null;
+    var lastWk = null, undoMiss = null;
     function enabled() { if (flag === null) flag = !!env.getFlag(); return flag; }
     function syncRelics(andRender) {
       if (typeof M.calcRelicBonuses !== 'function' || typeof M.setRelics !== 'function') return null;
@@ -237,7 +246,7 @@
       serialize: function() { loadFromStash(); return state || undefined; },
       load: function(raw) {
         var s = env.sanitize(raw);
-        if (s) { state = M.ensurePlans(s); migrated = false; stashedPending = false; return true; }
+        if (s) { undoMiss = null; state = M.ensurePlans(s); migrated = false; stashedPending = false; return true; }
         if (raw && typeof raw === 'object' && typeof raw.v === 'number' && raw.v < 7) {
           if (env.backup) env.backup(raw);
           state = null; migrated = true; stashedPending = false;
@@ -245,7 +254,7 @@
         return false;
       },
       reset: function() {
-        state = null; migrated = false; stashedPending = false; unsavedFresh = false; replayedEarly = false; needEventsOnCatalog = false;
+        undoMiss = null; state = null; migrated = false; stashedPending = false; unsavedFresh = false; replayedEarly = false; needEventsOnCatalog = false;
         tick = { asked: 0, added: 0 }; lastWk = null;
         if (env.takeStash) env.takeStash();
         if (env.takeEarly) env.takeEarly();
@@ -277,8 +286,15 @@
         return r;
       },
       onHonestSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i]++; },
-      onCardMiss: function(cardId) { if (!ensure() || typeof M.onOathCardMiss !== 'function') return null; var r = M.onOathCardMiss(state, cardId); if (r) { env.save(); env.render(); } return r; },
-      onCardDelete: function(cardId) { if (!ensure()) return; if (state.po && state.po.cid === cardId) { M.clearRegimentOath(state); env.save(); env.render(); } },
+      onCardMiss: function(cardId) { if (!ensure() || typeof M.onOathCardMiss !== 'function') return null; var r = M.onOathCardMiss(state, cardId); undoMiss = r && r.undo; if (r) { env.save(); env.render(); } return r; },
+      onCardDelete: function(cardId) {
+        if (!ensure()) return;
+        undoMiss = null;
+        if (state.po && state.po.cid === cardId) M.clearRegimentOath(state);
+        if (state.trzn && state.trzn.cid === cardId) state.trzn.cid = 0;
+        (state.nr || []).forEach(function(r) { if (r.cid === cardId) delete r.cid; });
+        env.save(); env.render();
+      },
       setTraditions: function(arr) { if (!ensure() || !M.setTraditions) return; M.setTraditions(state, arr); env.save(); env.render(); },
       traditionCards: function() { return (env && typeof env.traditionCards === 'function') ? env.traditionCards() : []; },
       breakTradition: function(id) { return !!(env && typeof env.breakTradition === 'function' && env.breakTradition(id)); },
@@ -306,6 +322,10 @@
           }
           if (state.dom && !state.dom.ok && state.dom.f === h) {
             return { cls: 'is-heal', text: '🛡 Удержи строй (Домино)', tip: 'Закрой дело сегодня, чтобы вчерашний срыв не пошёл цепочкой (−1 тень, +15💰)' };
+          }
+          var bp = M.borderPactInfo(state);
+          if (!state.done && bp && !bp.active && ((h === bp.a && !bp.doneA) || (h === bp.b && !bp.doneB))) {
+            return { cls: 'is-good', text: '🤝 Пакт · ' + (bp.doneA || bp.doneB ? 'последнее дело' : 'первый шаг'), tip: 'По одному делу обеих сфер за день даст Боевое братство до понедельника' };
           }
           var kc = M.bloodContract ? M.bloodContract(state) : null;
           if (kc && kc.f === h) return { cls: 'is-bad', text: '🩸 Контракт ' + kc.done + '/' + (D.C.BLOOD_CONTRACT_DAYS || 3), tip: 'Чистый день без срывов приближает удар −25% по оплоту' };
@@ -374,7 +394,12 @@
             '<div class="c3-chron-tile"><span>Немезиды ☠</span><b>' + (state.nemk || 0) + '</b></div>' +
           '</div>' + extra + aiChron + '</div>';
       },
-      onUndoSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i] = Math.max(0, state.pend.h[i] - 1); },
+      onUndoSkip: function(arg) {
+        if (!ensure()) return;
+        var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[arg && arg.stat || arg]);
+        if (i >= 0) state.pend.h[i] = Math.max(0, state.pend.h[i] - 1);
+        if (undoMiss && arg && undoMiss(state, arg.cardId)) { undoMiss = null; env.render(); }
+      },
       onSilentMisses: function(by) { if (ensure()) addPend(state.pend.s, by); },
       onTaskOverdue: function(by) { if (ensure()) addPend(state.pend.o, by); },
       onGold: function(n) {
@@ -485,6 +510,9 @@
           var next = dayDiffAdd(state.day, 1), input;
           if (closed === 0) input = { silent: state.pend.s, honest: state.pend.h, overdue: state.pend.o };
           else input = { silent: env.cardsBySphere().map(function(n) { return Math.min(3, n); }), honest: [0, 0, 0, 0], overdue: [0, 0, 0, 0] };
+          // При разрыве app.js передаёт молчание за вчера. Пересчитываем каждый
+          // день отдельно, включая закрытие недельных карточек только в воскресенье.
+          if (gap > 1 && env.silentByDay) input.silent = env.silentByDay(state.day) || input.silent;
           state.pend = { s: [0, 0, 0, 0], h: [0, 0, 0, 0], o: [0, 0, 0, 0] };
           var capH0 = state.cap ? state.cap.h : -1;
           M.dayEnd(state, next, input);
@@ -948,7 +976,7 @@
           if (r && r.ok) {
             var p = r.pact;
             env.save(); env.render();
-            env.toast('🤝 Пограничный Пакт', D.SPHERE_NAME[D.SPHERES[p.a]] + ' + ' + D.SPHERE_NAME[D.SPHERES[p.b]] + (p.active ? ' — Боевое братство активно!' : ' — закрой по 1 делу обеих сфер'), 'save');
+            env.toast('🤝 Пограничный Пакт', D.SPHERE_NAME[D.SPHERES[p.a]] + ' + ' + D.SPHERE_NAME[D.SPHERES[p.b]] + (p.active ? ' — Боевое братство активно!' : ' — выполни по делу обеих сфер за день'), 'save');
           }
           return r;
         }

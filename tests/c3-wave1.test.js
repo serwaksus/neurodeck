@@ -164,7 +164,7 @@ test('Волна 1.3: Данжн Мастер 3.0 — доверие (+2 Сор�
     assert.deepEqual(docClean.dtr, s.dtr);
     assert.equal(docClean.dp2, 1, '2-й слот дипломатии Посла переживает sanitizeC3');
     assert.deepEqual(docClean.dst, s.dst);
-    assert.ok(JSON.stringify(docClean).length <= 4096, 'сейв с DM 3.0 ≤ 4096 Б');
+    assert.ok(Buffer.byteLength(JSON.stringify(docClean), 'utf8') <= 4096, 'сейв с DM 3.0 ≤ 4096 Б');
 
     // 6. Proxy dm_reply санитизирует trustDelta (макс 2 героя, [-1..+1], без пленного)
     const repClean = proxy.sanitizeRoleOutput('dm_reply', {

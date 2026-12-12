@@ -270,5 +270,5 @@ test('Т8–Т14 sanitizeC3: ленивые поля tr/tc/sc/trd/mc/bs.eq/hof.t
     assert.deepEqual(clean.mc, { n: 3, i: 2 });
     assert.deepEqual(clean.bs, { '7': { h: 0, d: 1, ram: 1, eq: 'sap' } });
     assert.equal(clean.hof[0].ti, 'Воитель — Несломленный');
-    assert.ok(JSON.stringify(clean).length <= 4096, 'размер сейва со всеми полями 3.7 ≤ 4096 Б (C6)');
+    assert.ok(Buffer.byteLength(JSON.stringify(clean), 'utf8') <= 4096, 'размер сейва со всеми полями 3.7 ≤ 4096 Б (C6)');
 });

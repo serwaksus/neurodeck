@@ -1045,8 +1045,8 @@
   }
   function detectDmSceneId(s) {
     var M = root && root.NeuroDeckC3Model, dm = syncDmMap(s), prol = prologueIdOf(s);
+    if (s.done) return s.imfail ? 'act4_defeat' : 'act4_victory';
     if (s.cap) return 'cap_ambush';
-    if (s.done) return 'act4_victory';
     if (M && M.citadelReady && M.citadelReady(s) && !dm.seen.act3_ring) return 'act3_ring';
     if (M && M.lairsLeft && M.lairsLeft(s) <= 4 && !dm.seen.act2_frontier) return 'act2_frontier';
     if (!dm.seen[prol] && (!M || !M.lairsLeft || M.lairsLeft(s) >= 5)) return prol;
@@ -1081,13 +1081,13 @@
     var dm = getDmMemory(), M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, ctx = dmContextMeta(s);
     var trCur = modelTrust(s, dm);
     var ciM = (sid === 'cap_ambush' && s.cap && M && M.captiveInfo) ? M.captiveInfo(s) : null;
-    var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (ciM ? (ciM.h + ':' + (s.cap.st || 0) + ':' + ciM.left + ':' + ciM.to) : 0) + '|' + trCur.join(',');
+    var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (ciM ? (ciM.h + ':' + ciM.f + ':' + (s.cap.st || 0) + ':' + ciM.left + ':' + ciM.to) : 0) + '|' + trCur.join(',');
     var c = dm.scenes && dm.scenes[seenK] && dm.scenes[seenK].sig === sig ? dm.scenes[seenK] : null;
     var actLbl = base.actLabel, narration = c ? c.narration : fillDmTpl(base.narration, s, ctx);
     var capNm = ciM ? ((D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[ciM.h]] : (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'Герой')) : '';
     var capGen = ciM ? (HERO_GEN[ciM.h] || capNm) : '';
-    if (!c && ciM && (ciM.h !== 1 || ciM.to !== 0)) {
-      var facNm0 = (D && D.FACTIONS && D.FACTIONS[ciM.h]) ? D.FACTIONS[ciM.h].name : 'Порока';
+    if (!c && ciM && (ciM.h !== 1 || ciM.to !== 0 || ciM.f !== 1)) {
+      var facNm0 = (D && D.FACTIONS && D.FACTIONS[ciM.f]) ? D.FACTIONS[ciM.f].name : 'Порока';
       var toNm0 = (D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[ciM.to]] : (HERO_DEF[ciM.to] ? HERO_DEF[ciM.to].name : 'союзник');
       var spNm0 = (D && D.SPHERE_NAME && D.SPHERES) ? D.SPHERE_NAME[D.SPHERES[ciM.h]] : '';
       actLbl = ciM.h === 1 ? base.actLabel : ('Кризис · Плен: ' + capNm);
@@ -1123,14 +1123,14 @@
         }
         if (ciM && ciM.h !== 1) fact = 'На совете о плене ' + capGen + ' ты выбрал силовой перехват конвоя.';
       } else if (ch.id === 'cap_exchange' && s.cap && M && M.captiveInfo) {
-        var ci = M.captiveInfo(s), dip = !canDip(ci.h);
-        var facNm = (D && D.FACTIONS && D.FACTIONS[ci.h]) ? D.FACTIONS[ci.h].name : 'фракции';
+        var ci = M.captiveInfo(s), dip = !canDip(ci.f);
+        var facNm = (D && D.FACTIONS && D.FACTIONS[ci.f]) ? D.FACTIONS[ci.f].name : 'фракции';
         dis = Boolean(dip || s.res['in'] < ci.exCost['in'] || s.res.g < ci.exCost.g);
         if (ci.h === 3) lbl = '🤝 Дипломатический выкуп: освободить Посла';
         if (dis) stake = dip ? ('Дипломатия «' + facNm + '» занята') : ('Нужно ' + ci.exCost['in'] + '🤝 и ' + ci.exCost.g + '💰');
         else if (ci.h !== 1 && !(c && c.choiceNotes && c.choiceNotes[ch.id])) stake = ci.exCost['in'] + '🤝 + ' + ci.exCost.g + '💰 + слот дипломатии недели · 0 ОД, без боя · 🤝+1';
         if (ci.h !== 1) fact = ci.h === 3 ? 'На совете о плене Посла ты решил выкупить его дипломатией.' : ('На совете о плене ' + capGen + ' ты доверил спасение дипломатии Посла.');
-      } else if (ch.id === 'cap_wait' && ciM && ciM.h !== 1) {
+      } else if (ch.id === 'cap_wait' && ciM) {
         lbl = (ciM.h === 2 ? '🕯 Путь выдержки' : '🕯 Путь Подвижника') + ': переждать плен (' + ciM.left + ' дн.)';
         if (!(c && c.choiceNotes && c.choiceNotes[ch.id])) stake = '0 ОД и 0 ресурсов · ' + capNm + ' вырвется сам (+0.5 тени) · 🕯+1';
         fact = 'На совете о плене ты решил беречь армии и дождаться побега ' + capGen + '.';
@@ -1174,7 +1174,7 @@
   }
   function buildDmSnapshot(s, sc) {
     var M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, dm = getDmMemory();
-    var ci = s.cap && M && M.captiveInfo ? M.captiveInfo(s) : null;
+    var ci = !s.done && s.cap && M && M.captiveInfo ? M.captiveInfo(s) : null;
     var bio = M && M.biomeMeta ? M.biomeMeta(s) : null;
     return {
       sceneId: sc.id, act: sc.act, actLabel: sc.actLabel, map: s.mp || 1, biome: bio ? bio.name : '', wk: (s.wk || 0) + 1, day: s.day || readDayKey(),

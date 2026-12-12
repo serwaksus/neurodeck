@@ -2,16 +2,16 @@
 'use strict';
 // ============================================================
 // NeuroDeck — симулятор Кампании 3.0, Фаза 6 (4 героя-сферы, 33 узла, 4 ИИ-фракции, потеря городов, тактики, навыки, святилища, наследие, обелиски, новые карты).
-// Чистая Node-симуляция на РЕАЛЬНОЙ модели js/campaign3/c3-model.js: профили дисциплины × 3 сида × 26 недель,
+// Чистая Node-симуляция на РЕАЛЬНОЙ модели js/campaign3/c3-model.js: профили дисциплины × 5 сидов × 365 дней,
 // бот-игрок с простой политикой (зачистка своего региона → помощь отставшему региону → сбор армий → штурм Цитадели: победа = пали все 5 логов).
 // Гейты — рельсы против катастрофического дисбаланса, не тонкая настройка:
 //  C4 без дел очки движения не появляются, герои стоят в городах;
 //  C7 детерминизм: тот же сид и профиль → тот же хеш состояния;
 //  C6 размер сейва ≤ 4 КБ (общий кап c3 ≤ 8 КБ);
-//  C5 действий игрока ≤ 20 в день (10–15 минут в стратегии);
+//  C5 действий игрока ≤ 15 в день (10–15 минут в стратегии);
 //  C9 сфера не качается чужими делами: без дел Духа герой Духа не выходит из города и армия мира слабее;
-//  C1 дисциплина 70 %: карта пройдена (пали все 5 логов) за 8–18 недель на каждом сиде;
-//  C2 дисциплина 40 %: карта проходима ≤ 26 недель, города целы;
+//  C1 дисциплина 70 %: карта пройдена (пали все 5 логов) за 11–18 недель на каждом сиде;
+//  C2 дисциплина 40 %: карта проходима ≤ 30 недель, под контролем ≥ 20 % карты;
 //  C8 дисциплина окупается (медианы недель победы монотонны);
 //  C3 дисциплина 10 %: игра не «умирает» — хотя бы один город цел (последний не падает), армии живы, герои выходят за город; при 40 % остаётся ≥ 3 городов;
 //  C13 каждая следующая карта сложнее (монотонно), но проходима;
@@ -22,7 +22,7 @@
 //  C15 план честен (3.5 Э2): каждое действие фракций в понедельник совпадает с планом, объявленным до хода (или это «план сорван» / отступление);
 //  C16 ответ окупается (3.5 Э2): бот, который защищает цель плана («Укрепить узел»), при 40 % теряет узлов по медиане меньше, чем бот без защиты;
 //  C18 приказы и события (3.5 Э4): без дел прогон с приказами и событиями даёт тот же хеш, что без них; при 70 % ускоряют победу по медиане ≤ 2 недель;
-//  C19 две политики стройки (3.5 Э6): «сначала доход» (Ратуша) и «сначала армия» (жилища) обе проходят в окне C1 (10–14), разница медиан ≤ 2 нед.;
+//  C19 две политики стройки (3.5 Э6): «сначала доход» (Ратуша) и «сначала армия» (жилища) обе проходят в окне C1 (11–18), разница медиан ≤ 2 нед.;
 //  C20 дерево даёт выбор (3.5 Э6): при 70 % к дню победы полностью отстроено ≤ 1 города.
 // Бот получает золото из дел: +1 за каждое сделанное дело, а в день с ≥ 3 делами добирает до потолка (верхняя оценка наград квестов).
 // Выход 1 при провале любого гейта.
@@ -33,6 +33,8 @@ const D = require(ROOT + '/js/campaign3/c3-data.js');
 const M = require(ROOT + '/js/campaign3/c3-model.js');
 const B = require(ROOT + '/js/campaign3/c3-battle.js');
 
+// JSON.length считает кодовые единицы UTF-16. Размер русской хроники измеряем в байтах UTF-8.
+const saveBytes = (state) => Buffer.byteLength(JSON.stringify(state), 'utf8');
 const DAYS = 365; // плановый горизонт (аудит 2026-10-03: возвращён с 182)
 const SEEDS = [11, 23, 47, 13, 17]; // расширено 3 → 5 сидов (аудит 2026-12-06: защита от переобучения на 3 сида)
 const PROFILES = [0.9, 0.7, 0.4, 0.1];
@@ -239,7 +241,7 @@ function run(p, seed, opts) {
       out.fullTownsAtWin = [0, 1, 2, 3].filter((t) => M.townFullyBuilt(s, t)).length;
     }
   }
-  out.state = s; out.hash = M.stateHash(s); out.bytes = JSON.stringify(s).length;
+  out.state = s; out.hash = M.stateHash(s); out.bytes = saveBytes(s);
   out.towns = M.townsOwned(s); out.facNodes = [0, 1, 2, 3].map((f) => (s.own.split(M.facCode(f)).length - 1));
   out.armyPower = [0, 1, 2, 3].reduce((x, h) => x + M.armyPower(s, h), 0);
   return out;
@@ -393,7 +395,7 @@ twFull.heroes[0].node = 5; twFull.ap[0] = 2; twFull.res.g = 200; twFull.res['in'
 twFull.own = twFull.own.slice(0, 2) + '1' + twFull.own.slice(3);
 M.setHeroStance(twFull, 0, 'raid'); M.setHeroStance(twFull, 1, 'camp');
 M.startSiege(twFull, 0, 7); M.setEdict(twFull, 0, 'guard'); M.diploSabotage(twFull, 0); M.diploProvoke(twFull, 1);
-const twBytes = JSON.stringify(twFull).length;
+const twBytes = saveBytes(twFull);
 gate('C24', twBytes <= 4096, 'сейв с активными Total War полями (st/bs/ed/dp) ≤ 4096 Б (' + twBytes + ' Б)');
 
 // C25 (3.6 Т6): Арсенал войск за 💰 — строго 0 ОД, реально усиливает армию и снижает потери, сейв ≤ 4096 Б
@@ -402,7 +404,7 @@ twUpg.res.g = 2000;
 const pU0 = M.armyPower(twUpg, 0), bpU0 = M.battleParams(twUpg, 0, 2, null);
 M.buyUpgrade(twUpg, 'wpn'); M.buyUpgrade(twUpg, 'arm'); M.buyUpgrade(twUpg, 'rng'); M.buyUpgrade(twUpg, 'bnr');
 const pU1 = M.armyPower(twUpg, 0), bpU1 = M.battleParams(twUpg, 0, 2, null);
-const twUpgBytes = JSON.stringify(twUpg).length;
+const twUpgBytes = saveBytes(twUpg);
 gate('C25', twUpg.ap.every((v) => v === 0) && pU1 > pU0 && bpU1.attrMult < bpU0.attrMult && twUpgBytes <= 4096,
   'Арсенал войск (wpn/arm/rng/bnr): 0 ОД, сила ' + pU0 + '→' + pU1 + ', потери ×' + bpU1.attrMult.toFixed(2) + ', сейв ' + twUpgBytes + ' Б');
 
@@ -412,7 +414,7 @@ twVet.res.g = 400;
 const pV0 = M.armyPower(twVet, 0);
 M.drillArmy(twVet, 0); M.dayEnd(twVet, '2026-10-06'); M.drillArmy(twVet, 0); // 4 XP → ★
 const pV1 = M.armyPower(twVet, 0), vet1 = M.unitVet(twVet, 0, 't1');
-const twVetBytes = JSON.stringify(twVet).length;
+const twVetBytes = saveBytes(twVet);
 gate('C26', twVet.ap.every((v) => v === 0) && vet1.rank === 1 && pV1 > pV0 && twVetBytes <= 4096,
   'Ветераны войск (★): 0 ОД, сила ' + pV0 + '→' + pV1 + ' (' + vet1.name + ' ' + vet1.stars + '), сейв ' + twVetBytes + ' Б');
 
@@ -462,7 +464,7 @@ M.weekEnd(twEco); // спавн полевых наёмников
 const mcNode = twEco.mc ? twEco.mc.n : -1;
 if (mcNode >= 0) { twEco.heroes[0].node = mcNode; M.hireMerc(twEco, 0); }
 M.awardTrait(twEco, 0, 'unbroken'); M.awardTrait(twEco, 0, 'frugal'); M.scoutNode(twEco, 7);
-const twEcoBytes = JSON.stringify(twEco).length;
+const twEcoBytes = saveBytes(twEco);
 gate('C30', trdOk && mcNode >= 0 && twEco.ap.every((v) => v === 0) && twEcoBytes <= 4096,
   'Т13 Торговля + Наёмники + сейв 3.7: 0 ОД без дел, размер сейва ' + twEcoBytes + ' Б (≤ 4096)');
 
@@ -501,8 +503,8 @@ gate('C33', upk0 === 0 && upk1 === 22 && deb1 === 1 && hcU.deb === 2 && deserted
 
 // C34 (3.8 Хардкор): на 10% дисциплины 0/5 халявных побед, и полный хардкор-сейв ≤ 4096 Б
 const lowWins = res[0.1].filter((r) => r.doneWeek !== null).length;
-gate('C34', lowWins === 0 && JSON.stringify(hcU).length <= 4096,
-  'Хардкор-порог 10% дисциплины: ' + lowWins + '/5 побед (халявы нет), сейв с долгом ' + JSON.stringify(hcU).length + ' Б (≤ 4096)');
+gate('C34', lowWins === 0 && saveBytes(hcU) <= 4096,
+  'Хардкор-порог 10% дисциплины: ' + lowWins + '/5 побед (халявы нет), сейв с долгом ' + saveBytes(hcU) + ' Б (≤ 4096)');
 
 // C35 (3.9): Тактический Резерв + Манёвр Фазы 2 — детерминизм, резерв цел в Фазе 1 и выходит в Фазе 2 (+15% урона)
 const t39r = M.newState('2026-10-05');
@@ -552,7 +554,7 @@ while (btC.phase >= 1 && btC.phase <= 3) B.stepPhase(btC, B.ORDERS[btC.phase][0]
 M.engageManual(t39w, 0, 7, null, btC.outcome);
 M.transferGarrison(t39g, 0, 0, 'toHero', 't5', 1); // оставим 1 в гарнизоне и проверим размер сейва 3.9
 t39w.sup = [1, 2, 3, 3]; t39w.tg = [{ t5: 1 }, null, null, null];
-const s39Bytes = JSON.stringify(t39w).length;
+const s39Bytes = saveBytes(t39w);
 gate('C38', cr1 && pSupOk && nullified && M.heroSupplies(t39w, 0).length === 1 && s39Bytes <= 4096,
   '3.9 Полевые припасы: Контрразведка сорвала Оцепенение, расход 2→1, сейв 3.9 = ' + s39Bytes + ' Б (≤ 4096)');
 
@@ -602,7 +604,7 @@ t40p.sp = ['a', 'b', 'a', 'b']; t40p.sc2 = ['bane', null, null, null];
 t40p.nem = { '7': { f: 0, mut: 'iron', lvl: 2, gold: 60 } };
 t40p.crs = { id: 'black_winter', left: 2 }; t40p.crsd = 1;
 t40p.po = { h: 0, tier: 't5', cid: 55, cname: 'Спорт', miss: 0 };
-const s40Bytes = JSON.stringify(t40p).length;
+const s40Bytes = saveBytes(t40p);
 gate('C42', pm.barrage && brOk && kcOk && t40p.ap.every((v) => v === 0) && s40Bytes <= 4096,
   '3.10 Помодоро-залп + Кровавый контракт + сейв 3.10 = ' + s40Bytes + ' Б (≤ 4096, 0 ОД)');
 
@@ -648,7 +650,7 @@ gate('C45', bioChainOk && b2.ap.every((v) => v === 0) && b3.ap.every((v) => v ==
 
 // C46 (3.12): Полный сейв 3.12 (с bio + nemk + все поля 3.10) ≤ 4096 Б
 t40p.mp = 3; t40p.bio = 'shattered'; t40p.nemk = 4;
-const s46Bytes = JSON.stringify(t40p).length;
+const s46Bytes = saveBytes(t40p);
 gate('C46', s46Bytes <= 4096,
   '3.12 Полный сейв с биомом и счётчиком Немезид = ' + s46Bytes + ' Б (≤ 4096)');
 
@@ -696,7 +698,7 @@ t40p.mw = [[2, 0, 1, 0, 3, 0, 0], [0, 1, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 0, 1], 
 t40p.amb = { f: 0, wd: 4, brk: 0 }; t40p.mww = 16; t40p.fsb = 7;
 t40p.fs = { n: 7, h: 0, cid: 101, cname: 'Утренний бег', end: 1760001500000, dur: 1500, brk: 1 };
 t40p.lw = [0, 1, 1, 2, 3, 4]; t40p.gh = t49b.gh; t40p.ghw = 1;
-const s50Bytes = JSON.stringify(t40p).length;
+const s50Bytes = saveBytes(t40p);
 gate('C50', s50Bytes <= 4096,
   '3.13 Полный сейв со всеми 3 фишками (Зеркало + Фокус-осада + Призрак) = ' + s50Bytes + ' Б (≤ 4096)');
 

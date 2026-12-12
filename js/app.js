@@ -882,12 +882,12 @@ showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 
 }
 function undoSkip(id, undo) { // #89: восстановить прогресс/стрик, пошлина −1💰
 var card = findCard(id);
-if (!card) return;
+if (!card || card.lastFailDay !== getMSKDayKey()) return;
 if (undo.shields > 0) ndGold(-1); // «Королевство»: пошлина из казны
 card.streak = undo.streak;
 card.lastFailDay = null;
 HERO.dailySkips = Math.max(0, (HERO.dailySkips || 0) - 1);
-ndC3Pend('onUndoSkip', card.stat); // кампания 3.0: отменённый честный пропуск не даёт тень фракции
+ndC3Pend('onUndoSkip', { stat: card.stat, cardId: id }); // кампания 3.0: отменённый честный пропуск не даёт тень фракции
 HERO.streakShields = undo.shields;
 showToast('↩ Отменено', '«' + card.name + '» — стрик восстановлен, пошлина −1 💰', 'save');
 renderCards(); updateHeroUI(); renderDashboard(); saveGameState();

@@ -866,6 +866,8 @@
       var fsend = Number(src.fs.end), fsdur = int(src.fs.dur, 60, 7200, 1500);
       if (fsn >= 0 && fsh >= 0 && Number.isFinite(fsend) && fsend > 0) {
         out.fs = { n: fsn, h: fsh, cid: int(src.fs.cid, 0, 1e9, 0), cname: safeString(src.fs.cname, 'Осада', 32), end: Math.round(fsend), dur: fsdur, brk: int(src.fs.brk, 0, 3, 0) };
+        if (src.fs.sp !== undefined) out.fs.sp = int(src.fs.sp, -1, 3, -1);
+        if (src.fs.hit > 0) out.fs.hit = int(src.fs.hit, 0, 100000, 0);
       }
     }
     var fsb = int(src.fsb, 0, N - 1, -1);
@@ -948,9 +950,9 @@
       var brt = (Array.isArray(src.bcv.rt) ? src.bcv.rt : []).slice(0, 4).map(function(v) { return int(v, 0, N - 1, -1); }).filter(function(v) { return v >= 0; });
       if (bf >= 0 && brt.length) out.bcv = { f: bf, rt: brt, st: int(src.bcv.st, 0, brt.length - 1, 0), left: int(src.bcv.left, 1, 3, 1) };
     }
-      if (src.bp && typeof src.bp === 'object' && !Array.isArray(src.bp)) {
+    if (src.bp && typeof src.bp === 'object' && !Array.isArray(src.bp)) {
       var bpp = int(src.bp.p, 0, 3, -1);
-      if (bpp >= 0) out.bp = { p: bpp, a: src.bp.a ? 1 : 0, b: src.bp.b ? 1 : 0, on: src.bp.on ? 1 : 0 };
+      if (bpp >= 0) out.bp = { p: bpp, a: src.bp.on || out.dc[bpp] ? 1 : 0, b: src.bp.on || out.dc[(bpp + 1) % 4] ? 1 : 0, on: src.bp.on ? 1 : 0 };
     }
     // 3.17 Волна 3: Именные полки (nr), Стена Павших (wf), Тризна (trzn), Тень Поверенного (ec), Железный Обет (im/imfail)
     if (Array.isArray(src.nr)) {
@@ -981,6 +983,10 @@
     if (src.trzn && typeof src.trzn === 'object' && !Array.isArray(src.trzn) && /^t[1-7]$/.test(String(src.trzn.tier || ''))) {
       var th = int(src.trzn.h, 0, 3, -1), tl = int(src.trzn.left, 1, 3, 0), tn = safeString(src.trzn.name, '', 24);
       if (th >= 0 && tl > 0 && tn) out.trzn = { h: th, tier: src.trzn.tier, name: tn, cid: int(src.trzn.cid, 0, 1e9, 0), left: tl };
+      if (out.trzn && src.trzn.motto) {
+        out.trzn.motto = safeString(src.trzn.motto, '', 24);
+        out.trzn.b = int(src.trzn.b, 0, 999, 0);
+      }
     }
     if (typeof src.ec === 'number' && src.ec >= 0) out.ec = int(src.ec, 0, 99, 0);
     if (src.im && out.mp >= 2) out.im = 1;
