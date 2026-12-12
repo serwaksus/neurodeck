@@ -535,3 +535,34 @@ test('Регресс 3.17.3: отбитый DM-перехват не лочит 
     expect(townBp320.minH).toBeGreaterThanOrEqual(44);
     expect(townBp320.docOv).toBeLessThanOrEqual(0);
 });
+
+test('Волна 0.3 «Срок Короны»: шапка и #seasonChip на неделе 3 и неделе 16 + Зал Славы «👑 В срок»', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('neurodeck_onboarding_done', '1');
+        localStorage.setItem('neurodeck_starter_done', '1');
+    });
+    await page.goto('/');
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.wk = 2;
+        s.hof = [{ mp: 1, wk: 11, cyc: 0, d: s.day, ct: 1 }];
+        saveGameState(); renderCampaign3();
+    });
+    await expect(page.locator('#c3Root .c3-week')).toContainText('нед. 3/12');
+    await expect(page.locator('#seasonChip')).toHaveText('нед. 3/12');
+
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.wk = 15;
+        saveGameState(); renderCampaign3();
+    });
+    await expect(page.locator('#c3Root .c3-week')).toContainText('нед. 16 · после Срока');
+    await expect(page.locator('#seasonChip')).toHaveText('нед. 16 · после Срока');
+    await expect(page.locator('#c3Root .c3-done')).toContainText('👑 Срок Короны прошёл — война продолжается, победа всё ещё засчитается');
+
+    await page.locator('[data-c3="chron"]').click();
+    await expect(page.locator('#c3Chronicle')).toContainText('👑 В срок');
+});

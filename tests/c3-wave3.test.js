@@ -321,3 +321,23 @@ test('Волна 3.6 (регресс 3.17.3): Личности Пороков К
     m1.heroes[1].node = 13; m1.amb = { f: 1, wd: 2, brk: 0 };
     assert.equal(B.createBattle(m1, 1, 15, null, []).distractWeaver, false, 'на Карте 1 Ткач суеты выключен');
 });
+
+test('Волна 0.3 «Срок Короны»: флаг ct=1 в Зале Славы при победе ≤ 12 нед., отсутствие при > 12 нед. и санитайзер', () => {
+    const SG = require('../js/state-guards.js');
+    const sIn = fresh();
+    sIn.wk = 10; sIn.done = true; // 11-я неделя ≤ 12
+    const mIn = M.newMap(sIn);
+    assert.equal(mIn.hof && mIn.hof[0] && mIn.hof[0].wk, 11);
+    assert.equal(mIn.hof[0].ct, 1, 'победа на 11-й неделе ставит ct=1');
+
+    const sLate = fresh();
+    sLate.wk = 15; sLate.done = true; // 16-я неделя > 12
+    const mLate = M.newMap(sLate);
+    assert.equal(mLate.hof && mLate.hof[0] && mLate.hof[0].wk, 16);
+    assert.equal(mLate.hof[0].ct, undefined, 'победа после 12-й недели без ct');
+
+    const sanIn = SG.sanitizeC3(JSON.parse(JSON.stringify(mIn)));
+    const sanLate = SG.sanitizeC3(JSON.parse(JSON.stringify(mLate)));
+    assert.equal(sanIn.hof[0].ct, 1, 'sanitizeC3 сохраняет ct=1');
+    assert.equal(sanLate.hof[0].ct, undefined, 'sanitizeC3 не добавляет ct, если его не было');
+});

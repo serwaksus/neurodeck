@@ -1293,6 +1293,7 @@
         var hof = Array.isArray(s.hof) ? s.hof.slice(-8) : [];
         if (won) {
             var rec = { mp: s.mp || 1, wk: (s.wk || 0) + 1, cyc: s.cyc || 0, d: s.day };
+            if (rec.wk <= C.SEASON_WEEKS) rec.ct = 1;
             var ap = activePact(s);
             if (ap) rec.p = ap;
             var title = bestHeroTitle(s);

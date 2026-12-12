@@ -1183,7 +1183,7 @@
     if (Array.isArray(s.hof) && s.hof.length) {
       var hRows = s.hof.slice().reverse().map(function(r) {
         var pObj = (r.p && D.PACTS && D.PACTS[r.p]) ? D.PACTS[r.p] : null;
-        var meta = '<b>' + r.wk + '</b> нед.' + (r.cyc > 0 ? ' · +' + Math.round(D.C.CYC_K * 100 * r.cyc) + '%' : '') + (pObj ? ' · ' + pObj.icon + ' ' + e(pObj.name) : '') + (r.im ? ' · 🏅 Железный Обет' : '') + (r.ti ? ' · 🎖 ' + e(r.ti) : '');
+        var meta = '<b>' + r.wk + '</b> нед.' + (r.ct ? ' · 👑 В срок' : '') + (r.cyc > 0 ? ' · +' + Math.round(D.C.CYC_K * 100 * r.cyc) + '%' : '') + (pObj ? ' · ' + pObj.icon + ' ' + e(pObj.name) : '') + (r.im ? ' · 🏅 Железный Обет' : '') + (r.ti ? ' · 🎖 ' + e(r.ti) : '');
         return row('Карта ' + r.mp + ' (' + e(String(r.d || '').slice(5)) + ')', meta);
       }).join('');
       hofHtml = '<div class="c3-sheet-h2">🏆 Зал Славы Королевства (' + s.hof.length + ')</div><ul class="c3-flist">' + hRows + '</ul>';
@@ -1449,13 +1449,17 @@
     var box = chronEl.querySelector('.c3-sheet-box'); if (box) box.scrollTop = 0;
   }
 
+  function weekLabel(wk) {
+    var w = (wk || 0) + 1;
+    return w <= D.C.SEASON_WEEKS ? ('нед. ' + w + '/' + D.C.SEASON_WEEKS) : ('нед. ' + w + ' · после Срока');
+  }
   function goMap() { if (typeof switchView === 'function') switchView('strongholds'); }
   function chrome(s) {
     var d = document, k = 5 - M.lairsLeft(s), mv = NDC3.moves(), el;
     if ((el = d.getElementById('progressVal'))) el.textContent = k + '/5';
     if ((el = d.getElementById('progressFill'))) el.style.width = (k * 20) + '%';
     if ((el = d.getElementById('progressSlider'))) el.setAttribute('aria-valuenow', String(k * 20));
-    if ((el = d.getElementById('seasonChip'))) el.textContent = 'нед. ' + Math.min(s.wk + 1, D.C.SEASON_WEEKS) + '/' + D.C.SEASON_WEEKS;
+    if ((el = d.getElementById('seasonChip'))) el.textContent = weekLabel(s.wk);
     [].forEach.call(d.querySelectorAll('.tab[data-view="strongholds"], .bnav-btn[data-view="strongholds"]'), function(b) {
       var bd = b.querySelector('.c3-badge');
       if (mv.left > 0) {
@@ -1508,7 +1512,7 @@
       var tile = body.querySelector('.digest-tiles .digest-tile:nth-child(4)');
       if (tile) tile.innerHTML = '<div class="dt-num">💰 ' + s.res.g + '</div><div class="dt-label">казна Королевства</div>';
       var line = body.querySelector('.digest-tiles + .dt-label'), fill = body.querySelector('.digest-kp-fill'), k = 5 - M.lairsLeft(s);
-      if (line) line.textContent = '🗺 Королевство: логова ' + k + '/5 · неделя ' + Math.min(s.wk + 1, D.C.SEASON_WEEKS) + '/' + D.C.SEASON_WEEKS + ' · тени пороков ' + (Math.round(M.shadowSum(s) * 10) / 10);
+      if (line) line.textContent = '🗺 Королевство: логова ' + k + '/5 · ' + weekLabel(s.wk) + ' · тени пороков ' + (Math.round(M.shadowSum(s) * 10) / 10);
       if (fill) fill.style.width = (k * 20) + '%';
       var wp = weekPlansHtml(); if (wp && !body.querySelector('.c3-wkplans')) body.insertAdjacentHTML('beforeend', wp);
       var rit = ritualHtml(s); if (rit && !body.querySelector('.c3-ritual')) body.insertAdjacentHTML('beforeend', rit);
@@ -1885,7 +1889,7 @@
     var councilHtml = dmHtml + advHtml + (dmHasCap ? '' : captiveHtml(s));
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
-      '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · нед. ' + (s.wk + 1) + '/' + D.C.SEASON_WEEKS + '</span></div>' +
+      '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s.wk) + '</span></div>' +
       heraldStrip +
       (pactIsBar ? '' : pactStr) +
       iron.btn +
@@ -1895,7 +1899,7 @@
       councilHtml +
       '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
       (s.done ? '<div class="c3-done">' + (s.imfail ? '💀 Железный Обет нарушен — пал последний город. Карточки, ключи и Зал Славы целы!' : (artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.')) + '</div>' : '') +
-      (M.seasonOver(s) ? '<div class="c3-done">' + (s.done && !s.imfail ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : (s.imfail ? 'Железный Обет не пройден — новая карта начнётся на прежней сложности.' : 'Сезон (' + D.C.SEASON_WEEKS + ' недель) закончился.')) + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
+      (M.seasonOver(s) ? '<div class="c3-done">' + (s.done && !s.imfail ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : (s.imfail ? 'Железный Обет не пройден — новая карта начнётся на прежней сложности.' : '👑 Срок Короны прошёл — война продолжается, победа всё ещё засчитается')) + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
       '<div class="c3-mapwrap"><div class="c3-map" data-season="' + e(curSe) + '"' + (curCrs ? ' data-crisis="' + e(curCrs) + '"' : '') + (curBio ? ' data-biome="' + e(curBio) + '"' : '') + '>' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
       detailHtml(s) +
       '<div class="c3-stats">' + resChips(s) + '</div>' +

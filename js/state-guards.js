@@ -604,6 +604,7 @@
         if (r.p === 'frost' || r.p === 'tithe' || r.p === 'duel') item.p = r.p;
         if (typeof r.ti === 'string' && r.ti) item.ti = safeString(r.ti, '', 60); // Т10: титул лучшего героя
         if (r.im) item.im = 1;
+        if (r.ct) item.ct = 1;
         hof.push(item);
       });
       if (hof.length) out.hof = hof;
