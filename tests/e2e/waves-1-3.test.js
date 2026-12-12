@@ -653,7 +653,7 @@ test('Волна A.1 «Искра»: кнопка 32px с зоной нажат�
     expect(after.silent0).toBe(0);
 
     // После Искры кнопка «Выполнить» остаётся видимой и кликабельной, а полное дело засчитывается
-    const compBtn = page.locator('[data-action="complete-card"][data-id="501"]');
+    const compBtn = page.locator('#cardGrid [data-action="complete-card"][data-id="501"]');
     await expect(compBtn).toBeVisible();
     await compBtn.click();
     const afterFull = await page.evaluate(() => ({ ap0: NDC3.getState().ap[0], st: FORGED[0].streak, spkN: FORGED[0].spk.n }));

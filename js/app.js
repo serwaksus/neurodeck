@@ -925,8 +925,8 @@ bloodOath = null;
 showToast('🩸 Клятва', 'Клятва нарушена — карта уничтожена', 'blood');
 }
 FORGED = FORGED.filter(c => c.id !== id);
-ndC3Pend('onCardDelete', id);
 if (FORGED.length === 0) { try { localStorage.removeItem('neurodeck_cards_backup'); } catch(e) {} if (typeof clearIDBSave === 'function') clearIDBSave(); } // hard-delete последней карточки мимо бэкапа (T1-M1)
+ndC3Pend('onCardDelete', id);
 renderCards(); renderDashboard();
 showToast('🗑 Удалено', card.name, 'blood');
 saveGameState();
