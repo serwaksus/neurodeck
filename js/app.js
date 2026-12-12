@@ -206,6 +206,7 @@ break;
 case 'ai-forge-edit':
 if (editingCardId && window.NDAI && typeof NDAI.openForgeModal === 'function') { var _afId = editingCardId; closeEditCard(); NDAI.openForgeModal(_afId); }
 break;
+case 'open-evo-batch': openEvolutionBatch(); break;
 case 'open-goal-modal': openGoalModal(); break;
 case 'close-goal-modal': closeGoalModal(); break;
 case 'select-goal-type': selectedGoalType = el.dataset.type; updateGoalTypeSelection(); break;
@@ -1053,12 +1054,30 @@ screenShake(7, 400);
 spiritSay('«' + newRank + '... ' + phrase.toLowerCase() + '.»');
 showToast('⚔ Ранг повышен!', card.name + ': ' + oldRank + ' → ' + newRank, 'crit');
 }
+queueRankupEvolution(card.id, oldRank, newRank);
  setTimeout(() => {
 rankupOverlay.classList.remove('show');
 rankupBanner.classList.remove('show');
-openEditCardAfterRankup(card.id);
 }, 1000);
 }
+function ndRankupQueueCount() { return (window.NDAI && typeof NDAI.getRankupQueue === 'function') ? NDAI.getRankupQueue().length : 0; }
+function openEvolutionBatch() {
+if (window.NDAI && typeof NDAI.openEvoBatch === 'function') return NDAI.openEvoBatch();
+return false;
+}
+function queueRankupEvolution(cardId, oldRank, newRank) {
+if (window.NDAI && typeof NDAI.queueRankup === 'function') {
+var cnt = NDAI.queueRankup(cardId, oldRank, newRank);
+renderDashboard();
+if (typeof renderCampaign3 === 'function') renderCampaign3();
+var c = findCard(cardId);
+showToast('✨ Эволюция (' + cnt + ')', (c ? c.name + ' (' + oldRank + '→' + newRank + ')' : 'Новый ранг') + ' · усиль в «Эволюция дня»', 'crit', { label: 'Открыть', fn: openEvolutionBatch });
+return;
+}
+openEditCardAfterRankup(cardId);
+}
+window.ndRankupQueueCount = ndRankupQueueCount;
+window.openEvolutionBatch = openEvolutionBatch;
 let editingCardId = null;
 let pendingEvolutionPath = null;
 function setEvolutionSection(card) {
@@ -2025,13 +2044,17 @@ function requestBossChallenge(num) {
 }
 function bossTodayStats() { // статы дня для фаз боссов
     var prog = (dailyQuests && dailyQuests.progress) || {};
-    var questsAll = false;
+    var questsAll = false, questsDone = 0, questsTotal = 0;
     if (dailyQuests && dailyQuests.day === getMSKDayKey() && (dailyQuests.quests || []).length > 0) {
-        questsAll = (dailyQuests.quests || []).every(function(q) { return dailyQuests.done && dailyQuests.done[q.id]; });
+        questsTotal = dailyQuests.quests.length;
+        questsDone = dailyQuests.quests.filter(function(q) { return dailyQuests.done && dailyQuests.done[q.id]; }).length;
+        questsAll = questsDone === questsTotal;
     }
     return {
         cards: HERO.dailyCompletions || 0,
         questsAll: questsAll,
+        questsDone: questsDone,
+        questsTotal: questsTotal,
         gold: prog['gold'] || 0,
         streakAlive: (HERO.dailyCompletions || 0) >= 1
     };
@@ -2052,6 +2075,35 @@ function bossPhaseLabel(ph, esc) {
     if (ph.type === 'gold') return 'Заработать ' + Math.ceil((ph.mult || 2) * dailyGoldGoal() * esc) + ' 💰 за день';
     if (ph.type === 'streak') return 'Не потерять стрик: ≥1 карта за день';
     return '';
+}
+function bossPhaseProgress(ph, st, esc) { // 3.14.2: явный прогресс X/Y и источник зачёта (условие начисления не меняется)
+    esc = esc === undefined ? 1 : esc;
+    st = st || bossTodayStats();
+    if (!ph) return null;
+    if (ph.type === 'gold') {
+        var tgtG = Math.ceil((ph.mult || 2) * dailyGoldGoal() * esc);
+        var curG = Math.max(0, Math.round(Number(st.gold) || 0));
+        return {
+            type: 'gold', cur: curG, target: tgtG,
+            text: curG + '/' + tgtG + ' 💰',
+            hint: 'Учитываются номинальные награды за дела дня (карточки, задачи, задания дня и цели). Доход городов и боевая добыча Королевства не засчитываются.'
+        };
+    }
+    if (ph.type === 'cards') {
+        var tgtC = Math.ceil((ph.n || 3) * esc);
+        var curC = Math.max(0, Math.round(Number(st.cards) || 0));
+        return { type: 'cards', cur: curC, target: tgtC, text: curC + '/' + tgtC + ' карт.', hint: '' };
+    }
+    if (ph.type === 'quests') {
+        var tgtQ = st.questsTotal || 3;
+        var curQ = Math.min(tgtQ, Math.max(0, st.questsDone || 0));
+        return { type: 'quests', cur: curQ, target: tgtQ, text: curQ + '/' + tgtQ + ' квест.', hint: '' };
+    }
+    if (ph.type === 'streak') {
+        var okS = st.streakAlive ? 1 : 0;
+        return { type: 'streak', cur: okS, target: 1, text: okS + '/1', hint: '' };
+    }
+    return null;
 }
 function bossProgressTick(st) { // aggregating хук: вызывается из completeCard/completeDailyQuest/goldGain
     ensureBossesState();
@@ -3044,6 +3096,8 @@ function renderDashboard() {
     var goal = dailyGoldGoal();
     var gp = ((dailyQuests && dailyQuests.progress) || {})['gold'] || 0;
     html += '<div class="dash-line"><span class="dash-chip" title="Цель дня: заработай золото любым способом">🎯 Цель дня: ' + Math.min(gp, goal) + '/' + goal + '💰</span><span class="dash-goalbar"><span style="width:' + Math.min(100, Math.round(gp / goal * 100)) + '%"></span></span></div>'; // #71: дневная цель золота
+    var evoCnt = ndRankupQueueCount();
+    if (evoCnt > 0) html += '<div class="dash-line"><button type="button" class="dash-chip is-evo" data-action="open-evo-batch" title="Усилить карточки после повышения ранга за сегодня">✨ Эволюция дня (' + evoCnt + ')</button></div>';
     html += renderTodayPriority(); // Today Loop 2.0: одно главное действие дня — до инфо-блоков
     html += isBeginner ? renderDashboardBeginner() : renderDashboardVeteran();
     bar.innerHTML = html;
@@ -4219,7 +4273,23 @@ if (window.NDAI && typeof NDAI.init === 'function') {
         getDayKey: function() { return getMSKDayKey(); },
         spiritSay: function(t) { spiritSay(t); },
         toast: function(a, b, c) { showToast(a, b, c); },
-        rerender: function() { renderCards(); if (typeof renderCampaign3 === 'function') renderCampaign3(); renderStats(); },
+        rerender: function() { renderCards(); renderDashboard(); if (typeof renderCampaign3 === 'function') renderCampaign3(); renderStats(); },
+        openManualEdit: function(cardId) { openEditCardAfterRankup(cardId); },
+        applyEvoPreset: function(cardId, pk) {
+            var card = findCard(parseInt(cardId, 10));
+            if (!card || !pk) return false;
+            var changed = false;
+            if (pk.path && !card.evolutionPath && card.rank !== 'SSS' && ['depth', 'frequency', 'stability'].indexOf(pk.path) >= 0) { card.evolutionPath = pk.path; changed = true; }
+            if (pk.addMin) {
+                var st = STATS[card.stat] || STATS.str, mp = (card.meta || '').split(' · ');
+                var dur = Math.min(90, (parseInt(((card.meta || '').match(/\d+/) || [])[0], 10) || 15) + 5);
+                card.meta = st.icon + ' ' + dur + ' мин · ' + (mp[1] || 'утро');
+                changed = true;
+            }
+            if (pk.addThr) { card.masteryThreshold = Math.min(50, Math.max(MASTERY_MIN, (card.masteryThreshold || 7) + 2)); changed = true; }
+            if (changed) saveGameState();
+            return changed;
+        },
         applyReforge: function(cardId, proposal) {
             var card = findCard(parseInt(cardId, 10));
             if (!card || !proposal) return false;

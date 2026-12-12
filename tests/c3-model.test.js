@@ -686,10 +686,10 @@ test('П3.1 (Э3): таблица 3 стойки × 4 варианта такт�
         for (const tac of [null, { kind: 'rush', p }, { kind: 'formation', p }, { kind: 'cunning', p }]) {
             const b = M.battleParams(s, BODY, 4, tac);
             const cnt = !!(tac && tac.kind === S.counter);
-            const effP = tac ? (cnt ? p * 2 : p) : 0;
+            const effP = tac ? Math.min(D.C.TACTIC_COUNTER_CAP || 0.5, cnt ? p * 2 : p) : 0;
             const expAtk = Math.round(baseAtk * (!cnt && st === 'ambush' ? 0.9 : 1) * (tac && tac.kind === 'rush' ? 1 + effP : 1));
-            const expDef = Math.round(baseDef * (!cnt && st === 'wall' ? 1.15 : 1) * (tac && tac.kind === 'cunning' ? 1 - effP : 1));
-            const expAttr = (!cnt && st === 'onslaught' ? 1.3 : 1) * (tac && tac.kind === 'formation' ? Math.max(0.1, 1 - 1.5 * effP) : 1);
+            const expDef = Math.round(baseDef * (!cnt && st === 'wall' ? 1.15 : 1) / (tac && tac.kind === 'cunning' ? 1 + effP : 1));
+            const expAttr = (!cnt && st === 'onslaught' ? 1.3 : 1) * (tac && tac.kind === 'rush' ? (D.C.RUSH_ATTR_MULT || 1.15) : 1) * (tac && tac.kind === 'formation' ? Math.max(0.1, 1 - 1.5 * effP) : 1);
             assert.equal(b.stance, st);
             assert.equal(b.countered, cnt, st + ' + ' + (tac ? tac.kind : 'none'));
             assert.equal(b.atk, expAtk, 'atk: ' + st + ' + ' + (tac ? tac.kind : 'none'));

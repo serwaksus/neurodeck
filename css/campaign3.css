@@ -34,6 +34,8 @@
 .c3-road.is-dim { stroke: var(--s4); stroke-dasharray: 2 7; }
 .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0.85; }
 .c3-route { fill: none; stroke: var(--ac-info); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 8; vector-effect: non-scaling-stroke; }
+.c3-route-now { fill: none; stroke: var(--ac-success); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.c3-caproute { fill: none; stroke: var(--ac-threat); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
 .c3-qname { position: absolute; padding: 2px var(--sp-2); font-family: var(--font-display); font-size: var(--t-xs); letter-spacing: 1px; text-transform: uppercase; color: var(--tx-2); background: color-mix(in srgb, var(--s0) 70%, transparent); border: 1px solid var(--hairline); border-radius: var(--r-pill); pointer-events: none; }
 .c3-qn-body { color: var(--mat-steel-text); }
 .c3-qn-mind { color: var(--mat-arcane-edge); }
@@ -395,3 +397,19 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
 .c3-rday.is-on b { color: var(--gold-bright); }
 .c3-rday:disabled { opacity: 0.42; cursor: not-allowed; }
 .c3-rday:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+/* Вестник Короны (0.5A): компактная лента статусов над картой */
+.c3-herald-strip { display: grid; gap: 4px; margin-bottom: var(--sp-2); }
+.c3-herald-strip > * { margin-bottom: 0; }
+.c3-herald-strip .c3-biomebar, .c3-herald-strip .c3-ghostbar, .c3-herald-strip .c3-fsbar, .c3-herald-strip .c3-pact-bar, .c3-herald-strip .c3-comeback, .c3-herald-strip .c3-debtbar, .c3-herald-strip .c3-crisisbar, .c3-herald-strip .c3-mirrorbar, .c3-herald-strip .c3-ord-bar, .c3-herald-strip .c3-prom { padding: 4px var(--sp-2); margin: 0; font-size: var(--t-xs); line-height: 1.25; }
+.c3-herald-strip .c3-brief { padding: 4px var(--sp-2); margin: 0; }
+.c3-brief-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.c3-brief-more { min-height: 32px; min-width: 36px; padding: 2px 8px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s2); color: var(--gold-bright); font: inherit; font-size: var(--t-xs); cursor: pointer; }
+.c3-evo-btn { border-color: var(--gold); color: var(--gold-bright); }
+.c3-herald-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.c3-hchip { min-height: 44px; padding: 6px 10px; border-radius: var(--r-pill); border: 1px solid var(--border-hi); background: var(--s2); color: var(--tx-1); font: inherit; font-size: var(--t-xs); cursor: pointer; line-height: 1.2; }
+.c3-hchip.is-more, .c3-hchip.is-on { border-color: var(--gold); color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 14%, var(--s2)); }
+.c3-hchip:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
+.c3-promptcard { display: grid; gap: var(--sp-2); }
+.c3-prompt-in { width: 100%; min-height: 44px; padding: 8px 10px; box-sizing: border-box; border-radius: var(--r-sm); border: 1px solid var(--border-hi); background: var(--s1); color: var(--tx-1); font: inherit; font-size: var(--t-sm); }
+.c3-prompt-in:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+.c3-motto-row { display: flex; flex-wrap: wrap; gap: 6px; }

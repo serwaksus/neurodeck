@@ -687,3 +687,224 @@ test('Королевство 3.14: ИИ-Советник NVIDIA (все 4 рол
     const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(ov).toBeLessThanOrEqual(0);
 });
+
+test('3.14.2 Фиксы прогона: сравнение 17.6 vs 18.0 и 18=18, Гнилоух X/100 с пояснением и подготовка Цитадели 4/5 на 390×844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+
+    const s = seedSave();
+    s.forged = [
+        { id: 101, name: 'Бег', rank: 'B', stat: 'str', mastery: 0, masteryThreshold: 7, streak: 2, totalCompletions: 5, daysActive: 3 },
+        { id: 102, name: 'Планка', rank: 'B', stat: 'end', mastery: 0, masteryThreshold: 7, streak: 2, totalCompletions: 5, daysActive: 3 },
+        { id: 103, name: 'Растяжка', rank: 'B', stat: 'agi', mastery: 0, masteryThreshold: 7, streak: 2, totalCompletions: 5, daysActive: 3 }
+    ];
+    await page.addInitScript(initStorage, JSON.stringify(s));
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && window.NDC3.getState() && window.NDC3BattleUI && window.NeuroDeckC3Battle, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+
+    // 1а. Дефект #1: Сталелитейная шахта (узел 2, gar=18) — точная ничья 18=18 (20 × 0.90)
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.seen = '1'.repeat(st.seen.length);
+        st.nw = 0;
+        st.heroes[0].node = 1;
+        st.ap[0] = 5;
+        for (let wk = 0; wk < 30; wk++) {
+            st.wk = wk;
+            if (NeuroDeckC3Model.nodeStance(st, 2) === 'ambush') break;
+        }
+        st.heroes[0].army = { t1: 10, t3: 0, t5: 0 };
+        renderCampaign3();
+    });
+    await page.locator('.c3-node[data-n="2"]').click();
+    await expect(page.locator('.c3-detail')).toContainText('ничья');
+    await expect(page.locator('.c3-detail')).toContainText('нужно ≥ 19');
+    await page.locator('[data-c3="atk"][data-n="2"]').click();
+    await expect(page.locator('.c3-tactics')).toContainText('ничья');
+    await page.locator('[data-c3="tac"][data-n="2"][data-i="none"]').click();
+    await expect(page.locator('#c3Battle')).toContainText('Ничья по силе');
+    await expect(page.locator('#c3Battle')).toContainText('+1');
+    await page.locator('#c3Battle [data-c3="battle-close"]').click();
+
+    // 1б. Дефект #1: округлённые равны (16 и 16), фактические различаются (16.0 vs 16.1 с тактикой Хитрость 10.5% от карточки B)
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        for (let wk = 0; wk < 30; wk++) {
+            st.wk = wk;
+            if (NeuroDeckC3Model.nodeStance(st, 2) === 'onslaught') break;
+        }
+        delete st.wn; // сбрасываем случайное ранение от поражения в 1а (напр. concuss −10% в отдельные календарные даты)
+        st.heroes[0].army = { t1: 8, t3: 0, t5: 0 }; // 16.0 vs 18 / 1.105 = 16.29 → round 16 vs 16 (симметричная Хитрость 3.15)
+        st.ap[0] = 4;
+        renderCampaign3();
+    });
+    await page.locator('[data-c3="atk"][data-n="2"]').click();
+    const cunBtn = page.locator('.c3-tactics .c3-tac', { hasText: 'Хитрость' });
+    await expect(cunBtn).toContainText('16.0 vs 16.3');
+    await cunBtn.click();
+    await expect(page.locator('#c3Battle')).toContainText('Фактическая сила');
+    await expect(page.locator('#c3Battle')).toContainText('16.0');
+    await expect(page.locator('#c3Battle')).toContainText('16.3');
+    await page.locator('#c3Battle [data-c3="battle-close"]').click();
+
+    // 2. Дефект #2: Гнилоух фаза «Заработать 100 💰» — прогресс X/100 и пояснение; доход Королевства не засчитывается
+    await page.evaluate(() => {
+        const gnil = window.BOSSES.find((b) => b.name && b.name.includes('Гнилоух'));
+        const gIdx = gnil.phases.findIndex((p) => p.type === 'gold');
+        HERO.bosses.activeNum = gnil.num;
+        HERO.bosses.phase = gIdx;
+        HERO.bosses.attemptDay = getMSKDayKey();
+        dailyQuests.day = getMSKDayKey();
+        dailyQuests.progress = { gold: 0 };
+        NDC3.getState().res.g += 200;
+        renderCampaign3();
+    });
+    await expect(page.locator('.c3-boss')).toContainText('0/100 💰');
+    await expect(page.locator('.c3-boss')).toContainText('Доход городов и боевая добыча');
+    await page.evaluate(() => { goldGain(35); renderCampaign3(); });
+    await expect(page.locator('.c3-boss')).toContainText('35/100 💰');
+
+    // 3. Темп после 4/5: Кольцо блокады + Подрыв стен на Цитадели + ручной Гранд-штурм на 390×844
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        const own = st.own.split('');
+        [7, 15, 23, 31].forEach((b, fi) => { own[b] = '1'; st.gar[b] = 0; st.fac[fi].dead = 1; });
+        st.own = own.join('');
+        st.heroes[0].node = 7; st.heroes[1].node = 15; st.heroes[2].node = 23;
+        st.ap = [5, 5, 5, 0];
+        st.res = { g: 200, st: 20, kn: 20, wl: 20, in: 20 };
+        st.heroes[0].army = { t1: 30, t3: 10, t4: 6, t5: 8 };
+        st.heroes[1].army = { t1: 12, t3: 6, t5: 3 };
+        st.heroes[2].army = { t1: 12, t3: 6, t5: 3 };
+        renderCampaign3();
+    });
+    await page.locator('.c3-node[data-n="32"]').click();
+    await expect(page.locator('[data-c3="cit-seal"]')).toBeEnabled();
+    await expect(page.locator('[data-c3="cit-blast"]')).toBeDisabled();
+    await page.locator('[data-c3="cit-seal"]').click();
+    await expect(page.locator('[data-c3="cit-seal"]')).toContainText('1/3');
+    await page.locator('[data-c3="siege-on"][data-eq="tower"]').click();
+    await expect(page.locator('[data-c3="cit-blast"]')).toBeEnabled();
+    await page.locator('[data-c3="cit-blast"]').click();
+    await expect(page.locator('[data-c3="cit-blast"]')).toContainText('Подорвано ✓');
+
+    const ovMap = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(ovMap).toBeLessThanOrEqual(0);
+
+    await page.locator('[data-c3="tw-open"][data-n="32"]').click();
+    await expect(page.locator('#c3TwBattle')).toContainText('Подготовка 4/5');
+    const ovTw = await page.evaluate(() => {
+        const c = document.querySelector('#c3TwBattle .c3tw-card');
+        return c.scrollWidth - c.clientWidth;
+    });
+    expect(ovTw).toBeLessThanOrEqual(0);
+    await page.locator('#c3TwBattle [data-tw="start"]').click();
+    for (let step = 0; step < 4; step++) {
+        if (await page.locator('#c3TwBattle .c3tw-break').count()) break;
+        await page.locator('#c3TwBattle [data-tw="order"]').first().click();
+    }
+    await page.locator('#c3TwBattle .c3tw-break > summary').click();
+    await expect(page.locator('#c3TwBattle .c3tw-break-list')).toContainText('Блокада 1/3');
+    await expect(page.locator('#c3TwBattle .c3tw-break-list')).toContainText('Подрыв стен');
+    await page.locator('#c3TwBattle [data-tw="close"]').click();
+});
+
+test('3.14.2 Уточнения UI: оборона Цитадели, шаг vs маршрут с подсветкой и «Подвести итог дня» на 390×844', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/telegram-web-app.js', (r) => r.abort());
+
+    const s = seedSave();
+    s.forged = [{ id: 101, name: 'Бег', rank: 'B', stat: 'str', mastery: 0, masteryThreshold: 7, streak: 2, totalCompletions: 5, daysActive: 3 }];
+    await page.addInitScript(initStorage, JSON.stringify(s));
+    await page.goto('/');
+    await page.waitForFunction(() => window.NDC3 && window.NDC3.getState() && window.NeuroDeckC3Model, { timeout: 10000 });
+    await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show, #toast.show').forEach((m) => m.classList.remove('show')); });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+
+    // 1. Разъяснение обороны Цитадели: старт (база 2600 → сейчас 2600, эффект следующего оплота) и после 4/5 (1300 + тени)
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        st.seen = '1'.repeat(st.seen.length);
+        st.nw = 0;
+        renderCampaign3();
+    });
+    await page.locator('.c3-node[data-n="32"]').click();
+    await expect(page.locator('.c3-citdef')).toContainText('база 2600');
+    await expect(page.locator('.c3-citdef')).toContainText('сейчас 2600');
+    await expect(page.locator('.c3-citdef')).toContainText('Следующий оплот (осталось 4)');
+    await expect(page.locator('.c3-citdef')).toContainText('1300');
+    await expect(page.locator('.c3-citdef')).toContainText('910');
+
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        const own = st.own.split('');
+        [7, 15, 23, 31].forEach((b, fi) => { own[b] = '1'; st.gar[b] = 0; st.fac[fi].dead = 1; });
+        st.own = own.join('');
+        for (let i = 0; i < 20; i++) NeuroDeckC3Model.weakenLairOnRankUp(st, 'body');
+        st.fac[0].sh = [2, 2, 0, 0, 0, 0, 0];
+        renderCampaign3();
+    });
+    await expect(page.locator('.c3-citdef')).toContainText('гарнизон 1300 (−50%)');
+    await expect(page.locator('.c3-citdef')).toContainText('тени ×');
+    await expect(page.locator('.c3-citdef')).toContainText('Пассивный порог (1300) достигнут');
+
+    // 2. Разделение цены одного клика и всего маршрута: соседний, дальний с частичным ОД + подсветка, нехватка на топь, путь до границы боя
+    await page.evaluate(() => {
+        const st = NDC3.getState();
+        const own = st.own.split('');
+        own[4] = '1'; st.gar[4] = 0;
+        own[12] = '1'; st.gar[12] = 0;
+        own[7] = '2'; st.gar[7] = 165; st.fac[0].dead = 0;
+        st.own = own.join('');
+        st.heroes[0].node = 0;
+        st.ap[0] = 2;
+        renderCampaign3();
+    });
+    // 2а) Соседний узел 1 (1 ОД)
+    await page.locator('.c3-node[data-n="1"]').click();
+    await expect(page.locator('[data-c3="go"]')).toContainText('Шаг до «дорога Тела»: 1 ОД');
+    await page.locator('[data-c3="go"]').click();
+    expect(await page.evaluate(() => ({ n: NDC3.getState().heroes[0].node, ap: NDC3.getState().ap[0] }))).toEqual({ n: 1, ap: 1 });
+
+    // 2б) Дальний узел 12 (маршрут 3 ОД, но есть 1 ОД → кнопка на 1 шаг + подсветка всего маршрута и шага клика)
+    await page.locator('.c3-node[data-n="12"]').click();
+    await expect(page.locator('.c3-rtinfo')).toContainText('До «Застава»: 3 хода');
+    await expect(page.locator('[data-c3="go"]')).toContainText('Шаг до «обелиск Тела»: 1 ОД');
+    await expect(page.locator('.c3-route')).toHaveCount(1);
+    await expect(page.locator('.c3-route-now')).toHaveCount(1);
+    await page.locator('[data-c3="go"]').click();
+    expect(await page.evaluate(() => ({ n: NDC3.getState().heroes[0].node, ap: NDC3.getState().ap[0] }))).toEqual({ n: 3, ap: 0 });
+
+    // 2в) Нехватка ОД на первый шаг Топи (2 ОД, есть 1 ОД) → кнопка disabled с честной ценой 2 ОД
+    await page.evaluate(() => { NDC3.getState().ap[0] = 1; renderCampaign3(); });
+    await page.locator('.c3-node[data-n="5"]').click();
+    await expect(page.locator('.c3-rtinfo')).toContainText('на шаг нужно 2 ОД');
+    await expect(page.locator('[data-c3="go"]')).toContainText('Шаг до «топь Тела»: 2 ОД');
+    await expect(page.locator('[data-c3="go"]')).toBeDisabled();
+
+    // 2г) Путь до границы боя (вражеский узел 7: граница 4 за 1 ОД, всего со штурмом 2 ОД)
+    await page.evaluate(() => { NDC3.getState().ap[0] = 4; renderCampaign3(); });
+    await page.locator('.c3-node[data-n="7"]').click();
+    await expect(page.locator('.c3-rtinfo')).toContainText('До границы («застава Тела»): 1 ход');
+    await expect(page.locator('.c3-rtinfo')).toContainText('до «Оплот Лени»: 2 ОД');
+    await expect(page.locator('[data-c3="go"]')).toContainText('Шаг до «застава Тела»: 1 ОД');
+    await page.locator('[data-c3="go"]').click();
+    expect(await page.evaluate(() => ({ n: NDC3.getState().heroes[0].node, ap: NDC3.getState().ap[0] }))).toEqual({ n: 4, ap: 3 });
+
+    // 3. «Подвести итог дня»: не обещает закрытие действий или смену даты, указывает 00:00 МСК, дела после клика всё ещё дают ОД
+    const eotRow = page.locator('.c3-lz').first();
+    await expect(eotRow).toContainText('00:00 МСК');
+    await expect(page.locator('[data-c3="eot"]')).toHaveText('📋 Подвести итог дня');
+    await page.locator('[data-c3="eot"]').click();
+    await expect(page.locator('[data-c3="eot"]')).toHaveText('Итог дня подведён ✓');
+    await expect(eotRow).not.toContainText('Ход завершён');
+    const gainedAfter = await page.evaluate(() => NDC3.onDeed({ kind: 'habit', stat: 'str', rank: 'B' }).gained);
+    expect(gainedAfter).toBeGreaterThan(0);
+
+    const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(ov).toBeLessThanOrEqual(0);
+});

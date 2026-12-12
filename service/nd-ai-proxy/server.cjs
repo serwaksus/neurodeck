@@ -150,7 +150,7 @@ function buildRolePrompt(role, payload) {
                     role: 'system',
                     content:
                         'Ты ИИ-Полководец Пороков (или Немезида) в тактической битве Total War игры NeuroDeck. Стиль: мрачный, умный, проницательный русский (без мата). ' +
-                        'Проанализируй построение игрока, его слабые фланги, раны и историю срывов (Зеркало Порока). Выбери по ОДНОМУ легальному приказу на фазы 1, 2 и 3 СТРОГО из разрешённых ID:\n' +
+                        'Проанализируй построение игрока, его слабые фланги, раны, историю срывов (Зеркало Порока) и прошлые сюжетные решения (storyFacts/sageFate, если есть). Выбери по ОДНОМУ легальному приказу на фазы 1, 2 и 3 СТРОГО из разрешённых ID:\n' +
                         '- Фаза 1: e_volley | e_flank | e_charge | e_phalanx\n' +
                         '- Фаза 2: e_rally | e_crush | e_pinch | e_brace\n' +
                         '- Фаза 3: e_frenzy | e_iron\n' +
@@ -164,15 +164,23 @@ function buildRolePrompt(role, payload) {
     if (role === 'forge') {
         const card = (p.card && typeof p.card === 'object') ? p.card : {};
         const history = Array.isArray(p.history) ? p.history.slice(-8) : [];
-        const sys =
-            'Ты Мастер Кузни Привычек в NeuroDeck (стиль «Тёмная сталь»: жёсткий, но справедливый наставник, русский язык). ' +
-            'Игрок приносит карточку привычки, которая срывается. ' +
-            'Если игрок ещё не объяснил причину срыва (история пуста) — задай 1 короткий диагностический вопрос (ready:false, proposal:null). ' +
-            'Как только причина понятна (или игрок просит перековать) — предложи реалистичную перековку карточки (меньше трения, чёткий микро-шаг и триггер «Если X → то Y»), ставь ready:true и заполни proposal. ' +
-            'Верни СТРОГО JSON: {"reply":"ответ наставника до 40 слов","ready":true/false,"proposal":null или {"name":"короткое название до 36 символов","duration":число_минут_от_3_до_60,"timeOfDay":"утро"|"день"|"вечер"|"любое","triggerRule":"Если ..., то ... (до 20 слов)","why":"почему это сломает срывы (до 20 слов)"}}.';
+        const mode = p.mode === 'evolve' ? 'evolve' : 'repair';
+        const battleCtx = clipStr(p.battleCtx, 180);
+        const sys = mode === 'evolve'
+            ? ('Ты Мастер Кузни Эволюции в NeuroDeck (стиль «Тёмная сталь»: жёсткий, но справедливый наставник, русский язык). ' +
+                'Карточка привычки игрока ТОЛЬКО ЧТО ПОВЫСИЛА РАНГ — он её стабильно закрывает. ' +
+                'Помоги закалить и усложнить привычку на новом ранге (поднять качество, глубину или время +20..30%, но реалистично, без срыва). ' +
+                'Если история пуста — кратко похвали прогресс и предложи 1 конкретный вопрос или сразу вариант эволюции. ' +
+                'Как только направление ясно (или игрок просит предложить сразу) — ставь ready:true и заполни proposal. ' +
+                'Верни СТРОГО JSON: {"reply":"ответ наставника до 40 слов","ready":true/false,"proposal":null или {"name":"короткое название до 36 символов","duration":число_минут_от_5_до_90,"timeOfDay":"утро"|"день"|"вечер"|"любое","triggerRule":"Правило нового уровня (до 20 слов)","why":"почему это закрепит новый ранг (до 20 слов)"}}.')
+            : ('Ты Мастер Кузни Привычек в NeuroDeck (стиль «Тёмная сталь»: жёсткий, но справедливый наставник, русский язык). ' +
+                'Игрок приносит карточку привычки, которая срывается' + (battleCtx ? (' (контекст поражения на карте: ' + battleCtx + ')') : '') + '. ' +
+                'Если игрок ещё не объяснил причину срыва (история пуста) — задай 1 короткий диагностический вопрос (ready:false, proposal:null). ' +
+                'Как только причина понятна (или игрок просит перековать) — предложи реалистичную перековку карточки (меньше трения, чёткий микро-шаг и триггер «Если X → то Y»), ставь ready:true и заполни proposal. ' +
+                'Верни СТРОГО JSON: {"reply":"ответ наставника до 40 слов","ready":true/false,"proposal":null или {"name":"короткое название до 36 символов","duration":число_минут_от_3_до_60,"timeOfDay":"утро"|"день"|"вечер"|"любое","triggerRule":"Если ..., то ... (до 20 слов)","why":"почему это сломает срывы (до 20 слов)"}}.');
         const msgs = [
             { role: 'system', content: sys },
-            { role: 'user', content: 'Карточка и история срывов: ' + JSON.stringify({ card, mirror: p.mirror || null }).slice(0, 1500) }
+            { role: 'user', content: (mode === 'evolve' ? 'Карточка после ранг-апа: ' : 'Карточка и история срывов: ') + JSON.stringify({ card, mode, mirror: p.mirror || null, battleCtx: battleCtx || null }).slice(0, 1500) }
         ];
         for (const turn of history) {
             if (!turn || typeof turn.text !== 'string') continue;
@@ -192,7 +200,7 @@ function buildRolePrompt(role, payload) {
                     role: 'system',
                     content:
                         'Ты Дух Подземелья и Летописец NeuroDeck (стиль Dark Souls / «Тёмная сталь»: лаконичный, веский русский, без смайликов). ' +
-                        'Дай ровно ОДНУ атмосферную фразу (8–18 слов) по конкретному событию игрока. ' +
+                        'Дай ровно ОДНУ атмосферную фразу (8–18 слов) по конкретному событию игрока; если в снимке есть storyFacts/sageFate, можешь тонко перекликнуться с ними. ' +
                         'Верни СТРОГО JSON: {"line":"..."}.'
                 },
                 { role: 'user', content: 'Событие: ' + snap }
@@ -200,10 +208,51 @@ function buildRolePrompt(role, payload) {
         };
     }
 
+    if (role === 'dm') {
+        return {
+            tier: 'smart',
+            maxTokens: 420,
+            temperature: 0.7,
+            messages: [
+                {
+                    role: 'system',
+                    content:
+                        'Ты Данжн Мастер и Хронист мрачной стратегии привычек NeuroDeck (стиль «Тёмная сталь» как Frostpunk / King of Dragon Pass: кратко, веско, живой русский без воды и эмодзи-спама). ' +
+                        'Герои: 0=Воитель (прямолинейный, за удар первым), 1=Мудрец (тактик, за расчёт и обход), 2=Подвижник (хранитель обета и строя), 3=Посол (дипломат, за сделки без крови). ' +
+                        'Учитывай heroTrust (−3..+3: при ≤ −1 герой спорит с уколом/скепсисом, при ≥ 2 поддерживает как верный соратник), biome, storyFacts и sageFate. ' +
+                        'НИКОГДА не выдумывай новые механики, бесплатные ОД, золото или новые кнопки — опирайся только на факты снимка и legalChoiceIds. ' +
+                        'Если в снимке указан captiveHero, этот герой сейчас в плену и НЕ участвует в споре. ' +
+                        'Верни СТРОГО JSON: {"title":"заголовок сцены до 52 символов","narration":"3–4 сочные строчки от Мастера (до 340 символов), вплетая историю кампании, биом и реальные привычки игрока языком мира","voices":[{"h":0,"text":"острая реплика героя в споре до 130 символов"},{"h":3,"text":"возражение другого героя до 130 символов"}],"choiceNotes":{"<choiceId>":"короткая лор-подводка к ставке до 90 символов"},"memoryLine":"1 краткая запись в летопись до 110 символов"}.'
+                },
+                { role: 'user', content: 'Сцена и память кампании: ' + snap }
+            ]
+        };
+    }
+
+    if (role === 'dm_reply') {
+        const speech = clipStr(p.speech, 140);
+        return {
+            tier: 'smart',
+            maxTokens: 240,
+            temperature: 0.72,
+            messages: [
+                {
+                    role: 'system',
+                    content:
+                        'Ты Данжн Мастер NeuroDeck («Тёмная сталь»). Правитель только что бросил короткую реплику Совету героев (0=Воитель, 1=Мудрец, 2=Подвижник, 3=Посол). ' +
+                        'Отыграй живую реакцию 2 героев прямо на слова игрока с учётом heroTrust и storyFacts (пленный captiveHero не говорит). НИКОГДА не начисляй ОД, золото или бонусы. ' +
+                        'Оцени сдвиг доверия trustDelta (не более 2 героев, значения строго -1, 0 или 1) в зависимости от тона реплики. ' +
+                        'Верни СТРОГО JSON: {"voices":[{"h":0,"text":"реакция героя до 120 символов"},{"h":3,"text":"ответ другого героя до 120 символов"}],"trustDelta":{"0":1,"3":-1},"memoryLine":"1 строка в летопись до 110 символов"}.'
+                },
+                { role: 'user', content: 'Реплика правителя: «' + speech + '». Контекст: ' + snap }
+            ]
+        };
+    }
+
     return null;
 }
 
-function sanitizeRoleOutput(role, obj, rawText) {
+function sanitizeRoleOutput(role, obj, rawText, payload) {
     if (role === 'advisor') {
         if (!obj) return null;
         const verdict = clipStr(obj.verdict, 180);
@@ -259,6 +308,78 @@ function sanitizeRoleOutput(role, obj, rawText) {
         line = line.replace(/^[«"'`]+|[»"'`]+$/g, '').trim();
         if (!line) return null;
         return { line };
+    }
+    if (role === 'dm') {
+        if (!obj) return null;
+        const p = (payload && typeof payload === 'object') ? payload : {};
+        const title = clipStr(obj.title, 80);
+        const narration = clipStr(obj.narration, 460);
+        if (!narration) return null;
+        const capH = (typeof p.captiveHero === 'number') ? p.captiveHero : -1;
+        const seenH = new Set();
+        const voices = [];
+        if (Array.isArray(obj.voices)) {
+            for (const v of obj.voices) {
+                if (!v || typeof v !== 'object') continue;
+                const h = Number(v.h);
+                if (!Number.isInteger(h) || h < 0 || h > 3 || h === capH || seenH.has(h)) continue;
+                const text = clipStr(v.text, 180).replace(/^[«"'`]+|[»"'`]+$/g, '').trim();
+                if (!text) continue;
+                seenH.add(h);
+                voices.push({ h, text });
+                if (voices.length >= 3) break;
+            }
+        }
+        const allowedChoices = Array.isArray(p.legalChoiceIds) ? new Set(p.legalChoiceIds.map(String)) : null;
+        const choiceNotes = {};
+        if (obj.choiceNotes && typeof obj.choiceNotes === 'object' && !Array.isArray(obj.choiceNotes)) {
+            for (const [cid, note] of Object.entries(obj.choiceNotes)) {
+                const k = String(cid).trim();
+                if (!/^[a-z0-9_-]{1,32}$/i.test(k)) continue;
+                if (allowedChoices && !allowedChoices.has(k)) continue;
+                const val = clipStr(note, 120);
+                if (val) choiceNotes[k] = val;
+            }
+        }
+        return {
+            title: title || 'Слово Мастера',
+            narration,
+            voices,
+            choiceNotes,
+            memoryLine: clipStr(obj.memoryLine, 140)
+        };
+    }
+    if (role === 'dm_reply') {
+        if (!obj) return null;
+        const p = (payload && typeof payload === 'object') ? payload : {};
+        const capH = (typeof p.captiveHero === 'number') ? p.captiveHero : -1;
+        const seenH = new Set();
+        const voices = [];
+        if (Array.isArray(obj.voices)) {
+            for (const v of obj.voices) {
+                if (!v || typeof v !== 'object') continue;
+                const h = Number(v.h);
+                if (!Number.isInteger(h) || h < 0 || h > 3 || h === capH || seenH.has(h)) continue;
+                const text = clipStr(v.text, 160).replace(/^[«"'`]+|[»"'`]+$/g, '').trim();
+                if (!text) continue;
+                seenH.add(h);
+                voices.push({ h, text });
+                if (voices.length >= 2) break;
+            }
+        }
+        const memoryLine = clipStr(obj.memoryLine, 140);
+        const trustDelta = {};
+        if (obj.trustDelta && typeof obj.trustDelta === 'object') {
+            let tdCnt = 0;
+            for (const k of ['0', '1', '2', '3']) {
+                const h = Number(k);
+                if (h === capH || tdCnt >= 2) continue;
+                const d = Math.max(-1, Math.min(1, Math.round(Number(obj.trustDelta[k]) || 0)));
+                if (d !== 0) { trustDelta[k] = d; tdCnt++; }
+            }
+        }
+        if (!voices.length && !memoryLine) return null;
+        return Object.keys(trustDelta).length ? { voices, trustDelta, memoryLine } : { voices, memoryLine };
     }
     return null;
 }
@@ -594,7 +715,7 @@ function createHandler(userCfg) {
         try {
             const llm = cfg.llmCall ? await cfg.llmCall(spec, role) : await callNvidia(cfg, spec);
             const parsed = extractJsonObject(llm.content);
-            const data = sanitizeRoleOutput(role, parsed, llm.content);
+            const data = sanitizeRoleOutput(role, parsed, llm.content, body.payload);
             if (!data) {
                 console.error('[nd-ai] role=' + role + ' model=' + llm.model + ' status=502 bad_output ms=' + (Date.now() - t0));
                 return sendJson(res, 502, { error: 'bad_model_output' });

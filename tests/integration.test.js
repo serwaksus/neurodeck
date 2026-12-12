@@ -64,18 +64,19 @@ test('No combat bridge remnants in app.js', () => {
     });
 });
 
-test('Rank-up flow chains single unified edit modal (A2: banner -> one modal)', () => {
+test('Rank-up flow queues batched evolution without modal cascade (0.5B) while keeping editCardModal', () => {
     const start = app.indexOf('function triggerRankUpEffect');
     assert.ok(start > -1, 'triggerRankUpEffect missing');
-    // Find matching brace using depth counter (handles nested braces).
     let depth = 0, end = -1, i = app.indexOf('{', start);
     for (; i < app.length; i++) {
         if (app[i] === '{') depth++;
         else if (app[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
     }
     const body = app.slice(start, end + 1);
-    assert.ok(body.includes('openEditCardAfterRankup'),
-        'triggerRankUpEffect must open the unified edit modal');
+    assert.ok(body.includes('queueRankupEvolution'),
+        'triggerRankUpEffect must enqueue batched daily evolution instead of cascading modals');
+    assert.ok(app.includes('function openEditCardAfterRankup'),
+        'openEditCardAfterRankup must stay available for manual editing');
     assert.ok(!body.includes('showEvolutionChoices'),
         'old separate evolution step must be gone from rank-up flow');
     assert.ok(body.includes('1000'),

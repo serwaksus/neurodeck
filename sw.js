@@ -6,16 +6,16 @@
 'use strict';
 
 const CACHE_PREFIX = 'nd-shell-';
-const VERSION = 'nd-shell-v198';
+const VERSION = 'nd-shell-v199';
 const SHELL = [
   './',
   'index.html',
-  'css/style.css?v=198',
-  'css/hero-figure.css?v=198',
-  'css/ai-oracle.css?v=198',
-  'css/campaign3.css?v=198',
-  'css/c3-battle.css?v=198',
-  'fonts/fonts.css?v=198',
+  'css/style.css?v=199',
+  'css/hero-figure.css?v=199',
+  'css/ai-oracle.css?v=199',
+  'css/campaign3.css?v=199',
+  'css/c3-battle.css?v=199',
+  'fonts/fonts.css?v=199',
   'fonts/cinzel-var.woff2',
   'fonts/Philosopher-400-cyrillic.woff2',
   'fonts/Philosopher-400-latin.woff2',
@@ -25,26 +25,28 @@ const SHELL = [
   'fonts/Alegreya-latin.woff2',
   'fonts/Alegreya-italic-cyrillic.woff2',
   'fonts/Alegreya-italic-latin.woff2',
-  'js/perf.js?v=198',
-  'js/perf-compat.js?v=198',
-  'js/event-bus.js?v=198',
-  'js/audio.js?v=198',
-  'js/telemetry.js?v=198',
-  'js/bosses-data.js?v=198',
-  'js/schedule.js?v=198',
-  'js/state-guards.js?v=198',
-  'js/storage.js?v=198',
-  'js/art.js?v=198',
-  'js/campaign3/c3-loader.js?v=198',
-  'js/campaign3/c3-data.js?v=198',
-  'js/campaign3/c3-model.js?v=198',
-  'js/campaign3/c3-battle.js?v=198',
-  'js/campaign3/c3-runtime.js?v=198',
-  'js/ui/c3-battle-ui.js?v=198',
-  'js/ui/campaign3.js?v=198',
-  'js/ai-oracle.js?v=198',
+  'js/perf.js?v=199',
+  'js/perf-compat.js?v=199',
+  'js/event-bus.js?v=199',
+  'js/audio.js?v=199',
+  'js/telemetry.js?v=199',
+  'js/bosses-data.js?v=199',
+  'js/schedule.js?v=199',
+  'js/state-guards.js?v=199',
+  'js/storage.js?v=199',
+  'js/art.js?v=199',
+  'js/campaign3/c3-loader.js?v=199',
+  'js/campaign3/c3-data.js?v=199',
+  'js/campaign3/c3-model.js?v=199',
+  'js/campaign3/c3-battle.js?v=199',
+  'js/campaign3/c3-runtime.js?v=199',
+  'js/ui/c3-battle-ui.js?v=199',
+  'js/ui/campaign3.js?v=199',
+  'js/ai-oracle.js?v=199',
+  'config/c3-world.v1.json',
   'config/c3-events.v1.json',
-  'js/app.js?v=198',
+  'config/c3-dm-lore.v1.json',
+  'js/app.js?v=199',
   'manifest.json',
   'img/fog.webp',
   'img/icon-192.png',
@@ -53,7 +55,7 @@ const SHELL = [
 const TG_SDK = 'https://telegram.org/js/telegram-web-app.js';
 const NAV_TIMEOUT_MS = 4000;
 
-const isCriticalShell = (url) => url === './' || url === 'index.html' || /^(?:js|css)\//.test(url);
+const isCriticalShell = (url) => url === './' || url === 'index.html' || url === 'config/c3-world.v1.json' || /^(?:js|css)\//.test(url);
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

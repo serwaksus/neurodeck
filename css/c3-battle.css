@@ -97,9 +97,11 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 
 /* Стойки армий, осады, указы и дипломатия (Т3–Т4) в campaign3 */
 .c3-twbox { margin: var(--sp-2) 0; padding: var(--sp-2); background: var(--s2); border: 1px solid var(--hairline); border-radius: var(--r-md); }
-.c3-twbox-h { font-size: var(--t-xs); font-weight: bold; color: var(--gold-bright); margin-bottom: var(--sp-1); display: flex; justify-content: space-between; align-items: center; gap: var(--sp-1); }
+.c3-twbox-h { font-size: var(--t-xs); font-weight: bold; color: var(--gold-bright); margin-bottom: var(--sp-1); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-1); }
 .c3-stgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-.c3-stbtn { min-height: 44px; padding: 5px 6px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s1); color: var(--tx-1); font: inherit; font-size: var(--t-xs); text-align: left; cursor: pointer; display: grid; gap: 1px; }
+.c3-stbtn { min-width: 0; min-height: 44px; padding: 5px 6px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s1); color: var(--tx-1); font: inherit; font-size: var(--t-xs); text-align: left; cursor: pointer; display: grid; gap: 1px; }
+.c3-wk-bp { margin: var(--sp-2) 0 0; padding: 6px; }
+.c3-bpbtn { padding: 4px 6px; align-content: center; }
 .c3-stbtn.is-on { border-color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 14%, var(--s3)); }
 .c3-stbtn:disabled { opacity: 0.42; cursor: not-allowed; }
 .c3-stbtn:focus-visible { outline: 2px solid var(--ac-info); outline-offset: 2px; }
@@ -244,6 +246,11 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-fsmiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .c3-fsm { padding: 5px 4px; border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s1); font-size: var(--t-xs); color: var(--tx-2); text-align: center; }
 .c3-fsm.is-done { border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 16%, var(--s2)); color: var(--ac-success); font-weight: bold; }
+.c3tw-lsh { margin: 6px 0 4px; font-size: var(--t-xs); font-weight: bold; color: var(--blood-bright); }
+.c3tw-obtn.is-laststand { border-color: var(--ac-threat); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); }
+.c3tw-obtn.is-laststand:nth-child(3) { grid-column: 1 / -1; }
+.c3-bargainbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.c3-bargainbar .c3-mini { min-height: 44px; padding: 4px 10px; }
 
 @media (prefers-reduced-motion: reduce) {
     .c3tw-fx, .c3tw-field.is-clash, .c3tw-reg.is-hit { animation: none; }

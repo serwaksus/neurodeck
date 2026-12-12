@@ -184,3 +184,17 @@ test('QA 2026-12-08 P2: activate SW чистит только старые nd-sh
     const entry = await foreignCache.match('https://x.test/neighbor/data.json');
     assert.equal(entry && entry.body, 'FOREIGN_OK', 'запись из соседнего кеша осталась читаемой');
 });
+
+test('Аудит 2026-12-11: install SW откатывается, если не скачался критичный config/c3-world.v1.json', async () => {
+    const sw = loadSw({
+        initialCaches: ['nd-shell-old'],
+        addImpl: async (url) => {
+            if (url === 'config/c3-world.v1.json') throw new Error('503 c3-world');
+        },
+    });
+    let waitP;
+    sw.listeners.install({ waitUntil: (p) => { waitP = p; } });
+    await assert.rejects(waitP, /critical precache failed.*c3-world\.v1\.json/);
+    assert.equal(sw.skippedWaiting, false, 'без c3-world.v1.json SW не активируется');
+    assert.ok(sw.cacheNames.has('nd-shell-old'), 'рабочий старый кэш сохранён');
+});

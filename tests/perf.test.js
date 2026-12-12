@@ -278,8 +278,8 @@ test('perf.js file size is reasonable (<300 lines)', () => {
 // его загрузки. Бюджет — регрессионный гейт: превысил — режь/выноси, а не поднимай порог
 // молча (репин бюджета = осознанный коммит с комментарием, как у parity-эталонов).
 
-// Бюджет прекэша 1475 КБ / app.js 320 КБ / style.css 200 КБ / модули Королевства 700 КБ (2026-12-08: репин под 3.14 «Разум Твердыни» — вынесенные модули js/ai-oracle.js + css/ai-oracle.css; app.js 314/320 КБ, style.css 194/200 КБ и c3JsCss ≤ 700 КБ не расширены). Картинки assets/art/*.webp в прекэш не входят и грузятся лениво.
-const P22_BUDGET_KB = { appJs: 320, styleCss: 200, precacheJsCss: 1475, c3JsCss: 700 };
+// Бюджет прекэша 1525 КБ / app.js 320 КБ / style.css 200 КБ / модули Королевства 720 КБ (2026-12-10: репин под 3.15–3.17 «Цена власти / Кровь и Коалиция / Летопись крови» + пакетная эволюция 0.5; предварительно 36.6 КБ таблиц вынесены в config/c3-world.v1.json и 14 КБ в config/c3-dm-lore.v1.json; app.js ≤ 320 КБ и style.css ≤ 200 КБ не расширены). Картинки assets/art/*.webp в прекэш не входят и грузятся лениво.
+const P22_BUDGET_KB = { appJs: 320, styleCss: 200, precacheJsCss: 1525, c3JsCss: 720 };
 
 function precacheLocalEntries() {
     const sw = read('sw.js');

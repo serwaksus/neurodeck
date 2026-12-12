@@ -49,20 +49,36 @@
     });
     var files = ['c3-data.js', 'c3-model.js', 'c3-battle.js', 'c3-runtime.js', '../ui/c3-battle-ui.js', '../ui/campaign3.js'], i = 0;
     // 3.5 Э4: каталог приказов и событий (config/c3-events.v1.json) грузим параллельно скриптам — до boot()
-    var domReady = document.readyState === 'complete', loaded = false, catReady = false, catData = null;
+    var domReady = document.readyState === 'complete', loaded = false, catReady = false, catData = null, worldReady = false, worldData = null, dmReady = false, dmData = null, worldHydrated = false;
+    function hydrateWorld() {
+        if (worldHydrated || !worldData || !window.NeuroDeckC3Data || !window.NeuroDeckC3Data.setWorld) return;
+        worldHydrated = true;
+        try { window.NeuroDeckC3Data.setWorld(worldData); } catch (e) { worldHydrated = false; }
+    }
     function boot() {
-        if (!domReady || !loaded || !catReady) return;
+        hydrateWorld();
+        if (!domReady || !loaded || !catReady || !worldReady || !dmReady) return;
         try { if (catData && window.NeuroDeckC3Data && window.NeuroDeckC3Data.setCatalog) window.NeuroDeckC3Data.setCatalog(catData); } catch (e) {}
+        try { if (dmData && window.NDAI && window.NDAI.setDmLore) window.NDAI.setDmLore(dmData); } catch (e) {}
         try { if (window.NDC3 && NDC3.boot) NDC3.boot(); } catch (e) { console.warn('[c3] boot', e); }
     }
     if (typeof fetch === 'function') {
+        fetch('config/c3-world.v1.json', { credentials: 'same-origin' })
+            .then(function(r) { return r && r.ok ? r.json() : null; })
+            .then(function(d) { worldData = d; worldReady = true; hydrateWorld(); boot(); })
+            .catch(function() { worldReady = true; boot(); });
         fetch('config/c3-events.v1.json', { credentials: 'same-origin' })
             .then(function(r) { return r && r.ok ? r.json() : null; })
             .then(function(d) { catData = d; catReady = true; boot(); })
             .catch(function() { catReady = true; boot(); });
-    } else { catReady = true; }
+        fetch('config/c3-dm-lore.v1.json', { credentials: 'same-origin' })
+            .then(function(r) { return r && r.ok ? r.json() : null; })
+            .then(function(d) { dmData = d; dmReady = true; boot(); })
+            .catch(function() { dmReady = true; boot(); });
+    } else { catReady = true; worldReady = true; dmReady = true; }
     if (!domReady) document.addEventListener('DOMContentLoaded', function() { domReady = true; boot(); });
     function next() {
+        hydrateWorld();
         if (i >= files.length) { loaded = true; boot(); return; }
         var s = document.createElement('script'); s.src = 'js/campaign3/' + files[i++] + q;
         s.onload = next; s.onerror = function() { console.warn('[c3] не загрузился ' + s.src); };
