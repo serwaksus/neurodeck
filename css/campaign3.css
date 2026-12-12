@@ -575,3 +575,48 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
   #c3Root .c3-tab { min-height:94px; }
   #c3Root .c3-tabname { font-size:var(--t-md); }
 }
+
+/* 3.19: Гримуар похода, Глава 1, Оборона или поход, Решающий фактор, Заклинания боя */
+#c3Root .c3-spellrow { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-2); margin-top:var(--sp-1); }
+#c3Root .c3-spbtn {
+  display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:left;
+  min-height:44px; min-width:0; padding:var(--sp-2); border:1px solid var(--glass-edge);
+  border-radius:var(--r-md); background:var(--slate); color:var(--ivory);
+  font:500 var(--t-sm)/1.25 var(--font-ui); cursor:pointer; overflow-wrap:anywhere;
+}
+#c3Root .c3-spbtn:hover:not(:disabled) { border-color:var(--gilt); }
+#c3Root .c3-spbtn.is-on { border-color:var(--fern); box-shadow:var(--inner-light); }
+#c3Root .c3-spbtn:disabled { opacity:.55; cursor:default; }
+#c3Root .c3-ch1bar { display:flex; flex-direction:column; gap:var(--sp-2); }
+#c3Root .c3-ch1bar .c3-acts { display:flex; flex-wrap:wrap; gap:var(--sp-2); }
+#c3Root .c3-ch1bar .c3-act, #c3Root .c3-dilemma .c3-act { min-height:44px; }
+#c3Root .c3-dilemma {
+  margin-top:var(--sp-2); padding:var(--sp-2); border:1px solid var(--filigree);
+  border-radius:var(--r-md); background:var(--plate); box-shadow:var(--inner-light);
+}
+#c3Root .c3-dilemma-h { font-size:var(--t-sm); color:var(--ivory); margin-bottom:var(--sp-2); overflow-wrap:anywhere; }
+#c3Root .c3-dilemma-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-2); }
+#c3Root .c3-dilemma-col {
+  display:flex; flex-direction:column; gap:var(--sp-1); min-width:0;
+  padding:var(--sp-2); border:1px solid var(--glass-edge); border-radius:var(--r-sm); background:var(--slate);
+}
+#c3Root .c3-dilemma-lbl { font-size:var(--t-xs); font-weight:700; color:var(--gilt); }
+.c3-decisive {
+  padding:var(--sp-2); border-left:3px solid var(--gilt); border-radius:var(--r-sm);
+  background:var(--slate); color:var(--ivory); margin-bottom:var(--sp-2);
+}
+.c3tw-spstrip { display:flex; flex-direction:column; gap:var(--sp-1); margin-bottom:var(--sp-2); }
+.c3tw-sph { font-size:var(--t-xs); font-weight:700; color:var(--gilt); }
+.c3tw-spgrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-2); }
+.c3tw-spbtn {
+  display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:left;
+  min-height:44px; min-width:0; padding:var(--sp-2); border:1px solid var(--filigree);
+  border-radius:var(--r-md); background:var(--slate); color:var(--ivory);
+  font:500 var(--t-xs)/1.25 var(--font-ui); cursor:pointer; overflow-wrap:anywhere;
+}
+.c3tw-spbtn:hover:not(:disabled) { border-color:var(--gilt); }
+.c3tw-spbtn.is-used { border-color:var(--fern); opacity:.8; }
+.c3tw-spbtn:disabled { opacity:.5; cursor:default; }
+@media (max-width:520px) {
+  #c3Root .c3-spellrow, #c3Root .c3-dilemma-grid, .c3tw-spgrid { grid-template-columns:minmax(0,1fr); }
+}

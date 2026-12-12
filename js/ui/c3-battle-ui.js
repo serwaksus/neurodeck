@@ -87,17 +87,40 @@
 
   function tacticStripHtml(s) {
     var stObj = D.STANCES[bt.stance];
+    function riskTag(rep) {
+      if (!rep) return '';
+      var f = rep.forecast, rLbl = isFinite(f.ratio) ? ('×' + f.ratio.toFixed(2)) : '×∞';
+      if (rep.vetRisks && rep.vetRisks.length) {
+        var v0 = rep.vetRisks[0];
+        return rLbl + ' · <span class="c3-bad">' + (v0.wiped ? '☠' : '⚠') + ' ' + e(v0.name) + ' −' + v0.lost + '</span>';
+      }
+      return rLbl + (f.win ? ' · <span class="c3-ok">✓</span>' : ' · <span class="c3-bad">риск</span>');
+    }
     var btns = bt.offer.map(function(t, i) {
       var T = D.TACTICS[t.kind], on = bt.tactic && bt.tactic.kind === t.kind;
       var cnt = stObj && stObj.counter === t.kind;
       var bpT = M.battleParams ? M.battleParams(s, bt.hero, bt.node, t) : null;
       var pctLbl = bpT ? Math.round(bpT.effP * 100) : Math.round(t.p * (cnt ? 200 : 100));
+      var rep = M.tacticLossReport ? M.tacticLossReport(s, bt.hero, bt.node, t) : null;
       return '<button type="button" class="c3tw-tbtn' + (on ? ' is-on' : '') + (cnt ? ' is-counter' : '') + '" data-tw="tac" data-i="' + i + '">' +
         '<span>' + T.icon + ' <b>' + e(T.name) + '</b>' + (cnt ? ' <span class="c3-tac2x">×2</span>' : '') + '</span>' +
-        '<span class="c3-bmuted">' + (t.rank ? 'ранг ' + e(t.rank) : 'база') + ' · +' + pctLbl + '%</span></button>';
+        '<span class="c3-bmuted">' + (t.rank ? e(t.rank) : 'база') + ' +' + pctLbl + '% · ' + riskTag(rep) + '</span></button>';
     }).join('');
-    btns += '<button type="button" class="c3tw-tbtn' + (!bt.tactic ? ' is-on' : '') + '" data-tw="tac" data-i="none"><span>🏳 <b>Без тактики</b></span><span class="c3-bmuted">стойка врага действует</span></button>';
+    var baseRep = M.tacticLossReport ? M.tacticLossReport(s, bt.hero, bt.node, null) : null;
+    btns += '<button type="button" class="c3tw-tbtn' + (!bt.tactic ? ' is-on' : '') + '" data-tw="tac" data-i="none"><span>🏳 <b>Без тактики</b></span><span class="c3-bmuted">' + (baseRep ? riskTag(baseRep) : 'стойка врага действует') + '</span></button>';
     return '<div class="c3tw-tstrip" role="group" aria-label="Тактика-знамя">' + btns + '</div>';
+  }
+  function spellStripHtml() {
+    if (!bt || bt.mode === 'ghost' || !D.SPELLS) return '';
+    var list = ['stoneskin', 'blind'].filter(function(id) { return !!D.SPELLS[id]; });
+    if (!list.length) return '';
+    var mp = bt.manaAvail || 0, maxMp = D.C.MANA_MAX || 4;
+    var btns = list.map(function(id) {
+      var sp = D.SPELLS[id], used = !!bt.spellUsed, dis = used || mp < sp.cost;
+      return '<button type="button" class="c3tw-spbtn' + (bt.spellUsed === id ? ' is-used' : '') + '" data-tw="spell" data-sp="' + id + '"' + (dis ? ' disabled' : '') + ' title="' + e(sp.desc) + '">' +
+        '<b>' + sp.icon + ' ' + e(sp.name) + ' (' + sp.cost + '✨)</b><span>' + (bt.spellUsed === id ? 'Применено ✓' : e(sp.desc)) + '</span></button>';
+    }).join('');
+    return '<div class="c3tw-spstrip" role="group" aria-label="Заклинания боя"><div class="c3tw-sph">✨ Гримуар (' + mp + '/' + maxMp + (bt.tradCount > 0 ? ' · 🏛 +' + Math.round(bt.tradCount * (D.C.TRAD_SPELL_BONUS || 0.15) * 100) + '%' : '') + ')</div><div class="c3tw-spgrid">' + btns + '</div></div>';
   }
 
   function bannerStripHtml() {
@@ -192,7 +215,7 @@
         }).join('');
         lsHtml = '<div class="c3tw-lsh">🩸 Последний приказ (кризис строя):</div><div class="c3tw-orders" role="group" aria-label="Последний приказ">' + lsBtns + '</div>';
       }
-      return abHtml + '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>' + lsHtml;
+      return abHtml + spellStripHtml() + '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>' + lsHtml;
     }
     // Финал боя (phase === 4)
     var out = bt.outcome || {}, gm = GRADE_META[out.grade] || GRADE_META.defeat, cr = commitRes || {};
@@ -224,6 +247,9 @@
     else if (out.maneuverUsed) factors.push('↪ Переброска полка в Ф2');
     if (out.usedSupply && D.WAR_SUPPLIES && D.WAR_SUPPLIES[out.usedSupply]) factors.push(D.WAR_SUPPLIES[out.usedSupply].icon + ' ' + D.WAR_SUPPLIES[out.usedSupply].name);
     if (out.abilityUsed && bt.ability) factors.push(bt.ability.icon + ' ' + bt.ability.name);
+    if (out.spellUsed && D.SPELLS && D.SPELLS[out.spellUsed]) factors.push(D.SPELLS[out.spellUsed].icon + ' ' + D.SPELLS[out.spellUsed].name + ' (' + (out.spellCost || 1) + '✨)');
+    if (bt.tradCount > 0) factors.push('🏛 Закалка Традиций (+' + bt.tradMorale + ' духа)');
+    if (bt.hasHaste) factors.push('⚡ Попутный ветер (+10% Ф1 и фланг)');
     if (out.reinforceArrived && bt.reinforce) factors.push('📯 Подкрепление Ф2: ' + bt.reinforce.name);
     if (out.reinforce2Arrived && bt.reinforce2) factors.push('📯 2-е подкрепление Ф3: ' + bt.reinforce2.name);
     if (bt.isCitadel) factors.push('👑 Гранд-штурм Цитадели (3 фазы Владыки)');
@@ -249,8 +275,10 @@
     if (!out.win && !out.retreated && bt.faction >= 0 && window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') && M.facSum && M.facSum(s, bt.faction) >= 2) {
       repairBtn = '<button type="button" class="demo-btn" data-tw="forge-repair">⚒ Перековать привычку с ИИ</button>';
     }
+    var decHtml = M.decisiveFactor ? ('<div class="c3-bline c3-decisive"><b>Решающий фактор:</b> ' + e(M.decisiveFactor(Object.assign({}, out, { stance: bt.stance, countered: bt.countered, tactic: bt.tactic, focusBreach: bt.focusBreach, atk: bt.pStartPower, def: bt.eStartPower }))) + '</div>') : '';
     return '<div class="c3tw-grade ' + gm.cls + '">' + gm.title + '</div>' +
       bonusBadge +
+      decHtml +
       '<div class="c3-bline"><b>Потери:</b> ' + lossLine + (out.routCount > 0 ? ' · <span class="c3-ok">обращено в бегство полков врага: ' + out.routCount + '</span>' : '') + '</div>' +
       breakHtml +
       extra +
@@ -305,6 +333,8 @@
     var woundBadge = bt.wound ? (' · <span class="c3-bad">' + bt.wound.icon + ' ' + e(bt.wound.name) + '</span>') : '';
     var oathBadge = bt.oathBroken ? ' · <span class="c3-bad">💔 Присяга −20 духа</span>' : '';
     var fsBadge = bt.focusBreach ? ' · <span class="c3-ok">⚡ Прорыв фокуса +15 духа</span>' : '';
+    var tradBadge = bt.tradCount > 0 ? (' · <span class="c3-ok">🏛 Традиции +' + bt.tradMorale + ' духа</span>') : '';
+    var hasteBadge = bt.hasHaste ? ' · <span class="c3-ok">⚡ Ветер +10%</span>' : '';
     var ugBadges = chevronsHtml(bt.upgrades);
     var reinfHtml = bt.reinforce ? ('<div class="c3tw-reinf' + (bt.reinforce.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce.arrived ? ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> уже в бою!') : ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> прибудет в ' + (bt.bpEarlyReinf ? 'Фазе 1 (Братство)' : 'Фазе 2') + ' (+' + bt.reinforce.power + ' силы)')) + '</div>') : '';
     if (bt.reinforce2) {
@@ -328,7 +358,7 @@
       : '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>';
     el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
       '<div class="c3tw-top">' +
-        '<div><div class="c3tw-title">' + titlePrefix + e(bt.mode === 'ghost' ? bt.enemyProfile : n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + starvBadge + woundBadge + oathBadge + fsBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
+        '<div><div class="c3tw-title">' + titlePrefix + e(bt.mode === 'ghost' ? bt.enemyProfile : n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + starvBadge + woundBadge + oathBadge + fsBadge + tradBadge + hasteBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
         fsTop +
       '</div>' +
       '<div class="c3tw-bop-wrap">' +
@@ -455,6 +485,14 @@
       if (!abRes || !abRes.ok) return;
       triggerClash();
       if (abRes.done) finishAndCommit();
+      else { sfx('rally'); tapHaptic('heavy'); }
+      render(); return;
+    }
+    if (act === 'spell' && bt.phase >= 1 && bt.phase <= 3 && !bt.spellUsed && B.castBattleSpell) {
+      var spRes = B.castBattleSpell(bt, b.dataset.sp);
+      if (!spRes || !spRes.ok) return;
+      triggerClash();
+      if (spRes.done) finishAndCommit();
       else { sfx('rally'); tapHaptic('heavy'); }
       render(); return;
     }
