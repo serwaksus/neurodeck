@@ -290,30 +290,53 @@ function precacheLocalEntries() {
     return entries;
 }
 
-test('P22 perf budget: app.js и style.css в пределах бюджета', () => {
-    const appBytes = fs.statSync(path.join(root, 'js', 'app.js')).size;
-    const cssBytes = fs.statSync(path.join(root, 'css', 'style.css')).size;
-    assert.ok(appBytes <= P22_BUDGET_KB.appJs * 1024,
-        'app.js ' + Math.round(appBytes / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.appJs + 'KB — выноси модули (паттерн js/ui/strongholds.js)');
-    assert.ok(cssBytes <= P22_BUDGET_KB.styleCss * 1024,
-        'style.css ' + Math.round(cssBytes / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.styleCss + 'KB');
+function withBuiltSite(fn) {
+    const os = require('os');
+    const { build } = require('../tools/build-site.cjs');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-p22-'));
+    try {
+        build(tmpDir);
+        return fn(tmpDir);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+}
+
+test('P22 perf budget: app.js и style.css в пределах бюджета (сборка _site)', () => {
+    const srcApp = fs.statSync(path.join(root, 'js', 'app.js')).size;
+    const srcCss = fs.statSync(path.join(root, 'css', 'style.css')).size;
+    withBuiltSite((builtRoot) => {
+        const appBytes = fs.statSync(path.join(builtRoot, 'js', 'app.js')).size;
+        const cssBytes = fs.statSync(path.join(builtRoot, 'css', 'style.css')).size;
+        console.log(`P22 app.js: ${(srcApp / 1024).toFixed(2)} -> ${(appBytes / 1024).toFixed(2)} KiB | style.css: ${(srcCss / 1024).toFixed(2)} -> ${(cssBytes / 1024).toFixed(2)} KiB`);
+        assert.ok(appBytes <= P22_BUDGET_KB.appJs * 1024,
+            'app.js ' + Math.round(appBytes / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.appJs + 'KB — выноси модули (паттерн js/ui/strongholds.js)');
+        assert.ok(cssBytes <= P22_BUDGET_KB.styleCss * 1024,
+            'style.css ' + Math.round(cssBytes / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.styleCss + 'KB');
+    });
 });
 
-test('P22 perf budget: суммарный JS+CSS из SW-прекэша в пределах бюджета', () => {
-    let total = 0;
-    const perFile = [];
-    precacheLocalEntries().forEach((entry) => {
-        const rel = entry.split('?')[0];
-        const bytes = fs.statSync(path.join(root, rel)).size;
-        total += bytes;
-        perFile.push(rel + ':' + Math.round(bytes / 1024) + 'KB');
-    });
-    assert.ok(total <= P22_BUDGET_KB.precacheJsCss * 1024,
-        'precache JS+CSS ' + Math.round(total / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.precacheJsCss + 'KB (' + perFile.join(', ') + ')');
+test('P22 perf budget: суммарный JS+CSS из SW-прекэша в пределах бюджета (сборка _site)', () => {
+    const entries = precacheLocalEntries();
     const c3Entries = ['css/campaign3.css', 'css/c3-battle.css', 'js/campaign3/c3-loader.js', 'js/campaign3/c3-data.js', 'js/campaign3/c3-model.js', 'js/campaign3/c3-battle.js', 'js/campaign3/c3-runtime.js', 'js/ui/c3-battle-ui.js', 'js/ui/campaign3.js'];
-    c3Entries.forEach((rel) => assert.ok(precacheLocalEntries().includes(rel), 'модуль «Королевства» обязан входить в SW-прекэш для офлайн-старта: ' + rel));
-    const c3Bytes = c3Entries.reduce((sum, rel) => sum + fs.statSync(path.join(root, rel)).size, 0);
-    assert.ok(c3Bytes <= P22_BUDGET_KB.c3JsCss * 1024, 'модули Королевства ' + Math.round(c3Bytes / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.c3JsCss + 'KB');
+    c3Entries.forEach((rel) => assert.ok(entries.includes(rel), 'модуль «Королевства» обязан входить в SW-прекэш для офлайн-старта: ' + rel));
+    const srcTotal = entries.reduce((sum, rel) => sum + fs.statSync(path.join(root, rel)).size, 0);
+    const srcC3 = c3Entries.reduce((sum, rel) => sum + fs.statSync(path.join(root, rel)).size, 0);
+    withBuiltSite((builtRoot) => {
+        let total = 0;
+        const perFile = [];
+        entries.forEach((entry) => {
+            const rel = entry.split('?')[0];
+            const bytes = fs.statSync(path.join(builtRoot, rel)).size;
+            total += bytes;
+            perFile.push(rel + ':' + Math.round(bytes / 1024) + 'KB');
+        });
+        const c3Bytes = c3Entries.reduce((sum, rel) => sum + fs.statSync(path.join(builtRoot, rel)).size, 0);
+        console.log(`P22 precacheJsCss: ${(srcTotal / 1024).toFixed(2)} -> ${(total / 1024).toFixed(2)} KiB | c3JsCss: ${(srcC3 / 1024).toFixed(2)} -> ${(c3Bytes / 1024).toFixed(2)} KiB`);
+        assert.ok(total <= P22_BUDGET_KB.precacheJsCss * 1024,
+            'precache JS+CSS ' + Math.round(total / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.precacheJsCss + 'KB (' + perFile.join(', ') + ')');
+        assert.ok(c3Bytes <= P22_BUDGET_KB.c3JsCss * 1024, 'модули Королевства ' + Math.round(c3Bytes / 1024) + 'KB > бюджета ' + P22_BUDGET_KB.c3JsCss + 'KB');
+    });
 });
 
 test('P22 perf budget: версии в SW-прекэше едины и совпадают с index.html', () => {

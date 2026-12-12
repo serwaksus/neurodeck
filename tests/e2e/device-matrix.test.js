@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 
 const REPO_ROOT = path.join(__dirname, '..', '..');
+const SERVE_ROOT = process.env.ND_E2E_ROOT ? path.resolve(REPO_ROOT, process.env.ND_E2E_ROOT) : REPO_ROOT;
 
 const SW_VERSION_PREFIX = 'nd-shell-';
 // Тестовая «следующая» версия для S12: реальный VERSION из sw.js с суффиксом,
@@ -156,13 +157,13 @@ test.describe('service worker (S1/S12)', () => {
     // это реальный путь обновления: install нового SW → skipWaiting → activate
     // удаляет старые кэши. Browser-internal update-check перехватывать route'ом
     // нельзя, поэтому файл на стенде (поэтому же — cleanup в afterEach).
-    const swSource = await fs.promises.readFile(path.join(REPO_ROOT, 'sw.js'), 'utf8');
-    const currentVersion = (swSource.match(/VERSION = '(nd-shell-[^']+)'/) || [])[1];
+    const swSource = await fs.promises.readFile(path.join(SERVE_ROOT, 'sw.js'), 'utf8');
+    const currentVersion = (swSource.match(/VERSION\s*=\s*['"](nd-shell-[^'"]+)['"]/) || [])[1];
     expect(currentVersion, 'sw.js обязан объявлять VERSION nd-shell-*').toBeTruthy();
     const nextVersion = currentVersion + SW_NEXT_SUFFIX;
-    const nextSource = swSource.split(`'${currentVersion}'`).join(`'${nextVersion}'`);
+    const nextSource = swSource.split(currentVersion).join(nextVersion);
     expect(nextSource).not.toBe(swSource);
-    const probePath = path.join(REPO_ROOT, 'sw-update-probe.js');
+    const probePath = path.join(SERVE_ROOT, 'sw-update-probe.js');
     await fs.promises.writeFile(probePath, nextSource);
 
     const t0 = Date.now();
@@ -194,13 +195,13 @@ test.describe('service worker (S1/S12)', () => {
     expect(firstGen.length).toBe(1);
     const currentVersion = firstGen[0];
 
-    const swSource = await fs.promises.readFile(path.join(REPO_ROOT, 'sw.js'), 'utf8');
+    const swSource = await fs.promises.readFile(path.join(SERVE_ROOT, 'sw.js'), 'utf8');
     const nextVersion = currentVersion + SW_NEXT_SUFFIX;
     const brokenSource = swSource
-      .split(`'${currentVersion}'`).join(`'${nextVersion}'`)
-      .replace(/'js\/app\.js\?v=\d+'/, "'js/app-missing-404.js'");
+      .split(currentVersion).join(nextVersion)
+      .replace(/['"]js\/app\.js\?v=\d+['"]/, "'js/app-missing-404.js'");
     expect(brokenSource).not.toBe(swSource);
-    const probePath = path.join(REPO_ROOT, 'sw-update-probe.js');
+    const probePath = path.join(SERVE_ROOT, 'sw-update-probe.js');
     await fs.promises.writeFile(probePath, brokenSource);
 
     // Регистрируем битый SW (несуществующий app.js → 404 при precache) — install обязан упасть,
@@ -230,7 +231,7 @@ test.describe('service worker (S1/S12)', () => {
 
   test.afterEach(async () => {
     // стенд-файл симуляции деплоя не должен переживать тест
-    await fs.promises.rm(path.join(REPO_ROOT, 'sw-update-probe.js'), { force: true });
+    await fs.promises.rm(path.join(SERVE_ROOT, 'sw-update-probe.js'), { force: true });
   });
 });
 

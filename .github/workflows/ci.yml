@@ -35,8 +35,9 @@ jobs:
       - run: npm run check:js
       - run: npm run check:ui
       - run: npm test
+      - run: npm run build:site
       # retries=1 только в CI (флаг поверх конфига; локально поведение не меняется)
-      - run: npm run test:e2e -- --retries=1
+      - run: ND_E2E_ROOT=_site npm run test:e2e -- --retries=1
       - run: npm run test:qa:data
       - run: npm run test:qa:chaos
       - run: npm run test:sim:c3
@@ -66,6 +67,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run build:site
       - name: Режим
         id: mode
         run: |
@@ -77,9 +79,13 @@ jobs:
           fi
       - name: Визуальные тесты (блокирующие)
         if: steps.mode.outputs.update == 'false'
+        env:
+          ND_E2E_ROOT: _site
         run: npm run test:e2e:visual
       - name: Пересъёмка базлайнов
         if: steps.mode.outputs.update == 'true'
+        env:
+          ND_E2E_ROOT: _site
         run: npm run test:e2e:visual -- --update-snapshots
       - uses: actions/upload-artifact@v7
         if: steps.mode.outputs.update == 'true'
@@ -107,13 +113,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
       # В Pages уходит только то, что нужно приложению (аудит R2 M7): без docs/, .opencode/, bot/, service/, tools/, tests/
       - name: Собрать публичный артефакт
-        run: |
-          mkdir _site
-          cp -r index.html sw.js manifest.json css js fonts img config assets _site/
-          find _site -type f | wc -l
-          du -sh _site
+        run: npm ci && npm run build:site && find _site -type f | wc -l && du -sh _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -51,9 +51,11 @@ test('M10: CI-базлайны отделены от локальных (snapsho
 test('M7: в Pages уходит whitelist, а не весь репозиторий; деплой только по push в main', () => {
     assert.ok(!/upload-pages-artifact@v3\s+with:\s+path:\s*\.\s*$/m.test(yml), 'path: . публиковал docs/.opencode/bot/service/tests');
     assert.match(yml, /path:\s*_site/);
-    const cp = yml.match(/cp -r ([^\n]+) _site\//);
-    assert.ok(cp, 'копирование в _site');
-    const items = cp[1].trim().split(/\s+/);
+    assert.match(yml, /npm run build:site/);
+    const buildSrc = fs.readFileSync(path.join(ROOT, 'tools', 'build-site.cjs'), 'utf8');
+    const cp = buildSrc.match(/COPY_ITEMS\s*=\s*\[([^\]]+)\]/);
+    assert.ok(cp, 'whitelist COPY_ITEMS в tools/build-site.cjs');
+    const items = [...cp[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
     for (const forbidden of ['docs', '.opencode', 'bot', 'service', 'tools', 'tests', 'AGENTS.md', 'package.json']) {
         assert.ok(!items.includes(forbidden), forbidden + ' не должен публиковаться');
     }
