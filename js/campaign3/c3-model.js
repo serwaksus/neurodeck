@@ -220,6 +220,7 @@
         if (id === 13 && s && s.ob && s.ob[1] === 2) base = 1;
         if (borderPactBonus(s, h, id) && BORDER_NODES[s.bp.p].indexOf(id) >= 0) return 1;
         if (id === 5 && bastionTraitActive(s, 0)) base += 1;
+        if (!lame && typeof h === 'number' && hasHaste(s, h) && base > 1) return 1;
         return base;
     }
     function planFxDef(s) { return Math.round((C.NODE_DEF + C.PLAN_FX_DEF) * cycMult(s) - C.NODE_DEF); }
@@ -368,6 +369,7 @@
         if (deed.kind === 'task') s.tasksToday++;
         if (amount <= 0) {
             s.dc[origH]++;
+            var manaGainC = onDeedHarmonyMana(s);
             var ordC = onOrderDeed(s, origH), promC = onPromiseDeed(s, origH);
             var wndC = onWoundDeed(s, origH);
             var oathC = (deed.cardId && onOathCardDone(s, deed.cardId)) || null;
@@ -375,9 +377,10 @@
             var ultC = onUltimatumDeed(s, origH);
             var bpC = onBorderPactDeed(s, origH);
             var trznC = onTriznaDeed(s, origH, deed.cardId);
-            return { gained: 0, reason: 'cap', hero: h, origHero: origH, orderDone: ordC, promiseDone: promC, woundHealed: wndC, oathBonus: oathC, mirrorBonus: mirC, ultimatumDone: ultC, borderPactOn: bpC, triznaDone: trznC };
+            return { gained: 0, reason: 'cap', hero: h, origHero: origH, manaGained: manaGainC, orderDone: ordC, promiseDone: promC, woundHealed: wndC, oathBonus: oathC, mirrorBonus: mirC, ultimatumDone: ultC, borderPactOn: bpC, triznaDone: trznC };
         }
         s.ap[h] += amount; s.apDay[h] += amount; s.apWeek[h] += amount; s.deedsToday++; s.dc[origH]++;
+        var manaGain = onDeedHarmonyMana(s);
         s.res[D.RES_KEY[sphere]] += 1;
         addXp(s, h, amount);
         var ordDone = onOrderDeed(s, origH), promDone = onPromiseDeed(s, origH);
@@ -387,7 +390,7 @@
         var ultDone = onUltimatumDeed(s, origH);
         var bpDone = onBorderPactDeed(s, origH);
         var trznDone = onTriznaDeed(s, origH, deed.cardId);
-        var resObj = { gained: amount, hero: h, sphere: sphere, comeback: comeback, orderDone: ordDone, promiseDone: promDone, woundHealed: woundHealed, oathBonus: oathBonus, mirrorBonus: mirrorBonus, ultimatumDone: ultDone, borderPactOn: bpDone, triznaDone: trznDone };
+        var resObj = { gained: amount, hero: h, sphere: sphere, comeback: comeback, manaGained: manaGain, orderDone: ordDone, promiseDone: promDone, woundHealed: woundHealed, oathBonus: oathBonus, mirrorBonus: mirrorBonus, ultimatumDone: ultDone, borderPactOn: bpDone, triznaDone: trznDone };
         if (capRedir) resObj.redirectedFrom = origH;
         return resObj;
     }
@@ -699,7 +702,8 @@
                 var sum = facSum(s, f);
                 if (sum > bestV) { bestV = sum; best = f; }
             }
-            if (best < 0) return { ok: true, kind: 'axis', fac: -1, removed: 0 };
+            var mgA = grantMana(s, 1);
+            if (best < 0) return { ok: true, kind: 'axis', fac: -1, removed: 0, mana: mgA };
             var left = 1, arr = s.fac[best].sh;
             for (var i = arr.length - 1; i >= 0 && left > 0; i--) {
                 var take = Math.min(arr[i], left);
@@ -707,12 +711,12 @@
                 left = Math.round((left - take) * 100) / 100;
             }
             var rem = Math.round((1 - left) * 100) / 100;
-            if (rem > 0) pushLog(s, '☯ Ось покоя: снята ' + rem + ' тень у «' + FAC[best].name + '»');
-            return { ok: true, kind: 'axis', fac: best, removed: rem };
+            if (rem > 0 || mgA > 0) pushLog(s, '☯ Ось покоя: ' + (rem > 0 ? 'снята ' + rem + ' тень у «' + FAC[best].name + '»' : 'баланс сфер') + (mgA > 0 ? ' · +' + mgA + ' ✨' : ''));
+            return { ok: true, kind: 'axis', fac: best, removed: rem, mana: mgA };
         }
-        if (comboId === 'blades') { s.res.st += 2; pushLog(s, '🗡 Танец клинков: +2 ⚒ Сталь'); return { ok: true, kind: 'blades', res: { st: 2 } }; }
-        if (comboId === 'triumvirate') { s.res.st += 3; pushLog(s, '⚔ Триумвират силы: +3 ⚒ Сталь'); return { ok: true, kind: 'triumvirate', res: { st: 3 } }; }
-        if (comboId === 'dawn') { s.res.wl += 1; s.res.st += 1; pushLog(s, '🌅 Страж рассвета: +1 🕯 Воля и +1 ⚒ Сталь'); return { ok: true, kind: 'dawn', res: { wl: 1, st: 1 } }; }
+        if (comboId === 'blades') { var mgB = grantMana(s, 1); s.res.st += 2; pushLog(s, '🗡 Танец клинков: +2 ⚒ Сталь' + (mgB > 0 ? ' · +' + mgB + ' ✨' : '')); return { ok: true, kind: 'blades', res: { st: 2 }, mana: mgB }; }
+        if (comboId === 'triumvirate') { var mgT = grantMana(s, 1); s.res.st += 3; pushLog(s, '⚔ Триумвират силы: +3 ⚒ Сталь' + (mgT > 0 ? ' · +' + mgT + ' ✨' : '')); return { ok: true, kind: 'triumvirate', res: { st: 3 }, mana: mgT }; }
+        if (comboId === 'dawn') { var mgD = grantMana(s, 1); s.res.wl += 1; s.res.st += 1; pushLog(s, '🌅 Страж рассвета: +1 🕯 Воля и +1 ⚒ Сталь' + (mgD > 0 ? ' · +' + mgD + ' ✨' : '')); return { ok: true, kind: 'dawn', res: { wl: 1, st: 1 }, mana: mgD }; }
         return { ok: false, reason: 'unknown' };
     }
     function applyGoalComplete(s, sphere, goalType) {
@@ -722,6 +726,7 @@
         var cfg = (D.GOAL_C3_REWARD && D.GOAL_C3_REWARD[goalType]) || { pct: 0.05, res: 2 };
         var rk = D.RES_KEY[sp];
         s.res[rk] = (s.res[rk] || 0) + cfg.res;
+        var mgG = grantMana(s, goalType === 'long' ? 2 : 1);
         var drop = 0, node = -1;
         if (!s.done) {
             var id = (!s.fac[f].dead && s.own.charAt(FAC[f].bastion) === facCode(f)) ? FAC[f].bastion : (s.own.charAt(LAIR) !== '1' ? LAIR : -1);
@@ -731,14 +736,15 @@
                 if (now < was) { s.gar[id] = now; drop = was - now; node = id; }
             }
         }
-        pushLog(s, '🏆 Цель достигнута («' + D.SPHERE_NAME[sp] + '»): +' + cfg.res + ' ' + D.RES_ICON[rk] + (drop > 0 ? ' · гарнизон «' + NODES[node].name + '» −' + drop : ''));
-        return { ok: true, sphere: sp, res: cfg.res, resKey: rk, resIcon: D.RES_ICON[rk], drop: drop, node: node };
+        pushLog(s, '🏆 Цель достигнута («' + D.SPHERE_NAME[sp] + '»): +' + cfg.res + ' ' + D.RES_ICON[rk] + (mgG > 0 ? ' · +' + mgG + ' ✨' : '') + (drop > 0 ? ' · гарнизон «' + NODES[node].name + '» −' + drop : ''));
+        return { ok: true, sphere: sp, res: cfg.res, resKey: rk, resIcon: D.RES_ICON[rk], mana: mgG, drop: drop, node: node };
     }
     function applyBloodOathComplete(s, sphere) {
         if (!s) return { ok: false, reason: 'state' };
         var sp = SPHERES.indexOf(sphere) >= 0 ? sphere : 'body';
         var f = SPHERES.indexOf(sp), rk = D.RES_KEY[sp], resAdd = 3;
         s.res[rk] = (s.res[rk] || 0) + resAdd;
+        var mgO = grantMana(s, 2);
         var cleared = (!s.fac[f].dead) ? reduceShadow(s, f, 999) : 0;
         var drop = 0, node = -1;
         if (!s.done) {
@@ -749,8 +755,8 @@
                 if (now < was) { s.gar[id] = now; drop = was - now; node = id; }
             }
         }
-        pushLog(s, '🩸 Клятва на крови («' + D.SPHERE_NAME[sp] + '»): +' + resAdd + ' ' + D.RES_ICON[rk] + (cleared > 0 ? ' · снято теней ' + cleared : '') + (drop > 0 ? ' · «' + NODES[node].name + '» −' + drop : ''));
-        return { ok: true, sphere: sp, res: resAdd, resKey: rk, resIcon: D.RES_ICON[rk], cleared: cleared, drop: drop, node: node };
+        pushLog(s, '🩸 Клятва на крови («' + D.SPHERE_NAME[sp] + '»): +' + resAdd + ' ' + D.RES_ICON[rk] + (mgO > 0 ? ' · +' + mgO + ' ✨' : '') + (cleared > 0 ? ' · снято теней ' + cleared : '') + (drop > 0 ? ' · «' + NODES[node].name + '» −' + drop : ''));
+        return { ok: true, sphere: sp, res: resAdd, resKey: rk, resIcon: D.RES_ICON[rk], mana: mgO, cleared: cleared, drop: drop, node: node };
     }
     function applyDailyQuestReward(s, resAmt) {
         if (!s) return { ok: false, reason: 'state' };
@@ -771,8 +777,9 @@
         addXp(s, h, 2);
         var maxPb = C.POMO_BARRAGE_MAX || 2, hadPb = s.pb || 0, gotBarrage = hadPb < maxPb;
         if (gotBarrage) s.pb = hadPb + 1;
-        pushLog(s, '🍅 Фокус («' + D.SPHERE_NAME[sp] + '»): +1 ' + D.RES_ICON[rk] + ', +2 опыта герою' + (gotBarrage ? ', 🎯 +1 пристрелочный залп' : ''));
-        return { ok: true, sphere: sp, hero: h, res: 1, resKey: rk, resIcon: D.RES_ICON[rk], xp: 2, barrage: gotBarrage, barrages: s.pb || 0 };
+        var mgP = grantMana(s, 1);
+        pushLog(s, '🍅 Фокус («' + D.SPHERE_NAME[sp] + '»): +1 ' + D.RES_ICON[rk] + ', +2 опыта герою' + (mgP > 0 ? ', +' + mgP + ' ✨' : '') + (gotBarrage ? ', 🎯 +1 пристрелочный залп' : ''));
+        return { ok: true, sphere: sp, hero: h, res: 1, resKey: rk, resIcon: D.RES_ICON[rk], xp: 2, mana: mgP, barrage: gotBarrage, barrages: s.pb || 0 };
     }
     function countBattle(s) {
         s.bc++;
@@ -894,6 +901,13 @@
                 if (allLairsFallen(s)) { recordVictory(s); pushLog(s, 'Победа! Оплот «' + FAC[pf].name + '» — последнее логово, карта пройдена'); effects.push('🏆 Все логова пали — карта пройдена!'); }
             }
             else pushLog(s, D.HERO_NAME[SPHERES[h]] + (n.type === 'town' ? ' освободил город: ' : ' взял: ') + n.name + (n.type === 'town' ? ' (оборона −30% ещё ' + C.FREE_DAYS + ' дн.)' : '') + (gold ? ' (+' + gold + ' 💰)' : ''));
+            if (n.type === 'mine' && !s.ch1) {
+                var mSp = SPHERES.indexOf(n.sphere);
+                if (mSp >= 0) { s.ch1 = { sp: mSp, st: 1 }; effects.push('📜 Открыта Глава 1: выбери путь Рубежа (Удержать или Прорыв)'); }
+            }
+            if (n.type === 'mine' && !(s.rec && s.rec.m1)) { if (!s.rec) s.rec = {}; s.rec.m1 = (s.wk || 0) + 1; }
+            if (n.type === 'bastion' && !(s.rec && s.rec.b1)) { if (!s.rec) s.rec = {}; s.rec.b1 = (s.wk || 0) + 1; }
+            checkChapter1(s, 'battle', effects);
             markSeen(s);
         } else {
             if (lsOrder === 'ls_shields') effects.push('🛡 Последний приказ: элита t4–t7 и Присяга вынесены без потерь ценой ополчения');
@@ -985,6 +999,7 @@
         pct = Math.max(0.04, Math.min(0.55, pct));
         var out = { win: !!manualOut.win, ratio: isFinite(Number(manualOut.ratio)) ? Number(manualOut.ratio) : (b.def > 0 ? b.atk / b.def : Infinity), attritionPct: pct };
         if (manualOut.usedSupply) consumeSupply(s, h, manualOut.usedSupply);
+        if (manualOut.spellUsed && manualOut.spellCost > 0) spendMana(s, manualOut.spellCost);
         var resM = commitBattle(s, h, id, b, out, { manual: true, grade: manualOut.grade || null, retreated: !!manualOut.retreated, savedPct: manualOut.savedPct || 0, flankCount: manualOut.flankCount || 0, regLoss: manualOut.regLoss || null, wipedTiers: manualOut.wipedTiers || null, lastStand: manualOut.lastStand || null });
         if (resM.ok && resM.win && isNodeSupplied(s, s.heroes[h].node)) setHeroSupply(s, h, C.SUPPLY_MAX);
         return resM;
@@ -1092,6 +1107,7 @@
         var c = townHallCost(s, t), lack = canPay(s, c.g, c.need);
         if (lack) return { ok: false, reason: lack === 'gold' ? 'gold' : 'res', res: lack };
         pay(s, c.g, c.need); s.towns[t].th = lv + 1; s.towns[t].bd = s.day;
+        checkChapter1(s, 'build');
         return { ok: true, lvl: s.towns[t].th };
     }
     function buildDwellingAt(s, t, tier) {
@@ -1106,6 +1122,7 @@
         var c = dwellingCost(s, t, tier), lack = canPay(s, c.g, c.need);
         if (lack) return { ok: false, reason: lack === 'gold' ? 'gold' : 'res', res: lack };
         pay(s, c.g, c.need); town.dw[tier] = 1; town.bd = s.day;
+        checkChapter1(s, 'build');
         return { ok: true };
     }
     function buildDwelling(s, h, tier) {
@@ -1123,6 +1140,7 @@
         var key = D.RES_KEY[SPHERES[t]], c = hallCost(s, t);
         if (s.res[key] < c) return { ok: false, reason: 'res', res: key };
         s.res[key] -= c; town.hall++; town.bd = s.day;
+        checkChapter1(s, 'build');
         return { ok: true, cost: c };
     }
     function buyHall(s, h) {
@@ -1238,6 +1256,9 @@
         delete s.ord;
         delete s.evp;
         delete s.ud;
+        delete s.mpd;
+        delete s.hst;
+        delete s.rly;
         for (var bti = 0; bti < 4; bti++) delete s.towns[bti].bd;
         var curWeek = DAY_RE.test(String(nextDay)) ? weekKey(String(nextDay)) : String(nextDay);
         if (restArr(s).some(function(k) { return k < curWeek; })) s.rest = restArr(s).filter(function(k) { return k >= curWeek; });
@@ -1284,6 +1305,7 @@
         s.ob[k] = 2; s.res[D.RES_KEY[SPHERES[k]]] += D.OBELISK.RES; addXp(s, h, D.OBELISK.XP);
         revealAround(s, s.heroes[h].node, D.OBELISK.REVEAL);
         pushLog(s, 'Обелиск «' + D.SPHERE_NAME[SPHERES[k]] + '» отвечает: +' + D.OBELISK.RES + ' ' + D.RES_ICON[D.RES_KEY[SPHERES[k]]] + ', карта открыта');
+        checkChapter1(s, 'obelisk');
         return { ok: true };
     }
 
@@ -1731,6 +1753,7 @@
             spawnEvents(s);
             spawnMercs(s);
             spawnBlackConvoy(s);
+            checkChapter1(s, 'weekEnd');
         } else delete s.bcv;
         ev.forEach(function(e) { pushLog(s, e.text); });
         return { events: ev, summary: summary };
@@ -2636,6 +2659,7 @@
         var heroPresent = (hn === tgt || ADJ[hn].indexOf(tgt) >= 0 || (from >= 0 && ADJ[hn].indexOf(from) >= 0));
         var hasGar = (ti >= 0 && s.own.charAt(tgt) === '1' && townGarrisonPower(s, ti) > 0);
         if (manualOut && manualOut.usedSupply) consumeSupply(s, h, manualOut.usedSupply);
+        if (manualOut && manualOut.spellUsed && manualOut.spellCost > 0) spendMana(s, manualOut.spellCost);
         var win, pct;
         if (manualOut && typeof manualOut === 'object') {
             win = !!manualOut.win;
@@ -3546,6 +3570,7 @@
         var out = manualOut ? { win: !!manualOut.win, ratio: def > 0 ? atk / def : Infinity, attritionPct: Math.max(0.04, Math.min(0.55, Number(manualOut.attritionPct) || (manualOut.win ? 0.14 : 0.30))) }
             : assaultOutcome(atk, def, { rand: mulberry32(hashStr(s.day + '|' + s.bc + '|cap')), attritionMult: 1 });
         if (manualOut && manualOut.usedSupply) consumeSupply(s, h, manualOut.usedSupply);
+        if (manualOut && manualOut.spellUsed && manualOut.spellCost > 0) spendMana(s, manualOut.spellCost);
         var losses = heroLoss(s, h, chk.node, out.attritionPct, manualOut ? { regLoss: manualOut.regLoss, wipedTiers: manualOut.wipedTiers } : null);
         var capH = captiveInfo(s).h;
         if (out.win) {
@@ -4039,6 +4064,305 @@
         return out.slice(0, 2);
     }
 
+    // ---------- 3.19: Гримуар Похода (Мана Дисциплины), Глава 1, Цена тактики, Оборона/Поход, Эстафета, Рекорды ----------
+    function traditionCount(s, h) {
+        return (s && Array.isArray(s.tdn) && h >= 0 && h < 4) ? Math.max(0, Math.min(2, Math.floor(s.tdn[h]) || 0)) : 0;
+    }
+    function spellPotency(s, h) {
+        return Math.round((1 + (C.TRAD_SPELL_BONUS || 0.15) * traditionCount(s, h)) * 100) / 100;
+    }
+    function mana(s) {
+        return (s && s.mpw > 0) ? Math.min(C.MANA_MAX || 4, Math.floor(s.mpw)) : 0;
+    }
+    function grantMana(s, amt) {
+        if (!s || !(amt > 0)) return 0;
+        var cap = C.MANA_MAX || 4, cur = mana(s), add = Math.min(Math.floor(amt), cap - cur);
+        if (add > 0) s.mpw = cur + add;
+        return add;
+    }
+    function spendMana(s, amt) {
+        amt = Math.floor(Number(amt) || 0);
+        if (!s || !(amt > 0) || mana(s) < amt) return false;
+        var next = mana(s) - amt;
+        if (next > 0) s.mpw = next; else delete s.mpw;
+        return true;
+    }
+    function hasHaste(s, h) {
+        return !!(s && h >= 0 && h < 4 && ((s.hst || 0) & (1 << h)));
+    }
+    function onDeedHarmonyMana(s) {
+        if (!s || s.done || s.mpd === s.day) return 0;
+        var active = 0;
+        for (var i = 0; i < 4; i++) if (s.dc[i] > 0) active++;
+        if (active < 2) return 0;
+        var mg = grantMana(s, 1);
+        s.mpd = s.day;
+        if (mg > 0) pushLog(s, '✨ Гармония дня (2+ сферы): +' + mg + ' Мана Дисциплины (' + mana(s) + '/' + (C.MANA_MAX || 4) + ')');
+        return mg;
+    }
+    function castMapSpell(s, h, spellId, targetNodeId) {
+        if (!s || s.done || !(h >= 0 && h < 4) || isHeroCaptive(s, h)) return { ok: false, reason: 'state' };
+        var sp = D.SPELLS && D.SPELLS[spellId];
+        if (!sp || sp.scope !== 'map') return { ok: false, reason: 'spell' };
+        if (mana(s) < sp.cost) return { ok: false, reason: 'mana' };
+        if (spellId === 'haste') {
+            if (hasHaste(s, h)) return { ok: false, reason: 'active' };
+            spendMana(s, sp.cost);
+            s.hst = (s.hst || 0) | (1 << h);
+            pushLog(s, '⚡ Попутный ветер: ' + D.HERO_NAME[SPHERES[h]] + ' идёт по топям за 1 ОД и +10% темпа до полуночи');
+            return { ok: true, spell: 'haste', hero: h, mana: mana(s) };
+        }
+        if (spellId === 'vision') {
+            var id = Math.floor(Number(targetNodeId));
+            if (!(id >= 0 && id < N) || !isHostile(s, id)) return { ok: false, reason: 'target' };
+            spendMana(s, sp.cost);
+            revealAround(s, id, 1);
+            if (!Array.isArray(s.sc)) s.sc = [];
+            if (s.sc.indexOf(id) < 0) { s.sc.push(id); s.sc.sort(function(a, b) { return a - b; }); }
+            var orig = NODES[id].type === 'town' ? C.FAC_TOWN_GAR : NODES[id].gar;
+            var was = s.gar[id], floor = Math.round(orig * C.WEAKEN_GAR_FLOOR);
+            var pct = Math.round((C.SPELL_VISION_DROP || 0.05) * spellPotency(s, h) * 1000) / 1000;
+            var now = weakenedGar(was, floor, 1 - pct);
+            if (now < was) s.gar[id] = now;
+            var drop = was - now;
+            pushLog(s, '👁 Орлиный глаз на «' + NODES[id].name + '»: карта и разведка открыты' + (drop > 0 ? ', гарнизон −' + drop : ''));
+            return { ok: true, spell: 'vision', hero: h, node: id, drop: drop, gar: now, mana: mana(s) };
+        }
+        return { ok: false, reason: 'spell' };
+    }
+
+    var CH1_CAMPS = [4, 12, 20, 28];
+    function chapter1Info(s) {
+        if (!s || !s.ch1) return null;
+        var sp = s.ch1.sp, spKey = SPHERES[sp] || 'body';
+        return {
+            sp: sp, sphere: spKey, sphereName: D.SPHERE_NAME[spKey], heroName: D.HERO_NAME[spKey],
+            mineId: D.MINES[sp], campId: CH1_CAMPS[sp], st: s.ch1.st, p: s.ch1.p || null,
+            inTime: !!s.ch1.w, canPick: s.ch1.st === 1, done: s.ch1.st === 3
+        };
+    }
+    function checkChapter1(s, trigger, effects) {
+        if (!s || s.done || !s.ch1 || s.ch1.st !== 2) return false;
+        var c = s.ch1, ok = false;
+        if (c.p === 'hold') {
+            var ownsMine = s.own.charAt(D.MINES[c.sp]) === '1';
+            ok = ownsMine && (trigger === 'weekEnd' || (trigger === 'build' && (s.stk[c.sp] || 0) >= 2));
+        } else if (c.p === 'push') {
+            ok = CH1_CAMPS.some(function(cid) { return s.own.charAt(cid) === '1'; }) || s.ob.some(function(v) { return v === 2; });
+        }
+        if (!ok) return false;
+        c.st = 3;
+        if ((s.wk || 0) <= 1) c.w = 1;
+        var gAdd = C.CH1_GOLD || 35, xpAdd = C.CH1_XP || 2;
+        s.res.g += gAdd;
+        var mg = grantMana(s, 1);
+        grantUnitXp(s, c.sp, xpAdd);
+        var supId = c.p === 'push' ? 'bolts' : 'aegis';
+        var gotSup = false;
+        if (heroSupplies(s, c.sp).length < (C.SUPPLY_CARRY_MAX || 2)) {
+            if (!Array.isArray(s.ws)) s.ws = [[], [], [], []];
+            s.ws[c.sp].push(supId);
+            gotSup = true;
+        }
+        var msg = '📜 Глава 1 завершена' + (c.w ? ' (👑 в срок!)' : '') + ': +' + gAdd + ' 💰' + (mg > 0 ? ', +1 ✨' : '') + ', +' + xpAdd + ' XP ★' + (gotSup && D.WAR_SUPPLIES && D.WAR_SUPPLIES[supId] ? ', ' + D.WAR_SUPPLIES[supId].icon + ' ' + D.WAR_SUPPLIES[supId].short : '');
+        pushLog(s, msg);
+        if (Array.isArray(effects)) effects.push(msg);
+        return true;
+    }
+    function chooseChapter1(s, path) {
+        if (!s || s.done || !s.ch1 || s.ch1.st !== 1) return { ok: false, reason: 'state' };
+        if (path !== 'hold' && path !== 'push') return { ok: false, reason: 'path' };
+        s.ch1.p = path;
+        s.ch1.st = 2;
+        pushLog(s, '📜 Глава 1: выбран путь «' + (path === 'push' ? 'Прорыв к заставе' : 'Удержать рубеж') + '»');
+        checkChapter1(s, 'pick');
+        return { ok: true, ch1: chapter1Info(s) };
+    }
+
+    function tacticLossReport(s, h, id, tactic) {
+        var f = forecast(s, h, id, tactic), army = (s && s.heroes && s.heroes[h] && s.heroes[h].army) || {};
+        var po = regimentOath(s), losses = [], vetRisks = [];
+        D.UNIT_KEYS.forEach(function(k) {
+            var cnt = army[k] || 0, lost = (f.previewLosses && f.previewLosses[k]) || 0;
+            if (cnt <= 0 || lost <= 0) return;
+            var vet = unitVet(s, h, k), nr = namedRegimentOf(s, h, k);
+            var isOath = !!(po && po.h === h && po.tier === k);
+            var item = {
+                tier: k, icon: D.UNITS[k].icon, name: nr ? nr.name : D.UNITS[k].name,
+                lost: lost, left: Math.max(0, cnt - lost), wiped: cnt - lost <= 0,
+                vetRank: vet.rank || 0, stars: vet.stars || '', named: !!nr, oath: isOath
+            };
+            losses.push(item);
+            if (item.vetRank >= 1 || item.named || item.oath || k === 't4' || k === 't5' || k === 't6' || k === 't7') vetRisks.push(item);
+        });
+        return {
+            forecast: f, losses: losses, vetRisks: vetRisks,
+            vetSafe: vetRisks.length === 0, anyWiped: vetRisks.some(function(x) { return x.wiped; })
+        };
+    }
+    function decisiveFactor(res) {
+        if (!res || typeof res !== 'object') return '';
+        var stObj = res.stance && D.STANCES && D.STANCES[res.stance];
+        var tObj = res.tactic && D.TACTICS && D.TACTICS[res.tactic.kind || res.tactic];
+        if (res.retreated) return '🏳 Организованный отход уберёг ядро армии и ветеранов от разгрома.';
+        if (res.win) {
+            if (res.spellUsed === 'blind') return '🌫 Ослепление погасило сильнейший фланг врага и переломило бой.';
+            if (res.spellUsed === 'stoneskin') return '🪨 Каменная кожа удержала уязвимый фланг и сберегла ветеранов.';
+            if ((res.flankCount || 0) >= 2) return '↪ ' + res.flankCount + ' фланговых охвата сломили боевой дух врага.';
+            if (res.countered && stObj && tObj) return tObj.icon + ' ' + tObj.name + ' (×2) сняла стойку «' + stObj.name + '» и дала решающее преимущество.';
+            if (res.playerWalls) return '🏰 Оборона стен дала +25% защиты и +20% залпа стрелков.';
+            if (res.focusBreach) return '⚡ Прорыв Фокус-осады пробил стены и поднял дух (+15).';
+            if (res.reinforceArrived) return '📯 Вовремя подоспевшее союзное подкрепление перевесило чашу боя.';
+            if (res.hasHaste) return '⚡ Попутный ветер дал темп в Фазе 1 и усилил фланговый удар.';
+            if (res.tradCount > 0) return '🏛 Закалка Традиций (+' + (res.tradCount * (C.TRAD_BATTLE_MORALE || 6)) + ' духа) удержала строй.';
+            return '⚔ Перевес силы армии (×' + (isFinite(res.ratio) ? Number(res.ratio).toFixed(2) : '∞') + ') решил исход.';
+        }
+        var cmp = battleCompareMeta(res);
+        var defGap = cmp ? cmp.deficit : Math.max(1, (res.def || 0) - (res.atk || 0) + 1);
+        if (!res.countered && stObj) {
+            if (stObj.counter === 'formation') return '💢 Не хватило +' + defGap + ' силы: 🛡 Строй режет потери, но для прорыва нужен найм, ⚔ Натиск или 🦊 Хитрость.';
+            var ct = D.TACTICS && D.TACTICS[stObj.counter];
+            if (ct) return '💢 Стойка «' + stObj.name + '» удержала рубеж (не хватило +' + defGap + ' силы) — в следующий раз бей ' + ct.icon + ' ' + ct.name + ' (×2).';
+        }
+        return '💢 Не хватило +' + defGap + ' силы — усиль полки в городе, подведи союзника или ослабь узел 👁 Орлиным глазом.';
+    }
+    function topThreatDilemma(s) {
+        if (!s || s.done) return null;
+        var fcs = planForecasts(s), cands = [];
+        for (var f = 0; f < 4; f++) {
+            var fc = fcs[f];
+            if (!fc || fc.node < 0 || s.own.charAt(fc.node) !== '1') continue;
+            if (fc.out !== 'pass' && !(fc.out === 'repel' && fc.thr <= fc.T + 1)) continue;
+            var isTown = NODES[fc.node].type === 'town';
+            cands.push({ fc: fc, urg: fc.falls ? 3 : (fc.out === 'pass' ? 2 : 1), isTown: isTown });
+        }
+        if (!cands.length) return null;
+        cands.sort(function(a, b) {
+            return b.urg - a.urg || (b.isTown ? 1 : 0) - (a.isTown ? 1 : 0) || (b.fc.power - b.fc.def) - (a.fc.power - a.fc.def);
+        });
+        var top = cands[0], fc0 = top.fc, nd = NODES[fc0.node];
+        var rk = D.RES_KEY[nd.sphere || SPHERES[fc0.f]];
+        var defense = { fortify: null, intercept: null };
+        if (fc0.fx === 1 && !top.isTown) {
+            defense.fortify = {
+                can: s.res[rk] >= C.PLAN_FX_COST && !s.done,
+                cost: C.PLAN_FX_COST, resKey: rk, resIcon: D.RES_ICON[rk],
+                defGain: planFxDef(s), afterOut: fc0.fxOut, afterThr: fc0.fxThr
+            };
+        }
+        var dh = defendHeroFor(s, fc0.f);
+        if (dh >= 0) {
+            var vPow = Math.max(12, Math.round(facPower(s, fc0.f) * 0.85));
+            var isWall = isWallDefenseTarget(s, fc0.node), ti = D.TOWNS.indexOf(fc0.node);
+            var defBoost = isWall ? 1.30 : (heroStance(s, dh) === 'camp' ? 1.25 : 1.15);
+            var pPow = Math.round((armyPower(s, dh) + (ti >= 0 ? townGarrisonPower(s, ti) : 0)) * defBoost);
+            defense.intercept = {
+                hero: dh, heroName: D.HERO_NAME[SPHERES[dh]], apCost: C.DEFEND_AP_COST,
+                hasAp: s.ap[dh] >= C.DEFEND_AP_COST, pPower: pPow, vPower: vPow, win: pPow > vPow, wallDefense: isWall
+            };
+        }
+        // Альтернатива похода: сколько силы можно нанять прямо сейчас в городе сферы или ближайшая цель
+        var march = { hirePower: 0, hireGold: 0, townIdx: -1, targetNode: -1, targetName: '', distAp: 0 };
+        var prefTowns = [fc0.f, 0, 1, 2, 3];
+        for (var pi = 0; pi < prefTowns.length; pi++) {
+            var tIdx = prefTowns[pi];
+            if (!townOwned(s, tIdx)) continue;
+            var bestPw = 0, bestG = 0;
+            D.UNIT_KEYS.forEach(function(k) {
+                var poolN = (s.towns[tIdx].pool && s.towns[tIdx].pool[k]) || 0;
+                if (poolN <= 0) return;
+                for (var q = poolN; q >= 1; q--) {
+                    var gC = hireGold(s, k, q, tIdx), rNeed = resNeed(D.UNITS[k], q, tIdx);
+                    if (canPay(s, gC, rNeed) === null) {
+                        var pw = q * D.UNITS[k].power;
+                        if (pw > bestPw) { bestPw = pw; bestG = gC; }
+                        break;
+                    }
+                }
+            });
+            if (bestPw > 0) { march.hirePower = bestPw; march.hireGold = bestG; march.townIdx = tIdx; break; }
+        }
+        var hMarch = fc0.f, bestTgt = -1, bestDist = Infinity;
+        NODES.forEach(function(cand) {
+            if (cand.sphere !== SPHERES[hMarch] || !isHostile(s, cand.id)) return;
+            var spM = shortestPath(s.heroes[hMarch].node, cand.id, s, hMarch);
+            if (spM && spM.cost < bestDist) { bestDist = spM.cost; bestTgt = cand.id; }
+        });
+        if (bestTgt >= 0) { march.targetNode = bestTgt; march.targetName = NODES[bestTgt].name; march.distAp = bestDist; }
+        return {
+            threat: {
+                f: fc0.f, facName: FAC[fc0.f].name, node: fc0.node, nodeName: nd.name,
+                isTown: top.isTown, power: fc0.power, def: fc0.def, T: fc0.T, thr: fc0.thr,
+                out: fc0.out, falls: !!fc0.falls, siege: fc0.siege || 0
+            },
+            defense: defense,
+            march: march
+        };
+    }
+
+    function relayPlan(s, from, to) {
+        var empty = { ok: false, reason: 'arg', units: {}, totalCount: 0, powerMoved: 0, motivated: false, usedToday: false };
+        if (!s || s.done || !(from >= 0 && from < 4) || !(to >= 0 && to < 4) || from === to) return empty;
+        if (isHeroCaptive(s, from) || isHeroCaptive(s, to)) return Object.assign({}, empty, { reason: 'captive' });
+        if (ADJ[s.heroes[from].node].indexOf(s.heroes[to].node) < 0) return Object.assign({}, empty, { reason: 'far' });
+        var motivated = heroMotivated(s, from), usedToday = !!((s.rly || 0) & (1 << from));
+        var army = s.heroes[from].army || {}, po = regimentOath(s), units = {}, totalCount = 0, powerMoved = 0;
+        var keepTier = null, totalArmy = 0;
+        D.UNIT_KEYS.forEach(function(k) {
+            var n = army[k] || 0;
+            if (n > 0) { totalArmy += n; if (!keepTier) keepTier = k; }
+        });
+        if (totalArmy <= 1) return Object.assign({}, empty, { reason: 'army', motivated: motivated, usedToday: usedToday });
+        var keptOne = false;
+        D.UNIT_KEYS.forEach(function(k) {
+            var n = army[k] || 0;
+            if (n <= 0) return;
+            if (po && po.h === from && po.tier === k) { keptOne = true; return; }
+            var take = (!keptOne && k === keepTier) ? (n - 1) : n;
+            if (!keptOne && k === keepTier) keptOne = true;
+            if (take > 0) {
+                units[k] = take;
+                totalCount += take;
+                powerMoved += Math.round(take * D.UNITS[k].power * (1 + unitVet(s, from, k).atk));
+            }
+        });
+        if (totalCount <= 0) return Object.assign({}, empty, { reason: 'army', motivated: motivated, usedToday: usedToday });
+        if (usedToday) return { ok: false, reason: 'used', units: units, totalCount: totalCount, powerMoved: powerMoved, motivated: motivated, usedToday: true };
+        if (!motivated) return { ok: false, reason: 'deed', units: units, totalCount: totalCount, powerMoved: powerMoved, motivated: false, usedToday: false };
+        return { ok: true, reason: '', units: units, totalCount: totalCount, powerMoved: powerMoved, motivated: true, usedToday: false };
+    }
+    function canRelay(s, from, to) { return relayPlan(s, from, to).ok; }
+    function relayTransfer(s, from, to) {
+        var p = relayPlan(s, from, to);
+        if (!p.ok) return { ok: false, reason: p.reason };
+        Object.keys(p.units).forEach(function(k) {
+            var mv = p.units[k], fromXp = unitXp(s, from, k), toHave = s.heroes[to].army[k] || 0;
+            s.heroes[from].army[k] = Math.max(0, (s.heroes[from].army[k] || 0) - mv);
+            s.heroes[to].army[k] = toHave + mv;
+            blendUnitXp(s, to, k, toHave, mv, fromXp);
+            if (s.heroes[from].army[k] <= 0) setUnitXp(s, from, k, 0);
+        });
+        s.rly = (s.rly || 0) | (1 << from);
+        pushLog(s, '🐎 Эстафета: ' + D.HERO_NAME[SPHERES[from]] + ' → ' + D.HERO_NAME[SPHERES[to]] + ' (+' + p.powerMoved + ' силы)');
+        return { ok: true, moved: p.units, totalCount: p.totalCount, powerMoved: p.powerMoved };
+    }
+    function personalRecords(s) {
+        var hof = (s && Array.isArray(s.hof)) ? s.hof : [];
+        var mapsWon = hof.length;
+        var bestWk = mapsWon ? hof.reduce(function(m, r) { return r.wk < m ? r.wk : m; }, Infinity) : null;
+        var crownWins = hof.filter(function(r) { return !!r.ct; }).length;
+        var bestCyc = mapsWon ? hof.reduce(function(m, r) { return (r.cyc || 0) > m ? (r.cyc || 0) : m; }, 0) : 0;
+        var curWk = ((s && s.wk) || 0) + 1;
+        return {
+            mapsWon: mapsWon, bestWk: bestWk, crownWins: crownWins, bestCyc: bestCyc,
+            firstMineWk: (s && s.rec && s.rec.m1) || null,
+            firstBastionWk: (s && s.rec && s.rec.b1) || null,
+            nemeses: (s && s.nemk) || 0, ghostWins: (s && s.ghw) || 0,
+            ch1Done: !!(s && s.ch1 && s.ch1.st === 3), ch1InTime: !!(s && s.ch1 && s.ch1.w),
+            curWk: curWk, paceVsBest: bestWk !== null ? (bestWk - curWk) : null
+        };
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -4063,6 +4387,10 @@
         envoyCurseActive: envoyCurseActive, onBossDefeated: onBossDefeated, vicePersonality: vicePersonality,
         SEAL_MAX: SEAL_MAX, encodeGhostSeal: encodeGhostSeal, decodeGhostSeal: decodeGhostSeal, isIronVow: isIronVow, enableIronVow: enableIronVow,
         townTraditionDef: townTraditionDef, setTraditions: setTraditions, buildBeaconLines: buildBeaconLines,
+        traditionCount: traditionCount, spellPotency: spellPotency, mana: mana, grantMana: grantMana, spendMana: spendMana, hasHaste: hasHaste, castMapSpell: castMapSpell,
+        chapter1Info: chapter1Info, chooseChapter1: chooseChapter1,
+        tacticLossReport: tacticLossReport, decisiveFactor: decisiveFactor, topThreatDilemma: topThreatDilemma,
+        relayPlan: relayPlan, canRelay: canRelay, relayTransfer: relayTransfer, personalRecords: personalRecords,
         edictUnlocked: edictUnlocked, regionEdict: regionEdict, setEdict: setEdict,
         diploState: diploState, diploCanAct: diploCanAct, diploCost: diploCost, diploSabotage: diploSabotage, diploProvoke: diploProvoke,
         upgradeLvl: upgradeLvl, upgradeCost: upgradeCost, buyUpgrade: buyUpgrade, upgradesSummary: upgradesSummary,

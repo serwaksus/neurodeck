@@ -326,7 +326,12 @@
     var trSpirit = (h === 2 && typeof M.heroTrust === 'function') ? M.heroTrust(s, 2) : 0;
     var trMor = trSpirit <= -2 ? -8 : 0;
     var brgMor = (!isGhost && s && s.brg && s.brg.id === 'gloom') ? -8 : 0;
-    var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor + (focusBreach ? 15 : 0) + docMor + trMor + brgMor;
+    var tradCount = (!isGhost && typeof M.traditionCount === 'function') ? M.traditionCount(s, h) : 0;
+    var tradMorale = tradCount * (D.C.TRAD_BATTLE_MORALE || 6);
+    var hasHaste = !isGhost && typeof M.hasHaste === 'function' && M.hasHaste(s, h);
+    var manaAvail = isGhost ? 0 : (typeof M.mana === 'function' ? M.mana(s) : 0);
+    var spellPotency = (typeof M.spellPotency === 'function') ? M.spellPotency(s, h) : 1;
+    var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor + (focusBreach ? 15 : 0) + docMor + trMor + brgMor + tradMorale;
     var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraMor);
     var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride);
     if (po && po.h === h) {
@@ -395,6 +400,15 @@
       inDebt: inDebt,
       ability: ab,
       abilityUsed: false,
+      tradCount: tradCount,
+      tradMorale: tradMorale,
+      hasHaste: hasHaste,
+      manaAvail: manaAvail,
+      spellPotency: spellPotency,
+      spellUsed: null,
+      spellCost: 0,
+      spellPhase: 0,
+      spellFlank: -1,
       bossAbility: bossAb,
       bossAbilityUsed: false,
       enemyRallyUsed: false,
@@ -747,6 +761,10 @@
       reinforceArrived: !!(bt.reinforce && bt.reinforce.arrived),
       reinforce2Arrived: !!(bt.reinforce2 && bt.reinforce2.arrived),
       abilityUsed: !!bt.abilityUsed,
+      spellUsed: bt.spellUsed || null,
+      spellCost: bt.spellCost || 0,
+      tradCount: bt.tradCount || 0,
+      hasHaste: !!bt.hasHaste,
       usedSupply: bt.supplyPick || null,
       reserveDeployed: !!bt.reserveDeployed,
       maneuverUsed: bt.maneuverLeft === 0,
@@ -819,6 +837,59 @@
       return { ok: true, done: true, ability: ab, events: events, log: abLog, outcome: bt.outcome };
     }
     return { ok: true, done: false, ability: ab, events: events, log: abLog };
+  }
+
+  function castBattleSpell(bt, spellId, targetFlank) {
+    if (!bt || bt.mode === 'ghost' || bt.phase < 1 || bt.phase > 3) return { ok: false, reason: 'phase' };
+    if (bt.spellUsed) return { ok: false, reason: 'used' };
+    var sp = D.SPELLS && D.SPELLS[spellId];
+    if (!sp || sp.scope !== 'battle') return { ok: false, reason: 'spell' };
+    if ((bt.manaAvail || 0) < sp.cost) return { ok: false, reason: 'mana' };
+    var flank = (typeof targetFlank === 'number' && targetFlank >= 0 && targetFlank <= 2) ? targetFlank : -1;
+    if (flank < 0) {
+      if (spellId === 'stoneskin') {
+        var assess = flankAssess(bt), worstRatio = Infinity, bestF = -1;
+        for (var sf = 0; sf < 3; sf++) {
+          if (!activeOn(bt.pRegs, sf).length) continue;
+          var r0 = assess[sf].pPower / Math.max(1, assess[sf].ePower);
+          if (r0 < worstRatio) { worstRatio = r0; bestF = sf; }
+        }
+        flank = bestF >= 0 ? bestF : 1;
+      } else {
+        var topHp = -1, topF = 1;
+        for (var bf = 0; bf < 3; bf++) {
+          var hpSum = activeOn(bt.eRegs, bf).reduce(function(a, r) { return a + r.hp; }, 0);
+          if (hpSum > topHp) { topHp = hpSum; topF = bf; }
+        }
+        flank = topF;
+      }
+    }
+    bt.manaAvail -= sp.cost;
+    bt.spellUsed = spellId;
+    bt.spellCost = sp.cost;
+    bt.spellPhase = bt.phase;
+    bt.spellFlank = flank;
+    var pot = bt.spellPotency || 1, events = [], spLog = [];
+    if (spellId === 'stoneskin') {
+      var morGain = Math.round(12 * pot);
+      activeOn(bt.pRegs, flank).forEach(function(r) { r.morale = clamp(r.morale + morGain, 0, 100); });
+      events.push({ flank: flank, kind: 'ability', side: 'p', text: '🪨 Камень +' + Math.round(35 * pot) + '%' });
+      spLog.push('🪨 Каменная кожа ' + FLANKS[flank].loc + ': +' + Math.round(35 * pot) + '% защиты и +' + morGain + ' духа на фазу!');
+    } else if (spellId === 'blind') {
+      var morDrop = Math.round(12 * pot);
+      activeOn(bt.eRegs, flank).forEach(function(r) {
+        events.push({ flank: flank, kind: 'ability', side: 'p', text: '🌫 Ослеплён' });
+        applyMoraleHit(r, morDrop, false, events, spLog);
+      });
+      spLog.unshift('🌫 Ослепление ' + FLANKS[flank].loc + ': враг теряет ' + Math.round(Math.min(55, 40 * pot)) + '% атаки и −' + morDrop + ' духа!');
+    }
+    bt.lastEvents = events;
+    bt.log = bt.log.concat(spLog);
+    if (allActive(bt.eRegs).length === 0) {
+      finalizeBattle(bt, false);
+      return { ok: true, done: true, spell: sp, flank: flank, events: events, log: spLog, outcome: bt.outcome };
+    }
+    return { ok: true, done: false, spell: sp, flank: flank, events: events, log: spLog };
   }
 
   function lastStandAvailable(bt) {
@@ -1068,6 +1139,18 @@
       phLog.push('💥 Последний приказ: пролом ценой крови!');
     }
     if (pMorSelf > 0) bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + pMorSelf, 0, 100); });
+    var spActive = !!(bt.spellUsed && bt.spellPhase === ph && bt.spellFlank >= 0);
+    var spPot = bt.spellPotency || 1;
+    if (spActive && bt.spellUsed === 'stoneskin') {
+      pDef[bt.spellFlank] *= (1 + 0.35 * spPot);
+    }
+    if (spActive && bt.spellUsed === 'blind') {
+      eAtk[bt.spellFlank] *= Math.max(0.45, 1 - 0.40 * spPot);
+    }
+    if (bt.hasHaste && ph === 1) {
+      pAtk = pAtk.map(function(v) { return v * 1.10; });
+      phLog.push('⚡ Попутный ветер: фланговый темп (+10% в Фазе 1 и при охвате)!');
+    }
 
     // Стойка героя на карте: Засада даёт внезапный удар в Фазе 1 (кроме штурма стен)
     var ambushBonus = (ph === 1 && bt.heroStance === 'ambush' && bt.terrains[1] !== 'walls');
@@ -1185,7 +1268,8 @@
             if (towerActive) rawShare *= 0.70;
             if (bt.trappedFlank === f) rawShare *= 0.80;
           }
-          var chargeBonus = (ph === 1 && a.role === 'cav' && !enemyHasSpear);
+          var enemyBlindedHere = (!isPlayer && spActive && bt.spellUsed === 'blind' && f === bt.spellFlank);
+          var chargeBonus = (ph === 1 && a.role === 'cav' && !enemyHasSpear && !enemyBlindedHere);
           if (chargeBonus) rawShare *= 1.30;
           if (ph === 1 && a.role === 'cav' && enemyHasSpear) {
             rawShare *= (!isPlayer && ug.rng > 0) ? Math.max(0.45, 0.65 - 0.05 * ug.rng) : 0.65;
@@ -1194,10 +1278,10 @@
           var effFlank = isFlankStrike || (isPlayer && sapBreach && f === 1);
           if (effFlank) {
             if (isPlayer) {
-              rawShare *= (a.role === 'cav' ? 1.45 : 1.35) * (hasFlanker ? 1.15 : 1);
+              rawShare *= (a.role === 'cav' ? 1.45 : 1.35) * (hasFlanker ? 1.15 : 1) * (bt.hasHaste ? 1.10 : 1);
               bt.flankCount = (bt.flankCount || 0) + 1;
             } else {
-              rawShare *= (a.role === 'cav' ? 1.65 : 1.55);
+              rawShare *= enemyBlindedHere ? 1.10 : (a.role === 'cav' ? 1.65 : 1.55);
             }
             events.push({ flank: tgtFlank, kind: 'flank', side: isPlayer ? 'p' : 'e', text: sapBreach && !isFlankStrike ? '⛏ Прорыв подкопа!' : '↪ Удар во фланг!' });
           }
@@ -1296,6 +1380,7 @@
     balancePct: balancePct,
     startBattle: startBattle,
     useAbility: useAbility,
+    castBattleSpell: castBattleSpell,
     lastStandAvailable: lastStandAvailable,
     stepPhase: stepPhase
   };

@@ -847,6 +847,12 @@
     if (out.mp >= 2 && typeof src.bio === 'string' && BIO_OK[src.bio]) out.bio = src.bio;
     var nemk = int(src.nemk, 0, 999, 0);
     if (nemk > 0) out.nemk = nemk;
+    // 3.19: Мана Дисциплины (mpw, mpd, hst) — строго до mw/dom ради байт-стабильного раундтрипа c3-guards
+    var mpw = int(src.mpw, 0, 4, 0);
+    if (mpw > 0) out.mpw = mpw;
+    if (typeof src.mpd === 'string' && DAY_KEY_RE.test(src.mpd) && src.mpd === out.day) out.mpd = src.mpd;
+    var hst = int(src.hst, 0, 15, 0);
+    if (hst > 0) out.hst = hst;
     // 3.13: ленивые поля Зеркала Порока (mw, amb, dom, mww), Живой Фокус-осады (fs, fsb) и Призрака Прошлого Себя (lw, gh, ghw)
     if (Array.isArray(src.mw) && src.mw.length === 4) {
       var mwOut = [], anyMw = false;
@@ -1012,6 +1018,25 @@
     if (Array.isArray(src.tdn)) {
       var tdnArr = [0, 1, 2, 3].map(function(i) { return int(src.tdn[i], 0, 2, 0); });
       if (tdnArr.some(Boolean)) out.tdn = tdnArr;
+    }
+    // 3.19: Первая глава (ch1), Эстафета полков (rly), Личные рекорды карты (rec) — строго ленивые
+    if (src.ch1 && typeof src.ch1 === 'object' && !Array.isArray(src.ch1)) {
+      var c1sp = int(src.ch1.sp, 0, 3, -1), c1st = int(src.ch1.st, 1, 3, 0);
+      if (c1sp >= 0 && c1st >= 1) {
+        var c1o = { sp: c1sp, st: c1st };
+        if (src.ch1.p === 'hold' || src.ch1.p === 'push') c1o.p = src.ch1.p;
+        if (src.ch1.w) c1o.w = 1;
+        out.ch1 = c1o;
+      }
+    }
+    var rly = int(src.rly, 0, 15, 0);
+    if (rly > 0) out.rly = rly;
+    if (src.rec && typeof src.rec === 'object' && !Array.isArray(src.rec)) {
+      var recO = {};
+      var rm1 = int(src.rec.m1, 1, 52, 0), rb1 = int(src.rec.b1, 1, 52, 0);
+      if (rm1 > 0) recO.m1 = rm1;
+      if (rb1 > 0) recO.b1 = rb1;
+      if (recO.m1 || recO.b1) out.rec = recO;
     }
     return out;
   }

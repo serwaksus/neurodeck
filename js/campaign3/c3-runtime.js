@@ -383,6 +383,22 @@
         if (Array.isArray(state.wf) && state.wf.length) {
           extra += '<div class="c3-chron-line"><b>🕯 Стена Павших:</b> ' + state.wf.map(function(w) { return '«' + escH(w.name) + '» (' + escH(D.NODES[w.node] ? D.NODES[w.node].name : '') + ')'; }).join(' · ') + '</div>';
         }
+        if (M.mana && M.mana(state) > 0) {
+          extra += '<div class="c3-chron-line"><b>✨ Мана Дисциплины:</b> ' + M.mana(state) + '/' + (D.C.MANA_MAX || 4) + '</div>';
+        }
+        var ch1w = M.chapter1Info ? M.chapter1Info(state) : null;
+        if (ch1w && ch1w.done) {
+          extra += '<div class="c3-chron-line"><b>📜 Глава 1:</b> ' + (ch1w.p === 'push' ? 'Прорыв к заставе' : 'Рубеж удержан') + (ch1w.inTime ? ' · 👑 в срок' : '') + '</div>';
+        }
+        var prw = M.personalRecords ? M.personalRecords(state) : null;
+        if (prw && (prw.mapsWon > 0 || prw.firstMineWk || prw.firstBastionWk)) {
+          var rp = [];
+          if (prw.bestWk) rp.push('лучший срок: ' + prw.bestWk + ' нед.');
+          if (prw.crownWins > 0) rp.push('👑 в срок: ' + prw.crownWins);
+          if (prw.firstMineWk) rp.push('1-я шахта: нед. ' + prw.firstMineWk);
+          if (prw.firstBastionWk) rp.push('1-й оплот: нед. ' + prw.firstBastionWk);
+          if (rp.length) extra += '<div class="c3-chron-line"><b>🏅 Личные рекорды:</b> ' + rp.join(' · ') + '</div>';
+        }
         var aiChron = (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.chronicleHtml === 'function') ? window.NDAI.chronicleHtml() : '';
         return '<div class="st-panel c3-chron-panel">' +
           '<div class="st-panel-title">⚔ Военная Летопись Королевства</div>' +
@@ -412,7 +428,7 @@
       signalText: function(r) {
         if (!r || !state) return '';
         var cap = D.C.AP_CAP_DAY;
-        var extra = (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '') + (r.mirrorBonus ? (r.mirrorBonus.kind === 'ambush' ? ' · 🪞 Слом Проклятия!' : ' · 🛡 Домино сорвано!') : '') + (r.ultimatumDone ? ' · 🤝 ультиматум снят!' : '') + (r.borderPactOn ? ' · 🤝 Боевое братство!' : '') + (r.triznaDone ? (' · 🕯 Тризна: «' + r.triznaDone.name + '» ★!') : '');
+        var extra = (r.manaGained > 0 ? ' · ✨ +' + r.manaGained + ' мана' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '') + (r.mirrorBonus ? (r.mirrorBonus.kind === 'ambush' ? ' · 🪞 Слом Проклятия!' : ' · 🛡 Домино сорвано!') : '') + (r.ultimatumDone ? ' · 🤝 ультиматум снят!' : '') + (r.borderPactOn ? ' · 🤝 Боевое братство!' : '') + (r.triznaDone ? (' · 🕯 Тризна: «' + r.triznaDone.name + '» ★!') : '');
         if (r.gained > 0) {
           var sp = D.SPHERES[r.hero], origSp = (typeof r.redirectedFrom === 'number') ? D.SPHERES[r.redirectedFrom] : sp, k = D.RES_KEY[origSp];
           var pref = (typeof r.redirectedFrom === 'number') ? ('⛓ ' + D.HERO_NAME[origSp] + ' в плену → ' + HERO_ICON[sp] + ' ' + D.HERO_NAME[sp]) : (HERO_ICON[sp] + ' ' + D.HERO_NAME[sp]);
@@ -578,6 +594,37 @@
           if (r && r.ok) {
             env.save(); env.render();
             env.toast('👁 Разведка выполнена', '«' + D.NODES[node].name + '»: рельеф и полки врага видны до пн', 'save');
+          }
+          return r;
+        },
+        castSpell: function(h, spellId, targetNodeId) {
+          if (!ensure() || !M.castMapSpell) return null;
+          var r = M.castMapSpell(state, h, spellId, targetNodeId);
+          if (r && r.ok) {
+            env.save(); env.render();
+            var sp = D.SPELLS && D.SPELLS[spellId];
+            var body = spellId === 'haste'
+              ? (D.HERO_NAME[D.SPHERES[h]] + ': топи 1 ОД и +10% темп до конца дня')
+              : ('«' + (D.NODES[targetNodeId] ? D.NODES[targetNodeId].name : '') + '»: карта открыта, разведка' + (r.drop > 0 ? ', гарнизон −' + r.drop : ''));
+            env.toast((sp ? sp.icon + ' ' + sp.name : '✨ Заклинание'), body, 'save');
+          }
+          return r;
+        },
+        chooseChapter1: function(path) {
+          if (!ensure() || !M.chooseChapter1) return null;
+          var r = M.chooseChapter1(state, path);
+          if (r && r.ok) {
+            env.save(); env.render();
+            env.toast('📜 Глава 1 принята', path === 'push' ? 'Цель: взять любую заставу или активировать Обелиск' : 'Цель: удержать шахту до понедельника или отстроить город на серии 2+', 'save');
+          }
+          return r;
+        },
+        relay: function(from, to) {
+          if (!ensure() || !M.relayTransfer) return null;
+          var r = M.relayTransfer(state, from, to);
+          if (r && r.ok) {
+            env.save(); env.render();
+            env.toast('🐎 Эстафета полков', D.HERO_NAME[D.SPHERES[from]] + ' → ' + D.HERO_NAME[D.SPHERES[to]] + ' (+' + r.powerMoved + ' силы)', 'save');
           }
           return r;
         },
