@@ -1487,6 +1487,7 @@
 
     var BEACON_KEY = 'nd_beacon_v1';
     var BEACON_INTERVAL_MS = 6 * 3600 * 1000;
+    var beaconPending = false;
     function buildBeaconPayload() {
       var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
       var M = root && root.NeuroDeckC3Model;
@@ -1514,15 +1515,25 @@
       }
       var fetchFn = o.fetch || (root && root.fetch);
       if (typeof fetchFn !== 'function') return Promise.resolve({ skipped: 'no_fetch' });
-      storageSet(BEACON_KEY, JSON.stringify({ at: now }));
-      return fetchFn(url + '/v1/beacon', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-TG-Init-Data': tgInit },
-        body: JSON.stringify(payload)
+      if (beaconPending) return Promise.resolve({ skipped: 'pending' });
+      beaconPending = true;
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      var timer = controller && setTimeout(function() { controller.abort(); }, 10000);
+      return Promise.resolve().then(function() {
+        return fetchFn(url + '/v1/beacon', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-TG-Init-Data': tgInit },
+          signal: controller ? controller.signal : undefined,
+          body: JSON.stringify(payload)
+        });
       }).then(function(res) {
+        if (res && res.ok) storageSet(BEACON_KEY, JSON.stringify({ at: now }));
         return { ok: Boolean(res && res.ok), status: res ? res.status : 0 };
       }, function() {
         return { ok: false };
+      }).finally(function() {
+        if (timer) clearTimeout(timer);
+        beaconPending = false;
       });
     }
 

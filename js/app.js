@@ -514,8 +514,10 @@ oathBadge +
 '<div class="card-btn-row">' +
 (doneToday
     ? '<div class="card-complete-btn done">' + ndIcon('check') + ' Выполнено</div>'
+    : card.lastFailDay === todayKey
+    ? '<div class="card-complete-btn skipped">Пропущено</div>'
     : '<button class="card-complete-btn" data-action="complete-card" data-id="' + card.id + '">' + ndIcon('sword') + ' ' + _completeLabel + '</button>' +
-      (sparkedToday
+      (!isPlanned ? '' : sparkedToday
         ? '<span class="card-spark-btn is-today" role="img" aria-label="Искра уже засчитана сегодня" title="Искра уже засчитана сегодня (' + spkUsed + '/2 на нед.)">⚡</span>'
         : '<button class="card-spark-btn" data-action="spark-card" data-id="' + card.id + '" aria-label="Искра — 2-минутная версия дела"' + (spkDis ? ' disabled title="Лимит Искр: 2/2 на этой неделе"' : ' title="2-минутная версия: 0 тени, серия заморожена, 0 ОД (' + spkUsed + '/2 на нед.)"') + '>⚡</button>' +
           (isSkippable ? '<button class="card-skip-btn" data-action="fail-card" data-id="' + card.id + '" title="Пропустить (−1💰)" aria-label="Пропустить (−1 золото)">' + ndIcon('x') + '</button>' : ''))
@@ -635,6 +637,7 @@ showToast('⚠ Уже выполнено', 'Карточка уже была в�
 sfxError(); haptic('warning');
 return;
 }
+if (card.lastFailDay === getMSKDayKey()) return;
 const btn = e.target.closest('[data-action]') || e.target;
 const rect = btn.getBoundingClientRect();
 const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
@@ -734,8 +737,9 @@ function ndSparkWeekCount(card, monKey) {
 function sparkCard(e, id) {
     if (e && e.stopPropagation) e.stopPropagation();
     const card = findCard(id);
-    if (!card) return;
-    var todayKey = getMSKDayKey();
+    if (!card || card.trad) return;
+    var todayKey = getMSKDayKey(), sched = ndSched();
+    if (card.lastFailDay === todayKey || (sched && !sched.isPlannedToday(card, todayKey, HERO.cardHistory))) return;
     if (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey) return;
     if (card.spk && card.spk.d === todayKey) return;
     var monKey = getThisMondayKey();
@@ -744,10 +748,12 @@ function sparkCard(e, id) {
         showToast('⚡ Лимит Искр исчерпан', 'Максимум 2 Искры в неделю на карточку', 'save');
         return;
     }
+    var prev = used && card.spk.d;
     card.spk = { w: monKey, n: used + 1, d: todayKey };
+    if (prev && prev < todayKey) card.spk.p = prev;
     haptic('light');
     showToast('⚡ Искра засчитана (' + card.spk.n + '/2)', '«' + card.name + '» — серия заморожена, 0 тени Пороку, 0 ОД', 'save');
-    renderCards();
+    renderCards(); renderDashboard();
     saveGameState();
 }
 function ndIsSilentMiss(c, dayKey, opts) {
@@ -756,7 +762,7 @@ function ndIsSilentMiss(c, dayKey, opts) {
     if (S) return S.isSilentMissOnDay(c, dayKey, HERO.cardHistory, opts);
     if (!c.firstCompletedAt) return false;
     if (c.lastFailDay === dayKey) return false;
-    if (c.spk && c.spk.d === dayKey) return false;
+    if (c.spk && (c.spk.d === dayKey || c.spk.p === dayKey)) return false;
     if (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === dayKey) return false;
     return true;
 }
@@ -792,17 +798,16 @@ function applySilentMisses(dayKey, opts) {
     return n;
 }
 function ndTraditionSphereCount(stat) {
-    var n = 0;
-    for (var i = 0; i < FORGED.length; i++) if (FORGED[i] && FORGED[i].trad && FORGED[i].stat === stat) n++;
-    return n;
+    var sphere = ND_SPHERE_OF_STAT[stat];
+    return FORGED.filter(function(c) { return c && c.trad && ND_SPHERE_OF_STAT[c.stat] === sphere; }).length;
 }
 function ndTraditionsBySphere() {
     var arr = [0, 0, 0, 0];
-    var map = { str: 0, wil: 1, agi: 2, end: 3 };
+    var map = { body: 0, mind: 1, spirit: 2, ties: 3 };
     for (var i = 0; i < FORGED.length; i++) {
         var c = FORGED[i];
         if (!c || !c.trad) continue;
-        var idx = map[c.stat];
+        var idx = map[ND_SPHERE_OF_STAT[c.stat]];
         if (idx != null) arr[idx] = Math.min(2, arr[idx] + 1);
     }
     return arr;
@@ -830,9 +835,11 @@ function crownTradition(e, id) {
     var tk = getMSKDayKey();
     if (!card || !ndCanCrownTradition(card, tk)) return false;
     card.trad = { s: tk };
+    // Карточка уходит из активной колоды. Не оставляем недоступную цель Тризны или полка.
+    ndC3Pend('onCardDelete', id);
     saveGameState();
     if (window.NDC3 && typeof NDC3.setTraditions === 'function') NDC3.setTraditions(ndTraditionsBySphere());
-    renderCards();
+    renderCards(); renderDashboard();
     if (window.NDC3 && typeof NDC3.render === 'function') NDC3.render();
     showToast('🏛 ТРАДИЦИЯ', '«' + card.name + '» стала Традицией (+10 защиты города).', 'success');
     return true;
@@ -845,7 +852,7 @@ function breakTradition(id) {
     card.streak = 0;
     saveGameState();
     if (window.NDC3 && typeof NDC3.setTraditions === 'function') NDC3.setTraditions(ndTraditionsBySphere());
-    renderCards();
+    renderCards(); renderDashboard();
     if (window.NDC3 && typeof NDC3.render === 'function') NDC3.render();
     showToast('↩ ТРАДИЦИЯ СОРВАЛАСЬ', '«' + card.name + '» вернулась в колоду в ранге A.', 'warn');
     return true;
@@ -853,7 +860,8 @@ function breakTradition(id) {
 var MASTERY_MIN = 5; // Ф0.3
 function failCard(e, id) {
 const card = findCard(id);
-if (!card) return;
+if (!card || card.trad || (card.spk && card.spk.d === getMSKDayKey()) ||
+    (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey())) return;
 if (card.lastFailDay === getMSKDayKey()) {
 showToast('Карта уже отмечена пропущенной сегодня', '', 'save');
 return;
@@ -870,11 +878,11 @@ var oathBreak = bloodOath && bloodOath.status === 'active' && bloodOath.cardId =
 HERO.streakShields--;
 showToast('🛡 Щит стрика сработал', '«' + card.name + '» — стрик сохранён, +0,5 тени (щитов: ' + HERO.streakShields + ')', 'save');
 } else {
-card.streak = 0; renderCards();
+card.streak = 0;
 ndGold(-1);
 showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 тени (вдвое меньше молчания; при <1 порок не ходит), −1 💰', 'save', (!oathBreak && ndGoldNow() >= 1) ? { label: '↩ Отменить (−1💰)', fn: function() { undoSkip(id, undo); } } : null); // Ф5 + #89: спокойный отклик, клятву не отменяем
 }
- updateHeroUI();
+ renderCards(); updateHeroUI();
  renderDashboard();
  renderStatsView();
  onBloodOathSkip(id);
@@ -902,9 +910,9 @@ bloodOath = null;
 showToast('🩸 Клятва', 'Клятва нарушена — карта уничтожена', 'blood');
 }
 FORGED = FORGED.filter(c => c.id !== id);
-if (window.NDC3 && typeof NDC3.onCardDelete === 'function') NDC3.onCardDelete(id);
+ndC3Pend('onCardDelete', id);
 if (FORGED.length === 0) { try { localStorage.removeItem('neurodeck_cards_backup'); } catch(e) {} if (typeof clearIDBSave === 'function') clearIDBSave(); } // hard-delete последней карточки мимо бэкапа (T1-M1)
-renderCards();
+renderCards(); renderDashboard();
 showToast('🗑 Удалено', card.name, 'blood');
 saveGameState();
 });
@@ -3224,7 +3232,7 @@ function renderDashboard() {
     var pom = activePomodoro();
     if (pom) { // #65: помодоро — чип-обратный отсчёт
         var left = Math.max(0, Math.round((pom.end - Date.now()) / 1000));
-        html += '<div class="dash-line"><span class="dash-chip" title="Помодоро: ' + esc(pom.name) + '">🍅 ' + pom.name + ' · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '</span> <button class="dash-mini-btn danger" data-action="pomodoro-stop" data-id="' + pom.id + '" title="Отменить таймер" aria-label="Отменить таймер">✕</button></div>';
+        html += '<div class="dash-line"><span class="dash-chip" title="Помодоро: ' + esc(pom.name) + '">🍅 ' + esc(pom.name) + ' · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '</span> <button class="dash-mini-btn danger" data-action="pomodoro-stop" data-id="' + pom.id + '" title="Отменить таймер" aria-label="Отменить таймер">✕</button></div>';
     }
     var goal = dailyGoldGoal();
     var gp = ((dailyQuests && dailyQuests.progress) || {})['gold'] || 0;
@@ -3296,8 +3304,11 @@ function pickTodayCard(cards, todayKey, mskKey, cardHistory) {
     if (!planned.length) return { card: null, doneToday: 0, total: 0, restDay: true };
     var done = planned.filter(function(c) { return c.lastCompletedAt && key(c.lastCompletedAt) === todayKey; });
     if (done.length >= planned.length) return { card: null, doneToday: done.length, total: planned.length };
-    var pending = planned.filter(function(c) { return !(c.lastCompletedAt && key(c.lastCompletedAt) === todayKey); });
+    var pending = planned.filter(function(c) { return c.lastFailDay !== todayKey && !(c.lastCompletedAt && key(c.lastCompletedAt) === todayKey); });
+    if (!pending.length) return { card: null, doneToday: done.length, total: planned.length, skipped: planned.length - done.length };
     var best = pending.slice().sort(function(a, b) {
+        var sa = a.spk && a.spk.d === todayKey ? 1 : 0, sb = b.spk && b.spk.d === todayKey ? 1 : 0;
+        if (sa !== sb) return sa - sb;
         var ua = (S && hasIso && S.isUrgentToday(a, todayKey, cardHistory)) ? 1 : 0;
         var ub = (S && hasIso && S.isUrgentToday(b, todayKey, cardHistory)) ? 1 : 0;
         if (ua !== ub) return ub - ua; // обязательные сегодня — вперёд
@@ -3318,7 +3329,11 @@ function renderTodayPriority() {
         if (!FORGED.length) {
             return '<div class="today today-empty"><div class="today-kicker">ПРИОРИТЕТ ДНЯ</div><div class="today-line">Колода пуста — выкуй первую карточку кнопкой ниже.</div></div>';
         }
-        if (pick && pick.restDay) {
+        if (!pick || pick.skipped) {
+            return '<div class="today today-done"><div class="today-kicker">ИТОГ ДНЯ</div><div class="today-line">' +
+                (pick ? 'Выполнено ' + pick.doneToday + ' из ' + pick.total + ' · Пропущено ' + pick.skipped : 'Все дела стали Традициями. Города под защитой.') + '</div></div>';
+        }
+        if (pick.restDay) {
             return '<div class="today today-done"><div class="today-kicker">ПРИОРИТЕТ ДНЯ</div><div class="today-line ok">' + ic('check') + ' День свободен: по расписанию выходной или план недели закрыт.</div>' +
                 '<div class="today-foot">Можно сделать любую карточку ниже вне плана или отдохнуть без потерь.</div></div>';
         }
@@ -3331,7 +3346,9 @@ function renderTodayPriority() {
         var st = STATS[c.stat] || STATS.str;
         var masteryLeft = Math.max(0, (c.masteryThreshold || 0) - (c.mastery || 0));
         var reward = masteryLeft <= 1 ? 'следующее выполнение — ранг-ап!' : 'до ранг-апа: ' + masteryLeft;
-        var atRisk = (c.streak || 0) > 0;
+        var frozen = c.spk && c.spk.d === getMSKDayKey();
+        var atRisk = !frozen && (c.streak || 0) > 0 && (typeof NeuroDeckSchedule !== 'object' ||
+            !NeuroDeckSchedule || NeuroDeckSchedule.isUrgentToday(c, getMSKDayKey(), _ch));
         var rank = String(c.rank || 'C');
         var html = '<div class="today rank-' + rank + '">';
         html += '<div class="today-kicker">ПРИОРИТЕТ ДНЯ</div>';

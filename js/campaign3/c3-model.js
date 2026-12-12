@@ -3995,8 +3995,8 @@
             fcs.sort(function(a, b) {
                 return (b.falls ? 1 : 0) - (a.falls ? 1 : 0) || (b.siege || 0) - (a.siege || 0) || (b.power - b.def) - (a.power - a.def);
             });
-            var top = fcs[0], spF = SPHERES[top.f];
-            out.push(clip('⚔ ' + FAC[top.f].name + ' идёт на ' + NODES[top.node].name + ' (' + top.power + ' против ' + top.def + '). Дело «' + D.SPHERE_NAME[spF] + '» сорвёт набег', 90));
+            var top = fcs[0];
+            out.push(clip('⚔ ' + FAC[top.f].name + ' идёт на ' + NODES[top.node].name + ' (' + top.power + ' против ' + top.def + '). Поставь героя на цель до понедельника', 90));
         }
         if (out.length < 2 && s.brg && D.BARGAINS && D.BARGAINS[s.brg.id]) {
             if (s.brg.id === 'estrange' && s.brg.debt > 0) {
@@ -4007,7 +4007,8 @@
         }
         var tr = triznaInfo(s);
         if (out.length < 2 && tr) {
-            out.push(clip('🕯 Тризна «' + tr.name + '» (' + tr.left + ' дн.): штурмуй узел, чтобы вернуть ★ полку', 90));
+            var target = tr.cid > 0 ? 'связанное дело' : 'дело сферы «' + D.SPHERE_NAME[SPHERES[tr.h]] + '»';
+            out.push(clip('🕯 Тризна (' + tr.left + ' дн.) · Выполни ' + target + ', чтобы вернуть ветерана', 90));
         }
         return out.slice(0, 2);
     }

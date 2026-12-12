@@ -94,6 +94,9 @@
       if (sw && (sn > 0 || sd)) {
         out.spk = { w: sw, n: sn };
         if (sd) out.spk.d = sd;
+        var prevSpark = card.spk.p;
+        if (sn === 2 && sd && typeof prevSpark === 'string' && DAY_KEY_RE.test(prevSpark) &&
+            prevSpark >= sw && prevSpark < sd && Date.parse(sd) - Date.parse(sw) < 7 * 86400000) out.spk.p = prevSpark;
       }
     }
     if (typeof card.cue === 'string') {

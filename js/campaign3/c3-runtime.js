@@ -75,7 +75,7 @@
         } catch (e) { return []; }
       },
       breakTradition: function(id) {
-        if (typeof w.breakTradition === 'function') { w.breakTradition(id); return true; }
+        if (typeof w.breakTradition === 'function') { return !!w.breakTradition(id); }
         return false;
       },
       sanitize: function(raw) { return w.STATE_GUARDS ? w.STATE_GUARDS.sanitizeC3(raw) : null; },
@@ -200,7 +200,7 @@
         }
         if (early) {
           early.forEach(function(e) {
-            if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp' || e[0] === 'onCardMiss' || e[0] === 'setTraditions') {
+            if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp' || e[0] === 'onCardMiss' || e[0] === 'onCardDelete' || e[0] === 'setTraditions') {
               if (typeof api[e[0]] === 'function') { api[e[0]](e[1]); replayedEarly = true; }
             }
           });
