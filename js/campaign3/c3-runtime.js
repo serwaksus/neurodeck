@@ -505,14 +505,14 @@
         var gap = daysBetween(state.day, todayKey), closed = 0;
         if (gap <= 0) return { days: 0 };
         if (gap > MAX_CATCHUP_DAYS) state.day = dayDiffAdd(todayKey, -MAX_CATCHUP_DAYS);
-        var weekly = null, events = [];
+        var weekly = null, events = [], hadPendSilent = state.pend.s.some(Boolean);
         while (state.day < todayKey) {
           var next = dayDiffAdd(state.day, 1), input;
           if (closed === 0) input = { silent: state.pend.s, honest: state.pend.h, overdue: state.pend.o };
           else input = { silent: env.cardsBySphere().map(function(n) { return Math.min(3, n); }), honest: [0, 0, 0, 0], overdue: [0, 0, 0, 0] };
           // При разрыве app.js передаёт молчание за вчера. Пересчитываем каждый
           // день отдельно, включая закрытие недельных карточек только в воскресенье.
-          if (gap > 1 && env.silentByDay) input.silent = env.silentByDay(state.day) || input.silent;
+          if (env.silentByDay && (closed > 0 || (gap > 1 && hadPendSilent))) input.silent = env.silentByDay(state.day) || input.silent;
           state.pend = { s: [0, 0, 0, 0], h: [0, 0, 0, 0], o: [0, 0, 0, 0] };
           var capH0 = state.cap ? state.cap.h : -1;
           M.dayEnd(state, next, input);
