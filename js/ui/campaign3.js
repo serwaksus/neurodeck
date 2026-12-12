@@ -1490,8 +1490,8 @@
     var box = chronEl.querySelector('.c3-sheet-box'); if (box) box.scrollTop = 0;
   }
 
-  function weekLabel(wk) {
-    var w = (wk || 0) + 1;
+  function weekLabel(s) {
+    var w = s.victory ? s.victory.wk : (s.wk || 0) + 1;
     return w <= D.C.SEASON_WEEKS ? ('нед. ' + w + '/' + D.C.SEASON_WEEKS) : ('нед. ' + w + ' · после Срока');
   }
   function goMap() { if (typeof switchView === 'function') switchView('strongholds'); }
@@ -1500,7 +1500,7 @@
     if ((el = d.getElementById('progressVal'))) el.textContent = k + '/5';
     if ((el = d.getElementById('progressFill'))) el.style.width = (k * 20) + '%';
     if ((el = d.getElementById('progressSlider'))) el.setAttribute('aria-valuenow', String(k * 20));
-    if ((el = d.getElementById('seasonChip'))) el.textContent = weekLabel(s.wk);
+    if ((el = d.getElementById('seasonChip'))) el.textContent = weekLabel(s);
     [].forEach.call(d.querySelectorAll('.tab[data-view="strongholds"], .bnav-btn[data-view="strongholds"]'), function(b) {
       var bd = b.querySelector('.c3-badge');
       if (mv.left > 0) {
@@ -1574,7 +1574,7 @@
       var tile = body.querySelector('.digest-tiles .digest-tile:nth-child(4)');
       if (tile) tile.innerHTML = '<div class="dt-num">💰 ' + s.res.g + '</div><div class="dt-label">казна Королевства</div>';
       var line = body.querySelector('.digest-tiles + .dt-label'), fill = body.querySelector('.digest-kp-fill'), k = 5 - M.lairsLeft(s);
-      if (line) line.textContent = '🗺 Королевство: логова ' + k + '/5 · ' + weekLabel(s.wk) + ' · тени пороков ' + (Math.round(M.shadowSum(s) * 10) / 10);
+      if (line) line.textContent = '🗺 Королевство: логова ' + k + '/5 · ' + weekLabel(s) + ' · тени пороков ' + (Math.round(M.shadowSum(s) * 10) / 10);
       if (fill) fill.style.width = (k * 20) + '%';
       var wp = weekPlansHtml(); if (wp && !body.querySelector('.c3-wkplans')) body.insertAdjacentHTML('beforeend', wp);
       var rit = ritualHtml(s); if (rit && !body.querySelector('.c3-ritual')) body.insertAdjacentHTML('beforeend', rit);
@@ -1991,7 +1991,7 @@
     var fsBtn = (window.ndTgCanFullscreen && window.ndTgCanFullscreen()) ? ('<button type="button" class="c3-fs-btn" data-c3="tg-fs" aria-label="Полный экран" title="Полный экран">' + (window.ndTgIsFullscreen && window.ndTgIsFullscreen() ? '🗗' : '⛶') + '</button>') : '';
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
-      '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-head-r"><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s.wk) + '</span>' + fsBtn + '</span></div>' +
+      '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-head-r"><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s) + '</span>' + fsBtn + '</span></div>' +
       heraldStrip +
       (pactIsBar ? '' : pactStr) +
       iron.btn +

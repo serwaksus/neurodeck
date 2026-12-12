@@ -1002,6 +1002,13 @@
     if (typeof src.ec === 'number' && src.ec >= 0) out.ec = int(src.ec, 0, 99, 0);
     if (src.im && out.mp >= 2) out.im = 1;
     if (src.imfail && out.mp >= 2) out.imfail = 1;
+    var victory = src.victory;
+    if (out.done && !out.imfail && victory && Number.isInteger(victory.wk) &&
+        victory.wk >= 1 && victory.wk <= out.wk + 1 && typeof victory.d === 'string' &&
+        DATE.test(victory.d) && victory.d <= out.day && Number.isFinite(Date.parse(victory.d)) &&
+        new Date(victory.d).toISOString().slice(0, 10) === victory.d) {
+      out.victory = { wk: victory.wk, d: victory.d };
+    }
     if (Array.isArray(src.tdn)) {
       var tdnArr = [0, 1, 2, 3].map(function(i) { return int(src.tdn[i], 0, 2, 0); });
       if (tdnArr.some(Boolean)) out.tdn = tdnArr;

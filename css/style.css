@@ -2492,7 +2492,6 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 #cardGrid .card-complete-btn:not(.done) { border-color:var(--filigree); color:var(--gilt); background:var(--mat-gilded-fill); }
 #cardGrid .card-complete-btn.done { cursor:default; color:var(--fern); border-color:var(--glass-edge); background:var(--ink); }
 #cardGrid .card-spark-btn { color:var(--gilt); }
-#cardGrid .card-spark-btn::after { inset:-6px -2px; }
 #cardGrid .card-cue { overflow-wrap:anywhere; color:var(--silver); }
 #cardGrid .card-corner-actions { min-width:0; flex-shrink:0; }
 #cardGrid .card.day-card { border-color:var(--gilt); }

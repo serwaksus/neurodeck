@@ -227,3 +227,26 @@ test('Досрочная коронация невозможна за счёт �
     mark([mon,tue,wed,sun]);
     assert.equal(ctx.ndCanCrownTradition(c,sun),false);
 });
+test('Срок Короны фиксируется при падении пятого логова, даже если новую карту открыли позже', () => {
+    for (const final of [D.LAIR,D.FACTIONS[3].bastion]) for (const week of [12,13]) {
+        const s=M.newState(sun);
+        s.wk=week-1;
+        s.lw=Array(s.wk).fill(4);
+        for (const id of [D.LAIR,...D.FACTIONS.map(f=>f.bastion)]) {
+            if (id!==final) s.own=s.own.slice(0,id)+'1'+s.own.slice(id+1);
+        }
+        s.heroes[0].node=final===D.LAIR?7:D.EDGES.flatMap(e=>e.includes(final)?e:[]).find(n=>n!==final && n!==D.LAIR);
+        s.heroes[0].army={t1:2000,t3:0,t5:0};s.ap[0]=8;
+        assert.equal(M.engage(s,0,final).win,true);
+        assert.equal(s.done,true);
+        const saved=G.sanitizeC3(JSON.parse(JSON.stringify(s)));
+        M.dayEnd(saved,'2026-10-12',{});M.weekEnd(saved);
+        const next=M.newMap(G.sanitizeC3(saved));
+        assert.equal(next.hof[0].wk,week);
+        assert.equal(next.hof[0].d,sun);
+        assert.equal(next.hof[0].ct,week===12?1:undefined);
+        assert.equal(next.day,'2026-10-12');
+        assert.equal(next.victory,undefined);
+        assert.ok(next.gh.lw.length<=D.C.SEASON_WEEKS);
+    }
+});

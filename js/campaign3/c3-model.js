@@ -671,6 +671,12 @@
         return n;
     }
     function allLairsFallen(s) { return lairsLeft(s) === 0; }
+    // Зал Славы откроется при смене карты. Дата и неделя победы уже известны
+    // при падении последнего логова и не зависят от следующего входа.
+    function recordVictory(s) {
+        s.done = true;
+        s.victory = { wk: (s.wk || 0) + 1, d: s.day };
+    }
     // Подготовка Цитадели допускает 35%. Более высокий порог другого действия не восстанавливает гарнизон.
     function weakenedGar(was, floor, factor) { return Math.min(was, Math.max(floor, Math.round(was * factor))); }
     function weakenLairOnRankUp(s, sphere) {
@@ -878,14 +884,14 @@
                 effects.push('🗝 Получен ключ вызова Поверенного Тьмы');
             }
             if (id === LAIR) {
-                if (allLairsFallen(s)) { s.done = true; pushLog(s, 'Победа! «' + n.name + '» пала — все логова взяты, карта пройдена'); effects.push('🏆 Все логова пали — карта пройдена!'); }
+                if (allLairsFallen(s)) { recordVictory(s); pushLog(s, 'Победа! «' + n.name + '» пала — все логова взяты, карта пройдена'); effects.push('🏆 Все логова пали — карта пройдена!'); }
                 else { pushLog(s, '«' + n.name + '» пала; осталось логов: ' + lairsLeft(s) + '. Победа — когда падут все пять'); effects.push('🏴 Цитадель пала · осталось логов: ' + lairsLeft(s)); }
             }
             else if (pf >= 0 && id === FAC[pf].bastion) {
                 defeatFaction(s, pf);
                 pushLog(s, D.HERO_NAME[SPHERES[h]] + ' разбил «' + FAC[pf].name + '»: оплот взят' + (gold ? ' (+' + gold + ' 💰)' : '') + ' · осталось логов: ' + lairsLeft(s));
                 effects.push('🏴 Оплот «' + FAC[pf].name + '» пал — фракция разбита');
-                if (allLairsFallen(s)) { s.done = true; pushLog(s, 'Победа! Оплот «' + FAC[pf].name + '» — последнее логово, карта пройдена'); effects.push('🏆 Все логова пали — карта пройдена!'); }
+                if (allLairsFallen(s)) { recordVictory(s); pushLog(s, 'Победа! Оплот «' + FAC[pf].name + '» — последнее логово, карта пройдена'); effects.push('🏆 Все логова пали — карта пройдена!'); }
             }
             else pushLog(s, D.HERO_NAME[SPHERES[h]] + (n.type === 'town' ? ' освободил город: ' : ' взял: ') + n.name + (n.type === 'town' ? ' (оборона −30% ещё ' + C.FREE_DAYS + ' дн.)' : '') + (gold ? ' (+' + gold + ' 💰)' : ''));
             markSeen(s);
@@ -1325,7 +1331,8 @@
         else if (prevGh) n.gh = prevGh;
         var hof = Array.isArray(s.hof) ? s.hof.slice(-8) : [];
         if (won) {
-            var rec = { mp: s.mp || 1, wk: (s.wk || 0) + 1, cyc: s.cyc || 0, d: s.day };
+            var result = s.victory || { wk: (s.wk || 0) + 1, d: s.day };
+            var rec = { mp: s.mp || 1, wk: result.wk, cyc: s.cyc || 0, d: result.d };
             if (rec.wk <= C.SEASON_WEEKS) rec.ct = 1;
             var ap = activePact(s);
             if (ap) rec.p = ap;
@@ -3330,9 +3337,9 @@
         tiers.forEach(function(k) { army[k] = rawArmy[k]; });
         if (!Object.keys(army).length) army.t1 = 10;
         var lw = Array.isArray(s.lw) ? s.lw.slice(0, C.SEASON_WEEKS) : [];
-        if (s.done && !s.imfail && (!lw.length || lw[lw.length - 1] < 5)) lw.push(5);
+        if (s.done && !s.imfail && lw.length < C.SEASON_WEEKS && (!lw.length || lw[lw.length - 1] < 5)) lw.push(5);
         var snap = {
-            mp: s.mp || 1, wk: Math.max(1, Math.min(C.SEASON_WEEKS, (s.wk || 0) + 1)),
+            mp: s.mp || 1, wk: Math.max(1, Math.min(C.SEASON_WEEKS, s.victory ? s.victory.wk : (s.wk || 0) + 1)),
             h: bestH, army: army, pow: Math.max(60, Math.round(bestP)),
             lw: lw, pillar: String(pillarName || '').slice(0, 24), beaten: 0
         };
