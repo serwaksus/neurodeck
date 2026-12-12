@@ -1870,7 +1870,7 @@ body.asc-3 { --gold: #a78bfa; --gold-bright: #c4b5fd; --gold-3: #a78bfa; --gold-
 
 /* действия */
 .card-btn-row { grid-area: act; display: flex; align-items: stretch; gap: var(--sp-2); z-index: var(--z-lift); }
-.card-complete-btn { flex: 1; min-height: 44px; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); padding: 0 var(--sp-3);
+.card-complete-btn { flex: 1; min-height: 44px; min-width: 0; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); padding: 0 var(--sp-3);
   font-family: var(--font-display); font-weight: 700; font-size: var(--t-sm); letter-spacing: 0.8px; text-transform: uppercase; cursor: pointer;
   color: var(--ac-reward); background: linear-gradient(180deg, var(--mat-gilded-fill), var(--s1)); border: 1px solid color-mix(in srgb, var(--ac-reward) 60%, transparent);
   border-radius: var(--r-md); box-shadow: var(--inner-light), var(--elev-1); transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background var(--dur-2); }
@@ -1889,9 +1889,10 @@ body.asc-3 { --gold: #a78bfa; --gold-bright: #c4b5fd; --gold-3: #a78bfa; --gold-
 .c3-trad-lbl { font-size: var(--t-xs); font-weight: 700; color: var(--tx-1); }
 .c3-trad-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .c3-trad-btn { min-height: 44px; min-width: 0; }
-.card-spark-btn { min-width: 44px; min-height: 44px; padding: 0 8px; flex: 0 0 auto; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer;
-  color: var(--gold-bright); background: var(--s1); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: var(--r-md); font: inherit; font-size: var(--t-xs); font-weight: 600;
+.card-spark-btn { position: relative; flex: 0 0 auto; align-self: center; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  color: var(--gold-bright); background: var(--s1); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: var(--r-sm); font: inherit; font-size: var(--t-md); line-height: 1;
   transition: border-color var(--dur-2), background var(--dur-2), transform var(--dur-1); }
+.card-spark-btn::after { content: ''; position: absolute; inset: -6px; } /* зона нажатия 44 px при видимых 32 */
 .card-spark-btn:hover:not(:disabled) { border-color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 12%, var(--s1)); }
 .card-spark-btn:disabled { opacity: 0.42; cursor: not-allowed; color: var(--tx-2); border-color: var(--border); }
 .card-skip-btn { width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--tx-2);
@@ -1946,9 +1947,12 @@ body.asc-3 { --gold: #a78bfa; --gold-bright: #c4b5fd; --gold-3: #a78bfa; --gold-
 @container card (max-width: 330px) {
   .card-complete-btn { letter-spacing: 0; text-transform: none; font-size: var(--t-md); padding: 0 var(--sp-2); }
 }
-@container card (max-width: 310px) {
+@container card (max-width: 290px) {
   .card-btn-row { flex-wrap: wrap; }
   .card-corner-actions { order: 3; flex-basis: 100%; justify-content: flex-end; margin-left: 0; }
+}
+@container card (min-width: 291px) and (max-width: 300px) {
+  .card-complete-btn .icn { display: none; }
 }
 
 /* ================================================================

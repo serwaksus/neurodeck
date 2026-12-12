@@ -601,7 +601,7 @@ test('Волна 0.4: детерминированная добыча (один�
     expect(pityReloaded).toBe(12);
 });
 
-test('Волна A.1 «Искра»: кнопка ≥ 44px и 0px overflow на 390 и 320, 0 ОД / 0 тени / лимит 2/нед.', async ({ page }) => {
+test('Волна A.1 «Искра»: кнопка 32px с зоной нажатия 44px и 0px overflow на 390 и 320, 0 ОД / 0 тени / лимит 2/нед.', async ({ page }) => {
     await page.addInitScript(() => {
         localStorage.setItem('neurodeck_onboarding_done', '1');
         localStorage.setItem('neurodeck_starter_done', '1');
@@ -622,11 +622,20 @@ test('Волна A.1 «Искра»: кнопка ≥ 44px и 0px overflow на 
         await page.setViewportSize(vp);
         const m = await page.evaluate(() => {
             const btn = document.querySelector('.card-spark-btn[data-id="501"]');
+            btn.scrollIntoView({ block: 'center' });
             const r = btn.getBoundingClientRect();
-            return { h: Math.round(r.height), w: Math.round(r.width), ov: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+            return {
+                h: Math.round(r.height),
+                w: Math.round(r.width),
+                hitL: document.elementFromPoint(r.left - 5, r.top + r.height / 2)?.closest('.card-spark-btn') === btn,
+                hitT: document.elementFromPoint(r.left + r.width / 2, r.top - 5)?.closest('.card-spark-btn') === btn,
+                ov: document.documentElement.scrollWidth - document.documentElement.clientWidth
+            };
         });
-        expect(m.h).toBeGreaterThanOrEqual(44);
-        expect(m.w).toBeGreaterThanOrEqual(44);
+        expect(m.h).toBeGreaterThanOrEqual(32);
+        expect(m.w).toBeGreaterThanOrEqual(32);
+        expect(m.hitL).toBe(true);
+        expect(m.hitT).toBe(true);
         expect(m.ov).toBeLessThanOrEqual(0);
     }
 
