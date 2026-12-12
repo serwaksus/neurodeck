@@ -348,6 +348,9 @@
     var breachedBoss = !!(s && s.brk === nodeId);
     var bossAb = (bossAbKey && !breachedBoss) ? ENEMY_BOSS_ABILITIES[bossAbKey] : null;
     var bpEarlyReinf = !!(M.borderPactBonus && M.borderPactBonus(s, h, nodeId));
+    var nodeScouted = !!(!isDefense && typeof M.isScouted === 'function' && M.isScouted(s, nodeId));
+    var distractMirror = !!(!isGhost && !isConvoy && s && (s.mp || 1) >= 2 && facIdx === 1 && s.amb && !s.amb.brk);
+    var distractWeaver = !!(!isGhost && !isConvoy && s && (s.mp || 1) >= 2 && facIdx === 1 && ((!isDefense && !nodeScouted) || distractMirror));
     return {
       mode: isGhost ? 'ghost' : (isConvoy ? 'convoy' : (isDefense ? 'defense' : 'assault')),
       isCitadel: !isDefense && !isGhost && !isConvoy && nodeId === D.LAIR,
@@ -356,7 +359,10 @@
       breachedBoss: breachedBoss,
       bpEarlyReinf: bpEarlyReinf,
       externalGhost: !!(isGhost && opts.externalGhost),
-      gloomReaper: !!(!isGhost && s && (s.mp || 1) >= 2 && facIdx === 2 && ((s.stk && s.stk[2]) || 0) < 3),
+      nodeScouted: nodeScouted,
+      distractMirror: distractMirror,
+      distractWeaver: distractWeaver,
+      gloomReaper: !!(!isGhost && !isConvoy && s && (s.mp || 1) >= 2 && facIdx === 2 && h !== 2 && ((s.stk && s.stk[2]) || 0) < 3),
       slothTurtle: !!(!isGhost && !isConvoy && s && (s.mp || 1) >= 2 && facIdx === 0),
       lastStandOrder: null,
       playerWalls: !!isWallDef,
@@ -896,7 +902,7 @@
     if (ph === 2 && bt.gloomReaper && allActive(bt.eRegs).length > 0) {
       bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, 6, false, events, phLog, pNoRout); });
       events.push({ flank: 1, kind: 'boss', side: 'e', text: '💀 Жнец −6' });
-      phLog.push('💀 Жнец уныния (Карта 2+): −6 духа полкам (контр: серия Духа ≥ 3 дн.)!');
+      phLog.push('💀 Жнец уныния (Карта 2+): −6 духа полкам (контр: Подвижник или серия Духа ≥ 3 дн.)!');
     }
     if (ph === 2 && bt.bossAbility && !bt.bossAbilityUsed && allActive(bt.eRegs).length > 0) {
       bt.bossAbilityUsed = true;
@@ -948,6 +954,7 @@
       var eF = [0, 1, 2].map(function(f) { return activeOn(bt.eRegs, f).reduce(function(a, r) { return a + r.hp; }, 0); });
       if (ph === 1) {
         if (bt.slothTurtle) return ENEMY_ORDERS.e_phalanx;
+        if (bt.distractWeaver) return ENEMY_ORDERS.e_flank;
         if ((pF[0] === 0 && eF[0] > 0) || (pF[2] === 0 && eF[2] > 0) || (eF[0] + eF[2] > (pF[0] + pF[2]) * 1.25)) return ENEMY_ORDERS.e_flank;
         if (eAct.some(function(r) { return r.role === 'arch'; })) return ENEMY_ORDERS.e_volley;
         if (bt.stance === 'onslaught' || eAct.some(function(r) { return r.role === 'cav'; })) return ENEMY_ORDERS.e_charge;
@@ -957,6 +964,7 @@
         var avgM = eAct.length ? (eAct.reduce(function(a, r) { return a + r.morale; }, 0) / eAct.length) : 100;
         if (!bt.enemyRallyUsed && avgM < 58) { bt.enemyRallyUsed = true; return ENEMY_ORDERS.e_rally; }
         if (bt.slothTurtle) return ENEMY_ORDERS.e_brace;
+        if (bt.distractWeaver) return ENEMY_ORDERS.e_pinch;
         if (eF[1] >= pF[1] * 0.9 && eF[1] > 0) return ENEMY_ORDERS.e_crush;
         if (eF[0] + eF[2] > pF[0] + pF[2]) return ENEMY_ORDERS.e_pinch;
         return ENEMY_ORDERS.e_brace;
@@ -978,6 +986,18 @@
     else if (eOrd.id === 'e_frenzy') { eAtk = [1.28, 1.28, 1.28]; eMorHit = [1.30, 1.30, 1.30]; eDef = [0.90, 0.90, 0.90]; }
     else if (eOrd.id === 'e_iron') { eDef = [1.35, 1.35, 1.35]; bt.eRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + 12, 0, 100); }); }
     phLog.push('🩸 Враг: ' + eOrd.icon + ' «' + eOrd.name + '» (' + eOrd.desc + ').');
+    if (ph === 1 && bt.distractWeaver && allActive(bt.eRegs).length > 0) {
+      var dwUnsc = !bt.nodeScouted && bt.mode !== 'defense';
+      var dwPen = (dwUnsc ? 5 : 0) + (bt.distractMirror ? 5 : 0);
+      if (dwPen > 0) {
+        var dwTgts = bt.pRegs.filter(function(r) { return r.hp > 0 && !r.routed && (r.flank === 0 || r.flank === 2); });
+        if (!dwTgts.length) dwTgts = allActive(bt.pRegs);
+        dwTgts.forEach(function(r) { applyMoraleHit(r, dwPen, false, events, phLog, pNoRout); });
+        if (bt.distractMirror) { eAtk[0] *= 1.08; eAtk[2] *= 1.08; }
+        events.push({ flank: 0, kind: 'boss', side: 'e', text: '🕸 Ткач −' + dwPen });
+        phLog.push('🕸 Ткач суеты (Карта 2+): ' + (bt.distractMirror && dwUnsc ? 'слабый день Зеркала и фланги без разведки' : (bt.distractMirror ? 'засада в слабый день Зеркала (+8% флангам)' : 'охота за флангами без разведки')) + ' (−' + dwPen + ' духа; контр: разведка и дело Зеркала)!');
+      }
+    }
     // 3.12 Гранд-штурм Цитадели: смена боевой фазы Владыки Пороков (Ф1 Стена → Ф2 Ярость → Ф3 Отчаяние)
     if (bt.isCitadel && CITADEL_PHASES[ph]) {
       var cp = CITADEL_PHASES[ph];

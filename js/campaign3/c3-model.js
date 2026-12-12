@@ -535,7 +535,8 @@
         var atk = Math.round(rawAtk);
         var nemWeak = nemesisExposed(s, id) ? 0.80 : 1;
         var distFlank = ((s.mp || 1) >= 2 && facOf(s.own.charAt(id)) === 1 && !isScouted(s, id)) ? 1.08 : 1;
-        var rawDef = baseDef > 0 ? Math.max(1, baseDef * nemWeak * distFlank * (!countered && stance === 'wall' ? sDef : 1) / (t && t.kind === 'cunning' ? (1 + effP) : 1)) : 0;
+        var distMirror = ((s.mp || 1) >= 2 && facOf(s.own.charAt(id)) === 1 && s.amb && !s.amb.brk) ? 1.06 : 1;
+        var rawDef = baseDef > 0 ? Math.max(1, baseDef * nemWeak * distFlank * distMirror * (!countered && stance === 'wall' ? sDef : 1) / (t && t.kind === 'cunning' ? (1 + effP) : 1)) : 0;
         var def = baseDef > 0 ? Math.max(1, Math.round(rawDef)) : 0;
         var rushRisk = (t && t.kind === 'rush') ? (C.RUSH_ATTR_MULT || 1.15) : 1;
         var trAttr = (h === 0 && heroTrust(s, 0) <= -2) ? 1.08 : 1;
@@ -3409,9 +3410,10 @@
         if (!s || !s.cap) return null;
         var c = s.cap, rt = Array.isArray(c.rt) && c.rt.length ? c.rt : CAP_ROUTE;
         var st = Math.max(0, Math.min(rt.length - 1, c.st || 0));
-        var to = (typeof c.to === 'number' && c.to >= 0 && c.to < 4 && c.to !== c.h) ? c.to : 0;
+        var ch = (typeof c.h === 'number' && c.h >= 0 && c.h < 4) ? c.h : CAP_HERO;
+        var to = (typeof c.to === 'number' && c.to >= 0 && c.to < 4 && c.to !== ch) ? c.to : ((ch + 1) % 4);
         return {
-            h: c.h, node: rt[st], nextNode: st + 1 < rt.length ? rt[st + 1] : null,
+            h: ch, node: rt[st], nextNode: st + 1 < rt.length ? rt[st + 1] : null,
             route: rt.slice(), step: st, left: Math.max(1, c.left || 1),
             escort: CAP_ESCORT[st] || CAP_ESCORT[CAP_ESCORT.length - 1], to: to,
             exCost: { g: CAP_EX_GOLD, 'in': CAP_EX_IN }, staging: CAP_STAGING.slice()
@@ -3445,6 +3447,19 @@
         if (!direct && !staging) return { ok: false, reason: 'pos', apCost: 2, escort: ci.escort, node: ci.node };
         if (s.ap[h] < apCost) return { ok: false, reason: 'ap', apCost: apCost, escort: ci.escort, node: ci.node, direct: direct };
         return { ok: true, apCost: apCost, escort: ci.escort, node: ci.node, direct: direct, power: armyPower(s, h) };
+    }
+    function captiveRescuer(s) {
+        var ci = captiveInfo(s);
+        if (!ci) return null;
+        var rh = ci.to, ic = canInterceptCaptive(s, rh);
+        if (!ic.ok) {
+            for (var i = 0; i < 4; i++) {
+                if (i === ci.h || i === rh) continue;
+                var tr = canInterceptCaptive(s, i);
+                if (tr.ok) { rh = i; ic = tr; break; }
+            }
+        }
+        return { h: rh, ic: ic, ci: ci };
     }
     function startHeroCaptivity(s, h, nodeId, f) {
         var bId = (f >= 0 && f < 4 && FAC[f]) ? FAC[f].bastion : FAC[h].bastion;
@@ -3482,16 +3497,19 @@
     function exchangeCaptive(s) {
         if (!s || s.done || !s.cap) return { ok: false, reason: 'none' };
         var ch = s.cap.h;
-        if (diploState(s, ch)) return { ok: false, reason: 'diplo' };
+        if (!diploCanAct(s, ch)) return { ok: false, reason: 'diplo' };
         if (s.res['in'] < CAP_EX_IN) return { ok: false, reason: 'res', res: 'in', need: CAP_EX_IN };
         if (s.res.g < CAP_EX_GOLD) return { ok: false, reason: 'gold', need: CAP_EX_GOLD };
         s.res['in'] -= CAP_EX_IN; s.res.g -= CAP_EX_GOLD;
+        if (diploState(s, ch)) s.dp2 = 1;
         if (!s.dp) s.dp = {};
         s.dp[ch] = 'exchange';
         if (ch === CAP_HERO) setSageFate(s, 'e');
         var msg = ch === CAP_HERO
             ? ('🤝 Посол выменял Мудреца (−' + CAP_EX_IN + ' 🤝, −' + CAP_EX_GOLD + ' 💰) — герой в Академии')
-            : ('🤝 Посол выменял «' + D.HERO_NAME[SPHERES[ch]] + '» (−' + CAP_EX_IN + ' 🤝, −' + CAP_EX_GOLD + ' 💰) — герой в городе');
+            : (ch === 3
+                ? ('🤝 Дипломатический выкуп освободил Посла (−' + CAP_EX_IN + ' 🤝, −' + CAP_EX_GOLD + ' 💰) — герой в городе')
+                : ('🤝 Посол выменял «' + D.HERO_NAME[SPHERES[ch]] + '» (−' + CAP_EX_IN + ' 🤝, −' + CAP_EX_GOLD + ' 💰) — герой в городе'));
         releaseCaptive(s, msg);
         return { ok: true, freed: true, hero: ch, costGold: CAP_EX_GOLD, costIn: CAP_EX_IN };
     }
@@ -3900,7 +3918,7 @@
         heroStance: heroStance, setHeroStance: setHeroStance, adjEnemyFac: adjEnemyFac,
         canSiege: canSiege, siegeAt: siegeAt, startSiege: startSiege, cancelSiege: cancelSiege,
         citadelReady: citadelReady, citadelPrepInfo: citadelPrepInfo, citadelDefenseInfo: citadelDefenseInfo, sealCitadelApproach: sealCitadelApproach, citadelBlast: citadelBlast,
-        isHeroCaptive: isHeroCaptive, captiveInfo: captiveInfo, canInterceptCaptive: canInterceptCaptive, interceptCaptive: interceptCaptive, resolveCaptiveBattle: resolveCaptiveBattle, exchangeCaptive: exchangeCaptive,
+        isHeroCaptive: isHeroCaptive, captiveInfo: captiveInfo, canInterceptCaptive: canInterceptCaptive, captiveRescuer: captiveRescuer, interceptCaptive: interceptCaptive, resolveCaptiveBattle: resolveCaptiveBattle, exchangeCaptive: exchangeCaptive,
         availableBargain: availableBargain, acceptBargain: acceptBargain, repayBargain: repayBargain,
         garrisonOrder: garrisonOrder, setGarrisonOrder: setGarrisonOrder,
         blackConvoyInfo: blackConvoyInfo, interceptBlackConvoy: interceptBlackConvoy,

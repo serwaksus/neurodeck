@@ -889,6 +889,22 @@
 
   // --- Данжн Мастер: память кампании, 4 Акта Карты 1 и «Плен Мудреца» ---
   var HERO_DEF = { 0: { name: 'Воитель', icon: '⚔' }, 1: { name: 'Мудрец', icon: '📘' }, 2: { name: 'Подвижник', icon: '🕯' }, 3: { name: 'Посол', icon: '🤝' } };
+  var HERO_GEN = { 0: 'Воителя', 1: 'Мудреца', 2: 'Подвижника', 3: 'Посла' };
+  function pickCaptiveRescuer(s, M) {
+    if (!s || !s.cap || !M) return null;
+    if (typeof M.captiveRescuer === 'function') return M.captiveRescuer(s);
+    var ci = M.captiveInfo ? M.captiveInfo(s) : null;
+    if (!ci || !M.canInterceptCaptive) return null;
+    var rh = ci.to, ic = M.canInterceptCaptive(s, rh);
+    if (!ic || !ic.ok) {
+      for (var i = 0; i < 4; i++) {
+        if (i === ci.h || i === rh) continue;
+        var tryIc = M.canInterceptCaptive(s, i);
+        if (tryIc && tryIc.ok) { rh = i; ic = tryIc; break; }
+      }
+    }
+    return { h: rh, ic: ic, ci: ci };
+  }
   try { if (typeof require === 'function' && typeof module === 'object') dmLore = require('../config/c3-dm-lore.v1.json'); } catch (e) {}
   function setDmLore(data) { if (data && typeof data === 'object' && data.scenes) dmLore = data; }
   function getDmMemory() { return getCache().dm; }
@@ -954,7 +970,7 @@
     var row = ch === 1 ? (dmLore && dmLore.aftermath && dmLore.aftermath[kind]) : null;
     var st = row ? row[0] : (kind === 'intercept' ? 'iron' : (kind === 'exchange' ? 'guile' : 'vow'));
     var hNm = (HERO_DEF[ch] && HERO_DEF[ch].name) || 'Герой';
-    var txt = row ? row[1] : (kind === 'intercept' ? ('Конвой разбит — «' + hNm + '» освобождён в бою.') : (kind === 'exchange' ? ('Посол выменял «' + hNm + '» без боя.') : ('«' + hNm + '» сам вырвался из плена спустя 3 дня.')));
+    var txt = row ? row[1] : (kind === 'intercept' ? ('Конвой разбит — «' + hNm + '» освобождён в бою.') : (kind === 'exchange' ? (ch === 3 ? 'Дипломатический выкуп освободил Посла без боя.' : ('Посол выменял «' + hNm + '» без боя.')) : ('«' + hNm + '» сам вырвался из плена спустя 3 дня.')));
     var trDelta = row ? row[2] : (kind === 'intercept' ? (function() { var o = {}; o[(ch + 1) % 4] = 1; o[ch] = 1; return o; })() : (kind === 'exchange' ? { 3: 1 } : { 2: 1 }));
     dm.stance[st] = (dm.stance[st] || 0) + 1;
     if (trDelta) applyTrust(dm, trDelta);
@@ -1049,12 +1065,13 @@
     var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (ciM ? (ciM.h + ':' + (s.cap.st || 0)) : 0) + '|' + trCur.join(',');
     var c = dm.scenes && dm.scenes[seenK] && dm.scenes[seenK].sig === sig ? dm.scenes[seenK] : null;
     var actLbl = base.actLabel, narration = c ? c.narration : fillDmTpl(base.narration, s, ctx);
-    if (!c && ciM && ciM.h !== 1) {
-      var capNm = (D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[ciM.h]] : (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'Герой');
+    var capNm = ciM ? ((D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[ciM.h]] : (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'Герой')) : '';
+    var capGen = ciM ? (HERO_GEN[ciM.h] || capNm) : '';
+    if (!c && ciM && (ciM.h !== 1 || ciM.to !== 0)) {
       var facNm0 = (D && D.FACTIONS && D.FACTIONS[ciM.h]) ? D.FACTIONS[ciM.h].name : 'Порока';
       var toNm0 = (D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[ciM.to]] : (HERO_DEF[ciM.to] ? HERO_DEF[ciM.to].name : 'союзник');
       var spNm0 = (D && D.SPHERE_NAME && D.SPHERES) ? D.SPHERE_NAME[D.SPHERES[ciM.h]] : '';
-      actLbl = 'Кризис · Плен: ' + capNm;
+      actLbl = ciM.h === 1 ? base.actLabel : ('Кризис · Плен: ' + capNm);
       narration = 'Штурм захлебнулся: «' + capNm + '» в плену у «' + facNm0 + '». Конвой ведёт пленника к Оплоту (' + ciM.left + ' дн.). Дела сферы «' + spNm0 + '» работают как обычно — их ОД перехватывает «' + toNm0 + '».';
     }
     if (!c && sid !== 'act1_gates' && sid !== 'cap_ambush' && dm.sageFate && dmLore.echoes && dmLore.echoes[dm.sageFate]) {
@@ -1062,29 +1079,41 @@
     }
     var rawVoices = (c && c.voices && c.voices.length) ? c.voices : (base.voices || []).filter(function(v) { return !(ciM && v.h === ciM.h); }).map(function(v) {
       var txt = fillDmTpl(v.text, s, ctx), q = dmLore.trustQuips && dmLore.trustQuips[String(v.h)], tv = trCur[v.h] || 0;
-      if (ciM && ciM.h !== 1) txt = txt.replace(/Мудреца/g, (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'пленника')).replace(/Мудрец/g, (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'пленник'));
+      if (ciM && ciM.h !== 1) txt = txt.replace(/Мудреца/g, capGen).replace(/Мудрец/g, capNm).replace(/к Академии/g, 'в город').replace(/к Обелиску с двумя ходами/g, 'к рубежу или конвою');
       if (q && tv <= -1 && q.low) txt = q.low + ' ' + txt;
       else if (q && tv >= 2 && q.ally && (sid === 'act3_ring' || sid.indexOf('wk_') === 0)) txt = txt + ' ' + q.ally;
       return { h: v.h, text: txt };
     });
     if (!c && ciM && ciM.h !== 1 && !rawVoices.some(function(v) { return v.h === ciM.to; })) {
-      rawVoices.unshift({ h: ciM.to, text: 'Я готов перехватить конвой на рубеже — вытащим «' + (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'союзника') + '» силой!' });
+      rawVoices.unshift({ h: ciM.to, text: 'Я готов перехватить конвой на рубеже — вытащим ' + capGen + ' силой!' });
     }
     var canDip = function(f) { return M && (M.diploCanAct ? M.diploCanAct(s, f) : !M.diploState(s, f)); };
     var choices = (base.choices || []).map(function(ch) {
-      var dis = false, stake = (c && c.choiceNotes && c.choiceNotes[ch.id]) || ch.stake, lbl = fillDmTpl(ch.label, s, ctx);
+      var dis = false, stake = (c && c.choiceNotes && c.choiceNotes[ch.id]) || ch.stake, lbl = fillDmTpl(ch.label, s, ctx), fact = ch.fact;
       if (typeof ch.hero === 'number' && trCur[ch.hero] >= 2 && (sid === 'act3_ring' || sid.indexOf('wk_') === 0)) lbl = '★ ' + lbl;
       if (ch.id === 'cap_intercept' && s.cap && M && M.canInterceptCaptive) {
-        var ciI = M.captiveInfo ? M.captiveInfo(s) : null, resH = ciI ? ciI.to : 0;
-        var resNm = (D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[resH]] : 'Воитель';
-        var ic = M.canInterceptCaptive(s, resH);
-        if (ic.ok) { lbl = '⚔ Перехватить конвой (' + ic.apCost + ' ОД)'; stake = resNm + ' (' + ic.power + ' vs ' + ic.escort + ') · бой и потери'; }
-        else stake = (ic.reason === 'pos' ? ('К «' + resNm + '» (подведи к рубежу / конвою)') : ('Нужно ' + ic.apCost + ' ОД «' + resNm + '»')) + ' · эскорт ' + ic.escort;
+        var pickI = pickCaptiveRescuer(s, M), resH = pickI ? pickI.h : 0, ic = pickI ? pickI.ic : M.canInterceptCaptive(s, resH);
+        var resMeta = HERO_DEF[resH] || HERO_DEF[0];
+        var resNm = (D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[resH]] : resMeta.name;
+        var resGen = HERO_GEN[resH] || resNm;
+        if (ic && ic.ok) { lbl = '⚔ Перехватить конвой (' + ic.apCost + ' ОД)'; stake = resNm + ' (' + ic.power + ' vs ' + ic.escort + ') · бой и потери'; }
+        else {
+          if (resH !== 0) lbl = resMeta.icon + ' Путь ' + resGen + ': готовить перехват';
+          stake = (ic && ic.reason === 'pos' ? ('К «' + resNm + '» (подведи к рубежу / конвою)') : ('Нужно ' + ((ic && ic.apCost) || 1) + ' ОД «' + resNm + '»')) + ' · эскорт ' + ((ic && ic.escort) || 20);
+        }
+        if (ciM && ciM.h !== 1) fact = 'На совете о плене ' + capGen + ' ты выбрал силовой перехват конвоя.';
       } else if (ch.id === 'cap_exchange' && s.cap && M && M.captiveInfo) {
-        var ci = M.captiveInfo(s), dip = M.diploState && M.diploState(s, ci.h);
+        var ci = M.captiveInfo(s), dip = !canDip(ci.h);
         var facNm = (D && D.FACTIONS && D.FACTIONS[ci.h]) ? D.FACTIONS[ci.h].name : 'фракции';
         dis = Boolean(dip || s.res['in'] < ci.exCost['in'] || s.res.g < ci.exCost.g);
+        if (ci.h === 3) lbl = '🤝 Дипломатический выкуп: освободить Посла';
         if (dis) stake = dip ? ('Дипломатия «' + facNm + '» занята') : ('Нужно ' + ci.exCost['in'] + '🤝 и ' + ci.exCost.g + '💰');
+        else if (ci.h !== 1 && !(c && c.choiceNotes && c.choiceNotes[ch.id])) stake = ci.exCost['in'] + '🤝 + ' + ci.exCost.g + '💰 + слот дипломатии недели · 0 ОД, без боя · 🤝+1';
+        if (ci.h !== 1) fact = ci.h === 3 ? 'На совете о плене Посла ты решил выкупить его дипломатией.' : ('На совете о плене ' + capGen + ' ты доверил спасение дипломатии Посла.');
+      } else if (ch.id === 'cap_wait' && ciM && ciM.h !== 1) {
+        lbl = (ciM.h === 2 ? '🕯 Путь выдержки' : '🕯 Путь Подвижника') + ': переждать плен (' + ciM.left + ' дн.)';
+        if (!(c && c.choiceNotes && c.choiceNotes[ch.id])) stake = '0 ОД и 0 ресурсов · ' + capNm + ' вырвется сам (+0.5 тени) · 🕯+1';
+        fact = 'На совете о плене ты решил беречь армии и дождаться побега ' + capGen + '.';
       } else if ((ch.id === 'act1_vow' || ch.id === 'wk_truce') && s.fac && (s.lz.on || s.fac.some(function(f) { return f.truce; }) || (ch.id === 'act1_vow' && s.fac[1] && s.fac[1].dead))) {
         dis = true; stake = (ch.id === 'act1_vow' && s.fac[1] && s.fac[1].dead) ? 'Рассеянность уже разбита' : 'Перемирие уже активно / лазарет';
       } else if ((ch.id === 'act2_sabotage' || ch.id === 'wk_sabotage') && M && M.diploCost) {
@@ -1113,7 +1142,7 @@
         dis = Boolean(M.focusSiege(s));
         if (dis) stake = 'Фокус-осада уже активна';
       }
-      return { id: ch.id, label: lbl, stake: stake, stance: ch.stance, trust: ch.trust, fact: ch.fact, disabled: dis };
+      return { id: ch.id, label: lbl, stake: stake, stance: ch.stance, trust: ch.trust, fact: fact, disabled: dis };
     });
     return {
       id: sid, seenKey: seenK, sig: sig, act: base.act, actLabel: actLbl, title: c ? c.title : fillDmTpl(base.title, s, ctx),
@@ -1257,14 +1286,7 @@
       var ci0 = M0 && M0.captiveInfo ? M0.captiveInfo(s) : null;
       if (ci0 && D0) {
         var rt0 = ci0.route.map(function(nid) { return D0.NODES[nid].name; }).join(' → ');
-        var resH0 = ci0.to, ic0 = M0.canInterceptCaptive ? M0.canInterceptCaptive(s, resH0) : null;
-        if (M0.canInterceptCaptive && (!ic0 || !ic0.ok)) {
-          for (var hi0 = 0; hi0 < 4; hi0++) {
-            if (hi0 === ci0.h) continue;
-            var icTry = M0.canInterceptCaptive(s, hi0);
-            if (icTry && icTry.ok) { resH0 = hi0; ic0 = icTry; break; }
-          }
-        }
+        var pick0 = pickCaptiveRescuer(s, M0), resH0 = pick0 ? pick0.h : ci0.to, ic0 = pick0 ? pick0.ic : null;
         var twBtn0 = (root && root.NDC3BattleUI && typeof root.NDC3BattleUI.openConvoy === 'function')
           ? ('<div class="ndai-evo-acts"><button type="button" class="ndai-chip" data-c3="cap-tw" data-h="' + resH0 + '"' + (ic0 && ic0.ok ? '' : ' disabled title="Подведи героя к конвою (нужно ' + ((ic0 && ic0.apCost) || 1) + ' ОД)"') + '>🎯 Засада вручную (' + ((ic0 && ic0.apCost) || 1) + ' ОД · ' + esc(D0.HERO_NAME[D0.SPHERES[resH0]]) + ')</button></div>')
           : '';
@@ -1281,7 +1303,7 @@
     if (!ch || ch.disabled) return false;
     var execRes = hooks.dmExec ? hooks.dmExec(choiceId, s, dmContextMeta(s)) : { ok: true };
     if (execRes && execRes.ok === false) return false;
-    if (execRes && execRes.focusOnly) { if (hooks.rerender) hooks.rerender(); return true; }
+    if (execRes && (execRes.focusOnly || execRes.resolvedCaptivity === false)) { if (hooks.rerender) hooks.rerender(); return true; }
     var cache = getCache(); cache.dm.seen[sc.seenKey] = choiceId;
     if (sc.id.indexOf('wk_') === 0) cache.dm.wkSeen[(s.mp || 1) + ':' + (s.wk || 0)] = sc.id;
     if (sc.act > cache.dm.act) cache.dm.act = sc.act;

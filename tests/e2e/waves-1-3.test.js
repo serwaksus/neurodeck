@@ -323,3 +323,122 @@ test('Регресс 3.17.2 (prod DM + 320px): Плен 2.0 ручная зас�
     expect(m320.okH).toBeGreaterThanOrEqual(44);
     await page.locator('#c3PromptSheet [data-pr="cancel"]').click();
 });
+
+test('Регресс 3.17.3: отбитый DM-перехват не лочит карточку + единый спасатель + плен Посла + Военный Совет 2×2 без клиппинга (390×844 и 320×568)', async ({ page }) => {
+    test.setTimeout(60000);
+    await openMap(page, true);
+
+    // 1. Военный Совет (#weeklyReportModal) на 390×844: 4 кнопки Пограничного Пакта в сетке 2×2, все ≥44px, 0px overflow и 0 клиппинга за футер
+    await page.evaluate(() => { showWeeklyReport(); });
+    const wkModal = page.locator('#weeklyReportModal');
+    await expect(wkModal).toBeVisible();
+    const wk390 = await page.evaluate(() => {
+        const modal = document.querySelector('#weeklyReportModal .modal');
+        const footer = document.querySelector('#weeklyReportModal .modal-footer');
+        const btns = [...document.querySelectorAll('#weeklyReportModal [data-c3-ritual="bp"]')];
+        const fTop = footer.getBoundingClientRect().top;
+        const rects = btns.map(b => b.getBoundingClientRect());
+        return {
+            cnt: btns.length,
+            rows: new Set(rects.map(r => Math.round(r.top))).size,
+            cols: new Set(rects.map(r => Math.round(r.left))).size,
+            minH: Math.min(...rects.map(r => Math.round(r.height))),
+            maxBottom: Math.max(...rects.map(r => Math.round(r.bottom))),
+            fTop: Math.round(fTop),
+            docOv: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            modOv: modal.scrollWidth - modal.clientWidth
+        };
+    });
+    expect(wk390.cnt).toBe(4);
+    expect(wk390.rows).toBe(2);
+    expect(wk390.cols).toBe(2);
+    expect(wk390.minH).toBeGreaterThanOrEqual(44);
+    expect(wk390.maxBottom).toBeLessThanOrEqual(wk390.fTop);
+    expect(wk390.docOv).toBeLessThanOrEqual(0);
+    expect(wk390.modOv).toBeLessThanOrEqual(0);
+
+    // Проверка Военного Совета на узком 320×568: 2×2, ≥44px, 0px overflow
+    await page.setViewportSize({ width: 320, height: 568 });
+    const wk320 = await page.evaluate(() => {
+        const modal = document.querySelector('#weeklyReportModal .modal');
+        const btns = [...document.querySelectorAll('#weeklyReportModal [data-c3-ritual="bp"]')];
+        const rects = btns.map(b => b.getBoundingClientRect());
+        return {
+            rows: new Set(rects.map(r => Math.round(r.top))).size,
+            cols: new Set(rects.map(r => Math.round(r.left))).size,
+            minH: Math.min(...rects.map(r => Math.round(r.height))),
+            docOv: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            modOv: modal.scrollWidth - modal.clientWidth
+        };
+    });
+    expect(wk320.rows).toBe(2);
+    expect(wk320.cols).toBe(2);
+    expect(wk320.minH).toBeGreaterThanOrEqual(44);
+    expect(wk320.docOv).toBeLessThanOrEqual(0);
+    expect(wk320.modOv).toBeLessThanOrEqual(0);
+    await page.locator('#weeklyReportModal [data-action="close-weekly-report"]').first().click();
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // 2. Единый спасатель + отбитый DM auto-intercept: Подвижник (h=2) на конвое слабый → проигрыш НЕ лочит карточку DM и НЕ начисляет trust/stance
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.nw = 0; s.mp = 2; s.cyc = 1; s.bio = 'frost_march';
+        s.seen = '1'.repeat(s.seen.length);
+        delete s.dtr; delete s.dst; delete s.dp; delete s.dp2;
+        s.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
+        s.heroes[1].node = 8; s.ap[1] = 0; // ci.to далеко и без ОД
+        s.heroes[2].node = 4; s.ap[2] = 2; s.heroes[2].army = { t1: 1 }; // Подвижник слаб → авто-перехват будет отбит
+        s.res.g = 100; s.res['in'] = 5;
+        NDAI.resetCampaignStory();
+        saveGameState(); renderCampaign3();
+    });
+    const dmCap = page.locator('.ndai-dm[data-scene="cap_ambush"]');
+    await expect(dmCap).toBeVisible();
+    await expect(dmCap.locator('[data-c3="cap-tw"]')).toHaveAttribute('data-h', '2');
+    await expect(dmCap.locator('[data-ndai="dm-choose"][data-cid="cap_intercept"]')).toContainText('Подвижник');
+
+    // Кликаем auto-intercept → Подвижник проигрывает, но карточка DM остаётся открытой и без фальшивого trust/stance!
+    await dmCap.locator('[data-ndai="dm-choose"][data-cid="cap_intercept"]').click();
+    const afterFail = await page.evaluate(() => ({
+        stillCap: Boolean(NDC3.getState().cap),
+        seenCap: NDAI.getDmMemory().seen.cap_ambush || '',
+        stance: NeuroDeckC3Model.rulerStance(NDC3.getState()),
+        trust: [0, 1, 2, 3].map(i => NeuroDeckC3Model.heroTrust(NDC3.getState(), i))
+    }));
+    expect(afterFail.stillCap).toBe(true);
+    expect(afterFail.seenCap).toBe('');
+    expect(afterFail.stance).toEqual({ iron: 0, guile: 0, vow: 0 });
+    expect(afterFail.trust).toEqual([0, 0, 0, 0]);
+    await expect(dmCap).toBeVisible();
+    await expect(dmCap.locator('[data-ndai="dm-choose"][data-cid="cap_exchange"]')).toBeEnabled();
+
+    // Обмен сразу срабатывает после отбитого перехвата
+    await dmCap.locator('[data-ndai="dm-choose"][data-cid="cap_exchange"]').click();
+    expect(await page.evaluate(() => Boolean(NDC3.getState().cap))).toBe(false);
+
+    // 3. Плен Посла (h=3): естественные тексты выкупа без «Путь Посла» и «Посол выменял «Посол»»
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        delete s.dp; delete s.dp2;
+        s.cap = { h: 3, n: 28, rt: [28, 31], st: 0, left: 3, to: 0 };
+        s.res.g = 100; s.res['in'] = 5;
+        NDAI.resetCampaignStory();
+        saveGameState(); renderCampaign3();
+    });
+    const dmEmb = page.locator('.ndai-dm[data-scene="cap_ambush"]');
+    await expect(dmEmb).toContainText('Плен: Посол');
+    await expect(dmEmb.locator('[data-ndai="dm-choose"][data-cid="cap_exchange"]')).toContainText('Дипломатический выкуп');
+    await expect(dmEmb).not.toContainText('Путь Посла');
+    await dmEmb.locator('[data-ndai="dm-choose"][data-cid="cap_exchange"]').click();
+    const embCheck = await page.evaluate(() => {
+        const log = NDC3.getState().log;
+        const lastLog = log.length ? log[log.length - 1].t : '';
+        return {
+            cap: Boolean(NDC3.getState().cap),
+            lastHasRansom: lastLog.includes('Дипломатический выкуп освободил Посла'),
+            badSelfLog: log.some(l => l.t.includes('Посол выменял «Посол»')),
+            badFact: NDAI.getDmMemory().facts.some(f => f.text.includes('Посол выменял'))
+        };
+    });
+    expect(embCheck).toEqual({ cap: false, lastHasRansom: true, badSelfLog: false, badFact: false });
+});

@@ -357,3 +357,122 @@ test('Волна 2.6 (регресс 3.17.2): защита bargain от пере
         if (prevNav !== undefined) Object.defineProperty(global, 'navigator', { value: prevNav, configurable: true });
     }
 });
+
+test('Волна 2.7 (регресс 3.17.3): отбитый DM-перехват не лочит карточку, единый спасатель, динамика имён/Посла, diploCanAct и fallback captiveInfo', () => {
+    const NDAI = require('../js/ai-oracle.js');
+    const LORE = require('../config/c3-dm-lore.v1.json');
+    const prevLS = global.localStorage, prevNDC3 = global.NDC3, prevM = global.NeuroDeckC3Model, prevD = global.NeuroDeckC3Data, prevNav = global.navigator, prevBui = global.NDC3BattleUI;
+    const lsMap = new Map();
+    try {
+        global.localStorage = { getItem: k => lsMap.has(k) ? lsMap.get(k) : null, setItem: (k, v) => lsMap.set(k, String(v)), removeItem: k => lsMap.delete(k), clear: () => lsMap.clear() };
+        global.NeuroDeckC3Data = D; global.NeuroDeckC3Model = M;
+        global.NDC3BattleUI = { openConvoy: () => true };
+        Object.defineProperty(global, 'navigator', { value: { webdriver: false }, configurable: true });
+        NDAI.setDmLore(LORE);
+
+        // 1. captiveInfo corrupt fallback: c.h === 0 с битым/пустым to не редиректит на себя
+        const sCor = fresh({ mp: 2, cyc: 1 });
+        sCor.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 0 };
+        assert.equal(M.captiveInfo(sCor).to, 1, 'битый to=0 при h=0 откатывается к (h+1)%4 = 1');
+        delete sCor.cap.to;
+        assert.equal(M.captiveInfo(sCor).to, 1, 'отсутствующий to при h=0 не откатывается к 0');
+        sCor.cap = { h: 3, n: 28, rt: [28, 31], st: 0, left: 3, to: 3 };
+        assert.equal(M.captiveInfo(sCor).to, 0, 'битый to=3 при h=3 откатывается к 0');
+
+        // 2. Единый выбор спасателя (captiveRescuer): ci.to недоступен, Подвижник (h=2) рядом с конвоем → и DM cap_intercept, и cap-tw выбирают Подвижника
+        const s = fresh({ mp: 2, cyc: 1 }); s.seen = '1'.repeat(s.seen.length);
+        s.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
+        s.heroes[1].node = 8; s.ap[1] = 0; // Мудрец (to) далеко и без ОД
+        s.heroes[2].node = 4; s.ap[2] = 2; s.heroes[2].army = { t1: 1 }; // Подвижник на конвое, но слишком слаб (проиграет перехват)
+        s.res.g = 100; s.res['in'] = 5;
+        global.NDC3 = { getState: () => s };
+        NDAI.resetCampaignStory();
+        assert.equal(M.captiveRescuer(s).h, 2, 'captiveRescuer находит Подвижника, когда ci.to не может перехватить');
+        const scPick = NDAI.resolveDmScene(s);
+        const icCh = scPick.choices.find(c => c.id === 'cap_intercept');
+        assert.ok(icCh.label.includes('Перехватить конвой') && icCh.stake.includes('Подвижник'), 'cap_intercept выбрал Подвижника: ' + icCh.stake);
+        const cardHtml = NDAI.dmCardHtml(s);
+        assert.ok(cardHtml.includes('data-c3="cap-tw" data-h="2"') && cardHtml.includes('Подвижник'), 'cap-tw совпадает по спасателю с cap_intercept');
+
+        // 3. Отбитый DM-автоперехват (cr.win === false): НЕ лочит dm.seen.cap_ambush, НЕ начисляет trust/stance, оставляет обмен доступным!
+        NDAI.init({
+            getDayKey: () => s.day,
+            dmExec: (cid) => {
+                if (cid === 'cap_intercept') {
+                    const pick = M.captiveRescuer(s);
+                    const cr = M.interceptCaptive(s, pick.h);
+                    return { ok: true, resolvedCaptivity: Boolean(cr && cr.win) };
+                }
+                if (cid === 'cap_exchange') {
+                    const er = M.exchangeCaptive(s);
+                    if (er.ok) { NDAI.onCaptivityResolved('exchange', 0); return { ok: true, resolvedCaptivity: true }; }
+                    return { ok: false };
+                }
+                return { ok: true };
+            }
+        });
+        assert.equal(NDAI.chooseDmOption('cap_intercept'), true);
+        assert.ok(s.cap, 'после отбитого перехвата герой всё ещё в плену');
+        assert.equal(NDAI.getDmMemory().seen.cap_ambush, undefined, 'отбитый перехват НЕ блокирует сцену cap_ambush');
+        assert.deepEqual(M.rulerStance(s), { iron: 0, guile: 0, vow: 0 }, 'отбитый перехват НЕ начисляет стойку');
+        assert.equal(M.heroTrust(s, 0), 0, 'отбитый перехват НЕ начисляет доверие');
+        assert.equal(NDAI.resolveDmScene(s).resolved, '', 'карточка DM остаётся открытой для повтора или обмена');
+        assert.equal(NDAI.chooseDmOption('cap_exchange'), true, 'после отбитого перехвата можно сразу выменять пленника');
+        assert.equal(s.cap, undefined, 'обмен освободил героя');
+
+        // 4. Динамические имена в DM на Карте 2+ (без хардкода «Путь Воителя» / «Путь Подвижника» / «Мудрец» / «Посол выменял «Посол»»)
+        const sW = fresh({ mp: 2, cyc: 1 }); sW.seen = '1'.repeat(sW.seen.length);
+        sW.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
+        sW.ap = [0, 0, 0, 0];
+        global.NDC3 = { getState: () => sW };
+        NDAI.resetCampaignStory();
+        const scW = NDAI.resolveDmScene(sW);
+        assert.equal(scW.choices.find(c => c.id === 'cap_intercept').label.includes('Воителя'), false, 'при плене Воителя нет «Путь Воителя»');
+        assert.ok(scW.choices.find(c => c.id === 'cap_wait').stake.includes('Воитель вырвется сам'), 'cap_wait называет Воителя, не Мудреца');
+        for (const ch of scW.choices) assert.equal(ch.fact.includes('Мудрец'), false, 'в fact нет хардкода Мудреца: ' + ch.fact);
+
+        const sA = fresh({ mp: 2, cyc: 1 }); sA.seen = '1'.repeat(sA.seen.length);
+        sA.cap = { h: 2, n: 20, rt: [20, 23], st: 0, left: 2, to: 3 };
+        sA.ap = [0, 0, 0, 0];
+        global.NDC3 = { getState: () => sA };
+        NDAI.resetCampaignStory();
+        const scA = NDAI.resolveDmScene(sA);
+        const waitA = scA.choices.find(c => c.id === 'cap_wait');
+        assert.equal(waitA.label.includes('Подвижника'), false, 'при плене Подвижника нет «Путь Подвижника»');
+        assert.ok(waitA.stake.includes('Подвижник вырвется сам'));
+
+        const sEmb = fresh({ mp: 2, cyc: 1 }); sEmb.seen = '1'.repeat(sEmb.seen.length);
+        sEmb.cap = { h: 3, n: 28, rt: [28, 31], st: 0, left: 3, to: 0 };
+        sEmb.res.g = 100; sEmb.res['in'] = 5;
+        global.NDC3 = { getState: () => sEmb };
+        NDAI.resetCampaignStory();
+        const scEmb = NDAI.resolveDmScene(sEmb);
+        assert.equal(scEmb.choices.find(c => c.id === 'cap_exchange').label.includes('Путь Посла'), false, 'при плене Посла нет «Путь Посла»');
+        assert.equal(M.exchangeCaptive(sEmb).ok, true);
+        assert.equal(sEmb.log.some(l => l.t.includes('Посол выменял')), false, 'в журнале нет «Посол выменял «Посол»»');
+        NDAI.onCaptivityResolved('exchange', 3);
+        assert.equal(NDAI.getDmMemory().facts.some(f => f.text.includes('Посол выменял')), false, 'в хронике DM нет «Посол выменял «Посол»»');
+
+        // 5. Выравнивание exchangeCaptive и cap_exchange по diploCanAct (защита bargain + 2-й слот Посла dp2)
+        const sDip = fresh({ mp: 2, cyc: 1 }); sDip.seen = '1'.repeat(sDip.seen.length);
+        sDip.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
+        sDip.res.g = 100; sDip.res['in'] = 5;
+        M.adjustHeroTrust(sDip, { 3: 2 }); // Соратник Посол (+2)
+        sDip.dp = { 0: 'bargain' };
+        global.NDC3 = { getState: () => sDip };
+        NDAI.resetCampaignStory();
+        assert.equal(NDAI.resolveDmScene(sDip).choices.find(c => c.id === 'cap_exchange').disabled, true, 'bargain блокирует cap_exchange');
+        assert.equal(M.exchangeCaptive(sDip).reason, 'diplo', 'bargain блокирует exchangeCaptive');
+        sDip.dp = { 0: 'sabotage' }; // Обычный слот занят, но у Соратника Посла есть 2-й слот!
+        assert.equal(NDAI.resolveDmScene(sDip).choices.find(c => c.id === 'cap_exchange').disabled, false, '2-й слот Посла открывает cap_exchange');
+        assert.equal(M.exchangeCaptive(sDip).ok, true, '2-й слот Посла разрешает exchangeCaptive');
+        assert.equal(sDip.dp2, 1, 'обмен через 2-й слот Посла тратит s.dp2');
+        // Если dp2 уже потрачен — оба блокируют
+        sDip.cap = { h: 0, n: 4, rt: [4, 7], st: 0, left: 3, to: 1 };
+        assert.equal(NDAI.resolveDmScene(sDip).choices.find(c => c.id === 'cap_exchange').disabled, true);
+        assert.equal(M.exchangeCaptive(sDip).reason, 'diplo');
+    } finally {
+        global.localStorage = prevLS; global.NDC3 = prevNDC3; global.NeuroDeckC3Model = prevM; global.NeuroDeckC3Data = prevD; global.NDC3BattleUI = prevBui;
+        if (prevNav !== undefined) Object.defineProperty(global, 'navigator', { value: prevNav, configurable: true });
+    }
+});

@@ -74,19 +74,21 @@ test('Волна 3.2: Тень Поверенного Тьмы (−8% Цитад
     M.dayEnd(m2, '2026-10-13', { silent: [1, 0, 0, 0] });
     assert.equal(m2.gar[7], g7 + 6, 'Хранитель тишины укрепил Оплот 7 на +6');
 
-    // Рассеянность: +8% защиты без разведки, снимается разведкой
+    // Рассеянность: +8% защиты без разведки (снимается разведкой) + слабый день Зеркала и охота за флангами в бою
     m2.heroes[1].node = 13;
     const defUnsc = M.battleParams(m2, 1, 15, null).def;
     m2.sc = [15];
     const defSc = M.battleParams(m2, 1, 15, null).def;
     assert.ok(defUnsc > defSc, 'Ткач суеты даёт +8% защиты без разведки');
 
-    // Уныние: Жнец −6 духа в Ф2 при серии Духа < 3, контрится серией ≥ 3
-    m2.heroes[2].node = 21; m2.stk[2] = 0;
-    const btG0 = B.createBattle(m2, 2, 23, null, []);
-    assert.equal(btG0.gloomReaper, true);
+    // Уныние: Жнец −6 духа в Ф2 при серии Духа < 3, контрится Подвижником (h=2) или серией Духа ≥ 3 (конвои исключены)
+    m2.heroes[0].node = 21; m2.heroes[2].node = 21; m2.stk[2] = 0;
+    const btG0 = B.createBattle(m2, 0, 23, null, []);
+    assert.equal(btG0.gloomReaper, true, 'Жнец уныния активен против не-Подвижника при серии Духа < 3');
+    const btG2 = B.createBattle(m2, 2, 23, null, []);
+    assert.equal(btG2.gloomReaper, false, 'Подвижник (h=2) контрит Жнеца уныния');
     m2.stk[2] = 3;
-    const btG3 = B.createBattle(m2, 2, 23, null, []);
+    const btG3 = B.createBattle(m2, 0, 23, null, []);
     assert.equal(btG3.gloomReaper, false, 'серия Духа ≥ 3 нейтрализует Жнеца уныния');
 
     // Отчуждение: +10% натиска при открытых торговых путях + ×2 выкуп за разгром оплота
@@ -239,4 +241,65 @@ test('Волна 3.5 (регресс 3.17.2): r.motto в бою, cid Прися�
     assert.equal(M.blackConvoyInfo(im), null, 'после imfail в weekEnd не спавнится Чёрный обоз');
     const nextIm = M.newMap(im);
     assert.equal(nextIm.gh && nextIm.gh.pow, 2500, 'поражение по Железному Обету не затирает Призрака прежней победы');
+});
+
+test('Волна 3.6 (регресс 3.17.3): Личности Пороков К2+ — Жнец уныния (контр Подвижником + !isConvoy) и Ткач суеты (фланги без разведки + слабый день Зеркала)', () => {
+    const m2 = fresh({ mp: 2, cyc: 1, bio: 'frost_march' });
+    // 1. Жнец уныния (Уныние К2+): в Ф2 бьёт −6 духа и пишет оба контра; Подвижник и конвой исключены
+    m2.heroes[0].node = 21; m2.heroes[0].army = { t1: 35 }; m2.stk[2] = 0;
+    const btGl = B.createBattle(m2, 0, 23, null, []);
+    assert.equal(btGl.gloomReaper, true);
+    B.startBattle(btGl);
+    B.stepPhase(btGl, 'shieldwall');
+    const p2Gl = B.stepPhase(btGl, 'hold');
+    assert.ok(p2Gl.log.some(l => l.includes('Жнец уныния') && l.includes('Подвижник')), 'лог Ф2 Жнеца указывает оба контра: ' + p2Gl.log.join(' | '));
+    // Конвой Уныния не включает Жнеца уныния
+    m2.cap = { h: 2, n: 20, rt: [20, 23], st: 0, left: 3, to: 0 };
+    const btGlConv = B.createBattle(m2, 0, 20, null, [], { mode: 'convoy' });
+    assert.equal(btGlConv.gloomReaper, false, 'конвой исключён из Жнеца уныния');
+    delete m2.cap;
+
+    // 2. Ткач суеты (Рассеянность К2+): без разведки охотится за флангами (e_flank Ф1 → e_pinch Ф2) + засада на фланги
+    m2.heroes[1].node = 13; m2.heroes[1].army = { t1: 35 }; m2.sc = [];
+    const btDu = B.createBattle(m2, 1, 15, null, []);
+    assert.equal(btDu.distractWeaver, true);
+    assert.equal(btDu.nodeScouted, false);
+    assert.equal(btDu.distractMirror, false);
+    B.startBattle(btDu);
+    const duP1 = B.stepPhase(btDu, 'shieldwall');
+    assert.equal(btDu.lastEnemyOrder.id, 'e_flank', 'Ф1 Ткача суеты без разведки — охота за флангами');
+    assert.ok(duP1.log.some(l => l.includes('Ткач суеты')), 'в логе Ф1 зафиксирована засада Ткача суеты');
+    btDu.eRegs.forEach(r => { r.morale = 80; }); // без клича Ф2 проверяем именно приказ Ткача
+    B.stepPhase(btDu, 'hold');
+    assert.equal(btDu.lastEnemyOrder.id, 'e_pinch', 'Ф2 Ткача суеты — клещи по флангам');
+
+    // Разведка снимает Ткача суеты в обычный день
+    m2.sc = [15];
+    const btDs = B.createBattle(m2, 1, 15, null, []);
+    assert.equal(btDs.distractWeaver, false, 'разведка снимает охоту за флангами в обычный день');
+
+    // Слабый день Зеркала (не сломанный) включает Ткача суеты даже на разведанном узле и усиливает def в автобое
+    const defCalm = M.battleParams(m2, 1, 15, null).def;
+    m2.amb = { f: 1, wd: 2, brk: 0 };
+    const defMir = M.battleParams(m2, 1, 15, null).def;
+    assert.ok(defMir > defCalm, 'слабый день Зеркала усиливает Ткача суеты в battleParams');
+    const btDm = B.createBattle(m2, 1, 15, null, []);
+    assert.equal(btDm.distractMirror, true);
+    assert.equal(btDm.distractWeaver, true);
+    B.startBattle(btDm);
+    const dmP1 = B.stepPhase(btDm, 'shieldwall');
+    assert.equal(btDm.lastEnemyOrder.id, 'e_flank');
+    assert.ok(dmP1.log.some(l => l.includes('Зеркала')), 'лог Ф1 объясняет засаду в слабый день Зеркала');
+
+    // Слом проклятия Зеркала снимает distractMirror
+    m2.amb.brk = 1;
+    assert.equal(B.createBattle(m2, 1, 15, null, []).distractWeaver, false);
+
+    // Конвой Рассеянности и Карта 1 исключены
+    m2.sc = []; m2.amb = { f: 1, wd: 2, brk: 0 };
+    m2.cap = { h: 1, n: 10, rt: [10, 15], st: 0, left: 3, to: 0 };
+    assert.equal(B.createBattle(m2, 0, 10, null, [], { mode: 'convoy' }).distractWeaver, false, 'конвой исключён из Ткача суеты');
+    const m1 = fresh();
+    m1.heroes[1].node = 13; m1.amb = { f: 1, wd: 2, brk: 0 };
+    assert.equal(B.createBattle(m1, 1, 15, null, []).distractWeaver, false, 'на Карте 1 Ткач суеты выключен');
 });

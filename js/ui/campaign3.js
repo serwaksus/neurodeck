@@ -523,7 +523,7 @@
     var btns = M.BORDER_PAIRS.map(function(pr, idx) {
       return '<button type="button" class="c3-stbtn" data-c3="bp-pick" data-pair="' + idx + '"><span>🤝 <b>' + e(D.SPHERE_NAME[SPH[pr[0]]]) + ' + ' + e(D.SPHERE_NAME[SPH[pr[1]]]) + '</b></span><span class="c3-stsub">рубеж 1 ОД, +12% силы, Ф1</span></button>';
     }).join('');
-    return '<div class="c3-twbox"><div class="c3-twbox-h"><span>🤝 Пограничный Пакт (0 ОД · 1×/нед.)</span><span class="c3-bmuted">без перетока ОД</span></div><div class="c3-edgrid" role="group" aria-label="Пограничный Пакт">' + btns + '</div></div>';
+    return '<div class="c3-twbox"><div class="c3-twbox-h"><span>🤝 Пограничный Пакт (0 ОД · 1×/нед.)</span><span class="c3-bmuted">без перетока ОД</span></div><div class="c3-stgrid" role="group" aria-label="Пограничный Пакт">' + btns + '</div></div>';
   }
   function ghostSealBoxHtml(s) {
     if (!M.encodeGhostSeal || s.done) return '';
@@ -1513,9 +1513,9 @@
       var wp = weekPlansHtml(); if (wp && !body.querySelector('.c3-wkplans')) body.insertAdjacentHTML('beforeend', wp);
       var rit = ritualHtml(s); if (rit && !body.querySelector('.c3-ritual')) body.insertAdjacentHTML('beforeend', rit);
       if (!s.bp && M.BORDER_PAIRS && !body.querySelector('.c3-wk-bp')) {
-        var bpQuick = '<div class="c3-wk-bp c3-twbox"><div class="c3-twbox-h"><span>🤝 Военный Совет: Пограничный Пакт (0 ОД)</span></div><div class="c3-edgrid">' +
+        var bpQuick = '<div class="c3-wk-bp c3-twbox"><div class="c3-twbox-h"><span>🤝 Военный Совет: Пограничный Пакт (0 ОД)</span></div><div class="c3-stgrid" role="group" aria-label="Пограничный Пакт">' +
           M.BORDER_PAIRS.map(function(pr, idx) {
-            return '<button type="button" class="c3-stbtn" data-c3-ritual="bp" data-pair="' + idx + '"><span>🤝 <b>' + e(D.SPHERE_NAME[SPH[pr[0]]]) + ' + ' + e(D.SPHERE_NAME[SPH[pr[1]]]) + '</b></span><span class="c3-stsub">рубеж 1 ОД, +12% силы, Ф1</span></button>';
+            return '<button type="button" class="c3-stbtn c3-bpbtn" data-c3-ritual="bp" data-pair="' + idx + '"><span>🤝 <b>' + e(D.SPHERE_NAME[SPH[pr[0]]]) + ' + ' + e(D.SPHERE_NAME[SPH[pr[1]]]) + '</b></span><span class="c3-stsub">рубеж 1 ОД, +12%, Ф1</span></button>';
           }).join('') + '</div></div>';
         body.insertAdjacentHTML('beforeend', bpQuick);
       }
@@ -1849,7 +1849,7 @@
       '<div class="c3-edgrid" role="group" aria-label="Освобождение пленника">' +
         '<button type="button" class="c3-stbtn" data-c3="cap-intercept" data-h="' + resH + '"' + (ic.ok ? '' : ' disabled title="' + e(iWhy) + '"') + '><span><b>⚔ Перехватить конвой (' + ic.apCost + ' ОД)</b></span><span class="c3-stsub">' + e(iSub) + '</span></button>' +
         twBtn +
-        '<button type="button" class="c3-stbtn" data-c3="cap-exchange"' + (ec.ok ? '' : ' disabled title="' + e(eWhy) + '"') + '><span><b>🤝 Обмен через Посла (' + ci.exCost['in'] + '🤝 ' + ci.exCost.g + '💰)</b></span><span class="c3-stsub">' + e(eSub) + '</span></button>' +
+        '<button type="button" class="c3-stbtn" data-c3="cap-exchange"' + (ec.ok ? '' : ' disabled title="' + e(eWhy) + '"') + '><span><b>' + (ci.h === 3 ? '🤝 Дипломатический выкуп' : '🤝 Обмен через Посла') + ' (' + ci.exCost['in'] + '🤝 ' + ci.exCost.g + '💰)</b></span><span class="c3-stsub">' + e(eSub) + '</span></button>' +
       '</div></div>';
   }
   window.renderCampaign3 = function() {
@@ -1965,11 +1965,13 @@
     if (cid === 'act1_cautious') { selH = 1; selN = 8; if (M.townOwned(s, 1)) openTown(1); return { ok: true }; }
     if (cid === 'act1_vow') { var tr = NDC3.act.truce(1, true); return { ok: Boolean(tr && tr.ok) }; }
     if (cid === 'cap_intercept') {
-      var ciI = M.captiveInfo ? M.captiveInfo(s) : null;
-      var resH = ciI ? ciI.to : 0, ic = M.canInterceptCaptive(s, resH);
-      if (ic.ok) {
+      var pickI = M.captiveRescuer ? M.captiveRescuer(s) : null;
+      var ciI = pickI ? pickI.ci : (M.captiveInfo ? M.captiveInfo(s) : null);
+      var resH = pickI ? pickI.h : (ciI ? ciI.to : 0);
+      var ic = pickI ? pickI.ic : M.canInterceptCaptive(s, resH);
+      if (ic && ic.ok) {
         var cr = NDC3.act.interceptCaptive(resH);
-        if (cr && cr.ok) { tapHaptic(cr.win ? 'heavy' : 'light'); battleSfx(cr.win); return { ok: true, resolvedCaptivity: Boolean(cr.win) }; }
+        if (cr && cr.ok) { tapHaptic(cr.win ? 'heavy' : 'light'); battleSfx(cr.win); return cr.win ? { ok: true, resolvedCaptivity: true } : { ok: true, focusOnly: true, resolvedCaptivity: false }; }
         return { ok: false };
       }
       var resNm = D.HERO_NAME[SPH[resH]];
