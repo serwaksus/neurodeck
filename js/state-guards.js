@@ -163,6 +163,7 @@
       weeklyPrev: sanitizeWeeklyPrev(hero.weeklyPrev), // #42: снапшот прошлой недели для дельт
       storm: sanitizeStorm(hero.storm), // Г1-5: коррупционная буря сезона
       warlordAhead: hero.warlordAhead === true, // Г1-6: обгон воеводы
+      pityCounter: Math.round(clampNumber(hero.pityCounter, 0, 25, 0)),
       doctrines: (function(d) { // Г1-2: whitelist 9 id доктрин по тирам, иначе null
         if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
         function pick(v, ids) { return (ids.indexOf(v) !== -1) ? v : null; }

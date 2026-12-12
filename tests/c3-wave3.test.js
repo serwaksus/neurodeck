@@ -341,3 +341,11 @@ test('Волна 0.3 «Срок Короны»: флаг ct=1 в Зале Сла
     assert.equal(sanIn.hof[0].ct, 1, 'sanitizeC3 сохраняет ct=1');
     assert.equal(sanLate.hof[0].ct, undefined, 'sanitizeC3 не добавляет ct, если его не было');
 });
+
+test('Волна 0.4: sanitizeHero сохраняет и клампит pityCounter (0..25)', () => {
+    const SG = require('../js/state-guards.js');
+    assert.equal(SG.sanitizeHero({ pityCounter: 17 }).pityCounter, 17);
+    assert.equal(SG.sanitizeHero({ pityCounter: 99 }).pityCounter, 25);
+    assert.equal(SG.sanitizeHero({ pityCounter: -3 }).pityCounter, 0);
+    assert.equal(SG.sanitizeHero({}).pityCounter, 0);
+});

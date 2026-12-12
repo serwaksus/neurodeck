@@ -93,7 +93,8 @@ consecutivePerfectDays: 0,
 streakShields: 0,
 dailyCompletions: 0, dailySkips: 0,
 lastSessionAt: Date.now(), dailyUniqueStats: {}, cardHistory: {}, lastWeeklyReport: null,
-doctrines: { t1: null, t2: null, t3: null } // Г1-2: военные доктрины
+doctrines: { t1: null, t2: null, t3: null }, // Г1-2: военные доктрины
+pityCounter: 0
 };
 const STATS = {
 str: { name: 'Сила',      icon: '⚔', desc: 'Урон',       color: '#c73e4d', dark: '#8b2635', value: 3, max: 100, attributePoints: 0 },
@@ -103,13 +104,17 @@ cha: { name: 'Харизма',   icon: '🎭', desc: 'Шанс крита', colo
 wil: { name: 'Воля',      icon: '🧘', desc: 'Стрик',      color: '#34d399', dark: '#047857', value: 3, max: 100, attributePoints: 0 },
 agi: { name: 'Ловкость',  icon: '⚡', desc: 'Скорость',   color: '#fb923c', dark: '#c2410c', value: 3, max: 100, attributePoints: 0 },
 };
-var pityCounter = 0; // в сессии; персист через cardHistory не нужен — счёт глобальный
+function ndHashStr(s) { var h = 2166136261 >>> 0; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function ndMulberry32(seed) { var a = seed >>> 0; return function() { a = (a + 0x6D2B79F5) >>> 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function getLootChance(card) { return 0.05 + Math.min(0.05, (card.streak || 0) * 0.0025); }
 function lootPityCheck(card) {
-pityCounter++;
+var n = (HERO.pityCounter || 0) + 1;
+HERO.pityCounter = n;
 var chance = getLootChance(card);
-if (pityCounter >= 25) { pityCounter = 0; return true; }
-return Math.random() < chance;
+if (n >= 25) { HERO.pityCounter = 0; return true; }
+var cid = (card && card.id != null) ? card.id : '0';
+var day = (typeof getMSKDayKey === 'function') ? getMSKDayKey() : new Date().toISOString().slice(0, 10);
+return ndMulberry32(ndHashStr(cid + '|' + day + '|' + n))() < chance;
 }
 const STARTER_DECK = [
     { name: 'Зарядка 10 мин',     stat: 'str', time: 'утро',  duration: 10 },
@@ -671,7 +676,7 @@ goldGain(dayMult, 'card');
 checkCombos(finalXp); // Г2-4: комбо статов дня — после счётчика и награды карты, до тостов
 dqProgress('cards');
 hintOnce('firstcard', 'За выполнение капает 💰, а Мастерство растит ранг карточки — ранг-ап качает атрибут.');
-if (lootPityCheck(card)) dropRandomLoot(x, y);
+if (lootPityCheck(card)) dropRandomLoot(x, y, card);
 checkHeroLevelUp();
 renderCards();
 renderDashboard();
@@ -1259,12 +1264,14 @@ burstParticles(r.left + r.width / 2, r.top + r.height / 2, 50, { color: rc.color
 showToast('🎁 Получен ' + artifact.rank + '-ранг!', artifact.name);
 spiritSay('«' + artifact.name + '... Этот артефакт ждал тебя.»');
 }
-function dropRandomLoot(x, y) {
+function dropRandomLoot(x, y, card) {
 const pool = Object.values(ARTIFACTS).filter(a => !INVENTORY.backpack.some(b => b.id === a.id) && !Object.values(INVENTORY.equipped).some(e => e && e.id === a.id));
 if (pool.length === 0) { goldGain(5, 'loot'); return; }
 const weights = pool.map(a => a.rank === 'S' ? 1 : a.rank === 'A' ? 3 : a.rank === 'B' ? 6 : 10);
 const total = weights.reduce((a, b) => a + b, 0);
-let r = Math.random() * total;
+var cid = (card && card.id != null) ? card.id : '0';
+var day = (typeof getMSKDayKey === 'function') ? getMSKDayKey() : new Date().toISOString().slice(0, 10);
+let r = ndMulberry32(ndHashStr(cid + '|' + day + '|' + (HERO.pityCounter || 0) + '|loot'))() * total;
 let picked = pool[0];
 for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) { picked = pool[i]; break; } }
 addArtifactToBackpack(picked);
@@ -2804,7 +2811,7 @@ function assignBloodOath() {
     if (eligible.length === 0) eligible = FORGED.slice();
     var dailyOnly = S ? eligible.filter(function(c) { return S.isDaily(c); }) : eligible;
     if (dailyOnly.length > 0) eligible = dailyOnly;
-    var card = eligible[Math.floor(Math.random() * eligible.length)];
+    var card = eligible[ndHashStr('oath|' + getThisMondayKey()) % eligible.length];
     bloodOath = {
         cardId: card.id,
         cardName: card.name,

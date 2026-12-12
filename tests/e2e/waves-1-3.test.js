@@ -566,3 +566,37 @@ test('Волна 0.3 «Срок Короны»: шапка и #seasonChip на �
     await page.locator('[data-c3="chron"]').click();
     await expect(page.locator('#c3Chronicle')).toContainText('👑 В срок');
 });
+
+test('Волна 0.4: детерминированная добыча (одинаковые карточка+день → одинаковый исход) и сохранение pityCounter после reload', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('neurodeck_onboarding_done', '1');
+        localStorage.setItem('neurodeck_starter_done', '1');
+    });
+    await page.clock.setFixedTime(new Date('2026-10-05T10:00:00Z'));
+    await page.goto('/');
+    await page.waitForSelector('.app-wrap', { timeout: 8000 });
+
+    const r1 = await page.evaluate(() => {
+        HERO.pityCounter = 24;
+        const c = { id: 707, streak: 5 };
+        INVENTORY.backpack = [];
+        const hit = lootPityCheck(c);
+        dropRandomLoot(10, 10, c);
+        const item1 = INVENTORY.backpack[0] ? INVENTORY.backpack[0].id : null;
+        HERO.pityCounter = 0;
+        INVENTORY.backpack = [];
+        dropRandomLoot(10, 10, c);
+        const item2 = INVENTORY.backpack[0] ? INVENTORY.backpack[0].id : null;
+        HERO.pityCounter = 12;
+        saveGameState();
+        return { hit, item1, item2, pityAfter: HERO.pityCounter };
+    });
+    expect(r1.hit).toBe(true);
+    expect(r1.item1).toBeTruthy();
+    expect(r1.item1).toBe(r1.item2);
+
+    await page.reload();
+    await page.waitForSelector('.app-wrap', { timeout: 8000 });
+    const pityReloaded = await page.evaluate(() => HERO.pityCounter);
+    expect(pityReloaded).toBe(12);
+});
