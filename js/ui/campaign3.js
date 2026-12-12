@@ -1609,6 +1609,10 @@
     } else if (s.dom && !s.dom.ok) {
       items.push('<li><span>🛡 Домино «' + e(D.FACTIONS[s.dom.f].name) + '»: удержи строй сегодня → −1 тень, +15💰</span></li>');
     }
+    var cueCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return c.cue && D.SPHERE_OF_STAT[c.stat] === SPH[selH]; });
+    if (cueCards.length) {
+      items.push('<li><span>⚓ Якорь «' + e(cueCards[0].name) + '»: ' + e(cueCards[0].cue) + '</span></li>');
+    }
     if (!items.length) return '';
     var exp = Boolean(openK.brief) || items.length === 1;
     var shown = exp ? items.slice(0, 4) : items.slice(0, 1);

@@ -51,7 +51,7 @@
       forgedCards: function() {
         try {
           return (typeof FORGED !== 'undefined' && Array.isArray(FORGED) ? FORGED : []).map(function(c) {
-            return { id: c.id, name: c.name, stat: c.stat, rank: c.rank };
+            return { id: c.id, name: c.name, stat: c.stat, rank: c.rank, cue: c.cue || '' };
           });
         } catch (e) { return []; }
       },

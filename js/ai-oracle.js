@@ -51,6 +51,7 @@
     getHero: null,
     getDayKey: null,
     applyReforge: null,
+    applyCue: null,
     applyEvoPreset: null,
     openManualEdit: null,
     spiritSay: null,
@@ -325,13 +326,15 @@
     var hero = readHero();
 
     var cardList = cards.slice(0, 12).map(function(c) {
-      return {
+      var o = {
         name: String(c.name || '').slice(0, 40),
         stat: c.stat,
         rank: c.rank,
         streak: c.streak || 0,
         done: isCardDoneToday(c, today)
       };
+      if (c.cue) o.cue = String(c.cue).slice(0, 40);
+      return o;
     });
     var snap = {
       day: today,
@@ -623,8 +626,10 @@
         '<div class="ndai-prop-title">' + (isEvo ? '⚔ Проект эволюции' : '⚒ Проект перековки') + '</div>' +
         '<div class="ndai-row"><b>Новое имя:</b> ' + esc(pr.name) + '</div>' +
         '<div class="ndai-row"><b>Формат:</b> ' + pr.duration + ' мин · ' + esc(pr.timeOfDay) + '</div>' +
+        (pr.cue ? '<div class="ndai-row"><b>⚓ Якорь:</b> ' + esc(pr.cue) + '</div>' : '') +
         (pr.triggerRule ? '<div class="ndai-row"><b>Правило:</b> ' + esc(pr.triggerRule) + '</div>' : '') +
         (pr.why ? '<div class="ndai-muted">' + esc(pr.why) + '</div>' : '') +
+        (pr.cue ? '<button type="button" class="ndai-chip" data-ndai="forge-cue">⚓ Принять якорь</button>' : '') +
         '<button type="button" class="demo-btn primary ndai-apply-btn" data-ndai="forge-apply">' + (isEvo ? '⚔ Закалить на новый ранг' : '⚒ Применить перековку в 1 клик') + '</button>' +
       '</div>';
     }
@@ -817,6 +822,15 @@
     var act = b.dataset.ndai;
     if (act === 'forge-close') { closeForgeModal(); return; }
     if (act === 'forge-chip') { sendForgeTurn(b.dataset.txt || ''); return; }
+    if (act === 'forge-cue' && forgeState && forgeState.proposal && forgeState.proposal.cue) {
+      var okCue = hooks.applyCue ? hooks.applyCue(forgeState.card.id, forgeState.proposal.cue) : false;
+      if (okCue !== false) {
+        forgeState.card.cue = forgeState.proposal.cue;
+        if (hooks.toast) hooks.toast('⚓ Якорь принят', forgeState.proposal.cue, 'save');
+        renderForgeModal();
+      }
+      return;
+    }
     if (act === 'forge-apply' && forgeState && forgeState.proposal) {
       var ok = hooks.applyReforge ? hooks.applyReforge(forgeState.card.id, forgeState.proposal) : false;
       if (ok !== false) closeForgeModal();

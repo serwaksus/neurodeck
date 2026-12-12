@@ -660,3 +660,58 @@ test('Волна A.1 «Искра»: кнопка ≥ 44px и 0px overflow на 
     });
     await expect(page.locator('.card-spark-btn[data-id="501"]')).toBeDisabled();
 });
+
+test('Волна A.2 «Якорь»: правка в #editCardModal, отображение на 390/320, snapshot, брифинг и кнопка «⚓ Принять якорь» в Кузне', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('neurodeck_onboarding_done', '1');
+        localStorage.setItem('neurodeck_starter_done', '1');
+        localStorage.setItem('nd_ai_cfg_v1', JSON.stringify({ url: 'https://mock.nd.local', pin: '1234', enabled: true }));
+    });
+    await page.route('https://mock.nd.local/**', async (route) => {
+        await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                ok: true,
+                data: {
+                    reply: 'Отличная серия! Закрепим якорем.',
+                    ready: true,
+                    proposal: { name: 'Зарядка 15 мин', duration: 15, timeOfDay: 'утро', cue: 'после утреннего душа', triggerRule: 'После душа 15 мин', why: 'Закрепит темп' }
+                }
+            })
+        });
+    });
+    await page.goto('/');
+    await page.waitForSelector('.app-wrap', { timeout: 8000 });
+    await page.evaluate(() => {
+        FORGED = [STATE_GUARDS.sanitizeCard({ id: 502, name: 'Зарядка', stat: 'str', rank: 'B', streak: 3 })];
+        renderCards(); saveGameState();
+    });
+
+    await page.locator('[data-action="edit-card"][data-id="502"]').click();
+    await expect(page.locator('#editCardModal')).toHaveClass(/show/);
+    await page.locator('#editCardCue').fill('после утреннего кофе');
+    await page.locator('#editCardModal [data-action="save-edit-card"]').click();
+    await expect(page.locator('.card-cue')).toContainText('⚓ после утреннего кофе');
+
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+        await page.setViewportSize(vp);
+        const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(ov).toBeLessThanOrEqual(0);
+    }
+
+    const snapCue = await page.evaluate(() => NDAI.buildAdvisorSnapshot().cards[0].cue);
+    expect(snapCue).toBe('после утреннего кофе');
+
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
+    await page.evaluate(() => renderCampaign3());
+    await expect(page.locator('.c3-brief')).toContainText('⚓ Якорь');
+
+    await page.evaluate(() => NDAI.openForgeModal(502, { mode: 'evolve' }));
+    const cueBtn = page.locator('[data-ndai="forge-cue"]');
+    await expect(cueBtn).toBeVisible({ timeout: 5000 });
+    await cueBtn.click();
+    const updatedCue = await page.evaluate(() => FORGED[0].cue);
+    expect(updatedCue).toBe('после утреннего душа');
+});

@@ -1879,6 +1879,7 @@ body.asc-3 { --gold: #a78bfa; --gold-bright: #c4b5fd; --gold-3: #a78bfa; --gold-
 .card-complete-btn:active { transform: scale(0.97); }
 .card-complete-btn.done { color: var(--ac-success); cursor: default; background: color-mix(in srgb, var(--ac-success) 10%, var(--s1)); border-color: color-mix(in srgb, var(--ac-success) 50%, transparent); box-shadow: none; }
 .card-spark-btn.is-today { color: var(--gold-bright); cursor: default; background: color-mix(in srgb, var(--gold) 12%, var(--s1)); border-color: color-mix(in srgb, var(--gold) 50%, transparent); }
+.card-cue { font-size: var(--t-xs); color: var(--gold-bright); opacity: 0.92; line-height: 1.25; }
 .card-spark-btn { min-width: 44px; min-height: 44px; padding: 0 8px; flex: 0 0 auto; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer;
   color: var(--gold-bright); background: var(--s1); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: var(--r-md); font: inherit; font-size: var(--t-xs); font-weight: 600;
   transition: border-color var(--dur-2), background var(--dur-2), transform var(--dur-1); }

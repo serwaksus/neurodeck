@@ -364,3 +364,22 @@ test('Волна A.1 «Искра»: sanitizeCard spk (0..2), 0 тени в isSi
     assert.equal(S.isSilentMissOnDay(noSpk, '2026-10-06', {}), true);
     assert.equal(S.shouldBreakStreak(noSpk, '2026-10-07', {}), true);
 });
+
+test('Волна A.2 «Якорь»: sanitizeCard cue (≤40, без <> и переносов) и proxy.sanitizeRoleOutput forge proposal.cue', () => {
+    const SG = require('../js/state-guards.js');
+    const proxy = require('../service/nd-ai-proxy/server.cjs');
+    const c1 = SG.sanitizeCard({ id: 12, name: 'Чтение', stat: 'int', cue: '<b>после\nкофе</b>   и длинный текст сверх сорока символов' });
+    assert.equal(c1.cue.length <= 40, true);
+    assert.equal(/[<>]|\n|\r/.test(c1.cue), false);
+    assert.ok(c1.cue.startsWith('b после кофе /b'));
+    assert.equal(SG.sanitizeCard({ id: 13, name: 'Бег', cue: '   <>  ' }).cue, undefined);
+
+    const out = proxy.sanitizeRoleOutput('forge', {
+        reply: 'Усиливаем',
+        ready: true,
+        proposal: { name: 'Чтение 25 мин', duration: 25, timeOfDay: 'вечер', cue: '<script>после ужина и чая перед сном очень длинно</script>', triggerRule: 'Если 21:00, то книга', why: 'Закрепит ранг' }
+    });
+    assert.ok(out && out.proposal && out.proposal.cue);
+    assert.equal(out.proposal.cue.length <= 40, true);
+    assert.equal(/[<>]/.test(out.proposal.cue), false);
+});

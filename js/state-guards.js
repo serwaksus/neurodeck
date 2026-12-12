@@ -96,6 +96,10 @@
         if (sd) out.spk.d = sd;
       }
     }
+    if (typeof card.cue === 'string') {
+      var cleanCue = card.cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (cleanCue) out.cue = cleanCue;
+    }
     return out;
   }
 

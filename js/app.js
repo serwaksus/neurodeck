@@ -469,6 +469,7 @@ oathBadge +
 '<div class="card-seal" title="Ранг ' + card.rank + '"><div class="card-rank" data-len="' + card.rank.length + '">' + card.rank + '</div></div>' +
 '<div class="card-main">' +
   _nameHtml +
+  (card.cue ? '<div class="card-cue">⚓ ' + esc(card.cue) + '</div>' : '') +
   '<div class="card-tags">' +
     '<span class="card-meta">' + esc(card.meta || '') + '</span>' +
     '<span class="card-stat-tag" style="color: ' + st.color + '; border-color: ' + st.color + '40;">' +
@@ -1157,6 +1158,8 @@ function openEditCardDirect(cardId) {
     if (!card) return;
     editingCardId = cardId;
     document.getElementById('editCardName').value = card.name;
+    var _cueIn = document.getElementById('editCardCue');
+    if (_cueIn) _cueIn.value = card.cue || '';
     const metaParts = (card.meta || '').split(' · ');
     document.getElementById('editCardTime').value = metaParts[1] || 'утро';
     document.getElementById('editCardDuration').value = parseInt((card.meta || '').match(/\d+/)?.[0]) || 15;
@@ -1206,6 +1209,11 @@ card.name = name;
 card.stat = newStat;
 card.meta = st.icon + ' ' + newDuration + ' мин · ' + newTime;
 card.masteryThreshold = newMastery;
+var _cueValEl = document.getElementById('editCardCue');
+if (_cueValEl) {
+    var _cleanCue = String(_cueValEl.value || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (_cleanCue) card.cue = _cleanCue; else delete card.cue;
+}
 if (newSched) card.schedule = newSched; else delete card.schedule;
 if (ndSched()) ndSched().syncWeeklyFromHistory(card, getMSKDayKey(), HERO.cardHistory);
 if (card.meta !== oldMeta || newStat !== oldStat) {
@@ -4337,9 +4345,23 @@ if (window.NDAI && typeof NDAI.init === 'function') {
             var tod = ['утро', 'день', 'вечер', 'любое'].indexOf(proposal.timeOfDay) >= 0 ? proposal.timeOfDay : 'утро';
             card.name = nm;
             card.meta = st.icon + ' ' + dur + ' мин · ' + tod;
+            if (typeof proposal.cue === 'string') {
+                var pCue = proposal.cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+                if (pCue) card.cue = pCue;
+            }
             saveGameState();
             renderCards(); renderDashboard();
             showToast('⚒ Привычка перекована (ИИ)', '«' + esc(nm) + '» · ' + dur + ' мин · ' + tod, 'crit');
+            return true;
+        },
+        applyCue: function(cardId, cue) {
+            var card = findCard(parseInt(cardId, 10));
+            if (!card || typeof cue !== 'string') return false;
+            var clean = cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+            if (!clean) return false;
+            card.cue = clean;
+            saveGameState();
+            renderCards();
             return true;
         }
     });
