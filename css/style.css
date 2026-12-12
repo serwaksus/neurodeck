@@ -1878,6 +1878,12 @@ body.asc-3 { --gold: #a78bfa; --gold-bright: #c4b5fd; --gold-3: #a78bfa; --gold-
 .card-complete-btn:hover { box-shadow: var(--inner-light), 0 0 18px var(--mat-gilded-glow); }
 .card-complete-btn:active { transform: scale(0.97); }
 .card-complete-btn.done { color: var(--ac-success); cursor: default; background: color-mix(in srgb, var(--ac-success) 10%, var(--s1)); border-color: color-mix(in srgb, var(--ac-success) 50%, transparent); box-shadow: none; }
+.card-complete-btn.sparked { color: var(--gold-bright); cursor: default; background: color-mix(in srgb, var(--gold) 12%, var(--s1)); border-color: color-mix(in srgb, var(--gold) 50%, transparent); box-shadow: none; }
+.card-spark-btn { min-width: 44px; min-height: 44px; padding: 0 8px; flex: 0 0 auto; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer;
+  color: var(--gold-bright); background: var(--s1); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: var(--r-md); font: inherit; font-size: var(--t-xs); font-weight: 600;
+  transition: border-color var(--dur-2), background var(--dur-2), transform var(--dur-1); }
+.card-spark-btn:hover:not(:disabled) { border-color: var(--gold-bright); background: color-mix(in srgb, var(--gold) 12%, var(--s1)); }
+.card-spark-btn:disabled { opacity: 0.42; cursor: not-allowed; color: var(--tx-2); border-color: var(--border); }
 .card-skip-btn { width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--tx-2);
   background: var(--s1); border: 1px solid var(--border); border-radius: var(--r-md); transition: color var(--dur-2), border-color var(--dur-2), transform var(--dur-1); }
 .card-skip-btn:hover { color: var(--ac-threat); border-color: var(--ac-threat); }
@@ -1930,7 +1936,7 @@ body.asc-3 { --gold: #a78bfa; --gold-bright: #c4b5fd; --gold-3: #a78bfa; --gold-
 @container card (max-width: 330px) {
   .card-complete-btn { letter-spacing: 0; text-transform: none; font-size: var(--t-md); padding: 0 var(--sp-2); }
 }
-@container card (max-width: 276px) {
+@container card (max-width: 310px) {
   .card-btn-row { flex-wrap: wrap; }
   .card-corner-actions { order: 3; flex-basis: 100%; justify-content: flex-end; margin-left: 0; }
 }

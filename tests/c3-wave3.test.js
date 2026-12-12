@@ -349,3 +349,18 @@ test('Волна 0.4: sanitizeHero сохраняет и клампит pityCoun
     assert.equal(SG.sanitizeHero({ pityCounter: -3 }).pityCounter, 0);
     assert.equal(SG.sanitizeHero({}).pityCounter, 0);
 });
+
+test('Волна A.1 «Искра»: sanitizeCard spk (0..2), 0 тени в isSilentMissOnDay и заморозка серии в shouldBreakStreak', () => {
+    const SG = require('../js/state-guards.js');
+    const S = require('../js/schedule.js');
+    const cClean = SG.sanitizeCard({ id: 10, name: 'Чтение', stat: 'int', spk: { w: '2026-10-05', n: 5, d: '2026-10-06' } });
+    assert.deepEqual(cClean.spk, { w: '2026-10-05', n: 2, d: '2026-10-06' });
+    assert.equal(SG.sanitizeCard({ id: 11, name: 'Тест' }).spk, undefined);
+
+    const card = { id: 10, stat: 'int', streak: 7, firstCompletedAt: Date.parse('2026-10-01T10:00:00Z'), lastCompletedAt: Date.parse('2026-10-05T10:00:00Z'), spk: { w: '2026-10-05', n: 1, d: '2026-10-06' } };
+    assert.equal(S.isSilentMissOnDay(card, '2026-10-06', {}), false, 'в день Искры нет молчаливого пропуска');
+    assert.equal(S.shouldBreakStreak(card, '2026-10-07', {}), false, 'Искра вчера замораживает серию на сегодня');
+    const noSpk = Object.assign({}, card, { spk: undefined });
+    assert.equal(S.isSilentMissOnDay(noSpk, '2026-10-06', {}), true);
+    assert.equal(S.shouldBreakStreak(noSpk, '2026-10-07', {}), true);
+});

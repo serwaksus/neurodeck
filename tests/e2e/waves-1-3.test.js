@@ -600,3 +600,53 @@ test('Волна 0.4: детерминированная добыча (один�
     const pityReloaded = await page.evaluate(() => HERO.pityCounter);
     expect(pityReloaded).toBe(12);
 });
+
+test('Волна A.1 «Искра»: кнопка ≥ 44px и 0px overflow на 390 и 320, 0 ОД / 0 тени / лимит 2/нед.', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('neurodeck_onboarding_done', '1');
+        localStorage.setItem('neurodeck_starter_done', '1');
+    });
+    await page.clock.setFixedTime(new Date('2026-10-06T10:00:00Z'));
+    await page.goto('/');
+    await page.waitForSelector('.app-wrap', { timeout: 8000 });
+    await page.evaluate(() => {
+        FORGED = [STATE_GUARDS.sanitizeCard({
+            id: 501, name: 'Зарядка', stat: 'str', rank: 'B', streak: 5,
+            firstCompletedAt: Date.parse('2026-10-01T10:00:00Z'),
+            lastCompletedAt: Date.parse('2026-10-05T10:00:00Z')
+        })];
+        renderCards(); saveGameState();
+    });
+
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+        await page.setViewportSize(vp);
+        const m = await page.evaluate(() => {
+            const btn = document.querySelector('.card-spark-btn[data-id="501"]');
+            const r = btn.getBoundingClientRect();
+            return { h: Math.round(r.height), w: Math.round(r.width), ov: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        });
+        expect(m.h).toBeGreaterThanOrEqual(44);
+        expect(m.w).toBeGreaterThanOrEqual(44);
+        expect(m.ov).toBeLessThanOrEqual(0);
+    }
+
+    const before = await page.evaluate(() => ({ g: HERO.gold, xp: HERO.xp, st: FORGED[0].streak, ap: NDC3.getState().ap.slice() }));
+    await page.locator('.card-spark-btn[data-id="501"]').click();
+    const after = await page.evaluate(() => ({
+        g: HERO.gold, xp: HERO.xp, st: FORGED[0].streak, ap: NDC3.getState().ap.slice(),
+        spk: FORGED[0].spk, silent0: ndSilentBySphere('2026-10-06')[0]
+    }));
+    expect(after.g).toBe(before.g);
+    expect(after.xp).toBe(before.xp);
+    expect(after.st).toBe(5);
+    expect(after.ap).toEqual([0, 0, 0, 0]);
+    expect(after.spk.n).toBe(1);
+    expect(after.silent0).toBe(0);
+
+    // Проверка лимита 2/нед.: при spk.n === 2 на другой день той же недели кнопка disabled
+    await page.evaluate(() => {
+        FORGED[0].spk = { w: getThisMondayKey(), n: 2, d: '2026-10-05' };
+        renderCards();
+    });
+    await expect(page.locator('.card-spark-btn[data-id="501"]')).toBeDisabled();
+});

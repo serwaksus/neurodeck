@@ -87,6 +87,15 @@
         out.wkDays = wDays;
       }
     }
+    if (card.spk && typeof card.spk === 'object') {
+      var sw = (typeof card.spk.w === 'string' && DAY_KEY_RE.test(card.spk.w)) ? card.spk.w : null;
+      var sn = Math.round(clampNumber(card.spk.n, 0, 2, 0));
+      var sd = (typeof card.spk.d === 'string' && DAY_KEY_RE.test(card.spk.d)) ? card.spk.d : null;
+      if (sw && (sn > 0 || sd)) {
+        out.spk = { w: sw, n: sn };
+        if (sd) out.spk.d = sd;
+      }
+    }
     return out;
   }
 

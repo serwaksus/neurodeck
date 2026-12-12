@@ -188,6 +188,7 @@
         if (s.type === 'daily') {
             if (firstKey && firstKey > dayKey) return false;
             if (card.lastFailDay === dayKey) return false;
+            if (card.spk && card.spk.d === dayKey) return false;
             if (isDoneOnDay(card, dayKey, cardHistory)) return false;
             return true;
         }
@@ -195,6 +196,7 @@
             if (firstKey && firstKey > dayKey) return false;
             if (s.days.indexOf(isoWeekday(dayKey)) === -1) return false;
             if (card.lastFailDay === dayKey) return false;
+            if (card.spk && card.spk.d === dayKey) return false;
             if (isDoneOnDay(card, dayKey, cardHistory)) return false;
             return true;
         }
@@ -205,7 +207,8 @@
         if (!sunKey) return false;
         if (firstKey && firstKey > sunKey) return false;
         if (hasHonestSkipInWeek(card, sunKey)) return false;
-        return weekDoneCount(card, sunKey, cardHistory) < effectiveWeeklyTarget(card, sunKey);
+        var spkW = (card.spk && card.spk.w === mondayOf(sunKey)) ? (card.spk.n || 0) : 0;
+        return (weekDoneCount(card, sunKey, cardHistory) + spkW) < effectiveWeeklyTarget(card, sunKey);
     }
 
     // Нужно ли обнулить стрик карточки при наступлении todayKey
@@ -214,27 +217,32 @@
         var lastKey = card.lastCompletedAt ? mskDayFromTs(card.lastCompletedAt) : null;
         if (!lastKey) return true;
         if (lastKey >= todayKey) return false;
+        var spkDay = (card.spk && DAY_RE.test(card.spk.d || '')) ? card.spk.d : null;
+        var effLast = (spkDay && spkDay > lastKey && spkDay < todayKey) ? spkDay : lastKey;
         var s = normalize(card);
         if (s.type === 'daily') {
             var yest = shiftDayKey(todayKey, -1);
-            return lastKey !== yest && lastKey !== todayKey;
+            return effLast !== yest && effLast !== todayKey;
         }
         if (s.type === 'days') {
-            var gap = diffDays(lastKey, todayKey);
+            var gap = diffDays(effLast, todayKey);
             if (gap <= 1) return false;
             if (gap > 7) return true;
             for (var i = 1; i < gap; i++) {
-                if (s.days.indexOf(isoWeekday(shiftDayKey(lastKey, i))) !== -1) return true;
+                var dk = shiftDayKey(effLast, i);
+                if (spkDay && dk === spkDay) continue;
+                if (s.days.indexOf(isoWeekday(dk)) !== -1) return true;
             }
             return false;
         }
         // weekly: сгорает только если предыдущая завершённая неделя не набрала цель (или пропущена целиком)
         var thisMon = mondayOf(todayKey);
-        if (lastKey >= thisMon) return false;
+        if (effLast >= thisMon) return false;
         var prevMon = shiftDayKey(thisMon, -7);
         var prevSun = shiftDayKey(thisMon, -1);
-        if (lastKey < prevMon) return true;
-        return weekDoneCount(card, prevSun, cardHistory) < effectiveWeeklyTarget(card, prevSun);
+        if (effLast < prevMon) return true;
+        var spkPrev = (card.spk && card.spk.w === prevMon) ? (card.spk.n || 0) : 0;
+        return (weekDoneCount(card, prevSun, cardHistory) + spkPrev) < effectiveWeeklyTarget(card, prevSun);
     }
 
     // Была ли хотя бы одна карточка с обязательным планом на dayKey (для честной заморозки серии дня в общий выходной)

@@ -239,6 +239,7 @@ case 'claim-task-gold': claimTaskChest(parseInt(el.dataset.id), 'gold'); break;
 case 'claim-task-xp': claimTaskChest(parseInt(el.dataset.id), 'xp'); break;
 case 'delete-task': deleteTask(parseInt(el.dataset.id)); break;
 case 'complete-card': completeCard(e, parseInt(el.dataset.id)); break;
+case 'spark-card': sparkCard(e, parseInt(el.dataset.id)); break;
 case 'fail-card': failCard(e, parseInt(el.dataset.id)); break;
 case 'edit-card': openEditCardDirect(parseInt(el.dataset.id)); break;
 case 'delete-card': deleteCard(parseInt(el.dataset.id)); break;
@@ -417,6 +418,9 @@ const el = document.createElement('div');
 el.className = 'card rank-' + card.rank;
 var todayKey = getMSKDayKey();
 const doneToday = card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey;
+var sparkedToday = !!(card.spk && card.spk.d === todayKey);
+var spkUsed = ndSparkWeekCount(card, getThisMondayKey());
+var spkDis = spkUsed >= 2;
 var S = ndSched();
 var schedObj = S ? S.normalize(card) : { type: 'daily' };
 var isPlanned = !S || S.isPlannedToday(card, todayKey, HERO.cardHistory);
@@ -482,8 +486,11 @@ oathBadge +
 '<div class="card-btn-row">' +
 (doneToday
     ? '<div class="card-complete-btn done">' + ndIcon('check') + ' Выполнено</div>'
-    : '<button class="card-complete-btn" data-action="complete-card" data-id="' + card.id + '">' + ndIcon('sword') + ' ' + _completeLabel + '</button>' +
-      (isSkippable ? '<button class="card-skip-btn" data-action="fail-card" data-id="' + card.id + '" title="Пропустить (−1💰)" aria-label="Пропустить (−1 золото)">' + ndIcon('x') + '</button>' : '')
+    : (sparkedToday
+        ? '<div class="card-complete-btn sparked">⚡ Искра сегодня (' + spkUsed + '/2)</div>'
+        : '<button class="card-complete-btn" data-action="complete-card" data-id="' + card.id + '">' + ndIcon('sword') + ' ' + _completeLabel + '</button>' +
+          '<button class="card-spark-btn" data-action="spark-card" data-id="' + card.id + '"' + (spkDis ? ' disabled title="Лимит Искр: 2/2 на этой неделе"' : ' title="2-минутная версия: 0 тени, серия заморожена, 0 ОД (' + spkUsed + '/2 на нед.)"') + '>⚡ Искра</button>' +
+          (isSkippable ? '<button class="card-skip-btn" data-action="fail-card" data-id="' + card.id + '" title="Пропустить (−1💰)" aria-label="Пропустить (−1 золото)">' + ndIcon('x') + '</button>' : ''))
 ) +
 '<div class="card-corner-actions">' + _cardTools + '</div>' +
 '</div>';
@@ -693,11 +700,34 @@ onBloodOathComplete(id);
 // Ф0.1 (кампания 3.0): честность выгоднее молчания. Молчаливый пропуск = 1 гнев и −1 💰, честный = 0.5 гнева (−1 💰, как раньше).
 // Гнев недели от пропусков = целые молчаливые (wkSkips) + половина честных (wkHonest, округление вниз).
 var SILENT_MISS_CAP = 3; // в сутки: молчание не должно в один день выжигать всю казну и весь гнев
+function ndSparkWeekCount(card, monKey) {
+    return (card && card.spk && card.spk.w === monKey) ? (card.spk.n || 0) : 0;
+}
+function sparkCard(e, id) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const card = findCard(id);
+    if (!card) return;
+    var todayKey = getMSKDayKey();
+    if (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey) return;
+    if (card.spk && card.spk.d === todayKey) return;
+    var monKey = getThisMondayKey();
+    var used = ndSparkWeekCount(card, monKey);
+    if (used >= 2) {
+        showToast('⚡ Лимит Искр исчерпан', 'Максимум 2 Искры в неделю на карточку', 'save');
+        return;
+    }
+    card.spk = { w: monKey, n: used + 1, d: todayKey };
+    haptic('light');
+    showToast('⚡ Искра засчитана (' + card.spk.n + '/2)', '«' + card.name + '» — серия заморожена, 0 тени Пороку, 0 ОД', 'save');
+    renderCards();
+    saveGameState();
+}
 function ndIsSilentMiss(c, dayKey, opts) {
     var S = ndSched();
     if (S) return S.isSilentMissOnDay(c, dayKey, HERO.cardHistory, opts);
     if (!c.firstCompletedAt) return false;
     if (c.lastFailDay === dayKey) return false;
+    if (c.spk && c.spk.d === dayKey) return false;
     if (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === dayKey) return false;
     return true;
 }
