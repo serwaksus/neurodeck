@@ -812,3 +812,111 @@ test('Волна A.3 «Традиция»: коронация, секция вн
     expect(afterBreak.rank).toBe('A');
     expect(afterBreak.tdn).toBeNull();
 });
+
+test('Волна B «Гонец Короны»: TG 8.0 (SettingsButton, fullscreen + safeArea, addToHomeScreen после 7д) и beacon-отправка', async ({ page }) => {
+    const beacons = [];
+    await page.route('https://mock.nd.local/v1/beacon', async (route) => {
+        const req = route.request();
+        beacons.push({ headers: req.headers(), body: req.postDataJSON() });
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stored: 1, ttlHours: 48 }) });
+    });
+    await page.addInitScript(() => {
+        localStorage.setItem('neurodeck_onboarding_done', '1');
+        localStorage.setItem('neurodeck_starter_done', '1');
+        localStorage.setItem('nd_ai_cfg_v1', JSON.stringify({ url: 'https://mock.nd.local', enabled: true }));
+        const evs = {};
+        let settingsCb = null;
+        window.__tgMock = {
+            settingsShown: false,
+            homeAddedCalls: 0,
+            triggerSettings: () => { if (settingsCb) settingsCb(); },
+            emit: (k) => { (evs[k] || []).forEach((fn) => fn()); }
+        };
+        const tg = {
+            initData: 'auth_date=1796760000&user=%7B%22id%22%3A777%7D&hash=' + 'a'.repeat(64),
+            isVersionAtLeast: (v) => parseFloat(v) <= 8.0,
+            isFullscreen: false,
+            safeAreaInset: { top: 44, bottom: 20, left: 0, right: 0 },
+            contentSafeAreaInset: { top: 12, bottom: 0, left: 0, right: 0 },
+            ready() {}, expand() {}, setHeaderColor() {}, setBackgroundColor() {}, disableVerticalSwipes() {},
+            onEvent(k, fn) { if (!evs[k]) evs[k] = []; evs[k].push(fn); },
+            SettingsButton: {
+                show() { window.__tgMock.settingsShown = true; },
+                onClick(cb) { settingsCb = cb; }
+            },
+            checkHomeScreenStatus(cb) { if (cb) cb('missed'); },
+            addToHomeScreen() { window.__tgMock.homeAddedCalls++; window.__tgMock.emit('homeScreenAdded'); },
+            requestFullscreen() { tg.isFullscreen = true; window.__tgMock.emit('fullscreenChanged'); },
+            exitFullscreen() { tg.isFullscreen = false; window.__tgMock.emit('fullscreenChanged'); }
+        };
+        window.Telegram = { WebApp: tg };
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.waitForSelector('.app-wrap', { timeout: 8000 });
+
+    // 1) SettingsButton показан и открывает #syncModal
+    expect(await page.evaluate(() => window.__tgMock.settingsShown)).toBe(true);
+    await page.evaluate(() => window.__tgMock.triggerSettings());
+    await expect(page.locator('#syncModal')).toHaveClass(/show/);
+    await page.locator('#syncModal [data-action="close-sync-modal"]').first().click();
+
+    // 2) addToHomeScreen появляется после 7-дневной серии, без overflow на 390 и 320
+    await page.evaluate(() => {
+        FORGED = [STATE_GUARDS.sanitizeCard({ id: 701, name: 'Секретная привычка', stat: 'str', rank: 'A', streak: 7 })];
+        renderCards(); renderDashboard(); saveGameState();
+    });
+    const homeBtn = page.locator('.nd-home-line [data-action="tg-add-home"]');
+    await expect(homeBtn).toBeVisible();
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+        await page.setViewportSize(vp);
+        const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(ov).toBeLessThanOrEqual(0);
+    }
+    await homeBtn.click();
+    expect(await page.evaluate(() => ({ calls: window.__tgMock.homeAddedCalls, saved: localStorage.getItem('nd_tg_home_v1') }))).toEqual({ calls: 1, saved: 'added' });
+    await expect(homeBtn).toHaveCount(0);
+
+    // 3) Fullscreen toggle на карте Королевства + --tg-safe-top: 56px
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.bnav-btn[data-view="strongholds"]').click();
+    await page.waitForFunction(() => window.renderCampaign3 && window.NDC3 && NDC3.getState(), null, { timeout: 8000 });
+    await page.evaluate(() => renderCampaign3());
+    const fsBtn = page.locator('.c3-fs-btn[data-c3="tg-fs"]');
+    await expect(fsBtn).toBeVisible();
+    await fsBtn.click();
+    const fsOn = await page.evaluate(() => ({
+        cls: document.body.classList.contains('tg-fullscreen'),
+        top: getComputedStyle(document.documentElement).getPropertyValue('--tg-safe-top').trim()
+    }));
+    expect(fsOn).toEqual({ cls: true, top: '56px' });
+    await fsBtn.click();
+    const fsOff = await page.evaluate(() => ({
+        cls: document.body.classList.contains('tg-fullscreen'),
+        top: getComputedStyle(document.documentElement).getPropertyValue('--tg-safe-top').trim()
+    }));
+    expect(fsOff).toEqual({ cls: false, top: '0px' });
+
+    // 4) Beacon-отправка с X-TG-Init-Data и без утечки имён карточек
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.cap = { h: 0, n: 10, rt: [10, 15], st: 0, left: 3, to: 1 };
+        return NDAI.maybeSendBeacon({ force: true });
+    });
+    expect(beacons.length).toBeGreaterThanOrEqual(1);
+    const lastB = beacons[beacons.length - 1];
+    expect(lastB.headers['x-tg-init-data']).toContain('777');
+    expect(Array.isArray(lastB.body.lines)).toBe(true);
+    expect(JSON.stringify(lastB.body)).not.toContain('Секретная привычка');
+
+    // 5) Деградация при TG < 8.0: кнопки fullscreen и addToHomeScreen скрыты
+    await page.evaluate(() => {
+        window.Telegram.WebApp.isVersionAtLeast = () => false;
+        localStorage.removeItem('nd_tg_home_v1');
+        renderDashboard();
+        renderCampaign3();
+    });
+    await expect(page.locator('.c3-fs-btn')).toHaveCount(0);
+    await expect(page.locator('.nd-home-line')).toHaveCount(0);
+});

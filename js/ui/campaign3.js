@@ -1911,9 +1911,10 @@
     var ultBar = ult ? ('<div class="c3-debtbar" role="alert">💢 <b>Ультиматум «' + e(D.HERO_NAME[SPH[ult.h]]) + '» (' + ult.left + ' дн.):</b> закрой дело «' + e(D.SPHERE_NAME[SPH[ult.h]]) + '», чтобы снять раскол</div>') : '';
     var heraldStrip = heraldStripHtml(s, docBar, ultBar, pactStr, pactIsBar, iron.bar, ordStr, ordIsBar);
     var councilHtml = dmHtml + advHtml + (dmHasCap ? '' : captiveHtml(s));
+    var fsBtn = (window.ndTgCanFullscreen && window.ndTgCanFullscreen()) ? ('<button type="button" class="c3-fs-btn" data-c3="tg-fs" aria-label="Полный экран" title="Полный экран">' + (window.ndTgIsFullscreen && window.ndTgIsFullscreen() ? '🗗' : '⛶') + '</button>') : '';
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
-      '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s.wk) + '</span></div>' +
+      '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-head-r"><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s.wk) + '</span>' + fsBtn + '</span></div>' +
       heraldStrip +
       (pactIsBar ? '' : pactStr) +
       iron.btn +
@@ -2132,6 +2133,7 @@
     if (act === 'siege-on') { var sgr = NDC3.act.siegeStart(selH, n, el.dataset.eq || 'ram'); if (sgr && sgr.ok) tapHaptic('medium'); return; }
     if (act === 'siege-off') { var sgf = NDC3.act.siegeCancel(n); if (sgf && sgf.ok) tapHaptic('light'); return; }
     if (act === 'cit-seal') { var csr2 = NDC3.act.sealCitadel(selH); if (csr2 && csr2.ok) tapHaptic('medium'); return; }
+    if (act === 'tg-fs') { if (window.ndTgToggleFullscreen) window.ndTgToggleFullscreen(); return; }
     if (act === 'cit-blast') { var cbr2 = NDC3.act.citadelBlast(selH); if (cbr2 && cbr2.ok) tapHaptic('heavy'); return; }
     if (act === 'cap-intercept') {
       var ciR = NDC3.act.interceptCaptive(parseInt(el.dataset.h, 10));

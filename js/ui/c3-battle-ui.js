@@ -323,10 +323,13 @@
     var confHtml = confirmExit ? ('<div class="c3tw-confirm">Бой уже идёт! Досрочный выход засчитается как <b>Организованный отход</b> (потери 12–18%, ход спишется).<div class="c3-acts"><button type="button" class="demo-btn" data-tw="force-retreat">🏳 Отступить</button><button type="button" class="demo-btn primary" data-tw="stay">⚔ Продолжить</button></div></div>') : '';
     var titlePrefix = bt.mode === 'ghost' ? '👤 Дуэль Чести: ' : (bt.mode === 'convoy' ? '⛓ Засада: ' : (bt.playerWalls ? '🏰 Оборона стен: ' : (bt.mode === 'defense' ? '🛡 Перехват: ' : '⚔ ')));
 
+    var fsTop = (window.ndTgCanFullscreen && window.ndTgCanFullscreen())
+      ? '<div class="c3tw-top-acts"><button type="button" class="c3tw-x c3-fs-btn" data-tw="tg-fs" aria-label="Полный экран" title="Полный экран">' + (window.ndTgIsFullscreen && window.ndTgIsFullscreen() ? '🗗' : '⛶') + '</button><button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button></div>'
+      : '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>';
     el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
       '<div class="c3tw-top">' +
         '<div><div class="c3tw-title">' + titlePrefix + e(bt.mode === 'ghost' ? bt.enemyProfile : n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + starvBadge + woundBadge + oathBadge + fsBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
-        '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>' +
+        fsTop +
       '</div>' +
       '<div class="c3tw-bop-wrap">' +
         '<div class="c3tw-bop-lbl"><span>Твои силы: <b>' + pSum + '</b></span><span>Баланс ' + bop + '%</span><span>Враг: <b>' + eSum + '</b></span></div>' +
@@ -378,6 +381,7 @@
     }
     var b = ev.target.closest('[data-tw]'); if (!b || b.disabled || !bt) return;
     var act = b.dataset.tw, s = NDC3.getState();
+    if (act === 'tg-fs') { if (window.ndTgToggleFullscreen) window.ndTgToggleFullscreen(); render(); return; }
     if (act === 'x') {
       if (bt.phase >= 1 && bt.phase <= 3) { confirmExit = !confirmExit; render(); return; }
       close(); return;
@@ -580,6 +584,7 @@
     openConvoy: openConvoy,
     openGhost: openGhost,
     close: close,
+    syncFullscreen: function() { if (bt && el && el.classList.contains('is-open')) render(); },
     isOpen: function() { return !!el; },
     getBattle: function() { return bt; }
   };

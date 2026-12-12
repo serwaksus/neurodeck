@@ -241,6 +241,8 @@ case 'delete-task': deleteTask(parseInt(el.dataset.id)); break;
 case 'complete-card': completeCard(e, parseInt(el.dataset.id)); break;
 case 'spark-card': sparkCard(e, parseInt(el.dataset.id)); break;
 case 'crown-tradition': crownTradition(e, parseInt(el.dataset.id)); break;
+case 'tg-add-home': ndTgAddHome(); break;
+case 'tg-dismiss-home': ndTgDismissHome(); break;
 case 'fail-card': failCard(e, parseInt(el.dataset.id)); break;
 case 'edit-card': openEditCardDirect(parseInt(el.dataset.id)); break;
 case 'delete-card': deleteCard(parseInt(el.dataset.id)); break;
@@ -3229,6 +3231,7 @@ function renderDashboard() {
     html += '<div class="dash-line"><span class="dash-chip" title="Цель дня: заработай золото любым способом">🎯 Цель дня: ' + Math.min(gp, goal) + '/' + goal + '💰</span><span class="dash-goalbar"><span style="width:' + Math.min(100, Math.round(gp / goal * 100)) + '%"></span></span></div>'; // #71: дневная цель золота
     var evoCnt = ndRankupQueueCount();
     if (evoCnt > 0) html += '<div class="dash-line"><button type="button" class="dash-chip is-evo" data-action="open-evo-batch" title="Усилить карточки после повышения ранга за сегодня">✨ Эволюция дня (' + evoCnt + ')</button></div>';
+    if (typeof ndTgCanAddHome === 'function' && ndTgCanAddHome()) html += '<div class="dash-line nd-home-line"><button type="button" class="dash-chip is-evo" data-action="tg-add-home" title="Добавить ярлык NeuroDeck на главный экран">📲 На главный экран</button> <button type="button" class="dash-mini-btn" data-action="tg-dismiss-home" title="Скрыть" aria-label="Скрыть">✕</button></div>';
     html += renderTodayPriority(); // Today Loop 2.0: одно главное действие дня — до инфо-блоков
     html += isBeginner ? renderDashboardBeginner() : renderDashboardVeteran();
     bar.innerHTML = html;
@@ -4327,7 +4330,111 @@ importFromHash();
         if (view && typeof switchView === 'function') setTimeout(function() { switchView(view); }, 300);
     } catch (e) {}
 })();
-window.__tgReady = function(){ try{ var tg=window.Telegram&&window.Telegram.WebApp; if(tg){ tg.ready&&tg.ready(); tg.expand&&tg.expand(); tg.setHeaderColor&&tg.setHeaderColor('#0a0a0f'); tg.setBackgroundColor&&tg.setBackgroundColor('#0a0a0f'); tg.disableVerticalSwipes&&tg.disableVerticalSwipes(); applyTelegramTheme(tg); } }catch(e){} };
+var _tgHomeStatus = '', _tg8Bound = false, TG_HOME_KEY = 'nd_tg_home_v1';
+function ndTgAtLeast(ver) {
+    try { var tg = window.Telegram && window.Telegram.WebApp; return Boolean(tg && typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast(ver)); } catch (e) { return false; }
+}
+function ndTgCanFullscreen() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    return Boolean(ndTgAtLeast('8.0') && tg && typeof tg.requestFullscreen === 'function');
+}
+function ndTgIsFullscreen() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    return Boolean(tg && tg.isFullscreen);
+}
+function ndTgSyncSafeArea() {
+    try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        var fs = Boolean(tg && tg.isFullscreen);
+        if (document.body) document.body.classList.toggle('tg-fullscreen', fs);
+        var top = 0, bot = 0;
+        if (fs && tg) {
+            top = ((tg.safeAreaInset && tg.safeAreaInset.top) || 0) + ((tg.contentSafeAreaInset && tg.contentSafeAreaInset.top) || 0);
+            bot = ((tg.safeAreaInset && tg.safeAreaInset.bottom) || 0) + ((tg.contentSafeAreaInset && tg.contentSafeAreaInset.bottom) || 0);
+        }
+        document.documentElement.style.setProperty('--tg-safe-top', Math.max(0, Math.round(top)) + 'px');
+        document.documentElement.style.setProperty('--tg-safe-bottom', Math.max(0, Math.round(bot)) + 'px');
+    } catch (e) {}
+}
+function ndTgToggleFullscreen() {
+    try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (!ndTgCanFullscreen()) return false;
+        if (tg.isFullscreen && typeof tg.exitFullscreen === 'function') tg.exitFullscreen();
+        else tg.requestFullscreen();
+        return true;
+    } catch (e) { return false; }
+}
+function ndTgCanAddHome() {
+    try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (!ndTgAtLeast('8.0') || !tg || typeof tg.addToHomeScreen !== 'function') return false;
+        if (_tgHomeStatus === 'added' || _tgHomeStatus === 'unsupported') return false;
+        var st = localStorage.getItem(TG_HOME_KEY);
+        if (st === 'added' || st === 'dismissed') return false;
+        var maxS = (FORGED || []).reduce(function(m, c) { return Math.max(m, (c && c.streak) || 0); }, 0);
+        return maxS >= 7 || ((HERO && HERO.consecutivePerfectDays) || 0) >= 7;
+    } catch (e) { return false; }
+}
+function ndTgAddHome() {
+    try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (!ndTgCanAddHome()) return false;
+        tg.addToHomeScreen();
+        return true;
+    } catch (e) { return false; }
+}
+function ndTgDismissHome() {
+    try { localStorage.setItem(TG_HOME_KEY, 'dismissed'); } catch (e) {}
+    renderDashboard();
+}
+function initTelegram8(tg) {
+    if (!tg || !ndTgAtLeast('8.0') || _tg8Bound) return;
+    _tg8Bound = true;
+    try {
+        if (tg.SettingsButton && typeof tg.SettingsButton.show === 'function') {
+            tg.SettingsButton.show();
+            if (typeof tg.SettingsButton.onClick === 'function') {
+                tg.SettingsButton.onClick(function() {
+                    if (typeof openSyncModal === 'function') {
+                        openSyncModal();
+                        if (window.NDAI && typeof NDAI.syncSettingsUI === 'function') NDAI.syncSettingsUI();
+                    }
+                });
+            }
+        }
+        if (typeof tg.checkHomeScreenStatus === 'function') {
+            tg.checkHomeScreenStatus(function(status) {
+                _tgHomeStatus = String(status || '');
+                if (_tgHomeStatus === 'added') { try { localStorage.setItem(TG_HOME_KEY, 'added'); } catch (e) {} }
+                renderDashboard();
+            });
+        }
+        if (typeof tg.onEvent === 'function') {
+            var onLayout = function() {
+                ndTgSyncSafeArea();
+                if (typeof renderCampaign3 === 'function') renderCampaign3();
+                if (window.NDC3BattleUI && typeof NDC3BattleUI.syncFullscreen === 'function') NDC3BattleUI.syncFullscreen();
+            };
+            tg.onEvent('fullscreenChanged', onLayout);
+            tg.onEvent('safeAreaChanged', onLayout);
+            tg.onEvent('contentSafeAreaChanged', onLayout);
+            tg.onEvent('homeScreenAdded', function() {
+                _tgHomeStatus = 'added';
+                try { localStorage.setItem(TG_HOME_KEY, 'added'); } catch (e) {}
+                showToast('📲 На главном экране', 'NeuroDeck добавлен на главный экран.', 'success');
+                renderDashboard();
+            });
+        }
+        ndTgSyncSafeArea();
+    } catch (e) {}
+}
+window.ndTgAtLeast = ndTgAtLeast;
+window.ndTgCanFullscreen = ndTgCanFullscreen;
+window.ndTgIsFullscreen = ndTgIsFullscreen;
+window.ndTgToggleFullscreen = ndTgToggleFullscreen;
+window.ndTgSyncSafeArea = ndTgSyncSafeArea;
+window.__tgReady = function(){ try{ var tg=window.Telegram&&window.Telegram.WebApp; if(tg){ tg.ready&&tg.ready(); tg.expand&&tg.expand(); tg.setHeaderColor&&tg.setHeaderColor('#0a0a0f'); tg.setBackgroundColor&&tg.setBackgroundColor('#0a0a0f'); tg.disableVerticalSwipes&&tg.disableVerticalSwipes(); applyTelegramTheme(tg); initTelegram8(tg); } }catch(e){} };
 // Форс-дарк (аудит 2026-09-28): прежняя light-ветка (body.tg-light) покрывала 7 селекторов
 // и выглядела сломанной — тёмные карточки на светлом фоне + рассинхрон шапки. Держим
 // фирменную тьму в любой теме клиента; шапка/фон TG всегда #0a0a0f (см. __tgReady выше).

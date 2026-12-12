@@ -1488,7 +1488,7 @@
     var BEACON_KEY = 'nd_beacon_v1';
     var BEACON_INTERVAL_MS = 6 * 3600 * 1000;
     function buildBeaconPayload() {
-      var s = hooks.getC3State ? hooks.getC3State() : null;
+      var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
       var M = root && root.NeuroDeckC3Model;
       if (!s || !M || typeof M.buildBeaconLines !== 'function') return null;
       return { lines: M.buildBeaconLines(s), day: String(s.day || '') };

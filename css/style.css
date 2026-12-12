@@ -521,6 +521,7 @@ animation: flicker 3s infinite ease-in-out;
 .bottom-nav .bnav-btn .bnav-icon { font-size: 18px; }
 .bottom-nav .bnav-btn.active { color: var(--gold-bright); }
 .app { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+body.tg-fullscreen .app { padding-top: calc(10px + var(--tg-safe-top, 0px)); padding-bottom: calc(70px + max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px))); }
 .modal { max-height: 100vh; border-radius: 0; }
 .modal-overlay { padding: 0; }
 .backpack-grid { grid-template-columns: repeat(4, 1fr); }
