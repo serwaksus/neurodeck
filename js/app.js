@@ -442,6 +442,7 @@ const st = STATS[card.stat] || STATS.str;
 const progressPct = Math.min(100, Math.round((card.mastery / card.masteryThreshold) * 100));
 const el = document.createElement('div');
 el.className = 'card rank-' + card.rank;
+el.dataset.sphere = ND_SPHERE_OF_STAT[card.stat] || 'body';
 var todayKey = getMSKDayKey();
 const doneToday = card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey;
 var sparkedToday = !!(card.spk && card.spk.d === todayKey);
@@ -478,12 +479,12 @@ var dayBadge = _dailyPairIds[card.id] ? '<div class="day-card-badge" title="Ка
 // имя/мета/теги/трек мастерства справа, действия одним рядом снизу. Классы rank-*/done-today/day-card/blood-oath и
 // data-action-кнопки — прежние (тесты и делегированные обработчики не меняются).
 var _cardTools =
-   '<div class="card-btn edit" data-action="edit-card" data-id="' + card.id + '" title="Редактировать" role="button" aria-label="Редактировать"><svg class="icn" aria-hidden="true"><use href="#i-edit"/></svg></div>' +
-   '<div class="card-btn delete" data-action="delete-card" data-id="' + card.id + '" title="Удалить" role="button" aria-label="Удалить"><svg class="icn" aria-hidden="true"><use href="#i-trash"/></svg></div>' +
-   '<div class="card-btn pomodoro" data-action="pomodoro-toggle" data-id="' + card.id + '" title="Помодоро 25 мин (+5 XP, +1 ресурс сферы, 1/день)" role="button" aria-label="Помодоро"><svg class="icn" aria-hidden="true"><use href="#i-timer"/></svg></div>' + // #65 + Ф13: помодоро в карточке
-   (ndCanCrownTradition(card, todayKey) ? '<div class="card-btn tradition" data-action="crown-tradition" data-id="' + card.id + '" title="Возвести в Традицию (+10 защиты города)" role="button" aria-label="Традиция">🏛</div>' : '') +
-   (window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') ? '<div class="card-btn" data-action="ai-forge-card" data-id="' + card.id + '" title="Разобрать срыв и перековать с ИИ" role="button" aria-label="ИИ-Кузня">🧠</div>' : '') +
-   (card.rank === 'SSS' && (card.prestige || 0) < 3 ? '<div class="card-btn prestige" data-action="prestige-card" data-id="' + card.id + '" title="Переродить" role="button" aria-label="Переродить"><svg class="icn" aria-hidden="true"><use href="#i-star"/></svg></div>' : '');
+   '<button type="button" class="card-btn edit" data-action="edit-card" data-id="' + card.id + '" title="Редактировать" aria-label="Редактировать"><svg class="icn" aria-hidden="true"><use href="#i-edit"/></svg></button>' +
+   '<button type="button" class="card-btn delete" data-action="delete-card" data-id="' + card.id + '" title="Удалить" aria-label="Удалить"><svg class="icn" aria-hidden="true"><use href="#i-trash"/></svg></button>' +
+   '<button type="button" class="card-btn pomodoro" data-action="pomodoro-toggle" data-id="' + card.id + '" title="Помодоро 25 мин (+5 XP, +1 ресурс сферы, 1/день)" aria-label="Помодоро"><svg class="icn" aria-hidden="true"><use href="#i-timer"/></svg></button>' + // #65 + Ф13: помодоро в карточке
+   (ndCanCrownTradition(card, todayKey) ? '<button type="button" class="card-btn tradition" data-action="crown-tradition" data-id="' + card.id + '" title="Возвести в Традицию (+10 защиты города)" aria-label="Традиция">🏛</button>' : '') +
+   (window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') ? '<button type="button" class="card-btn" data-action="ai-forge-card" data-id="' + card.id + '" title="Разобрать срыв и перековать с ИИ" aria-label="ИИ-Кузня">🧠</button>' : '') +
+   (card.rank === 'SSS' && (card.prestige || 0) < 3 ? '<button type="button" class="card-btn prestige" data-action="prestige-card" data-id="' + card.id + '" title="Переродить" aria-label="Переродить"><svg class="icn" aria-hidden="true"><use href="#i-star"/></svg></button>' : '');
 var _nameHtml = schedBadge
     ? '<div class="card-head"><div class="card-name">' + esc(card.name) + '</div>' + schedBadge + '</div>'
     : '<div class="card-name">' + esc(card.name) + '</div>';
@@ -514,10 +515,8 @@ oathBadge +
 '<div class="card-btn-row">' +
 (doneToday
     ? '<div class="card-complete-btn done">' + ndIcon('check') + ' Выполнено</div>'
-    : card.lastFailDay === todayKey
-    ? '<div class="card-complete-btn skipped">Пропущено</div>'
     : '<button class="card-complete-btn" data-action="complete-card" data-id="' + card.id + '">' + ndIcon('sword') + ' ' + _completeLabel + '</button>' +
-      (!isPlanned ? '' : sparkedToday
+      (!isPlanned || card.lastFailDay === todayKey ? '' : sparkedToday
         ? '<span class="card-spark-btn is-today" role="img" aria-label="Искра уже засчитана сегодня" title="Искра уже засчитана сегодня (' + spkUsed + '/2 на нед.)">⚡</span>'
         : '<button class="card-spark-btn" data-action="spark-card" data-id="' + card.id + '" aria-label="Искра — 2-минутная версия дела"' + (spkDis ? ' disabled title="Лимит Искр: 2/2 на этой неделе"' : ' title="2-минутная версия: 0 тени, серия заморожена, 0 ОД (' + spkUsed + '/2 на нед.)"') + '>⚡</button>' +
           (isSkippable ? '<button class="card-skip-btn" data-action="fail-card" data-id="' + card.id + '" title="Пропустить (−1💰)" aria-label="Пропустить (−1 золото)">' + ndIcon('x') + '</button>' : ''))
@@ -637,7 +636,6 @@ showToast('⚠ Уже выполнено', 'Карточка уже была в�
 sfxError(); haptic('warning');
 return;
 }
-if (card.lastFailDay === getMSKDayKey()) return;
 const btn = e.target.closest('[data-action]') || e.target;
 const rect = btn.getBoundingClientRect();
 const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
@@ -734,6 +732,14 @@ var SILENT_MISS_CAP = 3; // в сутки: молчание не должно в
 function ndSparkWeekCount(card, monKey) {
     return (card && card.spk && card.spk.w === monKey) ? (card.spk.n || 0) : 0;
 }
+// Только защита серии. Ни отметок выполнения, ни опыта, ни вклада в Традицию.
+function ndGuardDay(card, day, today) {
+    if (!day || !card.streak || day > today) return;
+    var start = Date.parse(today) - 20 * 86400000;
+    var dates = (card.guardDays || []).filter(function(k) { return k <= today && Date.parse(k) >= start; });
+    if (Date.parse(day) >= start && dates.indexOf(day) < 0) dates.push(day);
+    if (dates.length) card.guardDays = dates;
+}
 function sparkCard(e, id) {
     if (e && e.stopPropagation) e.stopPropagation();
     const card = findCard(id);
@@ -747,6 +753,13 @@ function sparkCard(e, id) {
     if (used >= 2) {
         showToast('⚡ Лимит Искр исчерпан', 'Максимум 2 Искры в неделю на карточку', 'save');
         return;
+    }
+    // После смены недели счётчик обновляется, но защищённые выходные ещё
+    // нужны при проверке разрыва от последнего полного выполнения.
+    if (!used && card.spk && card.spk.w < monKey && sched) {
+        [card.spk.d, card.spk.n === 2 && card.spk.p].forEach(function(k) {
+            if (k && sched.mondayOf(k) === card.spk.w) ndGuardDay(card, k, todayKey);
+        });
     }
     var prev = used && card.spk.d;
     card.spk = { w: monKey, n: used + 1, d: todayKey };
@@ -819,14 +832,14 @@ function ndCanCrownTradition(card, todayKey) {
     if (ndTraditionSphereCount(card.stat) >= 2) return false;
     if (bloodOath && bloodOath.status === 'active' && bloodOath.cardId === card.id) return false;
     var keys = [];
-    var now = Date.now();
-    for (var i = 0; i < 28; i++) keys.push(getMSKDayKey(now - i * 86400000));
     var S = ndSched();
+    for (var i = 0; i < 28; i++) keys.push(S ? S.shiftDayKey(todayKey, -i) : getMSKDayKey(Date.now() - i * 86400000));
     var exp28 = S ? S.expectedInDays(card, keys) : 28;
     if (exp28 <= 0) return false;
-    var done28 = 0;
     var hist = HERO.cardHistory || {};
-    for (var j = 0; j < keys.length; j++) if (hist[keys[j]] && hist[keys[j]][card.id]) done28++;
+    var done = keys.filter(function(k) { return hist[k] && hist[k][card.id]; });
+    // Внеплановые дела дают обычный опыт, но не закрывают пропуски других недель.
+    var done28 = S ? S.expectedInDays(card, done) : done.length;
     return (done28 / exp28) >= 0.8;
 }
 function crownTradition(e, id) {
@@ -875,6 +888,7 @@ var oathBreak = bloodOath && bloodOath.status === 'active' && bloodOath.cardId =
  ndC3Pend('onCardMiss', card.id); // 3.10: присяга ветеранского полка к карточке
  var hadShield = (HERO.streakShields || 0) > 0;
  if (hadShield) {
+ndGuardDay(card, card.lastFailDay, card.lastFailDay);
 HERO.streakShields--;
 showToast('🛡 Щит стрика сработал', '«' + card.name + '» — стрик сохранён, +0,5 тени (щитов: ' + HERO.streakShields + ')', 'save');
 } else {
@@ -890,7 +904,8 @@ showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 
 }
 function undoSkip(id, undo) { // #89: восстановить прогресс/стрик, пошлина −1💰
 var card = findCard(id);
-if (!card || card.lastFailDay !== getMSKDayKey()) return;
+if (!card || card.lastFailDay !== getMSKDayKey() ||
+    (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey())) return;
 if (undo.shields > 0) ndGold(-1); // «Королевство»: пошлина из казны
 card.streak = undo.streak;
 card.lastFailDay = null;
@@ -2038,13 +2053,13 @@ function renderStarterDeck() {
         var st = STATS[spec.stat];
         if (!st) return;
         var checked = ' checked';
-        html += '<label class="starter-card" style="border-color:' + st.color + '; background:' + st.dark + '20;">' +
+        html += '<label class="starter-card" data-sphere="' + ND_SPHERE_OF_STAT[spec.stat] + '">' +
                 '<input type="checkbox" class="starter-cb" data-idx="' + idx + '"' + checked + '>' +
                 '<div class="starter-info">' +
-                '<div class="starter-icon" style="color:' + st.color + ';">' + st.icon + '</div>' +
+                '<div class="starter-icon">' + ndIcon(spec.stat) + '</div>' +
                 '<div class="starter-meta">' +
                 '<div class="starter-name">' + esc(spec.name) + '</div>' +
-                '<div class="starter-desc" style="color:var(--text-dim);">+1 к пулу ' + st.name + ' · ' + spec.duration + ' мин · ' + spec.time + '</div>' +
+                '<div class="starter-desc">+1 к пулу ' + st.name + ' · ' + spec.duration + ' мин · ' + spec.time + '</div>' +
                 '</div></div></label>';
     });
     list.innerHTML = html;
@@ -2093,7 +2108,7 @@ var _wr = document.getElementById('weeklyReportModal'); // Г5-Ф: уже пок
 if (_wr && _wr.classList.contains('show')) closeWeeklyReportModal();
 document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
 document.querySelectorAll('.tab[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === view)));
-document.querySelectorAll('.bnav-btn').forEach(t => t.classList.remove('active'));
+document.querySelectorAll('.bnav-btn').forEach(t => { t.classList.remove('active'); t.removeAttribute('aria-current'); });
 // DS2.0: направление перехода — захватить ДО снятия .active
 var _dsFrom = -1;
 try { var _dsPrev = document.querySelector('.view.active'); if (_dsPrev) _dsFrom = VIEW_ORDER.indexOf(_dsPrev.id.replace('view-', '')); } catch (e) {}
@@ -2101,7 +2116,7 @@ document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
 var tabEl = document.querySelector('.tab[data-view="' + view + '"]');
 var bnavEl = document.querySelector('.bnav-btn[data-view="' + view + '"]');
 if (tabEl) tabEl.classList.add('active');
-if (bnavEl) bnavEl.classList.add('active');
+if (bnavEl) { bnavEl.classList.add('active'); bnavEl.setAttribute('aria-current', 'page'); }
 var _dsTarget = document.getElementById('view-' + view);
 _dsTarget.classList.add('active');
 try { document.body.dataset.view = view; } catch (e) {} // свет по вкладкам (CSS body[data-view])
@@ -2116,7 +2131,6 @@ try {
 document.querySelector('.content').scrollTop = 0; // V-7: смена вкладки всегда сверху
 if (view === 'hero') { renderStats(); updateHeroUI(); renderGoals(); }
 if (view === 'strongholds') renderStrongholds();
-if (view === 'strongholds' && typeof renderCampaign3 === 'function') renderCampaign3(); // кампания 3.0 (флаг nd_c3)
 if (view === 'strongholds' && typeof maybePendingBossReward === 'function') maybePendingBossReward(); // C5: вернуть незакрытый выбор награды босса
 if (view === 'quests') renderTasks();
 if (view === 'deck') renderDashboard();
@@ -3236,7 +3250,7 @@ function renderDashboard() {
     }
     var goal = dailyGoldGoal();
     var gp = ((dailyQuests && dailyQuests.progress) || {})['gold'] || 0;
-    html += '<div class="dash-line"><span class="dash-chip" title="Цель дня: заработай золото любым способом">🎯 Цель дня: ' + Math.min(gp, goal) + '/' + goal + '💰</span><span class="dash-goalbar"><span style="width:' + Math.min(100, Math.round(gp / goal * 100)) + '%"></span></span></div>'; // #71: дневная цель золота
+    html += '<div class="dash-line"><span class="dash-chip daily-target" title="Цель дня: заработай золото любым способом">' + ndIcon('gold') + ' Цель дня: ' + Math.min(gp, goal) + '/' + goal + '</span><progress class="dash-meter" value="' + Math.min(gp, goal) + '" max="' + goal + '" aria-label="Золото за сегодня"></progress></div>'; // #71: дневная цель золота
     var evoCnt = ndRankupQueueCount();
     if (evoCnt > 0) html += '<div class="dash-line"><button type="button" class="dash-chip is-evo" data-action="open-evo-batch" title="Усилить карточки после повышения ранга за сегодня">✨ Эволюция дня (' + evoCnt + ')</button></div>';
     if (typeof ndTgCanAddHome === 'function' && ndTgCanAddHome()) html += '<div class="dash-line nd-home-line"><button type="button" class="dash-chip is-evo" data-action="tg-add-home" title="Добавить ярлык NeuroDeck на главный экран">📲 На главный экран</button> <button type="button" class="dash-mini-btn" data-action="tg-dismiss-home" title="Скрыть" aria-label="Скрыть">✕</button></div>';
@@ -3344,21 +3358,37 @@ function renderTodayPriority() {
         }
         var c = pick.card;
         var st = STATS[c.stat] || STATS.str;
-        var masteryLeft = Math.max(0, (c.masteryThreshold || 0) - (c.mastery || 0));
-        var reward = masteryLeft <= 1 ? 'следующее выполнение — ранг-ап!' : 'до ранг-апа: ' + masteryLeft;
+        var masteryLeft = Math.ceil(Math.max(0, (c.masteryThreshold || 7) - (c.mastery || 0)) / (c.evolutionPath === 'depth' ? 1.5 : 1));
+        var reward = c.rank === 'SSS' ? 'Высший ранг' : (masteryLeft <= 1 ? 'Ещё одно дело до повышения' : 'До ранг-апа: ' + masteryLeft);
         var frozen = c.spk && c.spk.d === getMSKDayKey();
         var atRisk = !frozen && (c.streak || 0) > 0 && (typeof NeuroDeckSchedule !== 'object' ||
             !NeuroDeckSchedule || NeuroDeckSchedule.isUrgentToday(c, getMSKDayKey(), _ch));
         var rank = String(c.rank || 'C');
-        var html = '<div class="today rank-' + rank + '">';
+        var sp = typeof ND_SPHERE_OF_STAT === 'object' ? ND_SPHERE_OF_STAT[c.stat] : null;
+        var artSp = sp, result = '', cap = false;
+        var state = typeof NDC3 === 'object' && NDC3 && NDC3.getState ? NDC3.getState() : null;
+        if (sp && state && !state.done && typeof NeuroDeckC3Model === 'object' && NeuroDeckC3Model.previewDeed) {
+            var D = NeuroDeckC3Data;
+            var quote = NeuroDeckC3Model.previewDeed(state, { kind:'habit', sphere:sp, rank:rank });
+            artSp = D.SPHERES[quote.hero];
+            cap = quote.hero !== quote.origHero;
+            result = D.HERO_NAME[artSp] + (quote.gained ? '  +' + quote.gained + ' ОД' : ' · лимит ОД');
+        }
+        var portrait = artSp && typeof ndArtImg === 'function' ? ndArtImg('c3-hero-' + artSp, 'today-portrait') : '';
+        var html = '<div class="today today-quest rank-' + rank + '" data-sphere="' + (artSp || 'body') + '">' + portrait;
         html += '<div class="today-kicker">ПРИОРИТЕТ ДНЯ</div>';
-        html += '<div class="today-row"><div class="card-seal"><div class="card-rank" data-len="' + rank.length + '">' + rank + '</div></div>';
-        html += '<div class="today-info"><b class="today-name">' + esc(c.name) + '</b>' +
-            '<span class="today-sub">' + esc(st.name || '') + ' · ' + rank + '</span>' +
-            (atRisk ? '<span class="today-risk" title="Стрик сгорит при пропуске">🔥 ' + c.streak + ' дн. — под угрозой</span>' : '') + '</div></div>';
-        html += '<button class="card-complete-btn today-cta" data-action="complete-card" data-id="' + c.id + '">' + ic('sword') + ' Выполнить</button>';
-        html += '<div class="today-foot">Сегодня <b>' + pick.doneToday + '/' + pick.total + '</b> · ' + reward + '</div>';
-        html += '</div>';
+        html += '<div class="today-row"><div class="today-info"><b class="today-name">' + esc(c.name) + '</b>' +
+            (c.cue ? '<span class="today-cue">' + esc(c.cue) + '</span>' : '') +
+            '<span class="today-sub">' + esc(st.name || '') +
+            (atRisk ? ' <span class="today-risk" title="Стрик сгорит при пропуске">🔥 ' + c.streak + ' дн. — под угрозой</span>' :
+             (frozen ? ' · Серия защищена' : (c.streak ? ' · Серия ' + c.streak : ''))) + '</span>' +
+            '</div></div>';
+        html += '<div class="today-pay"><div class="card-seal" title="Ранг ' + rank + '"><div class="card-rank" data-len="' + rank.length + '">' + rank + '</div></div>' +
+            '<span>' + (cap ? 'Из плена → ' : '') + esc(result || reward) + '</span></div>';
+        html += '<button type="button" class="card-complete-btn today-cta" data-action="complete-card" data-id="' + c.id + '">' + ic('check') + (frozen ? ' Завершить полностью' : ' Выполнить') + '</button>';
+        html += '<div class="today-foot"><b>Сегодня ' + pick.doneToday + '/' + pick.total + '</b>' +
+            '<progress aria-label="Выполнено сегодня" value="' + pick.doneToday + '" max="' + pick.total + '"></progress>' +
+            (result ? '<span>' + reward + '</span>' : '') + '</div></div>';
         return html;
     } catch (e) { return ''; } // панель не должна ронять дашборд
 }
@@ -4219,7 +4249,7 @@ var overlay = document.createElement('div');
 overlay.className = 'onboarding-overlay';
 overlay.innerHTML =
 '<div class="onboarding-card">' +
-'<div class="onboarding-icon">⚔</div>' +
+'<div class="onboarding-icon"><span>NEURODECK</span></div>' +
 '<div class="onboarding-title">Добро пожаловать, Владыка</div>' +
 '<div class="onboarding-text">' +
 'Карточки — твои реальные дела: <b>✓</b> даёт ход герою своей сферы и <b class="c3-gold">+1 💰</b>, честный пропуск <b>✕</b> — вдвое меньше теней, чем молчание.<br><br>' +
@@ -4227,7 +4257,7 @@ ndT('Ходы двигают героев по карте Королевства
 'Каждый понедельник пороки исполняют объявленный план — <b>укрепляй рубежи и закрывай дела сферы</b>.<br><br>', 'onb') +
 '<span class="onb-dim">Подсказки будут появляться по мере знакомства с системами.</span>' +
 '</div>' +
-'<button class="demo-btn primary onb-cta">⚔ Начать!</button>' +
+'<button type="button" class="demo-btn primary onb-cta">Начать поход</button>' +
 '</div>';
 overlay.querySelector('button').addEventListener('click', function() {
 overlay.classList.remove('show');

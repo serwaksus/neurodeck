@@ -30,7 +30,7 @@ function deck(forged, day = tue) {
         return app.slice(pos, end + 2);
     };
     vm.runInNewContext([app.match(/var ND_SPHERE_OF_STAT = [^;]+;/)[0],
-        ...['ndTraditionSphereCount','ndTraditionsBySphere','ndSparkWeekCount','sparkCard','pickTodayCard','renderTodayPriority','ndCanCrownTradition'].map(fn)].join('\n'), ctx);
+        ...['ndTraditionSphereCount','ndTraditionsBySphere','ndSparkWeekCount','ndGuardDay','sparkCard','pickTodayCard','renderTodayPriority','ndCanCrownTradition'].map(fn)].join('\n'), ctx);
     return ctx;
 }
 test('Все 6 характеристик укрепляют свой город, три физических навыка делят лимит', () => {
@@ -106,4 +106,124 @@ test('Приоритет не выдаёт пропуск за выполнен�
     assert.doesNotMatch(ctx.renderTodayPriority(),/День закрыт|complete-card/);
     ctx.FORGED[0].trad={s:mon};
     assert.doesNotMatch(ctx.renderTodayPriority(),/все 1 карточек|complete-card/);
+});
+
+test('Показанные ходы совпадают с фактом для 6 статов, 12 рангов, лимита, возвращения и плена', () => {
+    const base = M.newState(mon);
+    let trials = 0;
+    for (const [stat, sphere] of Object.entries(D.SPHERE_OF_STAT)) for (const rank of D.RANKS)
+    for (const idle of [0,D.C.COMEBACK_IDLE]) for (const captive of [false,true]) for (let n=0;n<=D.C.AP_CAP_DAY;n++) {
+        const s=structuredClone(base);
+        const h=D.SPHERES.indexOf(sphere);
+        s.idle=idle;
+        if (captive) s.cap={h,n:12,rt:[12,15],left:2,st:0,to:(h+1)%4};
+        const recipient=captive?(h+1)%4:h;
+        s.apDay[recipient]=n;
+        const deed={kind:'habit',sphere,rank,cardId:21};
+        const before=M.stateHash(s), balance=s.ap.slice(), expected=M.previewDeed(s,deed);
+        assert.equal(before,M.stateHash(s));
+        assert.equal(expected.hero,recipient,stat);
+        const gain=Math.min(6-n,(idle?2:1)*(1+M.rankBonus(rank)));
+        assert.equal(expected.gained,gain);
+        const result=M.applyDeed(s,deed);
+        assert.equal(result.gained,expected.gained);
+        balance[recipient]+=gain;
+        assert.deepEqual(s.ap,balance);
+        trials++;
+    }
+    assert.equal(trials,2016);
+});
+test('Атлас показывает только достижимые узлы, переход оплачивается ровно по подсказке', t => {
+    let labels=0, trials=0;
+    const base=M.newState(mon);
+    for(const explored of [false,true]) for (let h=0;h<4;h++) for (const n of D.NODES) {
+        const s=structuredClone(base);
+        s.heroes[h].node=n.id;
+        if (explored) { s.seen='1'.repeat(D.NODES.length); s.own=s.seen; }
+        else M.markSeen(s);
+        for (let ap=0;ap<=6;ap++) {
+            s.ap[h]=ap;
+            const before=M.stateHash(s), costs=M.reachableNodes(s,h);
+            assert.equal(M.stateHash(s),before);
+            trials++;
+            for (const [key,cost] of Object.entries(costs)) {
+                const dest=Number(key), x=structuredClone(s);
+                const r=M.travel(x,h,dest);
+                assert.ok(cost>0 && cost<=ap);
+                assert.equal(x.heroes[h].node,dest);
+                assert.equal(ap-x.ap[h],cost);
+                assert.ok(r.moved.every(id=>s.seen[id]==='1'));
+                assert.ok(['arrived','event'].includes(r.stopped));
+                labels++;
+            }
+        }
+    }
+    t.diagnostic('Матрица карты · состояний '+trials+', подтверждённых переходов '+labels);
+    assert.equal(trials,1848);
+    assert.ok(labels>1000);
+    base.ap[0]=6;
+    assert.ok(Object.keys(M.reachableNodes(base,0)).length>0);
+    assert.deepEqual(M.reachableNodes(base,0,()=>false),{});
+    base.st=['camp','normal','normal','normal'];
+    assert.deepEqual(M.reachableNodes(base,0),{});
+    delete base.st;
+    base.cap={h:0,n:12,rt:[12,15],left:2,st:0,to:1};
+    assert.deepEqual(M.reachableNodes(base,0),{});
+    delete base.cap; base.done=true;
+    assert.deepEqual(M.reachableNodes(base,0),{});
+});
+test('Главная карточка показывает получателя и остаток лимита, якорь остаётся текстом', () => {
+    const ctx=deck([{...card,cue:'<кофе>',rank:'SSS'}]);
+    const s=M.newState(tue);
+    s.cap={h:1,n:12,rt:[12,15],left:2,st:0,to:3};
+    s.apDay[3]=5;
+    ctx.NDC3={getState:()=>s};
+    ctx.ndArtImg=(id)=>'<img src="'+id+'">';
+    const before=M.stateHash(s), html=ctx.renderTodayPriority();
+    assert.match(html,/Посол\s+\+1 ОД/);
+    assert.match(html,/c3-hero-ties/);
+    assert.doesNotMatch(html,/<кофе>|до повышения/);
+    assert.match(html,/&lt;кофе/);
+    assert.equal(before,M.stateHash(s));
+    s.apDay[3]=6;
+    assert.match(ctx.renderTodayPriority(),/лимит ОД/);
+});
+test('Искра в понедельник не стирает защиту субботы и воскресенья', () => {
+    const ctx = deck([{...card,lastCompletedAt:at('2026-10-09')}]);
+    for (const day of ['2026-10-10',sun,'2026-10-12']) {
+        ctx.day=day; ctx.sparkCard(null,21);
+    }
+    const c=G.sanitizeCard(ctx.FORGED[0]);
+    assert.deepEqual(c.guardDays.sort(),['2026-10-10',sun]);
+    assert.equal(c.spk.n,1);
+    assert.equal(S.shouldBreakStreak(c,'2026-10-13',{}),false);
+    assert.equal(S.shouldBreakStreak(c,'2026-10-14',{}),true);
+});
+test('Щит переживает полночь, не создаёт выполнений и не заменяет другие обязанности', () => {
+    const ctx = deck([{...card}]);
+    Object.assign(ctx,{updateHeroUI(){},renderStatsView(){},onBloodOathSkip(){}});
+    ctx.HERO.streakShields=1;
+    vm.runInNewContext(app.slice(app.indexOf('function failCard('),app.indexOf('function undoSkip(')),ctx);
+    ctx.failCard(null,21);
+    assert.equal(ctx.HERO.streakShields,0);
+    const c=G.sanitizeCard(ctx.FORGED[0]);
+    assert.equal(S.shouldBreakStreak(c,wed,{}),false);
+    assert.equal(S.shouldBreakStreak(c,'2026-10-08',{}),true);
+    assert.equal(S.isDoneOnDay(c,tue,{}),false);
+    c.schedule={type:'weekly',target:2};
+    assert.equal(S.shouldBreakStreak(c,'2026-10-12',{}),false);
+    assert.equal(S.weekDoneCount(c,tue,{}),1);
+    assert.deepEqual(G.sanitizeCard({...c,guardDays:[{},null,tue,tue,'2026-02-31']}).guardDays,[tue]);
+});
+test('Досрочная коронация невозможна за счёт выходных или перевыполнения одной недели', () => {
+    const c = {...card,rank:'S',schedule:{type:'days',days:[1]}};
+    const ctx=deck([c],sun);
+    const mark=days=>{ctx.HERO.cardHistory=Object.fromEntries(days.map(day=>[day,{21:true}]));};
+    mark([tue,wed,'2026-10-08','2026-10-09']);
+    assert.equal(ctx.ndCanCrownTradition(c,sun),false);
+    mark([mon,'2026-09-28','2026-09-21','2026-09-14']);
+    assert.equal(ctx.ndCanCrownTradition(c,sun),true);
+    c.schedule={type:'weekly',target:1};
+    mark([mon,tue,wed,sun]);
+    assert.equal(ctx.ndCanCrownTradition(c,sun),false);
 });

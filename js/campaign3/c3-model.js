@@ -344,7 +344,8 @@
         if (deed.kind === 'task') return 2;
         return 1 + rankBonus(deed.rank);
     }
-    function applyDeed(s, deed) {
+    // Колода и фактическое начисление читают одну цену. Только applyDeed меняет баланс.
+    function previewDeed(s, deed) {
         if (!deed || (deed.kind !== 'habit' && deed.kind !== 'task')) return { gained: 0, reason: 'kind' };
         var sphere = deed.sphere;
         if (SPHERES.indexOf(sphere) < 0) { if (deed.kind === 'task') sphere = 'mind'; else return { gained: 0, reason: 'sphere' }; }
@@ -352,12 +353,19 @@
         var h = capRedir ? captiveInfo(s).to : origH;
         if (deed.kind === 'task') {
             if (s.tasksToday >= C.TASK_CAP_DAY) return { gained: 0, reason: 'cap' };
-            s.tasksToday++;
         }
         var amount = deedAp(deed);
         var comeback = s.idle >= C.COMEBACK_IDLE && s.deedsToday === 0;
         if (comeback) amount *= 2;
-        amount = Math.min(amount, C.AP_CAP_DAY - s.apDay[h]);
+        amount = Math.max(0, Math.min(amount, C.AP_CAP_DAY - s.apDay[h]));
+        return { gained: amount, hero: h, origHero: origH, sphere: sphere, comeback: comeback };
+    }
+    function applyDeed(s, deed) {
+        var preview = previewDeed(s, deed);
+        if (preview.reason) return preview;
+        var h = preview.hero, origH = preview.origHero, sphere = preview.sphere, capRedir = h !== origH;
+        var amount = preview.gained, comeback = preview.comeback;
+        if (deed.kind === 'task') s.tasksToday++;
         if (amount <= 0) {
             s.dc[origH]++;
             var ordC = onOrderDeed(s, origH), promC = onPromiseDeed(s, origH);
@@ -477,6 +485,17 @@
             routeDest: r.steps.length ? r.steps[r.steps.length - 1] : null,
             canMove: cs.length > 0 && !camp, partial: cs.length > 0 && cs.length < r.steps.length, camp: camp
         };
+    }
+    function reachableNodes(s, h, visible) {
+        var costs = {};
+        if (!s || s.done || !s.heroes[h] || !s.ap[h] || isHeroCaptive(s, h) || heroStance(s, h) === 'camp') return costs;
+        var known = visible || function(i) { return s.seen.charAt(i) === '1'; };
+        NODES.forEach(function(n) {
+            if (n.id === s.heroes[h].node || !known(n.id) || isHostile(s, n.id)) return;
+            var r = travelPreview(s, h, n.id);
+            if (r && r.canMove && r.clickDest === n.id && r.clickSteps.every(known)) costs[n.id] = r.clickCost;
+        });
+        return costs;
     }
     function refreshCounters(s, moved) {
         if (!moved || !moved.length) return;
@@ -4022,8 +4041,8 @@
         calcRelicBonuses: calcRelicBonuses, setRelics: setRelics, getRelics: getRelics, assaultOutcome: assaultOutcome,
         facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp, applyCombo: applyCombo, applyGoalComplete: applyGoalComplete, applyBloodOathComplete: applyBloodOathComplete, applyDailyQuestReward: applyDailyQuestReward, applyPomodoro: applyPomodoro,
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
-        rankBonus: rankBonus, deedAp: deedAp, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,
-        shortestPath: shortestPath, route: route, travel: travel, travelPreview: travelPreview,
+        rankBonus: rankBonus, deedAp: deedAp, previewDeed: previewDeed, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,
+        shortestPath: shortestPath, route: route, travel: travel, travelPreview: travelPreview, reachableNodes: reachableNodes,
         tacticPower: tacticPower, skillBonus: skillBonus, offerTactics: offerTactics, nodeStance: nodeStance, battleParams: battleParams, battleCompareMeta: battleCompareMeta, forecast: forecast, engage: engage, engageManual: engageManual,
         heroStance: heroStance, setHeroStance: setHeroStance, adjEnemyFac: adjEnemyFac,
         canSiege: canSiege, siegeAt: siegeAt, startSiege: startSiege, cancelSiege: cancelSiege,

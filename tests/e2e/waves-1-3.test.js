@@ -961,3 +961,33 @@ test('Пакт открывает нужное дело без автозачё�
     expect(result).toEqual({ h:1, n:15, cid:101, dur:1500, freed:true, count:0 });
     await expect(page.locator('[data-c3="rescue"]')).toHaveCount(0);
 });
+
+test('Атлас · портрет в колоде, доступные пути и проверка цены без движения', async ({page}) => {
+    await openMap(page,false);
+    await page.evaluate(()=>{
+        const s=NDC3.getState();
+        s.nw=0; s.ap=[4,4,4,4]; s.apDay=[1,2,3,4]; s.seen='1'.repeat(s.seen.length);
+        renderCampaign3();
+        switchView('deck');
+    });
+    const hero=page.locator('#c3Moves [data-hero-map="1"]');
+    await expect(hero).toContainText('Разум 2');
+    await hero.click();
+    await expect(page.locator('.c3-tab.is-active')).toHaveAttribute('data-h','1');
+    const before=await page.evaluate(()=>JSON.stringify([NDC3.getState().ap,NDC3.getState().heroes]));
+    const toggle=page.locator('#c3Root [data-c3="range"]');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('.c3-node.is-reachable .c3-cost').first()).toBeVisible();
+    await expect(page.locator('.c3-node.is-fog .c3-cost')).toHaveCount(0);
+    for(const width of [320,390,768,1280]) {
+        await page.setViewportSize({width,height:width===320?568:844});
+        const over=await page.evaluate(()=>Math.max(...['.content','.c3-stage','.c3-mapwrap'].map(sel=>{
+            const el=document.querySelector(sel); return el.scrollWidth-el.clientWidth;
+        })));
+        expect(over).toBeLessThanOrEqual(1);
+    }
+    await toggle.click();
+    await expect(page.locator('.c3-cost')).toHaveCount(0);
+    expect(await page.evaluate(()=>JSON.stringify([NDC3.getState().ap,NDC3.getState().heroes]))).toEqual(before);
+});

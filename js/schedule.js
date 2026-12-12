@@ -188,12 +188,13 @@
     }
     function protectedWeekCount(card, day, history) {
         var done = weekDoneDays(card, day, history), sp = card.spk;
-        if (!sp || sp.w !== mondayOf(day)) return done.length;
-        var covered = done.slice();
-        [sp.d, sp.n === 2 && sp.p].forEach(function(k) {
-            if (k && mondayOf(k) === sp.w && covered.indexOf(isoWeekday(k)) < 0) covered.push(isoWeekday(k));
+        var mon = mondayOf(day);
+        var dates = Array.isArray(card.guardDays) ? card.guardDays.slice() : [];
+        if (sp && sp.w === mon) dates.push(sp.d, sp.n === 2 && sp.p);
+        dates.forEach(function(k) {
+            if (k && mondayOf(k) === mon && done.indexOf(isoWeekday(k)) < 0) done.push(isoWeekday(k));
         });
-        return covered.length;
+        return done.length;
     }
 
     // Молчаливый пропуск при закрытии суток dayKey (opts.closedSunday — закрывшееся Вс при возврате после разрыва)
@@ -243,7 +244,7 @@
             for (var i = 1; i < gap; i++) {
                 var dk = shiftDayKey(lastKey, i);
                 if (s.type === 'days' && s.days.indexOf(isoWeekday(dk)) < 0) continue;
-                if (!hasSpark(card, dk)) return true;
+                if (!hasSpark(card, dk) && !(Array.isArray(card.guardDays) && card.guardDays.indexOf(dk) !== -1)) return true;
             }
             return false;
         }
@@ -252,7 +253,8 @@
         if (effLast >= thisMon) return false;
         var prevMon = shiftDayKey(thisMon, -7);
         var prevSun = shiftDayKey(thisMon, -1);
-        if (effLast < prevMon) return true;
+        if (effLast < prevMon && !(Array.isArray(card.guardDays) &&
+            card.guardDays.some(function(k) { return k >= prevMon && k <= prevSun; }))) return true;
         return protectedWeekCount(card, prevSun, cardHistory) < effectiveWeeklyTarget(card, prevSun);
     }
 

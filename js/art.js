@@ -18,7 +18,8 @@
         ['--art-bg-hero', 'bg-hero'],
         ['--art-bg-map', 'bg-map'],
         ['--art-bg-diary', 'bg-diary'],
-        ['--art-c3-map', 'c3-map']
+        ['--art-c3-map', 'c3-map'],
+        ['--art-atlas', 'key-land']
     ];
     var items = null;
     var isLoaded = false;
@@ -110,7 +111,10 @@
             try { if (typeof window.renderSlots === 'function') window.renderSlots(); } catch (e) {}
         }
         try {
-            var g = document.getElementById('cardsGrid');
+            var g = document.getElementById('cardGrid');
+            var bar = document.getElementById('dashboardBar');
+            if (bar && bar.querySelector('.today-quest') && !bar.querySelector('.today-portrait') &&
+                typeof window.renderDashboard === 'function') window.renderDashboard();
             if (g && g.querySelector('.empty-state') && !g.querySelector('.empty-scene-img') && typeof window.renderCards === 'function') window.renderCards();
         } catch (e) {}
     }

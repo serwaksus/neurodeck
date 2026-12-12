@@ -70,7 +70,7 @@
     var bnrObj = r.banner ? (D.REGIMENT_BANNERS || []).filter(function(x) { return x.id === r.banner; })[0] : null;
     var bnrTag = bnrObj ? '<span class="c3tw-bnr" title="' + e(bnrObj.name + ': ' + bnrObj.desc) + '">' + bnrObj.icon + '</span>' : '';
     var inner = '<span class="c3tw-rtop">' + ico + '<span class="c3tw-rname">' + e(r.name) + '</span>' + vetTag + bnrTag + '</span>' +
-      '<span class="c3tw-rmeta"><span>⚔ ' + r.hp + '</span><span>🚩 ' + morPct + '</span></span>' +
+      '<span class="c3tw-rmeta"><span title="Сила полка"><svg class="icn" aria-hidden="true"><use href="#i-sword"/></svg> ' + r.hp + '</span><span title="Боевой дух"><svg class="icn" aria-hidden="true"><use href="#i-flame"/></svg> ' + morPct + '</span></span>' +
       '<span class="c3tw-bars">' +
         '<span class="c3tw-bar"><span class="c3tw-bar-hp" style="width:' + hpPct + '%"></span></span>' +
         '<span class="c3tw-bar"><span class="c3tw-bar-mor' + morCls + '" style="width:' + morPct + '%"></span></span>' +
@@ -333,7 +333,7 @@
       '</div>' +
       '<div class="c3tw-bop-wrap">' +
         '<div class="c3tw-bop-lbl"><span>Твои силы: <b>' + pSum + '</b></span><span>Баланс ' + bop + '%</span><span>Враг: <b>' + eSum + '</b></span></div>' +
-        '<div class="c3tw-bop" role="progressbar" aria-valuenow="' + bop + '" aria-valuemin="0" aria-valuemax="100"><div class="c3tw-bop-p" style="width:' + bop + '%"></div><div class="c3tw-bop-e"></div></div>' +
+        '<div class="c3tw-bop" aria-label="Доля сил твоей армии" role="progressbar" aria-valuenow="' + bop + '" aria-valuemin="0" aria-valuemax="100"><div class="c3tw-bop-p" style="width:' + bop + '%"></div><div class="c3tw-bop-e"></div></div>' +
       '</div>' +
       confHtml +
       reinfHtml +

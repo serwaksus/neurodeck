@@ -15,10 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=200" />
-    <link rel="stylesheet" href="css/style.css?v=200" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=200" />
-    <link rel="stylesheet" href="css/ai-oracle.css?v=200" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=201" />
+    <link rel="stylesheet" href="css/style.css?v=201" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=201" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=201" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -1103,8 +1103,8 @@
     <div class="shake-wrap" id="shakeWrap">
       <div class="app">
         <div class="header">
-          <div class="logo">NEURODECK <span>Learn by Doing</span></div>
-          <button class="sync-header-btn" data-action="open-sync-modal">
+          <div class="logo">NEURODECK <span>Королевство</span></div>
+          <button class="sync-header-btn" data-action="open-sync-modal" aria-label="Синхронизация и настройки">
             <span id="syncBadge" style="font-size: 14px">☁</span>
             <span>Синхра</span>
           </button>
@@ -1197,17 +1197,23 @@
           <main class="content" tabindex="0" aria-label="Основная область прокрутки">
             <section class="view active" id="view-deck">
               <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Колода</div>
-              <div id="dashboardBar" class="dashboard-bar"></div>
-              <div class="deck-toolbar">
-                <div class="deck-count">
-                  Всего карточек: <b id="deckCount">0</b>
+              <div class="deck-layout">
+                <div class="deck-day">
+                  <div id="dashboardBar" class="dashboard-bar"></div>
                 </div>
-                <button class="forge-btn" data-action="open-forge">
-                  <svg class="icn" aria-hidden="true"><use href="#i-sword"/></svg> Выковать карточку
-                </button>
+                <div class="deck-collection">
+                  <div class="deck-toolbar">
+                    <div class="deck-count">
+                      Всего карточек: <b id="deckCount">0</b>
+                    </div>
+                    <button class="forge-btn" data-action="open-forge">
+                      <svg class="icn" aria-hidden="true"><use href="#i-sword"/></svg> Выковать карточку
+                    </button>
+                  </div>
+                  <div class="cards" id="cardGrid"></div>
+                  <div id="grimoireBox" class="grimoire-box"></div>
+                </div>
               </div>
-              <div class="cards" id="cardGrid"></div>
-              <div id="grimoireBox" class="grimoire-box"></div>
             </section>
             <section class="view" id="view-quests">
   <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg> Квесты</div>
@@ -1482,6 +1488,7 @@
         <footer class="bottom-nav">
           <button
             class="bnav-btn active"
+            aria-current="page"
             data-action="switch-view"
             data-view="deck"
           >
@@ -1606,18 +1613,18 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=200" defer></script>
-    <script src="js/perf-compat.js?v=200" defer></script>
-    <script src="js/event-bus.js?v=200" defer></script>
-    <script src="js/audio.js?v=200" defer></script>
-    <script src="js/telemetry.js?v=200" defer></script>
-    <script src="js/bosses-data.js?v=200" defer></script>
-    <script src="js/schedule.js?v=200" defer></script>
-<script src="js/state-guards.js?v=200" defer></script>
-    <script src="js/storage.js?v=200" defer></script>
-    <script src="js/art.js?v=200" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=200" defer></script>
-    <script src="js/ai-oracle.js?v=200" defer></script>
-    <script src="js/app.js?v=200" defer></script>
+    <script src="js/perf.js?v=201" defer></script>
+    <script src="js/perf-compat.js?v=201" defer></script>
+    <script src="js/event-bus.js?v=201" defer></script>
+    <script src="js/audio.js?v=201" defer></script>
+    <script src="js/telemetry.js?v=201" defer></script>
+    <script src="js/bosses-data.js?v=201" defer></script>
+    <script src="js/schedule.js?v=201" defer></script>
+<script src="js/state-guards.js?v=201" defer></script>
+    <script src="js/storage.js?v=201" defer></script>
+    <script src="js/art.js?v=201" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=201" defer></script>
+    <script src="js/ai-oracle.js?v=201" defer></script>
+    <script src="js/app.js?v=201" defer></script>
   </body>
 </html>

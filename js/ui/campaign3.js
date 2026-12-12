@@ -59,7 +59,7 @@
   function ratioTxt(r) { return isFinite(r) ? '×' + r.toFixed(2) : '∞ (без охраны)'; }
   function check(s, fn) { var c = JSON.parse(JSON.stringify(s)); return fn(c); }
 
-  function nodeHtml(s, n) {
+  function nodeHtml(s, n, reach) {
     var vis = visible(s, n.id), owner = s.own.charAt(n.id), hostile = vis && M.isHostile(s, n.id);
     var here = []; s.heroes.forEach(function(h, i) { if (h.node === n.id) here.push(i); });
     var fo = M.facOf(owner), sieged = n.type === 'town' && s.sg[SPH.indexOf(n.sphere)] > 0;
@@ -124,6 +124,11 @@
       }
     }
     if (sieged) { inner += '<span class="c3-fbadge c3-sg" aria-hidden="true">' + s.sg[SPH.indexOf(n.sphere)] + '/' + D.C.SIEGE_WEEKS + '</span>'; label += ' — осада'; }
+    if (vis && reach && reach[n.id] > 0) {
+      cls += ' is-reachable';
+      inner += '<span class="c3-cost" aria-hidden="true">' + reach[n.id] + '</span>';
+      label += ' · можно дойти за ' + reach[n.id] + ' ОД';
+    }
     var named = vis && (n.type === 'town' || n.type === 'lair' || here.length || selN === n.id || (n.type === 'bastion' && hostile));
     if (named) {
       var nlbl = n.type === 'lair' ? 'Цитадель' : (n.type === 'bastion' && selN !== n.id ? D.FACTIONS[SPH.indexOf(n.sphere)].name : n.name);
@@ -131,10 +136,18 @@
     }
     return '<button type="button" class="' + cls + '" data-c3="select" data-n="' + n.id + '" style="left:' + n.x + '%;top:' + n.y + '%" aria-label="' + e(label) + '"' + (!vis ? ' aria-disabled="true"' : '') + '>' + inner + '</button>';
   }
+  // Координаты в системе карты, орнамент не перехватывает выбор узлов.
+  function compassRose() {
+    var ticks = '';
+    for (var i = 0; i < 32; i++) ticks += '<path transform="rotate(' + i * 11.25 + ')" d="M0 -46v' + (i % 4 ? '1.1' : '2.2') + '"/>';
+    return '<g class="c3-compass" transform="translate(50 50)"><circle r="46"/><circle r="45.4"/>' + ticks +
+      '<path d="M0 -22L3 -3 22 0 3 3 0 22 -3 3 -22 0 -3 -3Z M-11 -11L0 -6 11 -11 6 0 11 11 0 6 -11 11 -6 0Z"/></g>';
+  }
+  var atlasRose = compassRose();
   function terrainHtml(s) {
     var out = '', q = [['body', 0, 50], ['mind', 0, 0], ['spirit', 50, 0], ['ties', 50, 50]];
     q.forEach(function(r) { out += '<rect class="c3-q c3-q-' + r[0] + '" x="' + r[1] + '" y="' + r[2] + '" width="50" height="50"/>'; });
-    out += '<path class="c3-axis" d="M50 0 V100 M0 50 H100"/>';
+    out += atlasRose + '<path class="c3-axis" d="M50 0 V100 M0 50 H100"/>';
     [15, 29, 43].forEach(function(r) { out += '<circle class="c3-ring" cx="50" cy="50" r="' + r + '"/>'; });
     var roads = '', cased = '';
     D.EDGES.forEach(function(ed) {
@@ -1498,9 +1511,28 @@
     var bar = d.getElementById('dashboardBar');
     if (bar && bar.parentNode) {
       var rowEl = d.getElementById('c3Moves');
-      if (!rowEl) { rowEl = d.createElement('div'); rowEl.id = 'c3Moves'; rowEl.className = 'c3-moves'; bar.parentNode.insertBefore(rowEl, bar.nextSibling); }
-      rowEl.innerHTML = '<span class="c3-moves-t">Ходы сегодня: ' + SPH.map(function(sp, i) { return '<span class="c3-mvsp">' + artImg(HERO_IMG[sp], 'c3-mvimg') + e(D.SPHERE_NAME[sp]) + ' <b>' + mv.day[i] + '</b></span>'; }).join(' · ') + '</span>' +
-        '<button type="button" class="c3-mini" data-action="switch-view" data-view="strongholds">→ На карту</button>';
+      if (!rowEl) {
+        rowEl = d.createElement('div'); rowEl.id = 'c3Moves'; rowEl.className = 'c3-moves';
+        rowEl.addEventListener('click', function(ev) {
+          var btn = ev.target.closest('[data-hero-map]');
+          if (!btn) return;
+          var i = Number(btn.dataset.heroMap);
+          if (!SPH[i]) return;
+          selH = i; selN = null; tacOpen = null;
+          goMap();
+          var tab = d.querySelector('.c3-tab.is-active');
+          if (tab) { tab.focus({ preventScroll:true }); tab.scrollIntoView({ block:'center' }); }
+        });
+        bar.parentNode.insertBefore(rowEl, bar.nextSibling);
+      }
+      rowEl.innerHTML = '<div class="c3-moves-t"><span class="c3-move-title">Ходы сегодня: </span>' + SPH.map(function(sp, i) {
+        var label = D.HERO_NAME[sp] + ' · получено сегодня ' + mv.day[i] + ' из ' + D.C.AP_CAP_DAY +
+          ' · осталось ' + s.ap[i] + ' ОД' + (M.isHeroCaptive(s, i) ? ' · в плену' : '') + ' · На карту';
+        return '<button type="button" class="c3-mvsp" data-sphere="' + sp + '" data-hero-map="' + i + '" title="' + e(label) + '" aria-label="' + e(label) + '">' +
+          artImg(HERO_IMG[sp], 'c3-mvimg') + '<span>' + e(D.SPHERE_NAME[sp]) + '</span> <b>' + mv.day[i] + '</b>' +
+          '<progress aria-hidden="true" value="' + mv.day[i] + '" max="' + D.C.AP_CAP_DAY + '"></progress></button>';
+      }).join('<span class="c3-mvsep" aria-hidden="true"> · </span>') + '</div>' +
+        '<button type="button" class="c3-mini" data-action="switch-view" data-view="strongholds">На карту · ' + mv.left + ' ОД</button>';
       var ordDeck = d.getElementById('c3OrderDeck'), ordStr = orderHtml(s) + promiseHtml(s);
       if (ordStr) {
         if (!ordDeck) {
@@ -1514,8 +1546,10 @@
         ordDeck.innerHTML = ordStr;
       } else if (ordDeck) ordDeck.remove();
     }
-    if (lastChrome.g !== s.res.g || lastChrome.left !== mv.left) {
-      lastChrome.g = s.res.g; lastChrome.left = mv.left;
+    // Получатель и цена дела могут измениться при том же запасе золота и ходов.
+    var quoteKey = [s.apDay.join(','), s.cap && s.cap.h, s.cap && s.cap.to, s.idle, s.deedsToday, s.done].join('|');
+    if (lastChrome.g !== s.res.g || lastChrome.left !== mv.left || lastChrome.quote !== quoteKey) {
+      lastChrome.g = s.res.g; lastChrome.left = mv.left; lastChrome.quote = quoteKey;
       try { if (typeof updateHeroUI === 'function') updateHeroUI(); if (typeof renderDashboard === 'function') renderDashboard(); } catch (err) {}
     }
   }
@@ -1912,6 +1946,18 @@
         '<button type="button" class="c3-stbtn" data-c3="cap-exchange"' + (ec.ok ? '' : ' disabled title="' + e(eWhy) + '"') + '><span><b>' + (ci.h === 3 ? '🤝 Дипломатический выкуп' : '🤝 Обмен через Посла') + ' (' + ci.exCost['in'] + '🤝 ' + ci.exCost.g + '💰)</b></span><span class="c3-stsub">' + e(eSub) + '</span></button>' +
       '</div></div>';
   }
+  var showRange = false;
+  function rangeBar(s, costs) {
+    if (s.done) return '';
+    var h = selH, count = Object.keys(costs).length;
+    var status = M.isHeroCaptive(s,h) ? 'Герой в плену' : M.heroStance(s,h) === 'camp' ? 'Сначала сними лагерь' :
+      !s.ap[h] ? 'Нужны дела сферы «' + e(D.SPHERE_NAME[SPH[h]]) + '»' :
+      count ? 'Цифры показывают цену перехода в ОД' : 'Нет открытых путей без боя';
+    return '<div class="c3-range-bar"><span><b>' + e(D.HERO_NAME[SPH[h]]) + '</b> · ' + s.ap[h] + ' ОД</span>' +
+      '<button type="button" class="c3-range-toggle" data-c3="range" aria-pressed="' + showRange + '">' +
+      '<svg class="icn" aria-hidden="true"><use href="#i-strongholds"/></svg>' + (showRange ? 'Скрыть цены' : 'Куда дойду?') + '</button>' +
+      (showRange ? '<div role="status" class="c3-range-info">' + status + '</div>' : '') + '</div>';
+  }
   window.renderCampaign3 = function() {
     var root = document.getElementById('c3Root');
     if (!root) return;
@@ -1921,9 +1967,10 @@
     root.hidden = false;
     FCS = M.planForecasts(s);
     var hero = s.heroes[selH], sum = M.shadowSum(s);
+    var reach = showRange ? M.reachableNodes(s, selH, function(i) { return visible(s, i); }) : {};
     var tabs = SPH.map(function(sp, i) {
       var capT = M.isHeroCaptive && M.isHeroCaptive(s, i);
-      return '<button type="button" class="c3-tab' + (i === selH ? ' is-active' : '') + '" data-c3="hero" data-h="' + i + '" aria-pressed="' + (i === selH) + '">' + medalArt(HERO_IMG[sp], HERO_ART[sp], TONE[sp], 'c3-tabicon is-face') + '<span class="c3-tabname">' + e(D.SPHERE_NAME[sp]) + '</span><span class="c3-tabap" title="' + (capT ? 'Герой в плену' : 'Ходы героя (очки движения)') + '">' + (capT ? '⛓ в плену' : (s.ap[i] + ' ' + pl(s.ap[i], 'ход', 'хода', 'ходов'))) + '</span></button>';
+      return '<button type="button" class="c3-tab' + (i === selH ? ' is-active' : '') + '" data-c3="hero" data-h="' + i + '" data-sphere="' + sp + '" aria-pressed="' + (i === selH) + '">' + medalArt(HERO_IMG[sp], HERO_ART[sp], TONE[sp], 'c3-tabicon is-face') + '<span class="c3-tabname">' + e(D.SPHERE_NAME[sp]) + '</span><span class="c3-tabap" title="' + (capT ? 'Герой в плену' : 'Ходы героя (очки движения)') + '">' + (capT ? '⛓ в плену' : (s.ap[i] + ' ' + pl(s.ap[i], 'ход', 'хода', 'ходов'))) + '</span></button>';
     }).join('');
     var heroPic = artImg(HERO_IMG[SPH[selH]], 'c3-hpic');
     var curSe = (M.currentSeason && M.currentSeason(s)) ? M.currentSeason(s).id : 'summer';
@@ -1952,14 +1999,16 @@
       (ordIsBar ? '' : ordStr) +
       threatLine(s) +
       councilHtml +
+      '<div class="c3-stage"><div class="c3-canvas">' +
       '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
       (s.done ? '<div class="c3-done">' + (s.imfail ? '💀 Железный Обет нарушен — пал последний город. Карточки, ключи и Зал Славы целы!' : (artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.')) + '</div>' : '') +
       (M.seasonOver(s) ? '<div class="c3-done">' + (s.done && !s.imfail ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : (s.imfail ? 'Железный Обет не пройден — новая карта начнётся на прежней сложности.' : '👑 Срок Короны прошёл — война продолжается, победа всё ещё засчитается')) + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
-      '<div class="c3-mapwrap"><div class="c3-map" data-season="' + e(curSe) + '"' + (curCrs ? ' data-crisis="' + e(curCrs) + '"' : '') + (curBio ? ' data-biome="' + e(curBio) + '"' : '') + '>' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n); }).join('') + '</div></div>' + legendHtml() +
-      detailHtml(s) +
+      rangeBar(s, reach) +
+      '<div class="c3-mapwrap"><div class="c3-map" data-season="' + e(curSe) + '"' + (curCrs ? ' data-crisis="' + e(curCrs) + '"' : '') + (curBio ? ' data-biome="' + e(curBio) + '"' : '') + '>' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n, reach); }).join('') + '</div></div>' + legendHtml() +
+      '</div><div class="c3-inspector">' + detailHtml(s) +
       '<div class="c3-stats">' + resChips(s) + '</div>' +
       '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + heroRpgChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
-      bossHtml(s) +
+      '</div></div>' + bossHtml(s) +
       questsHtml() +
       eotPanel(s) +
       restPanel(s) +
@@ -2110,7 +2159,8 @@
         if (sAi && !M.focusSiege(sAi)) {
           var cidAi = parseInt(aiBtn.dataset.cid, 10);
           var fCardsAi = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []);
-          var cardAi = fCardsAi.filter(function(c) { return c.id === cidAi; })[0] || fCardsAi[0] || null;
+          var cardAi = fCardsAi.filter(function(c) { return c.id === cidAi; })[0];
+          if (!cardAi) { if (typeof showToast === 'function') showToast('Дело недоступно', 'Обнови совет в штабе.', 'save'); return; }
           var spAi = cardAi && D.SPHERE_OF_STAT ? D.SPHERE_OF_STAT[cardAi.stat] : SPH[selH];
           var hIdx = Math.max(0, SPH.indexOf(spAi));
           var hostiles = D.NODES.filter(function(nd) { return visible(sAi, nd.id) && M.isHostile(sAi, nd.id); });
@@ -2127,6 +2177,13 @@
     }
     var el = ev.target.closest('[data-c3]'); if (!el || el.disabled) return;
     var act = el.dataset.c3, n = parseInt(el.dataset.n, 10), s = NDC3.getState();
+    if (act === 'range') {
+      showRange = !showRange;
+      renderCampaign3();
+      var rtBtn = document.querySelector('#c3Root .c3-range-toggle');
+      if (rtBtn) rtBtn.focus({ preventScroll: true });
+      return;
+    }
     if (act === 'hero') { selH = parseInt(el.dataset.h, 10) || 0; selN = null; tacOpen = null; renderCampaign3(); return; }
     if (act === 'intro') { NDC3.act.intro(); return; }
     if (act === 'adopt-doc') { if (NDC3.act.adoptDoctrine) { var adr = NDC3.act.adoptDoctrine(el.dataset.doc); if (adr && adr.ok) tapHaptic('heavy'); } return; }

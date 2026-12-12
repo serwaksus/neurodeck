@@ -87,6 +87,14 @@
         out.wkDays = wDays;
       }
     }
+    if (Array.isArray(card.guardDays)) {
+      var safe = [];
+      card.guardDays.slice(-21).forEach(function(k) {
+        if (typeof k === 'string' && DAY_KEY_RE.test(k) && Number.isFinite(Date.parse(k)) &&
+            new Date(k).toISOString().slice(0, 10) === k && safe.indexOf(k) < 0) safe.push(k);
+      });
+      if (safe.length) out.guardDays = safe;
+    }
     if (card.spk && typeof card.spk === 'object') {
       var sw = (typeof card.spk.w === 'string' && DAY_KEY_RE.test(card.spk.w)) ? card.spk.w : null;
       var sn = Math.round(clampNumber(card.spk.n, 0, 2, 0));
