@@ -650,9 +650,11 @@ details.c3-front[open] { padding-bottom:var(--sp-2); }
 
 /* 3.21 Досье полководца (#c3Dossier) и компактные статы в шапке героя */
 .c3-hstats { color:var(--gilt); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.c3-dos-btn { min-height:32px; vertical-align:middle; margin-inline-start:var(--sp-1); }
+.c3-dos-btn { min-height:44px; vertical-align:middle; margin-inline-start:var(--sp-1); }
 .c3-dos-btn.is-pend { border-color:var(--gilt); color:var(--gilt); }
 .c3-dos-box { max-width:560px; width:100%; }
+.c3-dos-box .c3-sheet-h { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2); margin-bottom:var(--sp-2); }
+.c3-dos-box .c3-sheet-h .c3-mini { min-height:44px; min-width:44px; }
 .c3-dos-heroes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--sp-1); margin-bottom:var(--sp-2); }
 .c3-dos-htab {
   min-height:44px; padding:var(--sp-1); border:1px solid var(--glass-edge); border-radius:var(--r-sm);

@@ -388,7 +388,7 @@
           extra += '<div class="c3-chron-line"><b>🕯 Стена Павших:</b> ' + state.wf.map(function(w) { return '«' + escH(w.name) + '» (' + escH(D.NODES[w.node] ? D.NODES[w.node].name : '') + ')'; }).join(' · ') + '</div>';
         }
         if (M.mana && M.mana(state) > 0) {
-          extra += '<div class="c3-chron-line"><b>✨ Мана Дисциплины:</b> ' + M.mana(state) + '/' + (D.C.MANA_MAX || 4) + '</div>';
+          extra += '<div class="c3-chron-line"><b>✨ Мана Дисциплины:</b> ' + M.mana(state) + '/' + (M.manaMax ? M.manaMax(state) : (D.C.MANA_MAX || 4)) + '</div>';
         }
         var ch1w = M.chapter1Info ? M.chapter1Info(state) : null;
         if (ch1w && ch1w.done) {

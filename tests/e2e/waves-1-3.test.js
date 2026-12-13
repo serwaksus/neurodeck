@@ -1166,8 +1166,8 @@ test('3.21 · Досье полководца, перки, реликвии и �
     await page.locator('[data-c3="tw-open"]').click();
     await page.locator('[data-tw="start"]').click();
     await expect(page.locator('#c3TwBattle [data-tw="ability"]')).toContainText('Таран');
-    await page.locator('#c3TwBattle [data-tw="sp-target"][data-f="0"]').click();
-    await expect(page.locator('#c3TwBattle [data-tw="sp-target"][data-f="0"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#c3TwBattle .c3tw-tgtbtn[data-tw="sp-target"][data-f="0"]').click();
+    await expect(page.locator('#c3TwBattle .c3tw-tgtbtn[data-tw="sp-target"][data-f="0"]')).toHaveAttribute('aria-pressed', 'true');
     await page.locator('#c3TwBattle [data-tw="spell"][data-sp="chain"]').click();
     await expect(page.locator('#c3TwBattle')).toContainText('Цепная молния');
     await page.locator('#c3TwBattle [data-tw="order"][data-o="shieldwall"]').click();

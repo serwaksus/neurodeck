@@ -478,7 +478,7 @@
   }
   function spellBookHtml(s, h, nodeId) {
     if (!s || s.done || !D.SPELLS || !M.mana) return '';
-    var mp = M.mana(s), maxMp = D.C.MANA_MAX || 4, trC = M.traditionCount ? M.traditionCount(s, h) : 0;
+    var mp = M.mana(s), maxMp = M.manaMax ? M.manaMax(s) : (D.C.MANA_MAX || 4), trC = M.traditionCount ? M.traditionCount(s, h) : 0;
     var hasH = M.hasHaste && M.hasHaste(s, h), cap = M.isHeroCaptive && M.isHeroCaptive(s, h);
     var spH = D.SPELLS.haste, spV = D.SPELLS.vision;
     var okH = !cap && !hasH && mp >= (spH ? spH.cost : 1);
@@ -1848,7 +1848,7 @@
       }).join('');
       body = '<div class="c3-dos-head">✨ Мана Дисциплины: <b>' + mp + '/' + maxMp + '</b> · Сила магии ' + e(D.HERO_NAME[sp]) + ': <b>×' + (M.spellPotency ? M.spellPotency(s, h).toFixed(2) : '1.00') + '</b></div>' + schoolsHtml;
     }
-    return '<div class="c3-sheet-box c3-dos-box" data-sphere="' + sp + '">' +
+    return '<div class="c3-sheet-card c3-dos-box" data-sphere="' + sp + '">' +
       '<div class="c3-sheet-h"><b>🛡 Досье полководца</b><button type="button" class="c3-mini" data-dos="close" aria-label="Закрыть">✕</button></div>' +
       '<div class="c3-dos-heroes" role="group" aria-label="Полководцы">' + hTabs + '</div>' +
       '<div class="c3-dos-tabs" role="tablist">' + sTabs + '</div>' +
@@ -1879,9 +1879,9 @@
       });
       document.body.appendChild(dosEl);
     }
-    var prevBox = dosEl.querySelector('.c3-sheet-box'), prevTop = prevBox ? prevBox.scrollTop : 0;
+    var prevBox = dosEl.querySelector('.c3-sheet-card'), prevTop = prevBox ? prevBox.scrollTop : 0;
     dosEl.innerHTML = dossierHtml(s);
-    var newBox = dosEl.querySelector('.c3-sheet-box'); if (newBox) newBox.scrollTop = prevTop;
+    var newBox = dosEl.querySelector('.c3-sheet-card'); if (newBox) newBox.scrollTop = prevTop;
   }
 
   function weekLabel(s) {
