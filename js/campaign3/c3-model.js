@@ -116,11 +116,22 @@
 
     var RELIC_KEYS = ['atk', 'attr', 'def', 'income', 'hire', 'build', 'shadow', 'loot', 'tactic'];
     function emptyRelics() {
-        return { atk: 0, attr: 0, def: 0, income: 0, hire: 0, build: 0, shadow: 0, loot: 0, tactic: 0, siegeBonus: 0, upkeepCut: 0, moraleBonus: 0, sets: [], eqCount: 0, bossCount: 0, activeCount: 0 };
+        return { atk: 0, attr: 0, def: 0, income: 0, hire: 0, build: 0, shadow: 0, loot: 0, tactic: 0, siegeBonus: 0, upkeepCut: 0, moraleBonus: 0, sets: [], eqCount: 0, bossCount: 0, activeCount: 0, living: {}, wStats: { atk: 0, def: 0, spwr: 0, lead: 0 } };
     }
     var _rb = emptyRelics();
-    function calcRelicBonuses(equipped, bosses, totemId) {
+    function calcWandererStats(wStats) {
+        if (!wStats || typeof wStats !== 'object') return { atk: 0, def: 0, spwr: 0, lead: 0 };
+        var cl = function(v) { return Math.max(0, Math.min(3, Math.floor((Number(v) || 0) / 10))); };
+        return {
+            atk: cl(wStats.str),
+            def: cl(wStats.end),
+            spwr: cl(Math.max(Number(wStats.int) || 0, Number(wStats.wil) || 0)),
+            lead: cl(Math.max(Number(wStats.cha) || 0, Number(wStats.agi) || 0))
+        };
+    }
+    function calcRelicBonuses(equipped, bosses, totemId, wStats) {
         var out = emptyRelics(), caps = D.RELIC_CAPS || {}, rels = D.RELIC_EFFECTS || {}, bmap = D.BOSS_TROPHY_EFFECTS || {}, tmap = D.TOTEM_EFFECTS || {};
+        out.wStats = calcWandererStats(wStats);
         var seenRel = Object.create(null);
         var addEff = function(eff) {
             if (!eff) return;
@@ -135,6 +146,7 @@
                 var item = list[ri], id = typeof item === 'string' ? item : (item && typeof item.id === 'string' ? item.id : null);
                 if (!id || seenRel[id] || !Object.prototype.hasOwnProperty.call(rels, id)) continue;
                 seenRel[id] = true; out.eqCount++;
+                if (D.LIVING_RELIC_RULES && D.LIVING_RELIC_RULES[id]) out.living[id] = 1;
                 addEff(rels[id]);
             }
             if (!Array.isArray(equipped) && D.RELIC_SETS) {
@@ -191,6 +203,16 @@
         clean.eqCount = Math.max(0, Math.floor(Number(rb.eqCount) || 0));
         clean.bossCount = Math.max(0, Math.floor(Number(rb.bossCount) || 0));
         clean.activeCount = clean.eqCount + clean.bossCount;
+        if (rb.living && typeof rb.living === 'object') {
+            Object.keys(rb.living).forEach(function(id) {
+                if (rb.living[id] && D.LIVING_RELIC_RULES && D.LIVING_RELIC_RULES[id]) clean.living[id] = 1;
+            });
+        }
+        if (rb.wStats && typeof rb.wStats === 'object') {
+            ['atk', 'def', 'spwr', 'lead'].forEach(function(k) {
+                clean.wStats[k] = Math.max(0, Math.min(3, Math.floor(Number(rb.wStats[k]) || 0)));
+            });
+        }
         _rb = clean;
         return _rb;
     }
@@ -221,6 +243,10 @@
         if (borderPactBonus(s, h, id) && BORDER_NODES[s.bp.p].indexOf(id) >= 0) return 1;
         if (id === 5 && bastionTraitActive(s, 0)) base += 1;
         if (!lame && typeof h === 'number' && hasHaste(s, h) && base > 1) return 1;
+        if (!lame && typeof h === 'number' && h >= 0 && h < 4 && base > 1 && !((s.hpd || 0) & (1 << h)) &&
+            (hasPerk(s, h, 'log') || (_rb.living && _rb.living.bootsWanderer))) {
+            base = Math.max(1, base - 1);
+        }
         return base;
     }
     function planFxDef(s) { return Math.round((C.NODE_DEF + C.PLAN_FX_DEF) * cycMult(s) - C.NODE_DEF); }
@@ -310,6 +336,8 @@
                 if (s.heroes[ch].node === id && !isHeroCaptive(s, ch)) {
                     if (heroStance(s, ch) === 'camp') campMult = 1 + C.STANCE_CAMP_DEF;
                     if (hasTrait(s, ch, 'guardian')) guardDef = Math.max(guardDef, 15);
+                    if (hasPerk(s, ch, 'vgr')) guardDef += 10;
+                    if (hasAwakenedRelic(s, ch, 'aeg')) guardDef += 15;
                 }
             }
             var crsDef = activeCrisis(s) === 'famine_year' ? 20 : 0;
@@ -578,6 +606,11 @@
         for (var i = 0; i < r.steps.length; i++) {
             var id = r.steps[i], c = nodeCost(s, id, h);
             if (s.ap[h] < c) { markSeen(s); refreshCounters(s, moved); if (moved.length) onHeroMoved(s, h); return { moved: moved, stopped: 'ap', battleNode: null, eventNode: null }; }
+            var rawCost = (NODES[id] ? NODES[id].cost : 1) + (id === 5 && bastionTraitActive(s, 0) ? 1 : 0);
+            if (rawCost > 1 && c < rawCost && !hasHaste(s, h) && !((s.hpd || 0) & (1 << h)) &&
+                (hasPerk(s, h, 'log') || (_rb.living && _rb.living.bootsWanderer))) {
+                s.hpd = (s.hpd || 0) | (1 << h);
+            }
             s.ap[h] -= c; hero.node = id; moved.push(id);
             // Ушедшая фракция оставляет мирный город, шахту или заставу.
             // Занятие требует обычного шага, но не даёт боевой добычи и XP.
@@ -684,8 +717,14 @@
         var ugIdx = (NODES[id] && NODES[id].type === 'town') ? SPHERES.indexOf(NODES[id].sphere) : -1;
         var ugAtk = (ugIdx >= 0 && ((s.ugt || 0) & (1 << ugIdx))) ? 1.15 : 1;
         var bpAtk = borderPactBonus(s, h, id) ? 1.12 : 1;
-        var starveM = heroSupply(s, h) === 0 ? ((h === 2 && heroTrust(s, 2) >= 2) ? 0.96 : (C.STARVE_P1_MULT || 0.92)) : 1;
-        var rawAtk = baseAtk * scarAtk * inqAtk * trAtk * docAtk * ugAtk * bpAtk * (!countered && stance === 'ambush' ? sAtk : 1) * (t && t.kind === 'rush' ? (1 + effP) : 1) * starveM;
+        var starveM = heroSupply(s, h) === 0 ? ((h === 2 && heroTrust(s, 2) >= 2) ? 0.96 : (hasAwakenedRelic(s, h, 'seal') ? 1 : (C.STARVE_P1_MULT || 0.92))) : 1;
+        var hs321 = heroStats(s, h);
+        var statAtk = 1 + Math.min(0.16, hs321.bonusAtk * 0.02);
+        var relF = heroFieldRelics(s, h);
+        var fAtk = 1 + (hasFieldRelic(s, h, 'std') ? 0.06 : 0) + (relF.sets.indexOf('assault') >= 0 ? 0.08 : 0) +
+            (isLairNode && hasFieldRelic(s, h, 'axe') ? 0.10 : 0) + (isLairNode && relF.sets.indexOf('siege') >= 0 ? 0.12 : 0) +
+            (isLairNode && hasPerk(s, h, 'sgm') ? 0.12 : 0) + ((isLairNode || !!nemesisAt(s, id)) && hasFieldRelic(s, h, 'fang') ? 0.12 : 0);
+        var rawAtk = baseAtk * scarAtk * inqAtk * trAtk * docAtk * ugAtk * bpAtk * statAtk * fAtk * (!countered && stance === 'ambush' ? sAtk : 1) * (t && t.kind === 'rush' ? (1 + effP) : 1) * starveM;
         var atk = Math.round(rawAtk);
         var nemWeak = nemesisExposed(s, id) ? 0.80 : 1;
         var distFlank = ((s.mp || 1) >= 2 && facOf(s.own.charAt(id)) === 1 && !isScouted(s, id)) ? 1.08 : 1;
@@ -701,6 +740,11 @@
         if (h === 0 && heroSpec(s, 0) === 'b' && s.heroes[0].sk > 0) attrMult = Math.max(0.1, attrMult * (1 - 0.04 * s.heroes[0].sk));
         if (heroScar(s, h) === 'fearless') attrMult = Math.min(3, attrMult * 1.08);
         if (_rb.attr > 0) attrMult = Math.max(0.1, attrMult * (1 - _rb.attr));
+        if (hs321.bonusDef > 0) attrMult = Math.max(0.1, attrMult * (1 - Math.min(0.16, hs321.bonusDef * 0.02)));
+        if (hasPerk(s, h, 'vgr')) attrMult = Math.max(0.1, attrMult * 0.88);
+        if (hasFieldRelic(s, h, 'aeg')) attrMult = Math.max(0.1, attrMult * 0.92);
+        if (relF.sets.indexOf('bastion') >= 0) attrMult = Math.max(0.1, attrMult * 0.90);
+        if (isLairNode && relF.sets.indexOf('siege') >= 0) attrMult = Math.max(0.1, attrMult * 0.90);
         var soloThr = (t && t.kind === 'formation') ? (C.FORM_SOLO_THR || 0.38) : (C.SOLO_DEATH_PCT || 0.25);
         var lootMult = (t && t.kind === 'formation') ? (C.FORM_LOOT_MULT || 0.80) : 1;
         var cunningCost = (t && t.kind === 'cunning') ? (!isNodeSupplied(s, s.heroes[h].node) && heroSupply(s, h) > 0 ? 'sup' : 'xp') : '';
@@ -1025,6 +1069,39 @@
             if (expBonus === 'raid') {
                 gold += RAID_GOLD;
                 effects.push('Поход · трофеи +' + RAID_GOLD + ' золота');
+            }
+            if ((id === LAIR || (pf >= 0 && id === FAC[pf].bastion) || !!nemBefore) && hasAwakenedRelic(s, h, 'fang')) {
+                gold += 15;
+                effects.push('🐺 Клык Немезиды ✦: +15 💰 за победу');
+            }
+            if (gold > 0 && hasAwakenedRelic(s, h, 'bell')) {
+                gold = Math.round(gold * 1.10);
+            }
+            var healPct = (hasPerk(s, h, 'med') ? 0.25 : 0) + (hasFieldRelic(s, h, 'seal') ? 0.10 : 0);
+            if (healPct > 0 && losses) {
+                var revivedTot = 0;
+                D.UNIT_KEYS.forEach(function(uk) {
+                    var lost = losses[uk] || 0;
+                    if (lost <= 0) return;
+                    var rec = Math.min(lost, Math.floor(lost * healPct) || (lost >= 2 ? 1 : 0));
+                    if (rec > 0) {
+                        hero.army[uk] = (hero.army[uk] || 0) + rec;
+                        losses[uk] = Math.max(0, lost - rec);
+                        revivedTot += rec;
+                    }
+                });
+                if (revivedTot > 0) effects.push('💚 Полевые лекари вернули в строй: +' + revivedTot);
+            }
+            if (id === LAIR || (pf >= 0 && id === FAC[pf].bastion) || !!nemBefore || n.type === 'cache') {
+                var dropRel = grantFieldRelic(s, s.day + '|' + s.bc + '|' + id + '|' + h);
+                if (dropRel) effects.push(dropRel.icon + ' Трофей в обоз: «' + dropRel.name + '»');
+            }
+            if (n.type === 'cache' && n.sphere) {
+                var scIdx = SPHERES.indexOf(n.sphere);
+                if (scIdx >= 0 && scIdx < 3 && !((s.scr || 0) & (1 << scIdx))) {
+                    s.scr = (s.scr || 0) | (1 << scIdx);
+                    effects.push('📜 Найден свиток высшей магии сферы «' + D.SPHERE_NAME[n.sphere] + '»');
+                }
             }
             s.res.g += gold; lootOut.g = gold;
             if (n.type === 'cache' && s.stk[h] >= C.SHRINE_STREAK && hero.sk < C.SKILL_MAX) {
@@ -1380,7 +1457,7 @@
         }
         if (s.lz.on) { s.lz.left = Math.max(0, s.lz.left - 1); if (s.lz.left === 0) s.lz.on = 0; }
         if (s.deedsToday === 0) s.idle++; else s.idle = 0;
-        for (var i = 0; i < 4; i++) s.ap[i] = Math.min(C.AP_CARRY, s.ap[i]);
+        for (var i = 0; i < 4; i++) s.ap[i] = Math.min(C.AP_CARRY + (hasAwakenedRelic(s, i, 'horn') ? 1 : 0), s.ap[i]);
         var inc = 0;
         for (var gt = 0; gt < 4; gt++) if (townOwned(s, gt))
             inc += (townIncome(s, gt) + (SPHERES[gt] === 'ties' ? C.HALL_GOLD * s.towns[gt].hall : 0)) * (s.sg[gt] > 0 ? C.SIEGE_TOLL : 1);
@@ -1417,6 +1494,7 @@
         delete s.rly;
         delete s.opd;
         delete s.rdm;
+        delete s.hpd;
         for (var bti = 0; bti < 4; bti++) delete s.towns[bti].bd;
         var curWeek = DAY_RE.test(String(nextDay)) ? weekKey(String(nextDay)) : String(nextDay);
         if (restArr(s).some(function(k) { return k < curWeek; })) s.rest = restArr(s).filter(function(k) { return k >= curWeek; });
@@ -2874,6 +2952,8 @@
             sum += u;
         });
         if (h === 0 && heroSpec(s, 0) === 'b' && s.heroes[0].sk > 0) sum *= Math.max(0.65, 1 - 0.10 * s.heroes[0].sk);
+        if (hasPerk(s, h, 'sup')) sum *= 0.88;
+        if (hasFieldRelic(s, h, 'bell')) sum *= 0.90;
         if (activeCrisis(s) === 'black_winter') sum *= 1.50;
         return sum;
     }
@@ -3063,19 +3143,20 @@
         if (!sp) return { ok: false, reason: 'id' };
         if (!isNodeSupplied(s, s.heroes[h].node)) return { ok: false, reason: 'supply' };
         if (heroSupplies(s, h).length >= (C.SUPPLY_CARRY_MAX || 2)) return { ok: false, reason: 'full' };
-        if (s.res.g < sp.gold) return { ok: false, reason: 'gold' };
+        var supGold = hasPerk(s, h, 'sup') ? Math.round(sp.gold * 0.70) : sp.gold;
+        if (s.res.g < supGold) return { ok: false, reason: 'gold' };
         if ((s.res[sp.res] || 0) < sp.rCost) return { ok: false, reason: 'res' };
-        return { ok: true, sp: sp };
+        return { ok: true, sp: sp, goldCost: supGold };
     }
     function craftSupply(s, h, spId) {
         var chk = canCraftSupply(s, h, spId);
         if (!chk.ok) return chk;
-        var sp = chk.sp;
-        s.res.g -= sp.gold;
+        var sp = chk.sp, gc = chk.goldCost !== undefined ? chk.goldCost : sp.gold;
+        s.res.g -= gc;
         s.res[sp.res] -= sp.rCost;
         if (!Array.isArray(s.ws)) s.ws = [[], [], [], []];
         s.ws[h].push(spId);
-        pushLog(s, '🎒 ' + D.HERO_NAME[SPHERES[h]] + ' получил припас «' + sp.name + '» (−' + sp.gold + ' 💰, −' + sp.rCost + ' ' + D.RES_ICON[sp.res] + ')');
+        pushLog(s, '🎒 ' + D.HERO_NAME[SPHERES[h]] + ' получил припас «' + sp.name + '» (−' + gc + ' 💰, −' + sp.rCost + ' ' + D.RES_ICON[sp.res] + ')');
         return { ok: true, sp: sp, list: s.ws[h].slice() };
     }
     function consumeSupply(s, h, spId) {
@@ -3149,7 +3230,7 @@
     function chooseSpec(s, h, branch) {
         if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
         if (branch !== 'a' && branch !== 'b') return { ok: false, reason: 'branch' };
-        if (!(s.heroes[h].sk >= 1)) return { ok: false, reason: 'skill' };
+        if (!(s.heroes[h].sk >= 1 || s.heroes[h].lvl >= 2)) return { ok: false, reason: 'skill' };
         if (heroSpec(s, h)) return { ok: false, reason: 'chosen' };
         if (!Array.isArray(s.sp)) s.sp = [null, null, null, null];
         s.sp[h] = branch;
@@ -4230,15 +4311,32 @@
     function traditionCount(s, h) {
         return (s && Array.isArray(s.tdn) && h >= 0 && h < 4) ? Math.max(0, Math.min(2, Math.floor(s.tdn[h]) || 0)) : 0;
     }
-    function spellPotency(s, h) {
-        return Math.round((1 + (C.TRAD_SPELL_BONUS || 0.15) * traditionCount(s, h)) * 100) / 100;
+    function manaMax(s) {
+        return (C.MANA_MAX || 4) + (_rb.living && _rb.living.crownArchon ? 1 : 0);
+    }
+    function spellPotency(s, h, spellId) {
+        var hs = heroStats(s, h);
+        var spwrBonus = Math.max(0, (hs.spwr - (hs.base ? hs.base.spwr : 1))) * 0.08;
+        var p = 1 + (C.TRAD_SPELL_BONUS || 0.15) * traditionCount(s, h) + spwrBonus;
+        if (hasPerk(s, h, 'arc')) p += 0.25;
+        if (hasFieldRelic(s, h, 'scep')) p += 0.15;
+        var rf = heroFieldRelics(s, h);
+        if (rf.sets.indexOf('arcane') >= 0) p += 0.25;
+        if (spellId && D.SPELLS && D.SPELLS[spellId]) {
+            var sp = D.SPELLS[spellId];
+            if ((spellId === 'firewall' || spellId === 'chain') && hasFieldRelic(s, h, 'orb')) p += 0.20;
+            if (spellId === 'resurrect' && hasFieldRelic(s, h, 'seal')) p += 0.20;
+            var scIdx = sp.school ? SPHERES.indexOf(sp.school) : -1;
+            if (scIdx >= 0 && spellResonance(s, scIdx)) p += 0.25;
+        }
+        return Math.round(p * 100) / 100;
     }
     function mana(s) {
-        return (s && s.mpw > 0) ? Math.min(C.MANA_MAX || 4, Math.floor(s.mpw)) : 0;
+        return (s && s.mpw > 0) ? Math.min(manaMax(s), Math.floor(s.mpw)) : 0;
     }
     function grantMana(s, amt) {
         if (!s || !(amt > 0)) return 0;
-        var cap = C.MANA_MAX || 4, cur = mana(s), add = Math.min(Math.floor(amt), cap - cur);
+        var cap = manaMax(s), cur = mana(s), add = Math.min(Math.floor(amt), cap - cur);
         if (add > 0) s.mpw = cur + add;
         return add;
     }
@@ -4259,7 +4357,7 @@
         if (active < 2) return 0;
         var mg = grantMana(s, 1);
         s.mpd = s.day;
-        if (mg > 0) pushLog(s, '✨ Гармония дня (2+ сферы): +' + mg + ' Мана Дисциплины (' + mana(s) + '/' + (C.MANA_MAX || 4) + ')');
+        if (mg > 0) pushLog(s, '✨ Гармония дня (2+ сферы): +' + mg + ' Мана Дисциплины (' + mana(s) + '/' + manaMax(s) + ')');
         return mg;
     }
     function castMapSpell(s, h, spellId, targetNodeId) {
@@ -4525,6 +4623,194 @@
         };
     }
 
+    // ---------- 3.21 «Орден и Арсенал»: Статы HoMM3, Перки, Эволюция ульт, Полевые реликвии и Школы магии ----------
+    function heroPerks(s, h) {
+        return (s && Array.isArray(s.hp) && h >= 0 && h < 4 && Array.isArray(s.hp[h])) ? s.hp[h] : [];
+    }
+    function hasPerk(s, h, id) {
+        return heroPerks(s, h).indexOf(id) >= 0;
+    }
+    function perkSlots(s, h) {
+        var lvl = (s && s.heroes && s.heroes[h] && s.heroes[h].lvl) || 1;
+        return (lvl >= 2 ? 1 : 0) + (lvl >= 4 ? 1 : 0) + (lvl >= 6 ? 1 : 0);
+    }
+    function perkOffer(s, h) {
+        if (!s || s.done || !(h >= 0 && h < 4) || !D.HERO_PERK_KEYS) return [];
+        var picked = heroPerks(s, h), cap = perkSlots(s, h);
+        if (picked.length >= cap) return [];
+        var avail = D.HERO_PERK_KEYS.filter(function(k) { return picked.indexOf(k) < 0; });
+        if (!avail.length) return [];
+        var rnd = mulberry32(hashStr((s.mp || 1) + '|' + h + '|pk|' + picked.length));
+        var pool = avail.slice();
+        for (var i = pool.length - 1; i > 0; i--) {
+            var j = Math.floor(rnd() * (i + 1));
+            var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+        }
+        var insight = !!((s.dc && s.dc[h] > 0) || (s.stk && s.stk[h] >= 3));
+        return pool.slice(0, insight ? 3 : 2);
+    }
+    function pickPerk(s, h, perkId) {
+        if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        var offer = perkOffer(s, h);
+        if (offer.indexOf(perkId) < 0) return { ok: false, reason: 'offer' };
+        if (!Array.isArray(s.hp)) s.hp = [[], [], [], []];
+        s.hp[h].push(perkId);
+        var meta = D.HERO_PERKS && D.HERO_PERKS[perkId];
+        pushLog(s, (meta ? meta.icon : '★') + ' ' + D.HERO_NAME[SPHERES[h]] + ' освоил навык «' + (meta ? meta.name : perkId) + '»');
+        return { ok: true, perk: meta };
+    }
+    function heroUltEvo(s, h) {
+        return (s && Array.isArray(s.ue) && h >= 0 && h < 4 && (s.ue[h] === 'a' || s.ue[h] === 'b')) ? s.ue[h] : null;
+    }
+    function chooseUltEvo(s, h, branch) {
+        if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        if (branch !== 'a' && branch !== 'b') return { ok: false, reason: 'branch' };
+        if (!((s.heroes[h] && s.heroes[h].lvl || 1) >= 4)) return { ok: false, reason: 'level' };
+        if (heroUltEvo(s, h)) return { ok: false, reason: 'chosen' };
+        if (!Array.isArray(s.ue)) s.ue = [null, null, null, null];
+        s.ue[h] = branch;
+        var meta = D.HERO_ULT_EVOS && D.HERO_ULT_EVOS[SPHERES[h]] && D.HERO_ULT_EVOS[SPHERES[h]][branch];
+        pushLog(s, (meta ? meta.icon : '⚡') + ' ' + D.HERO_NAME[SPHERES[h]] + ' улучшил умение: «' + (meta ? meta.name : branch) + '»');
+        return { ok: true, evo: meta };
+    }
+    function pendingHeroChoices(s, h) {
+        if (!s || s.done || !(h >= 0 && h < 4)) return 0;
+        var n = 0;
+        if (perkOffer(s, h).length > 0) n++;
+        if (!heroSpec(s, h) && (s.heroes[h].sk >= 1 || s.heroes[h].lvl >= 2)) n++;
+        if (!heroUltEvo(s, h) && s.heroes[h].lvl >= 4) n++;
+        return n;
+    }
+    function isRelicAwakened(s, h) {
+        return !!(s && h >= 0 && h < 4 && ((s.dc && s.dc[h] > 0) || (s.stk && s.stk[h] >= 2)));
+    }
+    function heroFieldRelics(s, h) {
+        var pair = (s && Array.isArray(s.eq) && h >= 0 && h < 4 && Array.isArray(s.eq[h])) ? s.eq[h] : [null, null];
+        var r0 = pair[0] && D.FIELD_RELICS && D.FIELD_RELICS[pair[0]] ? pair[0] : null;
+        var r1 = pair[1] && D.FIELD_RELICS && D.FIELD_RELICS[pair[1]] ? pair[1] : null;
+        var sets = [];
+        if (r0 && r1 && D.FIELD_RELIC_SETS) {
+            (D.FIELD_RELIC_SET_KEYS || []).forEach(function(sid) {
+                var st = D.FIELD_RELIC_SETS[sid];
+                if (st && st.items && st.items[0] === r0 && st.items[1] === r1) sets.push(sid);
+            });
+        }
+        return { slots: [r0, r1], sets: sets, awakened: isRelicAwakened(s, h) };
+    }
+    function hasFieldRelic(s, h, id) {
+        var rf = heroFieldRelics(s, h);
+        return rf.slots[0] === id || rf.slots[1] === id;
+    }
+    function hasAwakenedRelic(s, h, id) {
+        return hasFieldRelic(s, h, id) && isRelicAwakened(s, h);
+    }
+    function cleanRelicStore(s) {
+        if (Array.isArray(s.eq) && s.eq.every(function(p) { return !p || (!p[0] && !p[1]); })) delete s.eq;
+        if (Array.isArray(s.bag) && !s.bag.length) delete s.bag;
+    }
+    function grantFieldRelic(s, seedKey) {
+        if (!s || !D.FIELD_RELIC_KEYS || !D.FIELD_RELICS) return null;
+        var bag = Array.isArray(s.bag) ? s.bag : [];
+        if (bag.length >= 8) return null;
+        var owned = Object.create(null);
+        bag.forEach(function(id) { owned[id] = 1; });
+        if (Array.isArray(s.eq)) s.eq.forEach(function(p) { if (p) { if (p[0]) owned[p[0]] = 1; if (p[1]) owned[p[1]] = 1; } });
+        var pool = D.FIELD_RELIC_KEYS.filter(function(id) { return !owned[id]; });
+        if (!pool.length) return null;
+        var rnd = mulberry32(hashStr('frel|' + (s.mp || 1) + '|' + seedKey));
+        var pick = pool[Math.floor(rnd() * pool.length)];
+        if (!Array.isArray(s.bag)) s.bag = [];
+        s.bag.push(pick);
+        return D.FIELD_RELICS[pick];
+    }
+    function equipFieldRelic(s, h, relicId) {
+        if (!s || s.done || !(h >= 0 && h < 4) || isHeroCaptive(s, h)) return { ok: false, reason: 'state' };
+        var meta = D.FIELD_RELICS && D.FIELD_RELICS[relicId];
+        if (!meta) return { ok: false, reason: 'id' };
+        var bag = Array.isArray(s.bag) ? s.bag : [], idx = bag.indexOf(relicId);
+        if (idx < 0) return { ok: false, reason: 'bag' };
+        if (!Array.isArray(s.eq)) s.eq = [[null, null], [null, null], [null, null], [null, null]];
+        var prev = s.eq[h][meta.slot];
+        s.bag.splice(idx, 1);
+        if (prev) s.bag.push(prev);
+        s.eq[h][meta.slot] = relicId;
+        cleanRelicStore(s);
+        return { ok: true, relic: meta, swapped: prev || null };
+    }
+    function unequipFieldRelic(s, h, slot) {
+        if (!s || s.done || !(h >= 0 && h < 4) || (slot !== 0 && slot !== 1)) return { ok: false, reason: 'arg' };
+        if (!Array.isArray(s.eq) || !s.eq[h] || !s.eq[h][slot]) return { ok: false, reason: 'empty' };
+        if (Array.isArray(s.bag) && s.bag.length >= 8) return { ok: false, reason: 'full' };
+        var id = s.eq[h][slot];
+        s.eq[h][slot] = null;
+        if (!Array.isArray(s.bag)) s.bag = [];
+        s.bag.push(id);
+        cleanRelicStore(s);
+        return { ok: true, relicId: id };
+    }
+    function transferFieldRelic(s, fromH, slot, toH) {
+        if (!s || s.done || !(fromH >= 0 && fromH < 4) || !(toH >= 0 && toH < 4) || fromH === toH || (slot !== 0 && slot !== 1)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, fromH) || isHeroCaptive(s, toH)) return { ok: false, reason: 'captive' };
+        if (!Array.isArray(s.eq) || !s.eq[fromH] || !s.eq[fromH][slot]) return { ok: false, reason: 'empty' };
+        var id = s.eq[fromH][slot], prev = s.eq[toH][slot];
+        s.eq[toH][slot] = id;
+        s.eq[fromH][slot] = prev || null;
+        cleanRelicStore(s);
+        return { ok: true, relicId: id, swapped: prev || null };
+    }
+    function heroStats(s, h) {
+        var sp = SPHERES[h] || 'body';
+        var base = (D.HERO_BASE_STATS && D.HERO_BASE_STATS[sp]) || { atk: 2, def: 2, spwr: 1, lead: 2 };
+        var lvl = (s && s.heroes && s.heroes[h] && s.heroes[h].lvl) || 1;
+        var g = { atk: 0, def: 0, spwr: 0, lead: 0 };
+        for (var l = 2; l <= lvl; l++) {
+            if (sp === 'body') { if (l % 2 === 1) g.atk++; else g.def++; if (l === 3 || l === 6) g.lead++; }
+            else if (sp === 'mind') { if (l % 2 === 1) g.spwr++; else g.def++; if (l === 3 || l === 6) g.atk++; }
+            else if (sp === 'spirit') { if (l % 2 === 1) g.def++; else g.lead++; if (l === 3 || l === 6) g.spwr++; }
+            else { if (l % 2 === 1) g.lead++; else g.spwr++; if (l === 3 || l === 6) g.atk++; }
+        }
+        var ws = (_rb && _rb.wStats) || { atk: 0, def: 0, spwr: 0, lead: 0 };
+        var crown = (_rb && _rb.living && _rb.living.crownArchon) ? 1 : 0;
+        var rf = heroFieldRelics(s, h);
+        var rel = { atk: 0, def: 0, spwr: 0, lead: 0 };
+        if (rf.awakened && rf.slots[0] === 'scep') { rel.spwr++; rel.lead++; }
+        if (rf.awakened && rf.slots[1] === 'lens') { rel.atk++; rel.lead++; }
+        if (rf.sets.indexOf('assault') >= 0) { rel.atk++; rel.lead++; }
+        if (rf.sets.indexOf('arcane') >= 0) { rel.spwr++; }
+        var bAtk = ws.atk + crown + rel.atk;
+        var bDef = ws.def + crown + rel.def;
+        var bSpwr = ws.spwr + crown + rel.spwr;
+        var bLead = ws.lead + crown + rel.lead;
+        return {
+            base: base,
+            atk: base.atk + g.atk + bAtk,
+            def: base.def + g.def + bDef,
+            spwr: base.spwr + g.spwr + bSpwr,
+            lead: base.lead + g.lead + bLead,
+            bonusAtk: bAtk,
+            bonusDef: bDef,
+            bonusSpwr: bSpwr,
+            bonusLead: bLead
+        };
+    }
+    function spellResonance(s, schoolIdx) {
+        return !!(s && schoolIdx >= 0 && schoolIdx < 4 && s.dc && s.dc[schoolIdx] > 0);
+    }
+    function unlockedBattleSpells(s) {
+        var keys = D.BATTLE_SPELL_KEYS || ['stoneskin', 'blind'];
+        return keys.filter(function(id) {
+            var sp = D.SPELLS && D.SPELLS[id];
+            if (!sp || sp.scope !== 'battle') return false;
+            if (sp.tier !== 2 || id === 'blind') return true;
+            var si = SPHERES.indexOf(sp.school);
+            if (si < 0) return true;
+            var hallOk = s && s.towns && s.towns[si] && (s.towns[si].hall || 0) >= 1;
+            var lvlOk = s && s.heroes && s.heroes[si] && (s.heroes[si].lvl || 1) >= 2;
+            var scrOk = !!(s && ((s.scr || 0) & (1 << si)));
+            return !!(hallOk || lvlOk || scrOk);
+        });
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -4551,7 +4837,12 @@
         envoyCurseActive: envoyCurseActive, onBossDefeated: onBossDefeated, vicePersonality: vicePersonality,
         SEAL_MAX: SEAL_MAX, encodeGhostSeal: encodeGhostSeal, decodeGhostSeal: decodeGhostSeal, isIronVow: isIronVow, enableIronVow: enableIronVow,
         townTraditionDef: townTraditionDef, setTraditions: setTraditions, buildBeaconLines: buildBeaconLines,
-        traditionCount: traditionCount, spellPotency: spellPotency, mana: mana, grantMana: grantMana, spendMana: spendMana, hasHaste: hasHaste, castMapSpell: castMapSpell,
+        traditionCount: traditionCount, spellPotency: spellPotency, manaMax: manaMax, mana: mana, grantMana: grantMana, spendMana: spendMana, hasHaste: hasHaste, castMapSpell: castMapSpell,
+        heroStats: heroStats, heroPerks: heroPerks, hasPerk: hasPerk, perkSlots: perkSlots, perkOffer: perkOffer, pickPerk: pickPerk,
+        heroUltEvo: heroUltEvo, chooseUltEvo: chooseUltEvo, pendingHeroChoices: pendingHeroChoices,
+        isRelicAwakened: isRelicAwakened, heroFieldRelics: heroFieldRelics, hasFieldRelic: hasFieldRelic, hasAwakenedRelic: hasAwakenedRelic,
+        grantFieldRelic: grantFieldRelic, equipFieldRelic: equipFieldRelic, unequipFieldRelic: unequipFieldRelic, transferFieldRelic: transferFieldRelic,
+        spellResonance: spellResonance, unlockedBattleSpells: unlockedBattleSpells,
         chapter1Info: chapter1Info, chooseChapter1: chooseChapter1,
         tacticLossReport: tacticLossReport, decisiveFactor: decisiveFactor, topThreatDilemma: topThreatDilemma,
         relayPlan: relayPlan, canRelay: canRelay, relayTransfer: relayTransfer, personalRecords: personalRecords,

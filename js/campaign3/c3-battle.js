@@ -330,8 +330,20 @@
     var tradMorale = tradCount * (D.C.TRAD_BATTLE_MORALE || 6);
     var hasHaste = !isGhost && typeof M.hasHaste === 'function' && M.hasHaste(s, h);
     var manaAvail = isGhost ? 0 : (typeof M.mana === 'function' ? M.mana(s) : 0);
+    var manaCap = (typeof M.manaMax === 'function') ? M.manaMax(s) : (D.C.MANA_MAX || 4);
     var spellPotency = (typeof M.spellPotency === 'function') ? M.spellPotency(s, h) : 1;
-    var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) + relMor + frostCampMor + (focusBreach ? 15 : 0) + docMor + trMor + brgMor + tradMorale;
+    var hStats = (typeof M.heroStats === 'function') ? M.heroStats(s, h) : { atk: 2, def: 2, spwr: 1, lead: 2, bonusAtk: 0, bonusDef: 0, bonusSpwr: 0, bonusLead: 0 };
+    var perks = (typeof M.heroPerks === 'function') ? M.heroPerks(s, h).slice() : [];
+    var ultEvo = (typeof M.heroUltEvo === 'function') ? M.heroUltEvo(s, h) : null;
+    var fRel = (typeof M.heroFieldRelics === 'function') ? M.heroFieldRelics(s, h) : { slots: [null, null], sets: [], awakened: false };
+    var living = (typeof M.getRelics === 'function' && M.getRelics().living) ? Object.assign({}, M.getRelics().living) : {};
+    var unlockedSpells = (typeof M.unlockedBattleSpells === 'function') ? M.unlockedBattleSpells(s) : ['stoneskin', 'blind'];
+    var resonance = [0, 1, 2, 3].map(function(si) { return !!(typeof M.spellResonance === 'function' && M.spellResonance(s, si)); });
+    var hasFRel = function(id) { return fRel.slots[0] === id || fRel.slots[1] === id; };
+    if (fRel.awakened && hasFRel('seal')) starving = false;
+    var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) +
+      relMor + frostCampMor + (focusBreach ? 15 : 0) + docMor + trMor + brgMor + tradMorale +
+      Math.min(24, (hStats.bonusLead || 0) * 3) + (perks.indexOf('ldr') >= 0 ? 12 : 0) + (hasFRel('horn') ? 8 : 0) + (fRel.sets.indexOf('bastion') >= 0 ? 12 : 0);
     var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraMor);
     var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride);
     if (po && po.h === h) {
@@ -348,7 +360,9 @@
     }
     smartInitialPlacement(pRegs, en.regs, terrains);
 
-    var ab = (D.HERO_ABILITIES && D.HERO_ABILITIES[D.SPHERES[h]]) || null;
+    var abBase = (D.HERO_ABILITIES && D.HERO_ABILITIES[D.SPHERES[h]]) || null;
+    var evoMeta = (ultEvo && D.HERO_ULT_EVOS && D.HERO_ULT_EVOS[D.SPHERES[h]] && D.HERO_ULT_EVOS[D.SPHERES[h]][ultEvo]) || null;
+    var ab = abBase ? (evoMeta ? Object.assign({}, abBase, { evo: ultEvo, evoId: evoMeta.id, icon: evoMeta.icon, name: evoMeta.name, desc: evoMeta.desc }) : abBase) : null;
     var bossAbKey = (!isDefense && !isGhost && !isConvoy) ? (nodeId === D.LAIR ? 'lair' : (D.NODES[nodeId] && D.NODES[nodeId].type === 'bastion' && facIdx >= 0 && D.FACTIONS[facIdx] ? D.FACTIONS[facIdx].id : null)) : null;
     var breachedBoss = !!(s && s.brk === nodeId);
     var bossAb = (bossAbKey && !breachedBoss) ? ENEMY_BOSS_ABILITIES[bossAbKey] : null;
@@ -383,7 +397,7 @@
       supplyPick: null,
       reserve: null,
       reserveDeployed: false,
-      maneuverLeft: (h === 0 && typeof M.heroTrust === 'function' && M.heroTrust(s, 0) >= 2) ? 2 : 1,
+      maneuverLeft: ((h === 0 && typeof M.heroTrust === 'function' && M.heroTrust(s, 0) >= 2) ? 2 : 1) + (perks.indexOf('flk') >= 0 ? 1 : 0),
       spiritAlly: (h === 2 && typeof M.heroTrust === 'function' && M.heroTrust(s, 2) >= 2),
       hero: h,
       node: nodeId,
@@ -404,14 +418,39 @@
       tradMorale: tradMorale,
       hasHaste: hasHaste,
       manaAvail: manaAvail,
-      council: !!(!isGhost && s.dc && s.dc[h] > 0),
+      manaMax: manaCap,
+      council: !!(!isGhost && ((s.dc && s.dc[h] > 0) || living.ringInsight)),
       pendingWing: -1,
       pressUsed: false,
+      heroStats: hStats,
+      perks: perks,
+      ultEvo: ultEvo,
+      fieldRelics: fRel.slots.slice(),
+      fieldSets: fRel.sets.slice(),
+      relicAwakened: !!fRel.awakened,
+      livingRelics: living,
+      unlockedSpells: unlockedSpells.slice(),
+      resonance: resonance,
+      spellTarget: -1,
       spellPotency: spellPotency,
       spellUsed: null,
+      spellsCast: [],
       spellCost: 0,
       spellPhase: 0,
       spellFlank: -1,
+      shieldWillUsed: false,
+      amuletDiscountUsed: false,
+      arcaneDiscountUsed: false,
+      wallBurnedPhase: 0,
+      bossDebuffCleared: false,
+      slowFlank: -1,
+      slowPhase: 0,
+      bloodlustFlank: -1,
+      bloodlustPhase: 0,
+      ultDefPhase: 0,
+      ultNoRoutUntil: 0,
+      ultTrapLocked: -1,
+      ultBribeFlank: -1,
       bossAbility: bossAb,
       bossAbilityUsed: false,
       enemyRallyUsed: false,
@@ -765,7 +804,9 @@
       reinforce2Arrived: !!(bt.reinforce2 && bt.reinforce2.arrived),
       abilityUsed: !!bt.abilityUsed,
       spellUsed: bt.spellUsed || null,
+      spellsCast: (bt.spellsCast || []).slice(),
       spellCost: bt.spellCost || 0,
+      shieldWillUsed: !!bt.shieldWillUsed,
       tradCount: bt.tradCount || 0,
       hasHaste: !!bt.hasHaste,
       usedSupply: bt.supplyPick || null,
@@ -777,60 +818,218 @@
     return bt.outcome;
   }
 
-  function useAbility(bt) {
+  function btHasPerk(bt, id) { return !!(bt && Array.isArray(bt.perks) && bt.perks.indexOf(id) >= 0); }
+  function btHasRelic(bt, id) { return !!(bt && Array.isArray(bt.fieldRelics) && (bt.fieldRelics[0] === id || bt.fieldRelics[1] === id)); }
+  function btHasAwake(bt, id) { return !!(bt && bt.relicAwakened && btHasRelic(bt, id)); }
+  function btHasSet(bt, id) { return !!(bt && Array.isArray(bt.fieldSets) && bt.fieldSets.indexOf(id) >= 0); }
+  function btHasLiving(bt, id) { return !!(bt && bt.livingRelics && bt.livingRelics[id]); }
+
+  function setSpellTarget(bt, flank) {
+    if (!bt || bt.mode === 'ghost') return false;
+    var f = Number(flank);
+    if (f !== -1 && f !== 0 && f !== 1 && f !== 2) return false;
+    bt.spellTarget = f;
+    return true;
+  }
+
+  function spellPotencyFor(bt, spellId) {
+    var p = bt.spellPotency || 1;
+    var sp = D.SPELLS && D.SPELLS[spellId];
+    if (sp) {
+      if ((spellId === 'firewall' || spellId === 'chain') && btHasRelic(bt, 'orb')) p += 0.20;
+      if (spellId === 'resurrect' && btHasRelic(bt, 'seal')) p += 0.20;
+      var si = sp.school ? D.SPHERES.indexOf(sp.school) : -1;
+      if (si >= 0 && Array.isArray(bt.resonance) && bt.resonance[si]) p += 0.25;
+      if (sp.cost === 1 && btHasLiving(bt, 'amuletFocus') && !bt.amuletDiscountUsed) p += 0.15;
+    }
+    return Math.round(p * 100) / 100;
+  }
+
+  function effectiveSpellCost(bt, spellId) {
+    var sp = D.SPELLS && D.SPELLS[spellId];
+    if (!sp) return 99;
+    var cost = sp.cost || 1;
+    if (cost >= 2) {
+      var heroSchool = D.SPHERES[bt.hero];
+      var arcHero = btHasPerk(bt, 'arc') && sp.school === heroSchool && !bt.arcaneDiscountUsed;
+      var arcSet = btHasSet(bt, 'arcane') && !bt.arcaneDiscountUsed;
+      var amu = btHasLiving(bt, 'amuletFocus') && !bt.amuletDiscountUsed;
+      if (arcHero || arcSet || amu) cost = Math.max(1, cost - 1);
+    }
+    return cost;
+  }
+
+  function resolveSpellFlank(bt, spellId, targetFlank) {
+    var f = (typeof targetFlank === 'number' && targetFlank >= 0 && targetFlank <= 2) ? targetFlank
+      : ((typeof bt.spellTarget === 'number' && bt.spellTarget >= 0 && bt.spellTarget <= 2) ? bt.spellTarget : -1);
+    if (f >= 0) return f;
+    var sp = D.SPELLS && D.SPELLS[spellId];
+    if (sp && sp.target === 'ally') {
+      if (spellId === 'resurrect') {
+        var bestLost = -1, rF = 1;
+        for (var rf = 0; rf < 3; rf++) {
+          var lostSum = bt.pRegs.filter(function(r) { return r.flank === rf; }).reduce(function(a, r) { return a + (r.maxHp - r.hp) + (r.routed ? 25 : 0); }, 0);
+          if (lostSum > bestLost) { bestLost = lostSum; rF = rf; }
+        }
+        return rF;
+      }
+      if (spellId === 'bloodlust') {
+        var topP = -1, pF = 1;
+        for (var pf = 0; pf < 3; pf++) {
+          var ps = activeOn(bt.pRegs, pf).reduce(function(a, r) { return a + r.hp; }, 0);
+          if (ps > topP) { topP = ps; pF = pf; }
+        }
+        return pF;
+      }
+      var assess = flankAssess(bt), worstRatio = Infinity, bestF = -1;
+      for (var sf = 0; sf < 3; sf++) {
+        if (!activeOn(bt.pRegs, sf).length) continue;
+        var r0 = assess[sf].pPower / Math.max(1, assess[sf].ePower);
+        if (r0 < worstRatio) { worstRatio = r0; bestF = sf; }
+      }
+      return bestF >= 0 ? bestF : 1;
+    }
+    var topHp = -1, topF = 1;
+    for (var bf = 0; bf < 3; bf++) {
+      var hpSum = activeOn(bt.eRegs, bf).reduce(function(a, r) { return a + r.hp; }, 0);
+      if (hpSum > topHp) { topHp = hpSum; topF = bf; }
+    }
+    return topF;
+  }
+
+  function previewSpell(bt, spellId, targetFlank) {
+    var sp = D.SPELLS && D.SPELLS[spellId];
+    if (!bt || !sp || sp.scope !== 'battle') return '';
+    var fl = resolveSpellFlank(bt, spellId, targetFlank), fn = FLANKS[fl].short, pot = spellPotencyFor(bt, spellId);
+    if (spellId === 'bloodlust') return fn + ': +' + Math.round(35 * pot) + '% атаки, +' + Math.round(8 * pot) + ' духа';
+    if (spellId === 'firewall') return fn + ': ~' + Math.round(18 * pot) + ' урона + срыв Стен';
+    if (spellId === 'slow') return fn + ': −' + Math.round(Math.min(40, 25 * pot)) + '% атаки, без обхода';
+    if (spellId === 'chain') {
+      var mainD = Math.round(22 * pot), ricPct = btHasAwake(bt, 'orb') ? 0.75 : 0.50;
+      return fn + ': ~' + mainD + ' + ' + Math.round(mainD * ricPct) + ' рикошет';
+    }
+    if (spellId === 'stoneskin') return fn + ': +' + Math.round(35 * pot) + '% защиты, +' + Math.round(12 * pot) + ' духа';
+    if (spellId === 'resurrect') return fn + ': +' + Math.round(25 * pot) + '% макс. силы в строй';
+    if (spellId === 'dispel') return fn + ': снятие дебаффа, +' + Math.round(18 * pot) + ' духа';
+    if (spellId === 'blind') return fn + ': −' + Math.round(Math.min(55, 40 * pot)) + '% атаки, −' + Math.round(12 * pot) + ' духа';
+    return sp.desc;
+  }
+
+  function useAbility(bt, targetFlank) {
     if (!bt || bt.phase < 1 || bt.phase > 3) return { ok: false, reason: 'phase' };
     if (bt.abilityUsed || !bt.ability) return { ok: false, reason: 'used' };
-    var ab = bt.ability, events = [], abLog = [];
+    var ab = bt.ability, evo = bt.ultEvo || null, events = [], abLog = [];
+    var pot = 1 + Math.max(0, ((bt.heroStats && bt.heroStats.spwr) || 1) - ((bt.heroStats && bt.heroStats.base && bt.heroStats.base.spwr) || 1)) * 0.06 +
+      (btHasPerk(bt, 'arc') ? 0.25 : 0) + (btHasRelic(bt, 'scep') ? 0.15 : 0);
+    var pickF = (typeof targetFlank === 'number' && targetFlank >= 0 && targetFlank <= 2) ? targetFlank
+      : ((typeof bt.spellTarget === 'number' && bt.spellTarget >= 0 && bt.spellTarget <= 2) ? bt.spellTarget : -1);
     bt.abilityUsed = true;
     if (ab.id === 'smash') {
-      var targets = activeOn(bt.eRegs, 1);
-      var fTgt = 1;
+      var fTgt = pickF >= 0 && activeOn(bt.eRegs, pickF).length ? pickF : 1;
+      var targets = activeOn(bt.eRegs, fTgt);
       if (!targets.length) {
         for (var f = 0; f < 3; f++) { var l = activeOn(bt.eRegs, f); if (l.length) { targets = l; fTgt = f; break; } }
       }
+      var hitPct = evo === 'a' ? 0.28 : (evo === 'b' ? 0.16 : 0.22);
+      var morDmg = Math.round((evo === 'a' ? 22 : 18) * pot);
       targets.forEach(function(r) {
-        var dmg = Math.max(3, Math.round(r.hp * 0.22));
+        var dmg = Math.max(3, Math.round(r.hp * Math.min(0.45, hitPct * pot)));
         r.hp = Math.max(0, r.hp - dmg);
-        events.push({ flank: r.flank, kind: 'ability', side: 'p', dmg: dmg, text: '💥 −' + dmg });
-        if (r.hp > 0) applyMoraleHit(r, 18, false, events, abLog);
+        events.push({ flank: r.flank, kind: 'ability', side: 'p', dmg: dmg, text: ab.icon + ' −' + dmg });
+        if (r.hp > 0) applyMoraleHit(r, morDmg, false, events, abLog);
       });
-      abLog.unshift('💥 ' + ab.name + ': сокрушительный удар ' + FLANKS[fTgt].loc + '!');
+      if (evo === 'a') {
+        bt.wallBurnedPhase = bt.phase;
+        abLog.unshift('🔨 Таран ' + FLANKS[fTgt].loc + ': пролом и срыв бонуса Стен!');
+      } else if (evo === 'b') {
+        bt.ultDefPhase = bt.phase;
+        bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + 15, 0, 100); });
+        abLog.unshift('📯 Клич авангарда: удар ' + FLANKS[fTgt].loc + ', +15 духа и +20% защиты своим!');
+      } else {
+        abLog.unshift('💥 ' + ab.name + ': сокрушительный удар ' + FLANKS[fTgt].loc + '!');
+      }
     } else if (ab.id === 'trap') {
-      var bestF = 1, bestHp = -1;
-      for (var tf = 0; tf < 3; tf++) {
-        var sum = activeOn(bt.eRegs, tf).reduce(function(a, r) { return a + r.hp; }, 0);
-        if (sum > bestHp) { bestHp = sum; bestF = tf; }
+      var bestF = pickF >= 0 && activeOn(bt.eRegs, pickF).length ? pickF : 1, bestHp = -1;
+      if (pickF < 0 || !activeOn(bt.eRegs, pickF).length) {
+        for (var tf = 0; tf < 3; tf++) {
+          var sum = activeOn(bt.eRegs, tf).reduce(function(a, r) { return a + r.hp; }, 0);
+          if (sum > bestHp) { bestHp = sum; bestF = tf; }
+        }
       }
       bt.trappedFlank = bestF;
-      events.push({ flank: bestF, kind: 'ability', side: 'p', text: '🧠 Ловушка!' });
-      abLog.push('🧠 ' + ab.name + ': враг ' + FLANKS[bestF].loc + ' попал в ловушку (−20% урона, без рельефа)!');
+      if (evo === 'a') {
+        bt.ultTrapLocked = bestF;
+        events.push({ flank: bestF, kind: 'ability', side: 'p', text: '🕸 Сеть −30%' });
+        abLog.push('🕸 Сеть тактика ' + FLANKS[bestF].loc + ': −30% урона, без рельефа и обхода!');
+      } else if (evo === 'b') {
+        activeOn(bt.eRegs, bestF).forEach(function(r) {
+          var dmg2 = Math.max(2, Math.round(r.hp * Math.min(0.28, 0.14 * pot)));
+          r.hp = Math.max(0, r.hp - dmg2);
+          events.push({ flank: r.flank, kind: 'ability', side: 'p', dmg: dmg2, text: '⚡ −' + dmg2 });
+        });
+        var capM = bt.manaMax || (D.C.MANA_MAX || 4);
+        if ((bt.manaAvail || 0) < capM) bt.manaAvail = Math.min(capM, (bt.manaAvail || 0) + 1);
+        abLog.push('⚡ Контрудар ума ' + FLANKS[bestF].loc + ': −20% урона, тактический удар и +1✨ Маны!');
+      } else {
+        events.push({ flank: bestF, kind: 'ability', side: 'p', text: '🧠 Ловушка!' });
+        abLog.push('🧠 ' + ab.name + ': враг ' + FLANKS[bestF].loc + ' попал в ловушку (−20% урона, без рельефа)!');
+      }
     } else if (ab.id === 'vow') {
       var routed = bt.pRegs.filter(function(r) { return r.routed && r.hp > 0; }).sort(function(a, b) { return b.hp - a.hp; });
-      if (routed.length) {
+      if (evo === 'b') {
+        bt.ultNoRoutUntil = bt.phase + 1;
+        bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + 25, 0, 100); });
+        events.push({ flank: 1, kind: 'ability', side: 'p', text: '🛡 +25 духа!' });
+        abLog.push('🛡 Неприступный обет: +25 духа и иммунитет к бегству на 2 фазы!');
+      } else if (routed.length) {
         var rev = routed[0];
-        rev.routed = false; rev.morale = 45;
+        rev.routed = false; rev.morale = evo === 'a' ? 55 : 45;
         bt.pRegs.forEach(function(r) { if (r !== rev && r.hp > 0 && !r.routed) r.morale = clamp(r.morale + 10, 0, 100); });
-        events.push({ flank: rev.flank, kind: 'ability', side: 'p', text: '🕯 В строй!' });
-        abLog.push('🕯 ' + ab.name + ': полк «' + rev.name + '» вернулся в строй (+45 духа)!');
+        events.push({ flank: rev.flank, kind: 'ability', side: 'p', text: ab.icon + ' В строй!' });
+        abLog.push(ab.icon + ' ' + ab.name + ': полк «' + rev.name + '» вернулся в строй (+' + rev.morale + ' духа)!');
       } else {
         bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + 20, 0, 100); });
-        events.push({ flank: 1, kind: 'ability', side: 'p', text: '🕯 +20 духа!' });
-        abLog.push('🕯 ' + ab.name + ': вся армия обрела стойкость (+20 духа)!');
+        events.push({ flank: 1, kind: 'ability', side: 'p', text: ab.icon + ' +20 духа!' });
+        abLog.push(ab.icon + ' ' + ab.name + ': вся армия обрела стойкость (+20 духа)!');
+      }
+      if (evo === 'a') {
+        var hurt = bt.pRegs.filter(function(r) { return r.hp < r.maxHp; }).sort(function(a, b) { return (b.maxHp - b.hp) - (a.maxHp - a.hp); })[0];
+        if (hurt) {
+          var healA = Math.max(2, Math.round((hurt.maxHp - hurt.hp) * Math.min(0.40, 0.20 * pot)));
+          hurt.hp = Math.min(hurt.maxHp, hurt.hp + healA);
+          if (hurt.routed) { hurt.routed = false; hurt.morale = Math.max(hurt.morale, 50); }
+          events.push({ flank: hurt.flank, kind: 'ability', side: 'p', text: '✨ +' + healA });
+          abLog.push('✨ Знамя Возрождения вернуло +' + healA + ' силы полку «' + hurt.name + '»!');
+        }
       }
     } else if (ab.id === 'dread') {
-      var weakF = -1, lowMor = Infinity;
-      for (var df = 0; df < 3; df++) {
-        var act = activeOn(bt.eRegs, df);
-        if (!act.length) continue;
-        var avg = act.reduce(function(a, r) { return a + r.morale; }, 0) / act.length;
-        if (avg < lowMor) { lowMor = avg; weakF = df; }
+      var weakF = pickF >= 0 && activeOn(bt.eRegs, pickF).length ? pickF : -1, lowMor = Infinity;
+      if (weakF < 0) {
+        for (var df = 0; df < 3; df++) {
+          var act = activeOn(bt.eRegs, df);
+          if (!act.length) continue;
+          var avg = act.reduce(function(a, r) { return a + r.morale; }, 0) / act.length;
+          if (avg < lowMor) { lowMor = avg; weakF = df; }
+        }
       }
       if (weakF >= 0) {
+        var dHit = Math.round((evo === 'a' ? 38 : (evo === 'b' ? 22 : 28)) * pot);
+        var routedAny = false;
         activeOn(bt.eRegs, weakF).forEach(function(r) {
-          events.push({ flank: r.flank, kind: 'ability', side: 'p', text: '🎭 −28 духа' });
-          applyMoraleHit(r, 28, false, events, abLog);
+          events.push({ flank: r.flank, kind: 'ability', side: 'p', text: ab.icon + ' −' + dHit + ' духа' });
+          if (applyMoraleHit(r, dHit, false, events, abLog)) routedAny = true;
         });
-        abLog.unshift('🎭 ' + ab.name + ': паника ' + FLANKS[weakF].loc + ' врага (−28 духа)!');
+        if (evo === 'a' && routedAny) {
+          adjacentFlanks(weakF).forEach(function(af) {
+            activeOn(bt.eRegs, af).forEach(function(r) { applyMoraleHit(r, 14, false, events, abLog); });
+          });
+          abLog.unshift('🎭 Разлом строя ' + FLANKS[weakF].loc + ': паника перекинулась на соседний фланг!');
+        } else if (evo === 'b') {
+          bt.ultBribeFlank = weakF;
+          abLog.unshift('🗡 Подкуп гарнизона ' + FLANKS[weakF].loc + ': −' + dHit + ' духа и −18% защиты врага!');
+        } else {
+          abLog.unshift('🎭 ' + ab.name + ': паника ' + FLANKS[weakF].loc + ' врага (−' + dHit + ' духа)!');
+        }
       }
     }
     bt.lastEvents = events;
@@ -844,40 +1043,104 @@
 
   function castBattleSpell(bt, spellId, targetFlank) {
     if (!bt || bt.mode === 'ghost' || bt.phase < 1 || bt.phase > 3) return { ok: false, reason: 'phase' };
-    if (bt.spellUsed) return { ok: false, reason: 'used' };
+    if (bt.spellPhase === bt.phase) return { ok: false, reason: 'used' };
     var sp = D.SPELLS && D.SPELLS[spellId];
     if (!sp || sp.scope !== 'battle') return { ok: false, reason: 'spell' };
-    if ((bt.manaAvail || 0) < sp.cost) return { ok: false, reason: 'mana' };
-    var flank = (typeof targetFlank === 'number' && targetFlank >= 0 && targetFlank <= 2) ? targetFlank : -1;
-    if (flank < 0) {
-      if (spellId === 'stoneskin') {
-        var assess = flankAssess(bt), worstRatio = Infinity, bestF = -1;
-        for (var sf = 0; sf < 3; sf++) {
-          if (!activeOn(bt.pRegs, sf).length) continue;
-          var r0 = assess[sf].pPower / Math.max(1, assess[sf].ePower);
-          if (r0 < worstRatio) { worstRatio = r0; bestF = sf; }
-        }
-        flank = bestF >= 0 ? bestF : 1;
-      } else {
-        var topHp = -1, topF = 1;
-        for (var bf = 0; bf < 3; bf++) {
-          var hpSum = activeOn(bt.eRegs, bf).reduce(function(a, r) { return a + r.hp; }, 0);
-          if (hpSum > topHp) { topHp = hpSum; topF = bf; }
-        }
-        flank = topF;
-      }
+    if (Array.isArray(bt.unlockedSpells) && bt.unlockedSpells.indexOf(spellId) < 0) return { ok: false, reason: 'locked' };
+    var cost = effectiveSpellCost(bt, spellId);
+    if ((bt.manaAvail || 0) < cost) return { ok: false, reason: 'mana' };
+    var flank = resolveSpellFlank(bt, spellId, targetFlank);
+    var pot = spellPotencyFor(bt, spellId);
+    if (sp.cost >= 2 && cost < sp.cost) {
+      var heroSchool = D.SPHERES[bt.hero];
+      if ((btHasPerk(bt, 'arc') && sp.school === heroSchool || btHasSet(bt, 'arcane')) && !bt.arcaneDiscountUsed) bt.arcaneDiscountUsed = true;
+      else if (btHasLiving(bt, 'amuletFocus') && !bt.amuletDiscountUsed) bt.amuletDiscountUsed = true;
+    } else if (sp.cost === 1 && btHasLiving(bt, 'amuletFocus') && !bt.amuletDiscountUsed) {
+      bt.amuletDiscountUsed = true;
     }
-    bt.manaAvail -= sp.cost;
+    bt.manaAvail -= cost;
     bt.spellUsed = spellId;
-    bt.spellCost = sp.cost;
+    bt.spellCost = (bt.spellCost || 0) + cost;
     bt.spellPhase = bt.phase;
     bt.spellFlank = flank;
-    var pot = bt.spellPotency || 1, events = [], spLog = [];
-    if (spellId === 'stoneskin') {
+    if (!Array.isArray(bt.spellsCast)) bt.spellsCast = [];
+    bt.spellsCast.push({ id: spellId, flank: flank, phase: bt.phase, cost: cost });
+    var events = [], spLog = [];
+    if (spellId === 'bloodlust') {
+      bt.bloodlustFlank = flank; bt.bloodlustPhase = bt.phase;
+      var blMor = Math.round(8 * pot);
+      activeOn(bt.pRegs, flank).forEach(function(r) { r.morale = clamp(r.morale + blMor, 0, 100); });
+      events.push({ flank: flank, kind: 'ability', side: 'p', text: '🔥 Ярость +' + Math.round(35 * pot) + '%' });
+      spLog.push('🔥 Жажда крови ' + FLANKS[flank].loc + ': +' + Math.round(35 * pot) + '% атаки и +' + blMor + ' духа на фазу!');
+    } else if (spellId === 'firewall') {
+      bt.wallBurnedPhase = bt.phase;
+      var fwTgts = activeOn(bt.eRegs, flank);
+      var fwTot = Math.max(6, Math.round(18 * pot));
+      if (fwTgts.length) {
+        var fwEach = Math.max(3, Math.round(fwTot / fwTgts.length));
+        fwTgts.forEach(function(r) {
+          r.hp = Math.max(0, r.hp - fwEach);
+          events.push({ flank: r.flank, kind: 'ability', side: 'p', dmg: fwEach, text: '☄ −' + fwEach });
+          if (r.hp > 0) applyMoraleHit(r, 8, false, events, spLog);
+        });
+      }
+      spLog.unshift('☄ Огненный вал ' + FLANKS[flank].loc + ': −' + fwTot + ' силы врагу и срыв бонуса Стен!');
+    } else if (spellId === 'slow') {
+      bt.slowFlank = flank; bt.slowPhase = bt.phase;
+      events.push({ flank: flank, kind: 'ability', side: 'p', text: '🧊 Замедлен' });
+      spLog.push('🧊 Замедление ' + FLANKS[flank].loc + ': −' + Math.round(Math.min(40, 25 * pot)) + '% атаки, без рельефа и обхода!');
+    } else if (spellId === 'chain') {
+      var chTgts = activeOn(bt.eRegs, flank), chMain = Math.max(8, Math.round(22 * pot));
+      if (chTgts.length) {
+        var chEach = Math.max(4, Math.round(chMain / chTgts.length));
+        chTgts.forEach(function(r) {
+          r.hp = Math.max(0, r.hp - chEach);
+          events.push({ flank: r.flank, kind: 'ability', side: 'p', dmg: chEach, text: '⚡ −' + chEach });
+          if (r.hp > 0) applyMoraleHit(r, 10, false, events, spLog);
+        });
+      }
+      var ricPct = btHasAwake(bt, 'orb') ? 0.75 : 0.50;
+      var adjList = adjacentFlanks(flank), ricHit = 0;
+      for (var ai = 0; ai < adjList.length; ai++) {
+        var aTgts = activeOn(bt.eRegs, adjList[ai]);
+        if (!aTgts.length) continue;
+        var ricD = Math.max(3, Math.round(chMain * ricPct / aTgts.length));
+        aTgts.forEach(function(r) {
+          r.hp = Math.max(0, r.hp - ricD);
+          events.push({ flank: r.flank, kind: 'ability', side: 'p', dmg: ricD, text: '⚡ −' + ricD });
+        });
+        ricHit = Math.round(chMain * ricPct);
+        break;
+      }
+      spLog.unshift('⚡ Цепная молния ' + FLANKS[flank].loc + ': −' + chMain + (ricHit ? (' и рикошет −' + ricHit) : '') + ' силы врагу!');
+    } else if (spellId === 'stoneskin') {
       var morGain = Math.round(12 * pot);
       activeOn(bt.pRegs, flank).forEach(function(r) { r.morale = clamp(r.morale + morGain, 0, 100); });
       events.push({ flank: flank, kind: 'ability', side: 'p', text: '🪨 Камень +' + Math.round(35 * pot) + '%' });
       spLog.push('🪨 Каменная кожа ' + FLANKS[flank].loc + ': +' + Math.round(35 * pot) + '% защиты и +' + morGain + ' духа на фазу!');
+    } else if (spellId === 'resurrect') {
+      var cand = bt.pRegs.filter(function(r) { return r.flank === flank && (r.hp < r.maxHp || r.routed); });
+      if (!cand.length) cand = bt.pRegs.filter(function(r) { return r.hp < r.maxHp || r.routed; });
+      cand.sort(function(a, b) { return (b.maxHp - b.hp) - (a.maxHp - a.hp); });
+      var tgtR = cand[0] || activeOn(bt.pRegs, flank)[0] || bt.pRegs[0];
+      if (tgtR) {
+        var healR = Math.max(4, Math.round(tgtR.maxHp * Math.min(0.55, 0.25 * pot)));
+        var wasDead = tgtR.hp <= 0 || tgtR.routed;
+        tgtR.hp = Math.min(tgtR.maxHp, tgtR.hp + healR);
+        tgtR.routed = false;
+        tgtR.morale = clamp(Math.max(tgtR.morale + 15, 55), 0, 100);
+        events.push({ flank: tgtR.flank, kind: 'ability', side: 'p', text: '✨ +' + healR });
+        spLog.push('✨ Воскрешение: полк «' + tgtR.name + '» ' + (wasDead ? 'вернулся в строй' : 'восстановлен') + ' (+' + healR + ' силы)!');
+      }
+    } else if (spellId === 'dispel') {
+      bt.bossDebuffCleared = true;
+      var dMor = Math.round(18 * pot);
+      bt.pRegs.filter(function(r) { return r.flank === flank && r.hp > 0; }).forEach(function(r) {
+        if (r.routed) r.routed = false;
+        r.morale = clamp(r.morale + dMor, 0, 100);
+      });
+      events.push({ flank: flank, kind: 'ability', side: 'p', text: '🔔 +' + dMor + ' духа' });
+      spLog.push('🔔 Рассеивание ' + FLANKS[flank].loc + ': проклятия сняты, +' + dMor + ' духа!');
     } else if (spellId === 'blind') {
       var morDrop = Math.round(12 * pot);
       activeOn(bt.eRegs, flank).forEach(function(r) {
@@ -890,9 +1153,9 @@
     bt.log = bt.log.concat(spLog);
     if (allActive(bt.eRegs).length === 0) {
       finalizeBattle(bt, false);
-      return { ok: true, done: true, spell: sp, flank: flank, events: events, log: spLog, outcome: bt.outcome };
+      return { ok: true, done: true, spell: sp, flank: flank, cost: cost, events: events, log: spLog, outcome: bt.outcome };
     }
-    return { ok: true, done: false, spell: sp, flank: flank, events: events, log: spLog };
+    return { ok: true, done: false, spell: sp, flank: flank, cost: cost, events: events, log: spLog };
   }
 
   function lastStandAvailable(bt) {
@@ -1025,8 +1288,9 @@
 
     // 0b. 3.8 Хардкор + 3.9 Контрразведка: Способность командира Оплота / Цитадели в Фазе 2 + Адаптивный приказ ИИ врага
     var bossPAtkPen = 1, bossPFlankDef = [1, 1, 1];
-    var pNoRout = ((bt.supplyPick === 'aegis' || bt.spiritAlly) && ph <= 2);
+    var pNoRout = ((bt.supplyPick === 'aegis' || bt.spiritAlly) && ph <= 2) || (bt.ultNoRoutUntil >= ph);
     var eCounterWeak = (bt.supplyPick === 'counter' && ph === 2) ? 0.85 : 1;
+    var chalHalf = btHasAwake(bt, 'chal') ? 0.5 : 1;
     if (ph === 2 && bt.gloomReaper && allActive(bt.eRegs).length > 0) {
       bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, 6, false, events, phLog, pNoRout); });
       events.push({ flank: 1, kind: 'boss', side: 'e', text: '💀 Жнец −6' });
@@ -1035,13 +1299,13 @@
     if (ph === 2 && bt.bossAbility && !bt.bossAbilityUsed && allActive(bt.eRegs).length > 0) {
       bt.bossAbilityUsed = true;
       var bab = bt.bossAbility;
-      if (bt.supplyPick === 'counter') {
-        events.push({ flank: 1, kind: 'ability', side: 'p', text: '📘 Срыв приказа!' });
-        phLog.push('📘 Свиток контрразведки сорвал способность врага «' + bab.name + '» и ослабил его приказ (−15%)!');
+      if (bt.supplyPick === 'counter' || bt.bossDebuffCleared) {
+        events.push({ flank: 1, kind: 'ability', side: 'p', text: bt.bossDebuffCleared ? '🔔 Рассеяно!' : '📘 Срыв приказа!' });
+        phLog.push(bt.bossDebuffCleared ? '🔔 Рассеивание нейтрализовало способность врага «' + bab.name + '»!' : '📘 Свиток контрразведки сорвал способность врага «' + bab.name + '» и ослабил его приказ (−15%)!');
       } else {
         if (bab.id === 'sloth') {
-          bossPAtkPen = 0.85;
-          bt.eRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + 15, 0, 100); });
+          bossPAtkPen = chalHalf < 1 ? 0.92 : 0.85;
+          bt.eRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + Math.round(15 * chalHalf), 0, 100); });
           events.push({ flank: 1, kind: 'boss', side: 'e', text: '⛓ Оцепенение!' });
         } else if (bab.id === 'distract') {
           var topPf = 1, topHp = -1;
@@ -1049,14 +1313,14 @@
             var sh = activeOn(bt.pRegs, dfi).reduce(function(a, r) { return a + r.hp; }, 0);
             if (sh > topHp) { topHp = sh; topPf = dfi; }
           }
-          activeOn(bt.pRegs, topPf).forEach(function(r) { applyMoraleHit(r, 18, false, events, phLog, pNoRout); });
-          events.push({ flank: topPf, kind: 'boss', side: 'e', text: '🌫 Смута −18' });
+          activeOn(bt.pRegs, topPf).forEach(function(r) { applyMoraleHit(r, Math.round(18 * chalHalf), false, events, phLog, pNoRout); });
+          events.push({ flank: topPf, kind: 'boss', side: 'e', text: '🌫 Смута −' + Math.round(18 * chalHalf) });
         } else if (bab.id === 'gloom') {
-          bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, 16, false, events, phLog, pNoRout); });
-          events.push({ flank: 1, kind: 'boss', side: 'e', text: '💀 Гнёт −16' });
+          bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, Math.round(16 * chalHalf), false, events, phLog, pNoRout); });
+          events.push({ flank: 1, kind: 'boss', side: 'e', text: '💀 Гнёт −' + Math.round(16 * chalHalf) });
         } else if (bab.id === 'estrange') {
-          bossPFlankDef[0] = 0.85; bossPFlankDef[2] = 0.85;
-          [0, 2].forEach(function(ef) { activeOn(bt.pRegs, ef).forEach(function(r) { applyMoraleHit(r, 12, false, events, phLog, pNoRout); }); });
+          bossPFlankDef[0] = chalHalf < 1 ? 0.92 : 0.85; bossPFlankDef[2] = chalHalf < 1 ? 0.92 : 0.85;
+          [0, 2].forEach(function(ef) { activeOn(bt.pRegs, ef).forEach(function(r) { applyMoraleHit(r, Math.round(12 * chalHalf), false, events, phLog, pNoRout); }); });
           events.push({ flank: 0, kind: 'boss', side: 'e', text: '🗡 Разлад!' });
         } else if (bab.id === 'lair') {
           bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, 18, false, events, phLog, pNoRout); });
@@ -1196,17 +1460,39 @@
       phLog.push('💥 Последний приказ: пролом ценой крови!');
     }
     if (wing >= 0) {
-      pAtk[wing] *= 1.35;
-      pDef = pDef.map(function(v, i) { return i === wing ? v : v * 0.85; });
+      var pressAtkM = btHasLiving(bt, 'swordDiscipline') ? 1.45 : 1.35;
+      pAtk[wing] *= pressAtkM;
+      if (!btHasAwake(bt, 'std')) {
+        pDef = pDef.map(function(v, i) { return i === wing ? v : v * 0.85; });
+      }
+    }
+    if (orderId === 'rally' && btHasLiving(bt, 'ringCharisma')) {
+      pAtk = pAtk.map(function(v) { return v * 1.12; });
+    }
+    if ((orderId === 'shieldwall' || orderId === 'hold' || orderId === 'secure' || orderId === 'ls_shields') && btHasLiving(bt, 'chestVirtue')) {
+      pMorSelf += 10;
+      pDef = pDef.map(function(v) { return v * 1.14; });
+    }
+    if (bt.ultDefPhase === ph) {
+      pDef = pDef.map(function(v) { return v * 1.20; });
+    }
+    if (bt.ultBribeFlank >= 0) {
+      eDef[bt.ultBribeFlank] *= 0.82;
     }
     if (pMorSelf > 0) bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + pMorSelf, 0, 100); });
     var spActive = !!(bt.spellUsed && bt.spellPhase === ph && bt.spellFlank >= 0);
-    var spPot = bt.spellPotency || 1;
+    var spPot = spActive ? spellPotencyFor(bt, bt.spellUsed) : (bt.spellPotency || 1);
     if (spActive && bt.spellUsed === 'stoneskin') {
       pDef[bt.spellFlank] *= (1 + 0.35 * spPot);
     }
     if (spActive && bt.spellUsed === 'blind') {
       eAtk[bt.spellFlank] *= Math.max(0.45, 1 - 0.40 * spPot);
+    }
+    if (bt.bloodlustPhase === ph && bt.bloodlustFlank >= 0) {
+      pAtk[bt.bloodlustFlank] *= (1 + 0.35 * spellPotencyFor(bt, 'bloodlust'));
+    }
+    if (bt.slowPhase === ph && bt.slowFlank >= 0) {
+      eAtk[bt.slowFlank] *= Math.max(0.60, 1 - 0.25 * spellPotencyFor(bt, 'slow'));
     }
     if (bt.hasHaste && ph === 1) {
       pAtk = pAtk.map(function(v) { return v * 1.10; });
@@ -1266,14 +1552,14 @@
         var tm = terrainMod(bt.terrains[f], 'arch', bt.mode === 'defense' ? isPlayer : !isPlayer);
         var cm = counterMult('arch', tgt.role);
         var ordMult = isPlayer ? (orderId === 'volley' ? 1.35 : 1) : (eOrd.id === 'e_volley' ? 1.30 : 1);
-        var upgMult = isPlayer ? (pWpnMult * pRngMult * motivPhase1 * boltsMult * trainUnstarve * ambSpecMult * nemIronMult * (bt.playerWalls ? 1.20 : 1) * (r.banner === 'fury' ? 1.20 : 1) * (hasSiegeMaster ? 1.10 : 1)) : ((1 / (pArmDef * (tgt.banner === 'aegis' ? 1.25 : 1))) * (towerActive ? 0.70 : 1) * (bt.trappedFlank === f ? 0.80 : 1));
-        if (wing >= 0 && isPlayer && f === wing) ordMult *= 1.35;
-        if (wing >= 0 && !isPlayer && tgt.flank !== wing) ordMult /= 0.85;
+        var upgMult = isPlayer ? (pWpnMult * pRngMult * motivPhase1 * boltsMult * trainUnstarve * ambSpecMult * nemIronMult * (bt.playerWalls ? 1.20 : 1) * (r.banner === 'fury' ? 1.20 : 1) * (hasSiegeMaster ? 1.10 : 1) * (btHasRelic(bt, 'bow') ? 1.15 : 1)) : ((1 / (pArmDef * (tgt.banner === 'aegis' ? 1.25 : 1))) * (towerActive ? 0.70 : 1) * (bt.trappedFlank === f ? (bt.ultTrapLocked === f ? 0.70 : 0.80) : 1));
+        if (wing >= 0 && isPlayer && f === wing) ordMult *= (btHasLiving(bt, 'swordDiscipline') ? 1.45 : 1.35);
+        if (wing >= 0 && !isPlayer && tgt.flank !== wing && !btHasAwake(bt, 'std')) ordMult /= 0.85;
         var summerMult = isSummer ? 1.10 : 1;
         var dmg = Math.max(1, Math.round(r.hp * 0.28 * tm.atk * cm * ordMult * upgMult * summerMult * moraleState(r.morale, r.routed).atkMult));
         tgt.hp = Math.max(0, tgt.hp - dmg);
-        var tgtMorRes = isPlayer ? 1 : (pBnrRes * (tgt.banner === 'valor' ? 0.70 : 1));
-        var mHit = ((dmg / Math.max(1, tgt.maxHp)) * 45 + (isPlayer && orderId === 'volley' ? 12 : (!isPlayer && eOrd.id === 'e_volley' ? 10 : 4))) * tgtMorRes;
+        var tgtMorRes = isPlayer ? 1 : (pBnrRes * (tgt.banner === 'valor' ? 0.70 : 1) * (btHasPerk(bt, 'ldr') ? 0.80 : 1) * (btHasRelic(bt, 'chal') ? 0.85 : 1));
+        var mHit = ((dmg / Math.max(1, tgt.maxHp)) * 45 + (isPlayer && orderId === 'volley' ? 12 : (!isPlayer && eOrd.id === 'e_volley' ? 10 : 4)) + (isPlayer && btHasAwake(bt, 'bow') ? 10 : 0)) * tgtMorRes;
         applyMoraleHit(tgt, mHit, false, events, phLog, !isPlayer && pNoRout);
         events.push({ flank: tgt.flank, kind: 'volley', side: isPlayer ? 'p' : 'e', dmg: dmg, text: '🏹 −' + dmg });
       });
@@ -1329,19 +1615,20 @@
           } else {
             rawShare *= eAtk[f] * eCounterWeak;
             if (towerActive) rawShare *= 0.70;
-            if (bt.trappedFlank === f) rawShare *= 0.80;
+            if (bt.trappedFlank === f) rawShare *= (bt.ultTrapLocked === f ? 0.70 : 0.80);
           }
           var enemyBlindedHere = (!isPlayer && spActive && bt.spellUsed === 'blind' && f === bt.spellFlank);
+          var enemySlowedHere = (!isPlayer && ((bt.slowPhase === ph && bt.slowFlank === f) || bt.ultTrapLocked === f));
           var chargeBonus = (ph === 1 && a.role === 'cav' && !enemyHasSpear && !enemyBlindedHere);
           if (chargeBonus) rawShare *= 1.30;
           if (ph === 1 && a.role === 'cav' && enemyHasSpear) {
             rawShare *= (!isPlayer && ug.rng > 0) ? Math.max(0.45, 0.65 - 0.05 * ug.rng) : 0.65;
             events.push({ flank: tgtFlank, kind: 'spearwall', side: isPlayer ? 'e' : 'p', text: '🔱 Стена копий!' });
           }
-          var effFlank = isFlankStrike || (isPlayer && sapBreach && f === 1);
+          var effFlank = !enemySlowedHere && (isFlankStrike || (isPlayer && sapBreach && f === 1));
           if (effFlank) {
             if (isPlayer) {
-              rawShare *= (a.role === 'cav' ? 1.45 : 1.35) * (hasFlanker ? 1.15 : 1) * (bt.hasHaste ? 1.10 : 1);
+              rawShare *= (a.role === 'cav' ? 1.45 : 1.35) * (hasFlanker ? 1.15 : 1) * (bt.hasHaste ? 1.10 : 1) * (btHasPerk(bt, 'flk') ? 1.18 : 1) * (btHasRelic(bt, 'lens') ? 1.10 : 1);
               bt.flankCount = (bt.flankCount || 0) + 1;
             } else {
               rawShare *= enemyBlindedHere ? 1.10 : (a.role === 'cav' ? 1.65 : 1.55);
@@ -1351,18 +1638,26 @@
           var perTarget = rawShare / defs.length;
           defs.forEach(function(d) {
             var defIsDef = (bt.mode === 'defense') ? !isPlayer : isPlayer;
-            var tmD = (isPlayer && bt.trappedFlank === tgtFlank) ? { atk: 1, def: 1, morLoss: 1 } : terrainMod(bt.terrains[tgtFlank], d.role, defIsDef);
+            var wallOff = isPlayer && (bt.wallBurnedPhase === ph || (ph === 1 && btHasAwake(bt, 'axe'))) && bt.terrains[tgtFlank] === 'walls';
+            var tmD = (isPlayer && (bt.trappedFlank === tgtFlank || (bt.slowPhase === ph && bt.slowFlank === tgtFlank) || wallOff))
+              ? { atk: 1, def: 1, morLoss: 1 }
+              : terrainMod(bt.terrains[tgtFlank], d.role, defIsDef);
+            if (isPlayer && bt.terrains[tgtFlank] === 'walls' && btHasPerk(bt, 'sgm') && tmD.def > 1) {
+              tmD = { atk: tmD.atk, def: 1 + (tmD.def - 1) * 0.5, morLoss: tmD.morLoss };
+            }
             var cm = counterMult(a.role, d.role);
             if (isPlayer && cm > 1 && ug.rng > 0) cm = 1 + (cm - 1) * pRngMult;
             var vetDefMult = (!isPlayer && d.vetDef > 0) ? (1 + d.vetDef) : 1;
             var aegisMult = (!isPlayer && d.banner === 'aegis') ? 1.25 : 1;
-            var defFactor = tmD.def * (isPlayer ? eDef[tgtFlank] : (pDef[tgtFlank] * pArmDef * vetDefMult * aegisMult * bossPFlankDef[tgtFlank])) * (wallAmbushPen && !isPlayer ? 0.90 : 1);
+            var capeDef = (!isPlayer && btHasLiving(bt, 'capeShadows') && (ambushBonus || (bt.flankCount || 0) > 0)) ? 1.33 : 1;
+            var perkRelDef = !isPlayer ? ((btHasPerk(bt, 'vgr') ? 1.12 : 1) * (btHasRelic(bt, 'aeg') ? 1.08 : 1) * (btHasSet(bt, 'bastion') ? 1.10 : 1) * capeDef) : 1;
+            var defFactor = tmD.def * (isPlayer ? eDef[tgtFlank] : (pDef[tgtFlank] * pArmDef * vetDefMult * aegisMult * bossPFlankDef[tgtFlank] * perkRelDef)) * (wallAmbushPen && !isPlayer ? 0.90 : 1);
             var dmg = Math.max(1, Math.round(perTarget * cm / Math.max(0.5, defFactor)));
             var morDmg = (dmg / Math.max(1, d.maxHp)) * 78 * tmD.morLoss;
             if (chargeBonus) morDmg += 18;
             if (effFlank) morDmg += (isPlayer ? 20 : 28);
             if (isPlayer) morDmg *= pMorHit[f];
-            else morDmg *= eMorHit[f] * pBnrRes * (d.banner === 'valor' ? 0.70 : 1);
+            else morDmg *= eMorHit[f] * pBnrRes * (d.banner === 'valor' ? 0.70 : 1) * (btHasPerk(bt, 'ldr') ? 0.80 : 1) * (btHasRelic(bt, 'chal') ? 0.85 : 1);
             if (isPlayer) { acc(pDmgToE, d.id, dmg); acc(pMorToE, d.id, morDmg); if (effFlank) flankedE[d.id] = true; }
             else { acc(eDmgToP, d.id, dmg); acc(eMorToP, d.id, morDmg); if (effFlank) flankedP[d.id] = true; }
           });
@@ -1388,6 +1683,16 @@
     bt.pRegs.forEach(function(r) {
       var d = eDmgToP[r.id] || 0;
       if (d > 0) {
+        if (r.hp - d <= 0 && btHasLiving(bt, 'shieldWill') && !bt.shieldWillUsed) {
+          bt.shieldWillUsed = true;
+          var saveHp = Math.max(1, Math.round(r.maxHp * 0.15));
+          r.hp = saveHp;
+          r.morale = clamp(r.morale + 20, 0, 100);
+          totDmgP += Math.max(0, d - saveHp);
+          events.push({ flank: r.flank, kind: 'ability', side: 'p', text: '🛡 Щит Воли!' });
+          phLog.push('🛡 Щит Воли спас полк «' + r.name + '» от гибели (+20 духа)!');
+          return;
+        }
         r.hp = Math.max(0, r.hp - d);
         totDmgP += d;
         events.push({ flank: r.flank, kind: flankedP[r.id] ? 'flank' : 'hit', side: 'e', dmg: d, text: '−' + d });
@@ -1442,6 +1747,9 @@
     flankAssess: flankAssess,
     balancePct: balancePct,
     startBattle: startBattle,
+    setSpellTarget: setSpellTarget,
+    effectiveSpellCost: effectiveSpellCost,
+    previewSpell: previewSpell,
     useAbility: useAbility,
     castBattleSpell: castBattleSpell,
     lastStandAvailable: lastStandAvailable,

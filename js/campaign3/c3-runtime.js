@@ -133,7 +133,8 @@
           return {
             equipped: (typeof INVENTORY !== 'undefined' && INVENTORY && INVENTORY.equipped) ? INVENTORY.equipped : null,
             bosses: (typeof HERO !== 'undefined' && HERO && HERO.bosses) ? HERO.bosses : null,
-            totem: (typeof HERO !== 'undefined' && HERO && HERO.totem) ? HERO.totem.id : null
+            totem: (typeof HERO !== 'undefined' && HERO && HERO.totem) ? HERO.totem.id : null,
+            stats: (typeof HERO !== 'undefined' && HERO && HERO.stats) ? HERO.stats : null
           };
         } catch (e) { return {}; }
       },
@@ -159,7 +160,7 @@
     function syncRelics(andRender) {
       if (typeof M.calcRelicBonuses !== 'function' || typeof M.setRelics !== 'function') return null;
       var src = (typeof env.relicSource === 'function') ? (env.relicSource() || {}) : {};
-      var rb = M.setRelics(M.calcRelicBonuses(src.equipped, src.bosses, src.totem));
+      var rb = M.setRelics(M.calcRelicBonuses(src.equipped, src.bosses, src.totem, src.stats));
       if (andRender && enabled() && state) env.render();
       return rb;
     }
@@ -1051,6 +1052,42 @@
             env.save(); env.render();
             env.toast('🤝 Пограничный Пакт', D.SPHERE_NAME[D.SPHERES[p.a]] + ' + ' + D.SPHERE_NAME[D.SPHERES[p.b]] + (p.active ? ' — Боевое братство активно!' : ' — выполни по делу обеих сфер за день'), 'save');
           }
+          return r;
+        },
+        pickPerk: function(h, perkId) {
+          if (!ensure() || !M.pickPerk) return null;
+          var r = M.pickPerk(state, h, perkId);
+          if (r && r.ok) {
+            env.save(); env.render();
+            env.toast((r.perk ? r.perk.icon : '★') + ' Навык освоен', (r.perk ? r.perk.name : perkId) + ': ' + (r.perk ? r.perk.desc : ''), 'save');
+          }
+          return r;
+        },
+        chooseUltEvo: function(h, br) {
+          if (!ensure() || !M.chooseUltEvo) return null;
+          var r = M.chooseUltEvo(state, h, br);
+          if (r && r.ok) {
+            env.save(); env.render();
+            env.toast((r.evo ? r.evo.icon : '⚡') + ' Умение усилено', (r.evo ? r.evo.name : br) + ': ' + (r.evo ? r.evo.desc : ''), 'crit');
+          }
+          return r;
+        },
+        equipFieldRelic: function(h, relicId) {
+          if (!ensure() || !M.equipFieldRelic) return null;
+          var r = M.equipFieldRelic(state, h, relicId);
+          if (r && r.ok) { env.save(); env.render(); env.toast((r.relic ? r.relic.icon : '⚔') + ' Реликвия надета', r.relic ? r.relic.name : relicId, 'save'); }
+          return r;
+        },
+        unequipFieldRelic: function(h, slot) {
+          if (!ensure() || !M.unequipFieldRelic) return null;
+          var r = M.unequipFieldRelic(state, h, slot);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        transferFieldRelic: function(fromH, slot, toH) {
+          if (!ensure() || !M.transferFieldRelic) return null;
+          var r = M.transferFieldRelic(state, fromH, slot, toH);
+          if (r && r.ok) { env.save(); env.render(); env.toast('🔁 Реликвия передана', D.HERO_NAME[D.SPHERES[toH]] + ' получил трофей', 'save'); }
           return r;
         }
       }

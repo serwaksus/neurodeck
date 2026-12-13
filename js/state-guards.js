@@ -847,8 +847,8 @@
     if (out.mp >= 2 && typeof src.bio === 'string' && BIO_OK[src.bio]) out.bio = src.bio;
     var nemk = int(src.nemk, 0, 999, 0);
     if (nemk > 0) out.nemk = nemk;
-    // 3.19: Мана Дисциплины (mpw, mpd, hst) — строго до mw/dom ради байт-стабильного раундтрипа c3-guards
-    var mpw = int(src.mpw, 0, 4, 0);
+    // 3.19 + 3.21: Мана Дисциплины (mpw 0..6 с Короной Архонта, mpd, hst) — строго до mw/dom ради байт-стабильного раундтрипа c3-guards
+    var mpw = int(src.mpw, 0, 6, 0);
     if (mpw > 0) out.mpw = mpw;
     if (typeof src.mpd === 'string' && DAY_KEY_RE.test(src.mpd) && src.mpd === out.day) out.mpd = src.mpd;
     var hst = int(src.hst, 0, 15, 0);
@@ -1063,6 +1063,62 @@
       if (rb1 > 0) recO.b1 = rb1;
       if (recO.m1 || recO.b1) out.rec = recO;
     }
+    // 3.21: Перки героев (hp), эволюция ульт (ue), полевые реликвии (eq, bag), свитки школ (sc), дневная логистика (hpd) — строго ленивые
+    var PERK_OK = { log: 1, med: 1, arc: 1, sgm: 1, ldr: 1, flk: 1, sup: 1, vgr: 1 };
+    if (Array.isArray(src.hp) && src.hp.length === 4) {
+      var hpAny = false;
+      var hpOut = [0, 1, 2, 3].map(function(i) {
+        var lvl = (out.heroes[i] && out.heroes[i].lvl) || 1;
+        var cap = (lvl >= 2 ? 1 : 0) + (lvl >= 4 ? 1 : 0) + (lvl >= 6 ? 1 : 0);
+        var arr = Array.isArray(src.hp[i]) ? src.hp[i] : [];
+        var seenP = Object.create(null), res = [];
+        for (var pi = 0; pi < arr.length && res.length < cap; pi++) {
+          var pk = arr[pi];
+          if (typeof pk === 'string' && PERK_OK[pk] && !seenP[pk]) { seenP[pk] = 1; res.push(pk); }
+        }
+        if (res.length) hpAny = true;
+        return res;
+      });
+      if (hpAny) out.hp = hpOut;
+    }
+    if (Array.isArray(src.ue) && src.ue.length === 4) {
+      var ueOut = [0, 1, 2, 3].map(function(i) {
+        var lvl = (out.heroes[i] && out.heroes[i].lvl) || 1;
+        var v = src.ue[i];
+        return (lvl >= 4 && (v === 'a' || v === 'b')) ? v : null;
+      });
+      if (ueOut.some(Boolean)) out.ue = ueOut;
+    }
+    var RELIC_SLOT = { std: 0, axe: 0, bow: 0, aeg: 0, scep: 0, fang: 0, orb: 1, seal: 1, horn: 1, chal: 1, lens: 1, bell: 1 };
+    var usedRelics = Object.create(null);
+    if (Array.isArray(src.eq) && src.eq.length === 4) {
+      var eqAny = false;
+      var eqOut = [0, 1, 2, 3].map(function(i) {
+        var pair = Array.isArray(src.eq[i]) ? src.eq[i] : [];
+        return [0, 1].map(function(sl) {
+          var id = pair[sl];
+          if (typeof id === 'string' && RELIC_SLOT[id] === sl && !usedRelics[id]) {
+            usedRelics[id] = 1; eqAny = true; return id;
+          }
+          return null;
+        });
+      });
+      if (eqAny) out.eq = eqOut;
+    }
+    if (Array.isArray(src.bag) && src.bag.length) {
+      var bagOut = [];
+      for (var bi = 0; bi < src.bag.length && bagOut.length < 8; bi++) {
+        var rid = src.bag[bi];
+        if (typeof rid === 'string' && RELIC_SLOT[rid] !== undefined && !usedRelics[rid]) {
+          usedRelics[rid] = 1; bagOut.push(rid);
+        }
+      }
+      if (bagOut.length) out.bag = bagOut;
+    }
+    var scr = int(src.scr, 0, 15, 0);
+    if (scr > 0) out.scr = scr;
+    var hpd = int(src.hpd, 0, 15, 0);
+    if (hpd > 0) out.hpd = hpd;
     return out;
   }
 
