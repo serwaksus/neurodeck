@@ -404,6 +404,9 @@
       tradMorale: tradMorale,
       hasHaste: hasHaste,
       manaAvail: manaAvail,
+      council: !!(!isGhost && s.dc && s.dc[h] > 0),
+      pendingWing: -1,
+      pressUsed: false,
       spellPotency: spellPotency,
       spellUsed: null,
       spellCost: 0,
@@ -899,6 +902,52 @@
     return balancePct(bt) < 35 || broken >= 2;
   }
 
+  // Приказы моделируются тем же шагом, которым разыгрывается фаза. Копия
+  // содержит и подкрепления, и потраченные заклинания, но не состояние карты.
+  function canPress(bt, wing) {
+    return !!(bt && bt.council && bt.mode !== 'ghost' && !bt.pressUsed &&
+      bt.phase >= 1 && bt.phase <= 3 && Number.isInteger(wing) && wing >= 0 &&
+      wing <= 2 && activeOn(bt.pRegs, wing).length);
+  }
+  function planWing(bt, wing) {
+    if (!bt || !bt.council || bt.pressUsed || bt.mode === 'ghost' || bt.phase < 1 || bt.phase > 3) return false;
+    if (wing !== -1 && !canPress(bt, wing)) return false;
+    bt.pendingWing = wing;
+    return true;
+  }
+  function volleyTarget(bt) {
+    var best = -1, target = 1;
+    FLANKS.forEach(function(fl) {
+      var hp = activeOn(bt.eRegs, fl.id).reduce(function(a, r) { return a + r.hp; }, 0);
+      if (hp > best) { best = hp; target = fl.id; }
+    });
+    return target;
+  }
+  function previewOrder(bt, orderId, withoutPress) {
+    if (!bt || !bt.council || bt.mode === 'ghost' || bt.phase < 1 || bt.phase > 3) return null;
+    var copy = JSON.parse(JSON.stringify(bt));
+    if (withoutPress) copy.pendingWing = -1;
+    var step = stepPhase(copy, orderId, volleyTarget(copy));
+    if (!step.ok) return null;
+    function losses(before, after) {
+      function damage(rs) { return rs.reduce(function(sum, r) { return sum + r.maxHp - r.hp; }, 0); }
+      function broken(rs) { return rs.filter(function(r) { return !r.hp || r.routed; }).length; }
+      return { hp: damage(after) - damage(before), broken: broken(after) - broken(before) };
+    }
+    return { player: losses(bt.pRegs, copy.pRegs), enemy: losses(bt.eRegs, copy.eRegs),
+      outcome: step.done ? step.outcome : null };
+  }
+
+  // Сопоставление ровно одной фазы. Нельзя приписывать прорыву все
+  // последующие потери или победу, если бой ещё не закончился.
+  function pressImpact(bt, orderId) {
+    if (!bt || !canPress(bt, bt.pendingWing) || orderId === 'retreat' || orderId === 'ls_banner') return null;
+    var normal = previewOrder(bt, orderId, true), chosen = previewOrder(bt, orderId);
+    if (!normal || !chosen) return null;
+    return { phase: bt.phase, wing: bt.pendingWing, player: chosen.player.hp - normal.player.hp,
+      enemy: chosen.enemy.hp - normal.enemy.hp };
+  }
+
   function stepPhase(bt, orderId, targetFlank) {
     if (!bt || bt.phase < 1 || bt.phase > 3) return { ok: false, reason: 'phase' };
     var ph = bt.phase;
@@ -922,6 +971,14 @@
       return { ok: true, done: true, events: bt.lastEvents, log: phLog, outcome: bt.outcome };
     }
     if (isLs) bt.lastStandOrder = orderId;
+    var wing = canPress(bt, bt.pendingWing) ? bt.pendingWing : -1;
+    bt.pendingWing = -1;
+    if (wing >= 0) {
+      bt.pressUsed = true;
+      targetFlank = wing;
+      events.push({ flank: wing, kind: 'press', side: 'p', text: 'Натиск' });
+      phLog.push('Натиск ' + FLANKS[wing].loc + ' · атака +35%, остальные направления теряют 15% защиты.');
+    }
 
     // 0. Т8 + 3.16 Боевое братство: Прибытие союзного подкрепления в Фазе 2 (или Фазе 1 при Боевом братстве!)
     if ((bt.bpEarlyReinf ? ph === 1 : ph === 2) && bt.reinforce && !bt.reinforce.arrived) {
@@ -1138,6 +1195,10 @@
       pAtk = [1.38, 1.38, 1.38]; pDef = [0.78, 0.78, 0.78];
       phLog.push('💥 Последний приказ: пролом ценой крови!');
     }
+    if (wing >= 0) {
+      pAtk[wing] *= 1.35;
+      pDef = pDef.map(function(v, i) { return i === wing ? v : v * 0.85; });
+    }
     if (pMorSelf > 0) bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + pMorSelf, 0, 100); });
     var spActive = !!(bt.spellUsed && bt.spellPhase === ph && bt.spellFlank >= 0);
     var spPot = bt.spellPotency || 1;
@@ -1206,6 +1267,8 @@
         var cm = counterMult('arch', tgt.role);
         var ordMult = isPlayer ? (orderId === 'volley' ? 1.35 : 1) : (eOrd.id === 'e_volley' ? 1.30 : 1);
         var upgMult = isPlayer ? (pWpnMult * pRngMult * motivPhase1 * boltsMult * trainUnstarve * ambSpecMult * nemIronMult * (bt.playerWalls ? 1.20 : 1) * (r.banner === 'fury' ? 1.20 : 1) * (hasSiegeMaster ? 1.10 : 1)) : ((1 / (pArmDef * (tgt.banner === 'aegis' ? 1.25 : 1))) * (towerActive ? 0.70 : 1) * (bt.trappedFlank === f ? 0.80 : 1));
+        if (wing >= 0 && isPlayer && f === wing) ordMult *= 1.35;
+        if (wing >= 0 && !isPlayer && tgt.flank !== wing) ordMult /= 0.85;
         var summerMult = isSummer ? 1.10 : 1;
         var dmg = Math.max(1, Math.round(r.hp * 0.28 * tm.atk * cm * ordMult * upgMult * summerMult * moraleState(r.morale, r.routed).atkMult));
         tgt.hp = Math.max(0, tgt.hp - dmg);
@@ -1382,6 +1445,11 @@
     useAbility: useAbility,
     castBattleSpell: castBattleSpell,
     lastStandAvailable: lastStandAvailable,
+    canPress: canPress,
+    planWing: planWing,
+    volleyTarget: volleyTarget,
+    previewOrder: previewOrder,
+    pressImpact: pressImpact,
     stepPhase: stepPhase
   };
 });

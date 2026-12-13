@@ -521,7 +521,9 @@
     if (!bt || bt.mode === 'ghost' || !isEnabled('commander')) return Promise.resolve(null);
     var snap = buildCommanderSnapshot(bt);
     return postOracle('commander', snap, { timeoutMs: 7000 }).then(function(res) {
-      if (!res || !res.data) return null;
+      // После расстановки игрок уже видит расчёт приказов. Не подменять
+      // намерение противника, если ответ пришёл после начала первой фазы.
+      if (bt.phase > 0 || !res || !res.data) return null;
       var orders = sanitizeLegalOrders(res.data.orders);
       var plan = {
         taunt: res.data.taunt || '',

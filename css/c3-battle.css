@@ -295,3 +295,24 @@ body.tg-fullscreen .c3tw-card { padding-bottom:calc(var(--sp-3) + var(--tg-safe-
 .c3tw-card .c3tw-rmeta .icn { width:12px; height:12px; vertical-align:middle; }
 .c3tw-card .c3tw-reg .c3tw-bar { background:var(--ridge); }
 .c3tw-card .c3tw-tbtn.is-on, .c3tw-card .c3tw-bbtn.is-on { background:var(--mat-gilded-fill); border-color:var(--gilt); color:var(--ivory); }
+
+/* Военный совет. Подсветка фланга видна и на поле, и у приказов. */
+.c3tw-council {
+  margin-bottom:var(--sp-2); padding:var(--sp-2); color:var(--silver); font-size:var(--t-sm);
+  line-height:1.35; border:1px solid var(--filigree); border-radius:var(--r-md);
+  background:var(--plate);
+}
+.c3tw-council b, .c3tw-obtn .c3tw-verdict { color:var(--ivory); }
+.c3tw-council span { font-size:var(--t-xs); }
+.c3tw-wings { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--sp-1); margin:var(--sp-1) 0; }
+.c3tw-wings button {
+  border-radius:var(--r-sm); border:1px solid var(--glass-edge); color:var(--ivory); font:inherit;
+  min-height:44px; cursor:pointer; padding:0; background:var(--ink); overflow-wrap:anywhere;
+}
+.c3tw-wings button:disabled { opacity:.45; cursor:default; }
+.c3tw-wings button[aria-pressed=true] { border-color:var(--gilt); color:var(--gilt); box-shadow:inset 0 -3px 0 var(--gilt); }
+.c3tw-wings button:focus-visible { outline:2px solid var(--ivory); }
+.c3tw-col.is-press { outline:2px solid var(--gilt); outline-offset:-2px; }
+.c3tw-obtn .c3tw-projection { display:flex; flex-wrap:wrap; gap:0 var(--sp-2); font-variant-numeric:tabular-nums; margin-top:var(--sp-1); }
+.c3tw-projection strong { color:var(--rose); font-size:var(--t-sm); white-space:nowrap; }
+.c3tw-projection strong + strong { color:var(--fern); }

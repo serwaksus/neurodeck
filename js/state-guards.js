@@ -1019,6 +1019,31 @@
       var tdnArr = [0, 1, 2, 3].map(function(i) { return int(src.tdn[i], 0, 2, 0); });
       if (tdnArr.some(Boolean)) out.tdn = tdnArr;
     }
+    if (src.opd === 1) out.opd = 1;
+    var op = src.op;
+    if (op && !out.done && Number.isInteger(op.h) && op.h >= 0 && op.h < 4 &&
+        Number.isInteger(op.n) && op.n >= 0 && op.n < out.own.length &&
+        (op.k === 'raid' || op.k === 'breach') && out.own.charAt(op.n) !== '1' &&
+        (out.gar[op.n] > 0 || out.own.charAt(op.n) !== '0')) {
+      out.op = { h: op.h, n: op.n, k: op.k };
+      if (op.a === 1) out.op.a = 1;
+    }
+    // 3.20. Не округлять и не зажимать мусор до готового проекта.
+    if (Array.isArray(src.rd) && src.rd.length === 4) {
+      var ranks = [0, 1, 2, 3].map(function(i) {
+        var v = src.rd[i];
+        return Number.isInteger(v) && v >= 0 && v <= 4 ? v : 0;
+      });
+      if (ranks.some(Boolean)) {
+        out.rd = ranks;
+        var mask = 0;
+        ranks.forEach(function(rank, i) {
+          if (rank > 0 && rank <= 2 && out.dc[i] > 0 && Number.isInteger(src.rdm) &&
+              src.rdm > 0 && src.rdm <= 15 && (src.rdm & (1 << i))) mask |= 1 << i;
+        });
+        if (mask) out.rdm = mask;
+      }
+    }
     // 3.19: Первая глава (ch1), Эстафета полков (rly), Личные рекорды карты (rec) — строго ленивые
     if (src.ch1 && typeof src.ch1 === 'object' && !Array.isArray(src.ch1)) {
       var c1sp = int(src.ch1.sp, 0, 3, -1), c1st = int(src.ch1.st, 1, 3, 0);

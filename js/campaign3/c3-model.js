@@ -304,6 +304,7 @@
             var wd = s.wd ? C.ORD_WATCH_DEF : 0;
             var regIdx = NODES[id].sphere ? SPHERES.indexOf(NODES[id].sphere) : -1;
             var edDef = (regIdx >= 0 && regionEdict(s, regIdx) === 'guard') ? C.EDICT_GUARD_DEF : 0;
+            if (regIdx >= 0 && s.rd && s.rd[regIdx] === 4) edDef += frontier(s, regIdx).watch;
             var campMult = 1, guardDef = 0;
             for (var ch = 0; ch < 4; ch++) {
                 if (s.heroes[ch].node === id && !isHeroCaptive(s, ch)) {
@@ -367,8 +368,9 @@
         var h = preview.hero, origH = preview.origHero, sphere = preview.sphere, capRedir = h !== origH;
         var amount = preview.gained, comeback = preview.comeback;
         if (deed.kind === 'task') s.tasksToday++;
+        s.dc[origH]++;
+        creditCampaign(s, origH);
         if (amount <= 0) {
-            s.dc[origH]++;
             var manaGainC = onDeedHarmonyMana(s);
             var ordC = onOrderDeed(s, origH), promC = onPromiseDeed(s, origH);
             var wndC = onWoundDeed(s, origH);
@@ -379,7 +381,7 @@
             var trznC = onTriznaDeed(s, origH, deed.cardId);
             return { gained: 0, reason: 'cap', hero: h, origHero: origH, manaGained: manaGainC, orderDone: ordC, promiseDone: promC, woundHealed: wndC, oathBonus: oathC, mirrorBonus: mirC, ultimatumDone: ultC, borderPactOn: bpC, triznaDone: trznC };
         }
-        s.ap[h] += amount; s.apDay[h] += amount; s.apWeek[h] += amount; s.deedsToday++; s.dc[origH]++;
+        s.ap[h] += amount; s.apDay[h] += amount; s.apWeek[h] += amount; s.deedsToday++;
         var manaGain = onDeedHarmonyMana(s);
         s.res[D.RES_KEY[sphere]] += 1;
         addXp(s, h, amount);
@@ -423,7 +425,110 @@
 
     // ---------- карта и движение ----------
     var HOSTILE_DETOUR = 30;
+    // Один поход. Бонус действует только для выбранного героя и цели.
+    // Дело засчитывается после выбора, один раз в день на всю карту.
+    var RAID_GOLD = 20;
+    function expedition(s) {
+        var p = s && s.op;
+        if (!p || s.done || !isHostile(s, p.n)) return null;
+        return { h: p.h, n: p.n, kind: p.k, ready: !!p.a, known: s.seen.charAt(p.n) === '1' };
+    }
+    function planExpedition(s, h, n, kind) {
+        if (!s || s.done || !Number.isInteger(h) || h < 0 || h >= 4 || isHeroCaptive(s, h) ||
+            !Number.isInteger(n) || n < 0 || n >= N || s.seen.charAt(n) !== '1' ||
+            !isHostile(s, n) || expedition(s) || (kind !== 'breach' && kind !== 'raid')) return { ok: false };
+        s.op = { h: h, n: n, k: kind };
+        return { ok: true };
+    }
+    function cancelExpedition(s) {
+        if (!s || !s.op) return { ok: false };
+        delete s.op;
+        return { ok: true };
+    }
+    function creditCampaign(s, h) {
+        creditFrontier(s, h);
+        if (!s.op || s.opd || s.op.h !== h || s.op.a || !expedition(s)) return;
+        s.op.a = 1;
+        s.opd = 1;
+        pushLog(s, 'Поход готов · ' + D.HERO_NAME[SPHERES[h]] + ' → ' + NODES[s.op.n].name);
+    }
+    function expeditionBonus(s, h, id) {
+        return s.op && s.op.a && s.op.n === id && s.op.h === h && !s.done && isHostile(s, id) ? s.op.k : '';
+    }
+
+    // 3.20. Два разных дня с делом родной сферы под контролем шахты.
+    // 0..2 — дни, 3 — тракт, 4 — дозор. Потеря шахты замораживает проект.
+    var CH1_CAMPS = [4, 12, 20, 28];
+    var WATCH_BONUS = 25;
+    function frontier(s, h) {
+        if (!s || !Number.isInteger(h) || h < 0 || h >= 4) return null;
+        var town = D.TOWNS[h], mine = D.MINES[h], camp = CH1_CAMPS[h];
+        var rank = s.rd && s.rd[h] || 0, held = s.own.charAt(mine) === '1';
+        return {
+            h: h, town: town, mine: mine, camp: camp, held: held, home: townOwned(s, h),
+            campHeld: s.own.charAt(camp) === '1', days: Math.min(2, rank),
+            today: !!((s.rdm || 0) & (1 << h)), ready: held && rank === 2 && !s.done,
+            built: rank === 3 ? 'road' : rank === 4 ? 'watch' : '',
+            watch: held && rank === 4 ? WATCH_BONUS : 0
+        };
+    }
+    function creditFrontier(s, h) {
+        if (s.done || !s.dc || !s.dc[h] || ((s.rdm || 0) & (1 << h)) ||
+            (s.rd && s.rd[h] >= 2) || s.own.charAt(D.MINES[h]) !== '1') return;
+        if (!s.rd) s.rd = zeros(4);
+        s.rd[h]++;
+        s.rdm = (s.rdm || 0) | (1 << h);
+        if (s.rd[h] === 2) pushLog(s, 'Рубеж · ' + D.SPHERE_NAME[SPHERES[h]] + ' · выбери тракт или дозор на карте');
+    }
+    // Обе альтернативы считаем без строительства. planOf может заполнить
+    // недостающий план фракции, поэтому и прогноз получает копию фракций.
+    function frontierPreview(s, h) {
+        var q = frontier(s, h);
+        if (!q || !q.ready) return null;
+        var dest = q.campHeld ? q.camp : q.mine;
+        var before = Object.assign({}, s, { fac: s.fac.map(function(f) { return Object.assign({}, f); }) });
+        var now = planForecasts(before);
+        var alt = Object.assign({}, before, { rd: s.rd.slice() });
+        alt.rd[h] = 4;
+        var watch = planForecasts(alt), saves = [];
+        now.forEach(function(a, i) {
+            var b = watch[i];
+            if (a && b && a.out === 'pass' && b.out === 'repel' && b.node === a.node &&
+                s.own.charAt(a.node) === '1' && NODES[a.node].sphere === SPHERES[h]) saves.push(a.node);
+        });
+        var path = q.home && shortestPath(q.town, dest, s, h);
+        return { dest: dest, current: path ? path.cost : 0, after: q.home ? nodeCost(s, dest, h) : 0, saves: saves };
+    }
+    function buildFrontier(s, h, kind) {
+        var q = frontier(s, h);
+        if (!q || !q.ready || (kind !== 'road' && kind !== 'watch')) return { ok: false };
+        s.rd[h] = kind === 'road' ? 3 : 4;
+        s.rdm &= ~(1 << h);
+        if (!s.rdm) delete s.rdm;
+        pushLog(s, D.SPHERE_NAME[SPHERES[h]] + ' · ' + (kind === 'road' ? 'проложен королевский тракт' : 'выставлен дозор'));
+        return { ok: true, kind: kind };
+    }
+    // Дополнительные рёбра только для движения игрока. Снабжение, разведка,
+    // смежность для штурма и планы фракций по-прежнему используют базовый граф.
+    function royalRoads(s) {
+        var roads = [], gates = [];
+        if (!s || !s.rd) return roads;
+        for (var h = 0; h < 4; h++) {
+            if (s.rd[h] !== 3) continue;
+            var q = frontier(s, h);
+            if (!q.home || !q.held) continue;
+            roads.push([q.town, q.mine]);
+            if (q.campHeld) roads.push([q.town, q.camp]);
+            if (s.dc && s.dc[h] > 0) {
+                gates.forEach(function(t) { roads.push([t, q.town]); });
+                gates.push(q.town);
+            }
+        }
+        return roads;
+    }
+
     function shortestPath(from, to, s, h) {
+        var roads = Number.isInteger(h) && h >= 0 && h < 4 ? royalRoads(s) : [];
         var dist = NODES.map(function() { return Infinity; }), prev = NODES.map(function() { return -1; }), done = {};
         dist[from] = 0;
         for (;;) {
@@ -431,7 +536,18 @@
             for (var i = 0; i < N; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
             if (u < 0 || u === to) break;
             done[u] = true;
-            ADJ[u].forEach(function(v) {
+            var next = ADJ[u];
+            if (roads.length) {
+                next = next.slice();
+                roads.forEach(function(r) {
+                    if (r[0] === u) next.push(r[1]);
+                    if (r[1] === u) next.push(r[0]);
+                });
+            }
+            next.forEach(function(v) {
+                // У вражеской Цитадели сила конечного босса. Через неё нельзя
+                // срезать путь к соседней области, даже если на обходе два гарнизона.
+                if (s && Number.isInteger(h) && v === LAIR && v !== to && isHostile(s, v)) return;
                 var nd = dist[u] + nodeCost(s, v, h) + ((s && v !== to && isHostile(s, v)) ? HOSTILE_DETOUR : 0);
                 if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
             });
@@ -463,6 +579,22 @@
             var id = r.steps[i], c = nodeCost(s, id, h);
             if (s.ap[h] < c) { markSeen(s); refreshCounters(s, moved); if (moved.length) onHeroMoved(s, h); return { moved: moved, stopped: 'ap', battleNode: null, eventNode: null }; }
             s.ap[h] -= c; hero.node = id; moved.push(id);
+            // Ушедшая фракция оставляет мирный город, шахту или заставу.
+            // Занятие требует обычного шага, но не даёт боевой добычи и XP.
+            var type = NODES[id].type;
+            if (s.own.charAt(id) === '0' && !s.gar[id] && (type === 'town' || type === 'mine' || type === 'camp')) {
+                s.own = strSet(s.own, id, '1');
+                var region = SPHERES.indexOf(NODES[id].sphere);
+                if (type === 'town') s.sg[region] = 0;
+                if (type === 'mine') {
+                    creditFrontier(s, region);
+                    if (!s.ch1) s.ch1 = { sp: region, st: 1 };
+                    if (!s.rec) s.rec = {};
+                    if (!s.rec.m1) s.rec.m1 = (s.wk || 0) + 1;
+                }
+                pushLog(s, NODES[id].name + ' · занято без боя');
+                checkChapter1(s, 'battle');
+            }
         }
         markSeen(s);
         refreshCounters(s, moved);
@@ -558,7 +690,7 @@
         var nemWeak = nemesisExposed(s, id) ? 0.80 : 1;
         var distFlank = ((s.mp || 1) >= 2 && facOf(s.own.charAt(id)) === 1 && !isScouted(s, id)) ? 1.08 : 1;
         var distMirror = ((s.mp || 1) >= 2 && facOf(s.own.charAt(id)) === 1 && s.amb && !s.amb.brk) ? 1.06 : 1;
-        var rawDef = baseDef > 0 ? Math.max(1, baseDef * nemWeak * distFlank * distMirror * (!countered && stance === 'wall' ? sDef : 1) / (t && t.kind === 'cunning' ? (1 + effP) : 1)) : 0;
+        var rawDef = baseDef > 0 ? Math.max(1, baseDef * (expeditionBonus(s, h, id) === 'breach' ? 0.85 : 1) * nemWeak * distFlank * distMirror * (!countered && stance === 'wall' ? sDef : 1) / (t && t.kind === 'cunning' ? (1 + effP) : 1)) : 0;
         var def = baseDef > 0 ? Math.max(1, Math.round(rawDef)) : 0;
         var rushRisk = (t && t.kind === 'rush') ? (C.RUSH_ATTR_MULT || 1.15) : 1;
         var trAttr = (h === 0 && heroTrust(s, 0) <= -2) ? 1.08 : 1;
@@ -662,10 +794,26 @@
         });
         return lost;
     }
+    // После отступления оккупанта побеждённый оплот снова наш. Иначе узел
+    // остаётся пустым, его нельзя атаковать, а условие пяти логов недостижимо.
+    function releaseNode(s, id) {
+        var n = NODES[id], home = SPHERES.indexOf(n.sphere);
+        var freed = n.type === 'bastion' && home >= 0 && s.fac[home].dead;
+        s.own = strSet(s.own, id, freed ? '1' : '0');
+        s.gar[id] = 0;
+        if (s.op && s.op.n === id) delete s.op;
+    }
+    function recoverBastions(s) {
+        if (s.done || s.imfail) return;
+        FAC.forEach(function(f, i) {
+            if (s.fac[i].dead && s.own.charAt(f.bastion) === '0' && !s.gar[f.bastion]) releaseNode(s, f.bastion);
+        });
+        if (s.fac.every(function(f) { return f.dead; }) && allLairsFallen(s)) recordVictory(s);
+    }
     function defeatFaction(s, f) {
         s.fac[f].dead = 1; s.fac[f].truce = 0; delete s.fac[f].pl;
         var code = facCode(f);
-        for (var i = 0; i < N; i++) if (s.own.charAt(i) === code) { s.own = strSet(s.own, i, '0'); s.gar[i] = 0; }
+        for (var i = 0; i < N; i++) if (s.own.charAt(i) === code) releaseNode(s, i);
         clearNemesisForFac(s, f);
     }
     function lairsLeft(s) {
@@ -788,6 +936,8 @@
     function commitBattle(s, h, id, b, out, meta) {
         meta = meta || {};
         var hero = s.heroes[h], prevOwner = s.own.charAt(id), pf = facOf(prevOwner), hadRaid = raidActive(s);
+        var expBonus = expeditionBonus(s, h, id);
+        if (s.op && s.op.n === id && (expBonus || out.win)) delete s.op;
         if (hadRaid && s.ord) s.ord.f = 1;
         countBattle(s);
         if (s.brk === id) delete s.brk;
@@ -808,6 +958,7 @@
         }
         var losses = heroLoss(s, h, id, effAttr, { regLoss: regLossMod, wipedTiers: wipedMod, soloThr: b.soloThr }, !out.win && effAttr >= 0.25);
         var n = NODES[id], lootOut = { g: 0, r: 0, rKey: null }, effects = [];
+        if (expBonus === 'breach') effects.push('Поход · разведаны подступы, защита врага −15%');
         var nemBefore = nemesisAt(s, id);
         if (s.fsb === id) delete s.fsb;
         if (out.win) {
@@ -816,6 +967,7 @@
             clearSiegeAt(s, id);
             if (pf >= 0 && id !== FAC[pf].bastion) (s.fac[pf].lost = s.fac[pf].lost || []).push(id);
             s.own = strSet(s.own, id, '1'); s.gar[id] = 0; hero.node = id;
+            if (n.type === 'mine') creditFrontier(s, SPHERES.indexOf(n.sphere));
             onHeroMoved(s, h);
             if (pf >= 0 && id !== FAC[pf].bastion) planCounter(s, pf);
             var loot = D.LOOT[n.type] || {}, lm = D.SKILL[SPHERES[h]].kind === null ? 1 + C.DIPLO_LOOT * hero.sk : 1;
@@ -869,6 +1021,10 @@
             }
             if (meta.manual && (meta.flankCount || 0) > 0 && bumpTraitStat(s, h, 'fl') >= 2 && awardTrait(s, h, 'flanker')) {
                 effects.push('🎖 Черта «' + D.HERO_TRAITS.flanker.name + '»: ' + D.HERO_TRAITS.flanker.desc);
+            }
+            if (expBonus === 'raid') {
+                gold += RAID_GOLD;
+                effects.push('Поход · трофеи +' + RAID_GOLD + ' золота');
             }
             s.res.g += gold; lootOut.g = gold;
             if (n.type === 'cache' && s.stk[h] >= C.SHRINE_STREAK && hero.sk < C.SKILL_MAX) {
@@ -1259,6 +1415,8 @@
         delete s.mpd;
         delete s.hst;
         delete s.rly;
+        delete s.opd;
+        delete s.rdm;
         for (var bti = 0; bti < 4; bti++) delete s.towns[bti].bd;
         var curWeek = DAY_RE.test(String(nextDay)) ? weekKey(String(nextDay)) : String(nextDay);
         if (restArr(s).some(function(k) { return k < curWeek; })) s.rest = restArr(s).filter(function(k) { return k >= curWeek; });
@@ -1587,7 +1745,7 @@
     function retreat(s, f, ev, text) {
         var far = retreatNode(s, f);
         if (far < 0) return;
-        s.own = strSet(s.own, far, '0'); s.gar[far] = 0;
+        releaseNode(s, far);
         ev.push({ f: f, kind: 'retreat', node: far, text: text + ' («' + NODES[far].name + '» свободна)' });
     }
     var PL_ATK = 0, PL_TAKE = 1, PL_FORT = 2, PL_HOLD = 3;
@@ -1608,7 +1766,11 @@
     }
     function planOf(s, f, apWk) { var fs = s.fac[f]; if (!isPlan(fs.pl)) fs.pl = choosePlan(s, f, apWk); return fs.pl; }
     function planWeek(s, apWk) { for (var f = 0; f < 4; f++) { if (s.fac[f].dead) delete s.fac[f].pl; else s.fac[f].pl = choosePlan(s, f, apWk); } return s; }
-    function ensurePlans(s) { for (var f = 0; f < 4; f++) { if (s.fac[f].dead) delete s.fac[f].pl; else planOf(s, f); } return s; }
+    function ensurePlans(s) {
+        recoverBastions(s);
+        for (var f = 0; f < 4; f++) if (s.fac[f].dead) delete s.fac[f].pl; else planOf(s, f);
+        return s;
+    }
     function planBlock(s, f, id) {
         if (!(id >= 0 && id < N) || id === LAIR) return 'gone';
         var o = s.own.charAt(id);
@@ -4131,7 +4293,6 @@
         return { ok: false, reason: 'spell' };
     }
 
-    var CH1_CAMPS = [4, 12, 20, 28];
     function chapter1Info(s) {
         if (!s || !s.ch1) return null;
         var sp = s.ch1.sp, spKey = SPHERES[sp] || 'body';
@@ -4374,6 +4535,8 @@
         facSum: facSum, facMult: facMult, lairMult: lairMult, facPower: facPower, playerShare: playerShare, facOf: facOf, facCode: facCode, streakWeak: streakWeak, weakenLairOnRankUp: weakenLairOnRankUp, applyCombo: applyCombo, applyGoalComplete: applyGoalComplete, applyBloodOathComplete: applyBloodOathComplete, applyDailyQuestReward: applyDailyQuestReward, applyPomodoro: applyPomodoro,
         shadowSum: shadowSum, shadowMult: shadowMult, armyPower: armyPower, nodeDefense: nodeDefense, isHostile: isHostile, nodeSphere: nodeSphere, townGar: townGar, freedLeft: freedLeft,
         rankBonus: rankBonus, deedAp: deedAp, previewDeed: previewDeed, applyDeed: applyDeed, addDeedGold: addDeedGold, deedGoldLeft: deedGoldLeft, spendGold: spendGold, bossKeyUse: bossKeyUse,
+        expedition: expedition, planExpedition: planExpedition, cancelExpedition: cancelExpedition, RAID_GOLD: RAID_GOLD,
+        frontier: frontier, frontierPreview: frontierPreview, buildFrontier: buildFrontier, royalRoads: royalRoads, WATCH_BONUS: WATCH_BONUS,
         shortestPath: shortestPath, route: route, travel: travel, travelPreview: travelPreview, reachableNodes: reachableNodes,
         tacticPower: tacticPower, skillBonus: skillBonus, offerTactics: offerTactics, nodeStance: nodeStance, battleParams: battleParams, battleCompareMeta: battleCompareMeta, forecast: forecast, engage: engage, engageManual: engageManual,
         heroStance: heroStance, setHeroStance: setHeroStance, adjEnemyFac: adjEnemyFac,

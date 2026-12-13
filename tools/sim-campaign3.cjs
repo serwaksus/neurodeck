@@ -123,7 +123,7 @@ function regionTargets(s, h) {
   });
   return out;
 }
-function bot(s, policy) {
+function bot(s, policy, orders) {
   let actions = 0;
   if (OPTS.defend) actions += defend(s); // сначала защита угрожаемого рубежа, затем стройка и найм на остаток ресурсов
   for (let h = 0; h < 4; h++) actions += econ(s, h, policy || OPTS.policy);
@@ -140,8 +140,15 @@ function bot(s, policy) {
     const t = regionTargets(s, h)[0];
     if (t === undefined) { // регион зачищен: сильнейший такой герой помогает взять оплот отставшего региона (победа — все 5 логов), остальные — домой нанимать
         const stuck = [0, 1, 2, 3].filter((u) => !doneH.includes(u));
-        const lead = doneH.slice().sort((x, y) => M.armyPower(s, y) - M.armyPower(s, x) || x - y)[0];
+        let lead = doneH.slice().sort((x, y) => M.armyPower(s, y) - M.armyPower(s, x) || x - y)[0];
         const fort = stuck.map((u) => forts[u]).sort((x, y) => M.nodeDefense(s, x) - M.nodeDefense(s, y))[0];
+        // Контрольный опыт. Новая покупка дома не должна отзывать героя на полпути.
+        if (orders && fort !== undefined) {
+          if (orders.target === fort && doneH.includes(orders.h) &&
+              !M.isHeroCaptive(s,orders.h) && M.armyPower(s,orders.h) >= M.nodeDefense(s,fort)*1.3) lead = orders.h;
+          orders.target = fort;
+          orders.h = lead;
+        }
         if (OPTS.helpLast && h === lead && fort !== undefined && M.armyPower(s, h) >= M.nodeDefense(s, fort) * 1.3) { actions += goTo(s, h, fort); continue; }
         if (M.townAt(s, h) < 0 && s.ap[h] > 0) actions += goTo(s, h, D.TOWNS[h]); continue;
     }
@@ -185,6 +192,7 @@ function declared(e, pl, bastion) {
 function run(p, seed, opts) {
   opts = opts || {};
   const rng = M.mulberry32(seed * 7919 + Math.round(p * 100));
+  const orders = opts.keepLead ? {} : null;
   const initOpts = {};
   if (opts.cyc) initOpts.cyc = opts.cyc;
   if (opts.mp) initOpts.mp = opts.mp;
@@ -204,6 +212,14 @@ function run(p, seed, opts) {
     if (opts.borderPactAndDoc && i === 0 && !s.done) {
       s.dst = [3, 0, 0]; M.adoptDoctrine(s, 'iron'); M.chooseBorderPact(s, 0);
     }
+    const mode = opts.frontier;
+    if ((mode === 'breach' || mode === 'raid' || mode === 'mixed') && !s.done && !M.expedition(s)) {
+      for (let j=0; j<4; j++) {
+        const h = (j+i)%4;
+        const n = regionTargets(s,h).find(id=>s.seen[id]==='1' && M.isHostile(s,id));
+        if (n !== undefined && M.planExpedition(s,h,n,mode==='mixed' ? 'breach' : mode).ok) break;
+      }
+    }
     if (opts.noDeeds !== true) {
       SPH.forEach((sp, k) => {
         if (opts.skipSphere === sp) { missedBy[k] += CARDS[sp]; return; }
@@ -219,9 +235,15 @@ function run(p, seed, opts) {
       }
       if (deeds >= 3) { askedDay += D.C.DEED_GOLD_CAP_DAY; goldDay += credit(D.C.DEED_GOLD_CAP_DAY); } // квесты и цель дня: верхняя оценка — до потолка
     }
+    if (s.opd) out.prepared = (out.prepared || 0) + 1;
+    if (mode === 'road' || mode === 'watch' || mode === 'mixed') {
+      SPH.forEach((sp,h) => {
+        if (M.frontier(s,h).ready) M.buildFrontier(s,h,mode === 'mixed' ? (h%2 ? 'watch' : 'road') : mode);
+      });
+    }
     out.deedGold += goldDay; out.deedGoldMaxDay = Math.max(out.deedGoldMaxDay, goldDay);
     out.deedGoldAsked += askedDay; out.deedGoldAskedMaxDay = Math.max(out.deedGoldAskedMaxDay, askedDay);
-    const a = opts.noDeeds === true ? 0 : (ordAct + bot(s, opts.policy));
+    const a = opts.noDeeds === true ? 0 : (ordAct + bot(s, opts.policy, orders));
     if (opts.noDeeds === true && OPTS.events) for (let eh = 0; eh < 4; eh++) M.resolveEvent(s, eh, 'a');
     out.maxActions = Math.max(out.maxActions, a);
     if (opts.milestones) {
@@ -251,6 +273,64 @@ function run(p, seed, opts) {
   out.towns = M.townsOwned(s); out.facNodes = [0, 1, 2, 3].map((f) => (s.own.split(M.facCode(f)).length - 1));
   out.armyPower = [0, 1, 2, 3].reduce((x, h) => x + M.armyPower(s, h), 0);
   return out;
+}
+
+// Карты с одинаковым потоком дел. Бот меняет только одну политику.
+// В отдельных боях перебираем расстановки, приказы держим неизменными.
+if (process.argv.includes('--expeditions')) {
+  const seeds = Array.from({length:31}, (_, i) => 101 + i);
+  const median = xs => xs.slice().sort((a,b) => a-b)[Math.floor(xs.length / 2)];
+  for (const p of [0.7, 0.4]) {
+    let base;
+    for (const mode of ['base', 'road', 'watch', 'watchCommit', 'breach', 'raid', 'mixed']) {
+      const runs = seeds.map(seed => {
+        const r = run(p, seed, mode === 'watchCommit' ? {frontier:'watch',keepLead:true} : {frontier:mode});
+        return {week:r.doneWeek ?? Infinity, lost:r.lostNodes, projects:(r.state.rd || []).filter(x=>x>=3).length,
+          plans:r.prepared || 0, bytes:r.bytes};
+      });
+      if (!base) base = runs;
+      const diff = (field,sign) => runs.filter((r,i) => Math.sign(r[field]-base[i][field]) === sign).length;
+      console.log(JSON.stringify({p,mode,n:runs.length,finished:runs.filter(r=>Number.isFinite(r.week)).length,
+        weeks:median(runs.map(r=>r.week)), faster:diff('week',-1), slower:diff('week',1),
+        lost:median(runs.map(r=>r.lost)), saved:diff('lost',-1), worse:diff('lost',1),
+        projects:median(runs.map(r=>r.projects)), plans:median(runs.map(r=>r.plans)), maxBytes:Math.max(...runs.map(r=>r.bytes))}));
+    }
+  }
+  const tally = {fights:0, wingMatters:0, winFromLoss:0, lossFromWin:0, forecasts:0, mismatches:0};
+  for (let h=0;h<4;h++) for (const preset of B.PRESETS) for (let k=1;k<=12;k++) {
+    const s=M.newState(dayKey(k)), id=h*8+4;
+    s.heroes[h].node=id-2;
+    s.heroes[h].army={t1:4+k, t2:1+Math.floor(k/3), t3:1+Math.floor(k/4)};
+    M.applyDeed(s,{kind:'habit',sphere:SPH[h],rank:'B'});
+    M.markSeen(s);
+    const origin=B.createBattle(s,h,id,null,[]);
+    B.applyPreset(origin,preset.id);
+    B.startBattle(origin);
+    const results=[];
+    for (const wing of [-1,0,1,2]) {
+      const bt=structuredClone(origin);
+      if (!B.planWing(bt,wing)) continue;
+      while (bt.phase<4) {
+        const id=B.ORDERS[bt.phase][0].id;
+        const pr=B.previewOrder(bt,id);
+        const hpLost=rs=>rs.reduce((sum,r)=>sum+r.maxHp-r.hp,0);
+        const p=hpLost(bt.pRegs),e=hpLost(bt.eRegs);
+        const r=B.stepPhase(bt,id,B.volleyTarget(bt));
+        if (!r.ok) throw Error('Order rejected');
+        tally.forecasts++;
+        if (!pr || pr.player.hp!==hpLost(bt.pRegs)-p || pr.enemy.hp!==hpLost(bt.eRegs)-e ||
+            JSON.stringify(pr.outcome)!==JSON.stringify(r.outcome || null)) tally.mismatches++;
+      }
+      results.push(bt.outcome);
+    }
+    tally.fights++;
+    if (new Set(results.map(r=>r.win)).size>1) tally.wingMatters++;
+    if (!results[0].win && results.some(r=>r.win)) tally.winFromLoss++;
+    if (results[0].win && results.some(r=>!r.win)) tally.lossFromWin++;
+  }
+  console.log(JSON.stringify(tally));
+  if (tally.mismatches || !tally.wingMatters) process.exitCode=1;
+  return;
 }
 
 // Эксперимент вне порогов CI. На каждом seed меняется одно решение.

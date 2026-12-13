@@ -3373,6 +3373,10 @@ function renderTodayPriority() {
             artSp = D.SPHERES[quote.hero];
             cap = quote.hero !== quote.origHero;
             result = D.HERO_NAME[artSp] + (quote.gained ? '  +' + quote.gained + ' ОД' : ' · лимит ОД');
+            var plan = NeuroDeckC3Model.expedition && NeuroDeckC3Model.expedition(state);
+            var border = NeuroDeckC3Model.frontier && NeuroDeckC3Model.frontier(state, quote.origHero);
+            if (plan && !plan.ready && !state.opd && plan.h === quote.origHero) result += ' · подготовка похода';
+            else if (border && border.held && !border.today && border.days < 2) result += border.days === 1 ? ' · выбор постройки' : ' · рубеж 1/2';
         }
         var portrait = artSp && typeof ndArtImg === 'function' ? ndArtImg('c3-hero-' + artSp, 'today-portrait') : '';
         var html = '<div class="today today-quest rank-' + rank + '" data-sphere="' + (artSp || 'body') + '">' + portrait;

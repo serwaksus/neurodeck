@@ -124,6 +124,10 @@
       }
     }
     if (sieged) { inner += '<span class="c3-fbadge c3-sg" aria-hidden="true">' + s.sg[SPH.indexOf(n.sphere)] + '/' + D.C.SIEGE_WEEKS + '</span>'; label += ' — осада'; }
+    if (vis && s.op && s.op.n === n.id && hostile && !s.done) {
+      cls += ' is-exp-target';
+      label += ' · цель похода';
+    }
     if (vis && reach && reach[n.id] > 0) {
       cls += ' is-reachable';
       inner += '<span class="c3-cost" aria-hidden="true">' + reach[n.id] + '</span>';
@@ -169,7 +173,7 @@
         trdLines += '<polyline class="c3-trdline" data-rt="' + e(rt.id) + '" points="' + tPts + '"/>';
       });
     }
-    out += '<g class="c3-roadbg">' + cased + '</g>' + roads + trdLines + planMarks(s);
+    out += '<g class="c3-roadbg">' + cased + '</g>' + roads + trdLines + kingRoadsHtml(s) + planMarks(s);
     var capM = M.captiveInfo ? M.captiveInfo(s) : null;
     if (capM && capM.route.length > 1) {
       var capPts = capM.route.slice(capM.step);
@@ -649,6 +653,131 @@
       (next ? '<span>Завтра · ' + e(D.NODES[next].name) + '</span>' : '') + action + '</div>';
   }
   // Дела из плана на сегодня. Сначала жёсткий срок, затем короткая серия.
+  function kingRoadsHtml(s) {
+    return M.royalRoads(s).map(function(r) {
+      var a = D.NODES[r[0]], b = D.NODES[r[1]], gate = b.type === 'town';
+      var cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      if (gate) {
+        if (a.x === b.x) cx += a.x < 50 ? -9 : 9;
+        else cy += a.y < 50 ? -9 : 9;
+      }
+      return '<path class="c3-kingroad' + (gate ? ' is-gate' : '') + '" d="M' + a.x + ' ' + a.y +
+        ' Q' + cx + ' ' + cy + ' ' + b.x + ' ' + b.y + '"/>';
+    }).join('');
+  }
+  function mapJump(n, label) {
+    return '<button type="button" class="c3-mini" data-c3="pick" data-n="' + n + '">' + e(label) + ' →</button>';
+  }
+  function frontierHtml(s, h) {
+    if (s.done) return '';
+    var q = M.frontier(s, h), sp = e(D.SPHERE_NAME[SPH[h]]), town = e(D.NODES[q.town].name);
+    var title = 'Рубеж · ' + sp, desc = '', choices = '', jump = '';
+    if (!q.held) {
+      if (!q.days && !visible(s, q.mine)) return '';
+      desc = (q.days ? 'Верни шахту. Развитие сохранено.' : 'Возьми шахту и выполни дела сферы «' + sp + '» в два разных дня.');
+      if (visible(s, q.mine)) jump = mapJump(q.mine, 'К шахте');
+    } else if (q.ready) {
+      var view = M.frontierPreview(s, h);
+      var roadText = view.current ? 'До ' + (q.campHeld ? 'заставы' : 'шахты') + ' из города ' +
+        view.current + ' → ' + view.after + ' ОД. ' : 'Путь откроется после освобождения города. ';
+      var saveText = view.saves.length ? ' Прогноз на неделю · «' + e(D.NODES[view.saves[0]].name) + '» отобьёт атаку.' : '';
+      title = town + ' · выбери постройку';
+      desc = 'Одна на всю карту. Работает, пока ты удерживаешь шахту.';
+      choices = '<div class="c3-choices">' +
+        '<button type="button" data-c3="build-front" data-h="' + h + '" data-kind="road"><b>Тракт</b>' + roadText + 'Два тракта и дела обеих сфер за день свяжут города.</button>' +
+        '<button type="button" data-c3="build-front" data-h="' + h + '" data-kind="watch"><b>Дозор</b>+' + M.WATCH_BONUS + ' к обороне всех владений области при нападении фракций.' + saveText + '</button></div>';
+    } else if (q.built === 'road') {
+      title = town + ' · тракт';
+      desc = q.home ? 'Из города за 1 ОД до шахты' + (q.campHeld ? ' и заставы.' : '. Возьми заставу для нового пути.') : 'Освободи город, чтобы открыть тракт.';
+      if (q.home) {
+        var links = M.royalRoads(s).filter(function(r) { return D.NODES[r[1]].type === 'town' && r.indexOf(q.town) !== -1; });
+        if (links.length) {
+          desc += ' Сегодня за 1 ОД' + links.map(function(r) {
+            var to = r[0] === q.town ? r[1] : r[0];
+            return ' ' + mapJump(to, D.NODES[to].name);
+          }).join('');
+        } else {
+          desc += ' Дела двух сфер за день связывают их тракты.';
+          if (!s.dc[h]) jump = missionLink(h);
+        }
+      }
+    } else if (q.built === 'watch') {
+      title = town + ' · дозор';
+      desc = '+' + q.watch + ' к обороне владений области. Бонус учтён в прогнозе нападений.';
+    } else {
+      title += ' · ' + q.days + '/2';
+      desc = q.today ? 'Сегодня зачтено. Ещё одно дело этой сферы в другой день откроет тракт или дозор.' :
+        'Для тракта или дозора выполни дело сферы «' + sp + '» в два разных дня. Перерыв ничего не сбросит.';
+      if (!q.today) jump = missionLink(h);
+    }
+    return '<div class="c3-front' + (q.ready ? ' is-ready' : '') + '" data-sphere="' + SPH[h] + '">' +
+      '<b>' + title + '</b> ' + desc + jump + choices + '</div>';
+  }
+  function expTitle(p) {
+    return p.known ? (D.NODES[p.n].type === 'camp' ? 'Застава ' + GEN[D.NODES[p.n].sphere] : D.NODES[p.n].name) : 'Цель в тумане';
+  }
+  function expNext(s, p) {
+    if (M.isHeroCaptive(s, p.h)) return 'Освободи героя';
+    if (p.ready) return p.kind === 'breach' ? 'Готово · защита врага −15%' : 'Готово · +' + M.RAID_GOLD + ' золота за победу';
+    return (p.kind === 'breach' ? 'Разведка' : 'Трофеи') + (s.opd ? ' · дело с завтрашнего дня' : ' · следующее дело') + ' · ' + D.SPHERE_NAME[SPH[p.h]];
+  }
+  function expeditionHtml(s) {
+    var p = M.expedition(s);
+    if (!p) return '';
+    var aim = p.known && (selH !== p.h || selN !== p.n) ?
+      '<button type="button" class="c3-mini" data-c3="exp-target">К цели →</button>' : '';
+    var link = (!p.ready && !s.opd || p.ready && !s.ap[p.h]) ? missionLink(p.h) : '';
+    var rt = p.known && M.travelPreview(s, p.h, p.n);
+    var cost = rt ? ' · путь ' + rt.total + ' ОД' : '';
+    if (rt && rt.eventNode !== null) cost += ' · остановка у события';
+    else if (rt && rt.battleNode !== null && rt.battleNode !== p.n) cost += ' · впереди другой бой';
+    else if (rt && rt.total > s.ap[p.h]) cost += ' · не хватает ' + (rt.total - s.ap[p.h]);
+    return '<div class="c3-front is-exp" data-sphere="' + SPH[p.h] + '"><b>' + e(D.HERO_NAME[SPH[p.h]]) + ' → ' + e(expTitle(p)) +
+      '</b> ' + e(expNext(s,p)) + cost + aim + link +
+      '<button type="button" class="c3-mini" data-c3="exp-cancel">Отменить поход</button></div>';
+  }
+  function planExpHtml(s,h,n) {
+    if (s.done || !M.isHostile(s,n) || s.seen.charAt(n) !== '1') return '';
+    var p = M.expedition(s);
+    if (p) {
+      if (p.n !== n) return '';
+      var txt = p.h !== h ? 'Поход ведёт другой герой. Если возьмёшь цель, подготовка пропадёт.' :
+        p.ready ? 'Подготовка действует на одну попытку, включая ручной бой.' :
+        'Можно атаковать сейчас без подготовки. Бонус даст следующее дело сферы «' + e(D.SPHERE_NAME[SPH[h]]) + '»' + (s.opd ? ' начиная с завтрашнего дня.' : '.');
+      return '<div class="c3-dline">' + txt + '</div>';
+    }
+    var before = M.battleParams(s,h,n,null);
+    var after = M.battleParams(Object.assign({},s,{op:{h:h,n:n,k:'breach',a:1}}),h,n,null);
+    return '<details class="c3-front"><summary>Подготовить поход · 0 ОД</summary>' +
+      'Выбери цель до выполнения дела сферы «' + e(D.SPHERE_NAME[SPH[h]]) + '». ' + (s.opd ? 'Следующая подготовка возможна завтра.' : 'Одно дело подготовит одну атаку.') +
+      '<div class="c3-choices"><button type="button" data-c3="exp-plan" data-n="' + n + '" data-kind="breach"><b>Разведка</b>−15% к защите врага. Без тактики ' + before.def + ' → ' + after.def + '.</button>' +
+      '<button type="button" data-c3="exp-plan" data-n="' + n + '" data-kind="raid"><b>Трофеи</b>+' + M.RAID_GOLD + ' золота за победу</button></div></details>';
+  }
+  // Одна строка в колоде, приоритет у готового выбора. Ни одна кнопка не закрывает дело.
+  function campaignLink(s) {
+    if (s.done) return '';
+    var p = M.expedition(s), h = -1, title = '';
+    for (var i = 0; i < 4; i++) {
+      if (M.frontier(s, i).ready) { h = i; title = D.SPHERE_NAME[SPH[i]] + ' · выбери тракт или дозор'; break; }
+    }
+    if (h < 0 && p) {
+      h = p.h;
+      title = expTitle(p) + ' · ' + expNext(s,p);
+    }
+    if (h < 0) {
+      for (var j = 0; j < 4; j++) {
+        var q = M.frontier(s, j);
+        if (q.held && !q.built && !q.today) {
+          h = j;
+          title = D.SPHERE_NAME[SPH[j]] + ' · дело для рубежа · ' + q.days + '/2';
+          break;
+        }
+      }
+    }
+    return h < 0 ? '' : '<button type="button" class="c3-campaign-link" data-guide-map="' + h + '" data-sphere="' + SPH[h] +
+      '" data-goal="' + (p && p.h === h && p.known && !M.frontier(s,h).ready ? p.n : -1) + '">' + e(title) + ' →</button>';
+  }
+
   function missionCard(h, cid) {
     return NDC3.forgedCards().filter(function(c) {
       return c.due && (cid ? c.id === cid : D.SPHERE_OF_STAT[c.stat] === SPH[h]);
@@ -923,6 +1052,7 @@
     }
     if (selN === null || !visible(s, selN)) return '<div class="c3-detail c3-hint">Выбери узел на карте: путь, бой, найм в городе. Каждый герой ходит на свои очки движения.</div>';
     var n = D.NODES[selN], html = '<div class="c3-detail"><div class="c3-dname">' + e(n.name) + ' <span class="c3-dtype">' + e(TYPE_NAME[n.type] || '') + (n.sphere ? ' · ' + e(D.SPHERE_NAME[n.sphere]) : '') + '</span></div>' + seasonLineHtml(s), acts = '';
+    html += planExpHtml(s,h,selN);
     var hereOthers = []; s.heroes.forEach(function(o, i) { if (i !== h && o.node === selN) hereOthers.push(i); });
     if (hero.node === selN) {
       var motivTxt = (M.heroMotivated && M.heroMotivated(s, h)) ? '<div class="c3-dline c3-ok">🔥 Боевой настрой дня (+5 духа, +5% Фаза 1)</div>' : '';
@@ -1617,11 +1747,12 @@
       if (!rowEl) {
         rowEl = d.createElement('div'); rowEl.id = 'c3Moves'; rowEl.className = 'c3-moves';
         rowEl.addEventListener('click', function(ev) {
-          var btn = ev.target.closest('[data-hero-map]');
+          var btn = ev.target.closest('[data-hero-map], [data-guide-map]');
           if (!btn) return;
-          var i = Number(btn.dataset.heroMap);
+          var i = Number(btn.dataset.heroMap || btn.dataset.guideMap);
           if (!SPH[i]) return;
-          selH = i; selN = null; tacOpen = null;
+          var goal = Number(btn.dataset.goal);
+          selH = i; selN = goal >= 0 ? goal : null; tacOpen = null;
           goMap();
           var tab = d.querySelector('.c3-tab.is-active');
           if (tab) { tab.focus({ preventScroll:true }); tab.scrollIntoView({ block:'center' }); }
@@ -1635,7 +1766,7 @@
           artImg(HERO_IMG[sp], 'c3-mvimg') + '<span>' + e(D.SPHERE_NAME[sp]) + '</span> <b>' + mv.day[i] + '</b>' +
           '<progress aria-hidden="true" value="' + mv.day[i] + '" max="' + D.C.AP_CAP_DAY + '"></progress></button>';
       }).join('<span class="c3-mvsep" aria-hidden="true"> · </span>') + '</div>' +
-        '<button type="button" class="c3-mini" data-action="switch-view" data-view="strongholds">На карту · ' + mv.left + ' ОД</button>';
+        '<button type="button" class="c3-mini" data-action="switch-view" data-view="strongholds">На карту · ' + mv.left + ' ОД</button>' + campaignLink(s);
       var ordDeck = d.getElementById('c3OrderDeck'), ordStr = orderHtml(s) + promiseHtml(s);
       if (ordStr) {
         if (!ordDeck) {
@@ -1650,7 +1781,8 @@
       } else if (ordDeck) ordDeck.remove();
     }
     // Получатель и цена дела могут измениться при том же запасе золота и ходов.
-    var quoteKey = [s.apDay.join(','), s.cap && s.cap.h, s.cap && s.cap.to, s.idle, s.deedsToday, s.done].join('|');
+    var quoteKey = [s.apDay.join(','), s.cap && s.cap.h, s.cap && s.cap.to, s.idle, s.deedsToday, s.done, s.rd, s.rdm, s.own,
+      s.op && s.op.h, s.op && s.op.a, s.opd].join('|');
     if (lastChrome.g !== s.res.g || lastChrome.left !== mv.left || lastChrome.quote !== quoteKey) {
       lastChrome.g = s.res.g; lastChrome.left = mv.left; lastChrome.quote = quoteKey;
       try { if (typeof updateHeroUI === 'function') updateHeroUI(); if (typeof renderDashboard === 'function') renderDashboard(); } catch (err) {}
@@ -2108,7 +2240,7 @@
       '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
       (s.done ? '<div class="c3-done">' + (s.imfail ? '💀 Железный Обет нарушен — пал последний город. Карточки, ключи и Зал Славы целы!' : (artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.')) + '</div>' : '') +
       (M.seasonOver(s) ? '<div class="c3-done">' + (s.done && !s.imfail ? 'Следующая карта сложнее на ' + Math.round(D.C.CYC_K * 100 * ((s.cyc || 0) + 1)) + '%, часть силы перенесётся.' : (s.imfail ? 'Железный Обет не пройден — новая карта начнётся на прежней сложности.' : '👑 Срок Короны прошёл — война продолжается, победа всё ещё засчитается')) + ' <button type="button" class="c3-mini" data-c3="newmap">🗺 Новая карта</button></div>' : '') +
-      rangeBar(s, reach) +
+      expeditionHtml(s) + frontierHtml(s, selH) + rangeBar(s, reach) +
       '<div class="c3-mapwrap"><div class="c3-map" data-season="' + e(curSe) + '"' + (curCrs ? ' data-crisis="' + e(curCrs) + '"' : '') + (curBio ? ' data-biome="' + e(curBio) + '"' : '') + '>' + terrainHtml(s) + qnamesHtml() + D.NODES.map(function(n) { return nodeHtml(s, n, reach); }).join('') + '</div></div>' + legendHtml() +
       '</div><div class="c3-inspector">' + detailHtml(s) +
       spellBookHtml(s, selH, selN) +
@@ -2283,6 +2415,41 @@
     }
     var el = ev.target.closest('[data-c3]'); if (!el || el.disabled) return;
     var act = el.dataset.c3, n = parseInt(el.dataset.n, 10), s = NDC3.getState();
+    if (act === 'exp-target') {
+      var p = M.expedition(s);
+      if (p && p.known) { selH = p.h; selN = p.n; tacOpen = null; renderCampaign3(); }
+      return;
+    }
+    if (act === 'exp-plan') {
+      var plan = NDC3.act.planExpedition(selH, n, el.dataset.kind);
+      if (plan && plan.ok) {
+        tapHaptic('light');
+        var exp = document.querySelector('#c3Root .is-exp');
+        if (exp) exp.scrollIntoView({ block: 'center' });
+      }
+      return;
+    }
+    if (act === 'exp-cancel') {
+      var old = s.op;
+      var drop = function() { if (NDC3.getState() === s && s.op === old) NDC3.act.cancelExpedition(); };
+      if (old && old.a && typeof dungeonConfirm === 'function') {
+        dungeonConfirm('Отменить поход?', 'Подготовка к атаке пропадёт. Дела и ходы сохранятся.').then(function(ok) { if (ok) drop(); });
+      } else drop();
+      return;
+    }
+    if (act === 'build-front') {
+      var region = Number(el.dataset.h), kind = el.dataset.kind;
+      var build = function() {
+        if (NDC3.getState() !== s) return;
+        var r = NDC3.act.buildFrontier(region, kind);
+        if (r && r.ok) tapHaptic('medium');
+      };
+      if (typeof dungeonConfirm === 'function') {
+        dungeonConfirm((kind === 'road' ? 'Проложить тракт' : 'Выставить дозор') + ' · ' + D.SPHERE_NAME[SPH[region]] + '?',
+          'До следующей карты заменить постройку нельзя. Потеря шахты временно отключит её.').then(function(ok) { if (ok) build(); });
+      } else build();
+      return;
+    }
     if (act === 'range') {
       showRange = !showRange;
       renderCampaign3();

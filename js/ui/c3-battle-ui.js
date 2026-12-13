@@ -177,6 +177,33 @@
     return '';
   }
 
+  function councilHtml() {
+    if (bt.mode === 'ghost') return '';
+    if (!bt.council) return '<div class="c3tw-council">Военный совет откроется в следующем бою после дела сферы «' + e(D.SPHERE_NAME[SPH[bt.hero]]) + '».</div>';
+    var head = '<b>Военный совет</b> · потери силы за фазу';
+    if (bt.pressUsed) return '<div class="c3tw-council">' + head + ' · прорыв использован</div>';
+    var wings = [-1, 0, 1, 2].map(function(f) {
+      return '<button type="button" data-tw="wing" data-f="' + f + '" aria-pressed="' + (bt.pendingWing === f) + '"' +
+        (f !== -1 && !B.canPress(bt, f) ? ' disabled' : '') + '>' + (f < 0 ? 'Беречь' : e(B.FLANKS[f].short)) + '</button>';
+    }).join('');
+    return '<div class="c3tw-council">' + head +
+      '<div class="c3tw-wings" role="group" aria-label="Где провести прорыв">' + wings + '</div>' +
+      '<span>Прорыв один раз за бой. Выбери участок для +35% атаки. Остальные потеряют 15% защиты. Подтверди приказом.</span></div>';
+  }
+  function projectionHtml(id) {
+    var p = B.previewOrder(bt, id);
+    if (!p) return '';
+    var verdict = p.outcome ? (p.outcome.retreated ? 'Отход' : (p.outcome.win ? 'Победа' : 'Поражение')) : '';
+    var broken = p.player.broken + p.enemy.broken > 0 ? '<span>Выбыло полков · у тебя ' + p.player.broken + ', у врага ' + p.enemy.broken + '</span>' : '';
+    return '<span class="c3tw-projection"><strong>Ты −' + p.player.hp + '</strong> <strong>Враг −' + p.enemy.hp + '</strong></span>' + broken +
+      (verdict ? '<b class="c3tw-verdict">' + verdict + '</b>' : '');
+  }
+
+  function impactText(impact) {
+    function amount(n) { return n > 0 ? '+' + n : String(n); }
+    return 'Прорыв ' + B.FLANKS[impact.wing].loc + ' · фаза ' + impact.phase +
+      '. С тем же приказом разница в потерях силы у тебя ' + amount(impact.player) + ', у врага ' + amount(impact.enemy) + '.';
+  }
   function controlsHtml(s) {
     if (bt.phase === 0) {
       var presets = B.PRESETS.map(function(p) {
@@ -205,17 +232,17 @@
         var dis = (o.id === 'rally' && bt.rallyUsed);
         var cls = 'c3tw-obtn' + (o.id === 'retreat' ? ' is-retreat' : '');
         return '<button type="button" class="' + cls + '" data-tw="order" data-o="' + o.id + '"' + (dis ? ' disabled' : '') + '>' +
-          '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span></button>';
+          '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span>' + projectionHtml(o.id) + '</button>';
       }).join('');
       var lsHtml = '';
       if (B.lastStandAvailable && B.lastStandAvailable(bt) && Array.isArray(D.LAST_STAND_ORDERS) && D.LAST_STAND_ORDERS.length) {
         var lsBtns = D.LAST_STAND_ORDERS.map(function(o) {
           return '<button type="button" class="c3tw-obtn is-laststand" data-tw="order" data-o="' + o.id + '">' +
-            '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span></button>';
+            '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span>' + projectionHtml(o.id) + '</button>';
         }).join('');
         lsHtml = '<div class="c3tw-lsh">🩸 Последний приказ (кризис строя):</div><div class="c3tw-orders" role="group" aria-label="Последний приказ">' + lsBtns + '</div>';
       }
-      return abHtml + spellStripHtml() + '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>' + lsHtml;
+      return abHtml + spellStripHtml() + councilHtml() + '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>' + lsHtml;
     }
     // Финал боя (phase === 4)
     var out = bt.outcome || {}, gm = GRADE_META[out.grade] || GRADE_META.defeat, cr = commitRes || {};
@@ -242,6 +269,7 @@
     if (bt.countered) factors.push('Тактика ×2 сняла стойку врага');
     if (bt.playerWalls) factors.push('🏰 Оборона стен (+25% защиты, +20% залпа)');
     if (bt.siegeEngine && D.SIEGE_ENGINES && D.SIEGE_ENGINES[bt.siegeEngine]) factors.push(D.SIEGE_ENGINES[bt.siegeEngine].icon + ' ' + D.SIEGE_ENGINES[bt.siegeEngine].name);
+    if (bt.pressImpact) factors.push(e(impactText(bt.pressImpact)));
     if (out.flankCount > 0) factors.push('↪ Фланговых ударов: ' + out.flankCount);
     if (out.reserveDeployed) factors.push('⚡ Выведен Резерв (+15% урона Ф2)');
     else if (out.maneuverUsed) factors.push('↪ Переброска полка в Ф2');
@@ -297,6 +325,7 @@
     var pSum = bt.pRegs.reduce(function(a, r) { return a + (r.routed ? 0 : r.hp); }, 0) + (bt.reserve ? bt.reserve.hp : 0);
     var eSum = bt.eRegs.reduce(function(a, r) { return a + (r.routed ? 0 : r.hp); }, 0);
 
+    if (bt.pendingWing >= 0 && !B.canPress(bt, bt.pendingWing)) bt.pendingWing = -1;
     var cols = [0, 1, 2].map(function(f) {
       var ter = B.TERRAIN[bt.terrains[f]] || B.TERRAIN.plain;
       var terName = (bt.playerWalls && bt.terrains[f] === 'walls') ? 'Твои стены' : ter.name;
@@ -314,7 +343,7 @@
       var mid = evHere.length
         ? evHere.map(function(ev) { return '<span class="c3tw-fx' + (ev.kind === 'rout' ? ' is-rout' : (ev.side === 'e' ? ' is-e' : '')) + '">' + e(ev.text) + '</span>'; }).join('')
         : '<span class="c3-bmuted">⚔</span>';
-      return '<div class="c3tw-col' + (canDrop ? ' is-drop' : '') + '">' +
+      return '<div class="c3tw-col' + (bt.pendingWing === f ? ' is-press' : '') + (canDrop ? ' is-drop' : '') + '">' +
         head +
         '<div class="c3tw-stack">' + (eList.length ? eList.map(function(r) { return regHtml(r, false); }).join('') : '<div class="c3tw-empty">Пусто</div>') + '</div>' +
         '<div class="c3tw-mid">' + mid + '</div>' +
@@ -518,16 +547,25 @@
       B.startBattle(bt);
       tapHaptic('medium'); sfx('horn'); render(); return;
     }
+    if (act === 'wing') {
+      var wing = Number(b.dataset.f);
+      if (!B.planWing(bt, wing)) return;
+      var top = el.querySelector('.c3tw-card').scrollTop;
+      tapHaptic('light'); render();
+      el.querySelector('.c3tw-card').scrollTop = top;
+      var active = el.querySelector('[data-tw="wing"][aria-pressed="true"]');
+      if (active) active.focus({ preventScroll: true });
+      return;
+    }
     if (act === 'order' && bt.phase >= 1 && bt.phase <= 3) {
       var ord = b.dataset.o;
-      // Для залпа выбираем самый жирный фланг врага автоматически
-      var tgtF = 1, bestE = -1;
-      [0, 1, 2].forEach(function(fi) {
-        var sum = bt.eRegs.filter(function(r) { return r.flank === fi && r.hp > 0 && !r.routed; }).reduce(function(a, r) { return a + r.hp; }, 0);
-        if (sum > bestE) { bestE = sum; tgtF = fi; }
-      });
-      var step = B.stepPhase(bt, ord, tgtF);
+      var impact = B.pressImpact(bt, ord);
+      var step = B.stepPhase(bt, ord, B.volleyTarget(bt));
       if (!step || !step.ok) return;
+      if (impact) {
+        bt.pressImpact = impact;
+        bt.log.push(impactText(impact));
+      }
       triggerClash();
       var hasRout = (step.events || []).some(function(x) { return x.kind === 'rout'; });
       if (step.done) finishAndCommit();
@@ -555,7 +593,8 @@
   function open(h, nodeId, onAuto) {
     var s = NDC3.getState(); if (!s) return false;
     if (M.isHeroCaptive && M.isHeroCaptive(s, h)) return false;
-    if (!M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId, h)) return false;
+    if (s.done || !s.heroes[h] || M.ADJ[s.heroes[h].node].indexOf(nodeId) < 0 ||
+        !M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId, h)) return false;
     var offer = NDC3.act.offer(h);
     var defTac = pickBestTactic(s, h, nodeId, offer);
     var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;

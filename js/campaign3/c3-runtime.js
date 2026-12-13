@@ -274,8 +274,11 @@
       onDeed: function(deed) { // deed: {kind:'habit', stat, rank, cardId?} | {kind:'task', sphere?}
         if (!ensure()) return null;
         var sphere = deed.kind === 'habit' ? (D.SPHERE_OF_STAT[deed.stat] || null) : (D.SPHERES.indexOf(deed.sphere) >= 0 ? deed.sphere : 'mind');
+        var wasReady = state.op && state.op.a, wasRank = (state.rd || [])[D.SPHERES.indexOf(sphere)];
         var r = M.applyDeed(state, { kind: deed.kind, sphere: sphere, rank: deed.rank, cardId: deed.cardId });
         tick = { asked: 0, added: 0 };
+        if (state.op && state.op.a && !wasReady) r.expeditionReady = true;
+        if (state.rd && state.rd[D.SPHERES.indexOf(sphere)] === 2 && wasRank !== 2) r.frontierReady = true;
         var sig = api.signalText(r);
         if (sig && env.signal) env.signal(sig);
         if (r && r.mirrorBonus && typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.triggerSpirit === 'function') {
@@ -429,6 +432,8 @@
         if (!r || !state) return '';
         var cap = D.C.AP_CAP_DAY;
         var extra = (r.manaGained > 0 ? ' · ✨ +' + r.manaGained + ' мана' : '') + (r.orderDone ? ' · 📜 приказ!' : '') + (r.promiseDone ? ' · 🤝 обещание!' : '') + (r.woundHealed ? ' · 💚 рана исцелена!' : '') + (r.oathBonus ? ' · ⚔ присяга полка!' : '') + (r.mirrorBonus ? (r.mirrorBonus.kind === 'ambush' ? ' · 🪞 Слом Проклятия!' : ' · 🛡 Домино сорвано!') : '') + (r.ultimatumDone ? ' · 🤝 ультиматум снят!' : '') + (r.borderPactOn ? ' · 🤝 Боевое братство!' : '') + (r.triznaDone ? (' · 🕯 Тризна: «' + r.triznaDone.name + '» ★!') : '');
+        if (r.expeditionReady) extra += ' · Поход готов';
+        if (r.frontierReady) extra += ' · Выбери тракт или дозор';
         if (r.gained > 0) {
           var sp = D.SPHERES[r.hero], origSp = (typeof r.redirectedFrom === 'number') ? D.SPHERES[r.redirectedFrom] : sp, k = D.RES_KEY[origSp];
           var pref = (typeof r.redirectedFrom === 'number') ? ('⛓ ' + D.HERO_NAME[origSp] + ' в плену → ' + HERO_ICON[sp] + ' ' + D.HERO_NAME[sp]) : (HERO_ICON[sp] + ' ' + D.HERO_NAME[sp]);
@@ -607,6 +612,27 @@
               ? (D.HERO_NAME[D.SPHERES[h]] + ': топи 1 ОД и +10% темп до конца дня')
               : ('«' + (D.NODES[targetNodeId] ? D.NODES[targetNodeId].name : '') + '»: карта открыта, разведка' + (r.drop > 0 ? ', гарнизон −' + r.drop : ''));
             env.toast((sp ? sp.icon + ' ' + sp.name : '✨ Заклинание'), body, 'save');
+          }
+          return r;
+        },
+        planExpedition: function(h, n, kind) {
+          if (!ensure()) return null;
+          var r = M.planExpedition(state, h, n, kind);
+          if (r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        cancelExpedition: function() {
+          if (!ensure()) return null;
+          var r = M.cancelExpedition(state);
+          if (r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        buildFrontier: function(h, kind) {
+          if (!ensure()) return null;
+          var r = M.buildFrontier(state, h, kind);
+          if (r.ok) {
+            env.save(); env.render();
+            env.toast(kind === 'road' ? 'Королевский тракт' : 'Дозор на рубеже', D.SPHERE_NAME[D.SPHERES[h]] + (kind === 'road' ? ' · новые пути на карте' : ' · +' + M.WATCH_BONUS + ' к обороне владений'), 'save');
           }
           return r;
         },

@@ -1078,3 +1078,47 @@ test('3.19 · Гримуар похода, Глава 1, Оборона или �
         expect(over).toBeLessThanOrEqual(0);
     }
 });
+
+test('3.20 · подготовка похода, тракт и военный совет на 320 и 390', async ({page}) => {
+    await openMap(page, false);
+    await page.evaluate(() => {
+        const s=NDC3.getState();
+        s.nw=0; s.heroes[0].node=2; s.heroes[0].army={t1:12,t2:3,t3:3};
+        s.own=s.own.slice(0,2)+'1'+s.own.slice(3);
+        s.gar[2]=0; s.ap[0]=2; s.rd=[1,0,0,0]; s.ev=[];
+        NeuroDeckC3Model.markSeen(s);
+        renderCampaign3();
+    });
+    await page.locator('.c3-node[data-n="4"]').click();
+    await page.locator('details.c3-front summary').click();
+    await page.locator('[data-c3="exp-plan"][data-kind="raid"]').click();
+    await expect(page.locator('.c3-front.is-exp')).toContainText('Трофеи');
+    await page.evaluate(() => {
+        NDC3.onDeed({kind:'habit',stat:'str',rank:'C',cardId:100});
+        saveGameState();
+    });
+    await expect(page.locator('.c3-front.is-exp')).toContainText('Готово');
+    await page.locator('[data-c3="build-front"][data-kind="road"]').click();
+    await page.locator('#confirmYes').click();
+    await expect(page.locator('.c3-kingroad')).toHaveCount(1);
+    await page.reload();
+    await page.waitForFunction(()=>window.NDC3 && NDC3.getState() && window.NDC3BattleUI);
+    expect(await page.evaluate(()=>[NDC3.getState().rd[0],NDC3.getState().op.a])).toEqual([3,1]);
+    await page.locator('#c3Moves [data-guide-map="0"]').click();
+    await page.locator('[data-c3="tw-open"]').click();
+    await page.locator('[data-tw="preset"][data-p="line"]').click();
+    await page.locator('[data-tw="start"]').click();
+    const before=await page.evaluate(()=>JSON.stringify([NDC3.getState().ap,NDC3BattleUI.getBattle().pRegs]));
+    await page.locator('[data-tw="wing"][data-f="1"]').click();
+    await expect(page.locator('[data-tw="wing"][data-f="1"]')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('[data-tw="order"] .c3tw-projection').first()).toContainText('Враг');
+    expect(await page.evaluate(()=>JSON.stringify([NDC3.getState().ap,NDC3BattleUI.getBattle().pRegs]))).toEqual(before);
+    for(const width of [320,390]) {
+        await page.setViewportSize({width,height:width===320 ? 568 : 844});
+        expect(await page.locator('.c3tw-card').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await page.locator('.c3tw-wings button').first().evaluate(el=>el.offsetHeight)).toBeGreaterThanOrEqual(44);
+    }
+    await page.locator('[data-tw="order"][data-o="charge"]').click();
+    expect(await page.evaluate(()=>NDC3BattleUI.getBattle().pressUsed)).toBe(true);
+    await expect(page.locator('[data-tw="wing"]')).toHaveCount(0);
+});
