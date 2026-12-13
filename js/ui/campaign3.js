@@ -886,7 +886,7 @@
     return '<div class="c3-crisisbar">' + cm.icon + ' <b>Кризис карты: «' + e(cm.name) + '»</b> (осталось ' + s.crs.left + ' нед.) — ' + e(cm.desc) + '</div>';
   }
   function specPickerHtml(s, h) {
-    if (!M.heroSpec || M.heroSpec(s, h) || !(s.heroes[h].sk >= 1) || !D.HERO_SPECS) return '';
+    if (!M.heroSpec || M.heroSpec(s, h) || !(s.heroes[h].sk >= 1 || s.heroes[h].lvl >= 2) || !D.HERO_SPECS) return '';
     var pair = D.HERO_SPECS[SPH[h]];
     if (!pair) return '';
     return '<div class="c3-specbox"><div class="c3-twbox-h"><span>🎓 Выбор пути полководца (0 ОД)</span><span class="c3-bmuted">на всю карту</span></div>' +
@@ -1723,6 +1723,167 @@
     var box = chronEl.querySelector('.c3-sheet-box'); if (box) box.scrollTop = 0;
   }
 
+  var dosEl = null, dosHero = 0, dosTab = 'hero';
+  function dossierHtml(s) {
+    var h = (dosHero >= 0 && dosHero < 4) ? dosHero : 0, sp = SPH[h], hero = s.heroes[h];
+    var hs = M.heroStats ? M.heroStats(s, h) : { atk: 2, def: 2, spwr: 1, lead: 2 };
+    var hTabs = SPH.map(function(k, i) {
+      var pend = M.pendingHeroChoices ? M.pendingHeroChoices(s, i) : 0;
+      return '<button type="button" class="c3-dos-htab' + (i === h ? ' is-on' : '') + '" data-dos="hero" data-h="' + i + '" data-sphere="' + k + '">' +
+        e(D.HERO_NAME[k]) + (pend > 0 ? ' <span class="c3-dos-star">★' + pend + '</span>' : '') + '</button>';
+    }).join('');
+    var sTabs = [
+      ['hero', '🎖 Полководец'],
+      ['arsenal', '⚔ Арсенал'],
+      ['grimoire', '✨ Гримуар']
+    ].map(function(t) {
+      return '<button type="button" class="c3-dos-tab' + (dosTab === t[0] ? ' is-on' : '') + '" data-dos="tab" data-t="' + t[0] + '">' + t[1] + '</button>';
+    }).join('');
+    var body = '';
+    if (dosTab === 'hero') {
+      var xpNeed = (D.C.XP_PER_LVL || 10) * hero.lvl;
+      var statsGrid = '<div class="c3-dos-stats">' +
+        '<div class="c3-dos-st"><span>⚔ Атака</span><b>' + hs.atk + '</b></div>' +
+        '<div class="c3-dos-st"><span>🛡 Защита</span><b>' + hs.def + '</b></div>' +
+        '<div class="c3-dos-st"><span>🔮 Сила магии</span><b>' + hs.spwr + '</b></div>' +
+        '<div class="c3-dos-st"><span>📖 Лидерство</span><b>' + hs.lead + '</b></div></div>';
+      var perks = M.heroPerks ? M.heroPerks(s, h) : [];
+      var offer = M.perkOffer ? M.perkOffer(s, h) : [];
+      var perkPickedHtml = perks.length
+        ? '<div class="c3-dos-list">' + perks.map(function(pk) {
+            var pm = D.HERO_PERKS && D.HERO_PERKS[pk];
+            return '<div class="c3-dos-item"><b>' + (pm ? pm.icon + ' ' + e(pm.name) : e(pk)) + '</b><span>' + e(pm ? pm.desc : '') + '</span></div>';
+          }).join('') + '</div>'
+        : '<div class="c3-bmuted">Навыки открываются на ур. 2, 4 и 6.</div>';
+      var perkOfferHtml = offer.length
+        ? '<div class="c3-dos-pick"><div class="c3-twbox-h"><span>★ Выбери навык (0 ОД)</span>' +
+          (offer.length >= 3 ? '<span class="c3-ok">✦ Озарение от дел</span>' : '<span class="c3-bmuted">дело сферы → 3-й выбор</span>') +
+          '</div><div class="c3-choices">' + offer.map(function(pk) {
+            var pm = D.HERO_PERKS && D.HERO_PERKS[pk];
+            return '<button type="button" data-dos="pick-perk" data-pk="' + pk + '"><b>' + (pm ? pm.icon + ' ' + e(pm.name) : e(pk)) + '</b>' + e(pm ? pm.desc : '') + '</button>';
+          }).join('') + '</div></div>'
+        : '';
+      var curSpec = M.heroSpec ? M.heroSpec(s, h) : null;
+      var specPair = D.HERO_SPECS && D.HERO_SPECS[sp];
+      var specHtml = '';
+      if (curSpec && specPair && specPair[curSpec]) {
+        var sm = specPair[curSpec];
+        specHtml = '<div class="c3-dos-item"><b>🎓 Путь: ' + sm.icon + ' ' + e(sm.name) + '</b><span>' + e(sm.desc) + '</span></div>';
+      } else if (specPair && (hero.sk >= 1 || hero.lvl >= 2)) {
+        specHtml = '<div class="c3-dos-pick"><div class="c3-twbox-h"><span>🎓 Выбор пути полководца (0 ОД)</span><span class="c3-bmuted">на карту</span></div><div class="c3-choices">' +
+          '<button type="button" data-dos="choose-spec" data-br="a"><b>' + specPair.a.icon + ' ' + e(specPair.a.name) + '</b>' + e(specPair.a.desc) + '</button>' +
+          '<button type="button" data-dos="choose-spec" data-br="b"><b>' + specPair.b.icon + ' ' + e(specPair.b.name) + '</b>' + e(specPair.b.desc) + '</button></div></div>';
+      } else {
+        specHtml = '<div class="c3-bmuted">Выбор пути полководца откроется на ур. 2 или после тайника.</div>';
+      }
+      var curUlt = M.heroUltEvo ? M.heroUltEvo(s, h) : null;
+      var ultPair = D.HERO_ULT_EVOS && D.HERO_ULT_EVOS[sp];
+      var baseAb = D.HERO_ABILITIES && D.HERO_ABILITIES[sp];
+      var ultHtml = '';
+      if (curUlt && ultPair && ultPair[curUlt]) {
+        var um = ultPair[curUlt];
+        ultHtml = '<div class="c3-dos-item"><b>⚡ Умение: ' + um.icon + ' ' + e(um.name) + '</b><span>' + e(um.desc) + '</span></div>';
+      } else if (ultPair && hero.lvl >= 4) {
+        ultHtml = '<div class="c3-dos-pick"><div class="c3-twbox-h"><span>⚡ Эволюция умения (ур. 4+, 0 ОД)</span><span class="c3-bmuted">вместо базового</span></div><div class="c3-choices">' +
+          '<button type="button" data-dos="ult-evo" data-br="a"><b>' + ultPair.a.icon + ' ' + e(ultPair.a.name) + '</b>' + e(ultPair.a.desc) + '</button>' +
+          '<button type="button" data-dos="ult-evo" data-br="b"><b>' + ultPair.b.icon + ' ' + e(ultPair.b.name) + '</b>' + e(ultPair.b.desc) + '</button></div></div>';
+      } else if (baseAb) {
+        ultHtml = '<div class="c3-dos-item"><b>' + baseAb.icon + ' ' + e(baseAb.name) + '</b><span>' + e(baseAb.desc) + ' · эволюция на ур. 4</span></div>';
+      }
+      body = '<div class="c3-dos-head"><b>' + e(D.HERO_NAME[sp]) + '</b> · ур. ' + hero.lvl + ' (опыт ' + hero.xp + '/' + xpNeed + ') · сила ' + M.armyPower(s, h) + '</div>' +
+        statsGrid + specHtml + perkOfferHtml + '<div class="c3-dos-sec">Навыки (' + perks.length + '/3)</div>' + perkPickedHtml +
+        '<div class="c3-dos-sec">Боевое умение</div>' + ultHtml;
+    } else if (dosTab === 'arsenal') {
+      var rf = M.heroFieldRelics ? M.heroFieldRelics(s, h) : { slots: [null, null], sets: [], awakened: false };
+      var awakeTxt = rf.awakened ? '<span class="c3-ok">✦ Пробуждено делом сферы</span>' : '<span class="c3-bmuted">Закрой дело сферы «' + e(D.SPHERE_NAME[sp]) + '» для пробуждения ✦</span>';
+      var slotHtml = [0, 1].map(function(sl) {
+        var rid = rf.slots[sl], rm = rid && D.FIELD_RELICS && D.FIELD_RELICS[rid];
+        var slLbl = sl === 0 ? '⚔ Оружие / Знамя' : '💍 Талисман';
+        if (!rm) return '<div class="c3-dos-slot"><div class="c3-bmuted">' + slLbl + ' — пусто</div></div>';
+        var xfers = [0, 1, 2, 3].filter(function(oh) { return oh !== h; }).map(function(oh) {
+          return '<button type="button" class="c3-mini" data-dos="transfer" data-sl="' + sl + '" data-to="' + oh + '">→ ' + e(D.HERO_NAME[SPH[oh]]) + '</button>';
+        }).join('');
+        return '<div class="c3-dos-slot is-filled"><b>' + rm.icon + ' ' + e(rm.name) + '</b>' +
+          '<div>' + e(rm.base) + '</div>' +
+          '<div class="' + (rf.awakened ? 'c3-ok' : 'c3-bmuted') + '">✦ ' + e(rm.awake) + '</div>' +
+          '<div class="c3-dos-acts"><button type="button" class="c3-mini" data-dos="unequip" data-sl="' + sl + '">Снять</button>' + xfers + '</div></div>';
+      }).join('');
+      var setsHtml = rf.sets.length ? rf.sets.map(function(sid) {
+        var st = D.FIELD_RELIC_SETS && D.FIELD_RELIC_SETS[sid];
+        return st ? '<div class="c3-dos-item is-set"><b>' + st.icon + ' ' + e(st.name) + '</b><span>' + e(st.desc) + '</span></div>' : '';
+      }).join('') : '';
+      var bag = Array.isArray(s.bag) ? s.bag : [];
+      var bagHtml = bag.length
+        ? '<div class="c3-dos-list">' + bag.map(function(rid) {
+            var rm = D.FIELD_RELICS && D.FIELD_RELICS[rid];
+            if (!rm) return '';
+            return '<div class="c3-dos-item"><b>' + rm.icon + ' ' + e(rm.name) + '</b><span>' + e(rm.base) + ' · ✦ ' + e(rm.awake) + '</span>' +
+              '<button type="button" class="c3-mini" data-dos="equip" data-rid="' + rid + '">Надеть (' + (rm.slot === 0 ? '⚔' : '💍') + ')</button></div>';
+          }).join('') + '</div>'
+        : '<div class="c3-bmuted">Обоз пуст — трофеи падают с Тайников, Оплотов и Немезид.</div>';
+      var liv = (M.getRelics && M.getRelics().living) || {};
+      var livKeys = Object.keys(liv).filter(function(k) { return liv[k] && D.LIVING_RELIC_RULES && D.LIVING_RELIC_RULES[k]; });
+      var livHtml = livKeys.length
+        ? '<div class="c3-dos-list">' + livKeys.map(function(k) {
+            var lr = D.LIVING_RELIC_RULES[k];
+            return '<div class="c3-dos-item"><b>' + lr.icon + ' ' + e(lr.name) + '</b><span>' + e(lr.desc) + '</span></div>';
+          }).join('') + '</div>'
+        : '<div class="c3-bmuted">Надень артефакты во вкладке «Реликвии», чтобы открыть их боевые свойства.</div>';
+      body = '<div class="c3-dos-head">' + awakeTxt + '</div><div class="c3-dos-slots">' + slotHtml + '</div>' + setsHtml +
+        '<div class="c3-dos-sec">Обоз кампании (' + bag.length + '/8)</div>' + bagHtml +
+        '<div class="c3-dos-sec">Живые артефакты Странника (' + livKeys.length + '/9)</div>' + livHtml;
+    } else {
+      var mp = M.mana ? M.mana(s) : 0, maxMp = M.manaMax ? M.manaMax(s) : (D.C.MANA_MAX || 4);
+      var unlocked = M.unlockedBattleSpells ? M.unlockedBattleSpells(s) : ['stoneskin', 'blind'];
+      var schoolsHtml = SPH.map(function(sk, si) {
+        var res = M.spellResonance && M.spellResonance(s, si);
+        var spIds = (D.BATTLE_SPELL_KEYS || []).filter(function(id) { return D.SPELLS && D.SPELLS[id] && D.SPELLS[id].school === sk; });
+        var rows = spIds.map(function(id) {
+          var sm = D.SPELLS[id], open = unlocked.indexOf(id) >= 0;
+          return '<div class="c3-dos-item' + (open ? '' : ' is-locked') + '"><b>' + sm.icon + ' ' + e(sm.name) + ' (' + sm.cost + '✨)</b>' +
+            '<span>' + (open ? e(sm.desc) : ('Откроется: Зал ур. 1, ' + e(D.HERO_NAME[sk]) + ' ур. 2 или свиток из тайника')) + '</span></div>';
+        }).join('');
+        return '<div class="c3-dos-sec">' + e(D.SPHERE_NAME[sk]) + (res ? ' · <span class="c3-ok">✦ Резонанс +25%</span>' : ' · <span class="c3-bmuted">дело сегодня → +25%</span>') + '</div>' +
+          '<div class="c3-dos-list">' + rows + '</div>';
+      }).join('');
+      body = '<div class="c3-dos-head">✨ Мана Дисциплины: <b>' + mp + '/' + maxMp + '</b> · Сила магии ' + e(D.HERO_NAME[sp]) + ': <b>×' + (M.spellPotency ? M.spellPotency(s, h).toFixed(2) : '1.00') + '</b></div>' + schoolsHtml;
+    }
+    return '<div class="c3-sheet-box c3-dos-box" data-sphere="' + sp + '">' +
+      '<div class="c3-sheet-h"><b>🛡 Досье полководца</b><button type="button" class="c3-mini" data-dos="close" aria-label="Закрыть">✕</button></div>' +
+      '<div class="c3-dos-heroes" role="group" aria-label="Полководцы">' + hTabs + '</div>' +
+      '<div class="c3-dos-tabs" role="tablist">' + sTabs + '</div>' +
+      '<div class="c3-dos-body">' + body + '</div>' +
+      '<div class="c3-sheet-foot"><button type="button" class="demo-btn" data-dos="close">Закрыть</button></div></div>';
+  }
+  function openDossier(open, h, tab) {
+    if (!open) { if (dosEl) { dosEl.remove(); dosEl = null; } return; }
+    var s = NDC3.getState(); if (!s) return;
+    if (typeof h === 'number' && h >= 0 && h < 4) dosHero = h;
+    if (tab === 'hero' || tab === 'arsenal' || tab === 'grimoire') dosTab = tab;
+    if (!dosEl) {
+      dosEl = document.createElement('div'); dosEl.id = 'c3Dossier'; dosEl.className = 'c3-sheet';
+      dosEl.setAttribute('role', 'dialog'); dosEl.setAttribute('aria-modal', 'true'); dosEl.setAttribute('aria-label', 'Досье полководца');
+      dosEl.addEventListener('click', function(ev) {
+        if (ev.target === dosEl) { openDossier(false); return; }
+        var btn = ev.target.closest('[data-dos]'); if (!btn) return;
+        var a = btn.dataset.dos;
+        if (a === 'close') { openDossier(false); return; }
+        if (a === 'hero') { dosHero = parseInt(btn.dataset.h, 10) || 0; openDossier(true); return; }
+        if (a === 'tab') { dosTab = btn.dataset.t || 'hero'; openDossier(true); return; }
+        if (a === 'pick-perk') { var r1 = NDC3.act.pickPerk(dosHero, btn.dataset.pk); if (r1 && r1.ok) tapHaptic('success'); return; }
+        if (a === 'choose-spec') { var r2 = NDC3.act.chooseSpec(dosHero, btn.dataset.br); if (r2 && r2.ok) tapHaptic('success'); return; }
+        if (a === 'ult-evo') { var r3 = NDC3.act.chooseUltEvo(dosHero, btn.dataset.br); if (r3 && r3.ok) tapHaptic('success'); return; }
+        if (a === 'equip') { var r4 = NDC3.act.equipFieldRelic(dosHero, btn.dataset.rid); if (r4 && r4.ok) tapHaptic('medium'); return; }
+        if (a === 'unequip') { var r5 = NDC3.act.unequipFieldRelic(dosHero, parseInt(btn.dataset.sl, 10)); if (r5 && r5.ok) tapHaptic('light'); return; }
+        if (a === 'transfer') { var r6 = NDC3.act.transferFieldRelic(dosHero, parseInt(btn.dataset.sl, 10), parseInt(btn.dataset.to, 10)); if (r6 && r6.ok) tapHaptic('medium'); return; }
+      });
+      document.body.appendChild(dosEl);
+    }
+    var prevBox = dosEl.querySelector('.c3-sheet-box'), prevTop = prevBox ? prevBox.scrollTop : 0;
+    dosEl.innerHTML = dossierHtml(s);
+    var newBox = dosEl.querySelector('.c3-sheet-box'); if (newBox) newBox.scrollTop = prevTop;
+  }
+
   function weekLabel(s) {
     var w = s.victory ? s.victory.wk : (s.wk || 0) + 1;
     return w <= D.C.SEASON_WEEKS ? ('нед. ' + w + '/' + D.C.SEASON_WEEKS) : ('нед. ' + w + ' · после Срока');
@@ -2245,7 +2406,9 @@
       '</div><div class="c3-inspector">' + detailHtml(s) +
       spellBookHtml(s, selH, selN) +
       '<div class="c3-stats">' + resChips(s) + '</div>' +
-      '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' + armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + heroRpgChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
+      '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' +
+        (M.heroStats ? (function() { var hs0 = M.heroStats(s, selH), p0 = M.pendingHeroChoices ? M.pendingHeroChoices(s, selH) : 0; return ' · <span class="c3-hstats">⚔' + hs0.atk + ' 🛡' + hs0.def + ' 🔮' + hs0.spwr + ' 📖' + hs0.lead + '</span> <button type="button" class="c3-mini c3-dos-btn' + (p0 > 0 ? ' is-pend' : '') + '" data-c3="dossier">🛡 Досье' + (p0 > 0 ? ' ★' + p0 : '') + '</button>'; })() : '') +
+        armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + heroRpgChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
       '</div></div>' + bossHtml(s) +
       questsHtml() +
       eotPanel(s) +
@@ -2263,6 +2426,7 @@
       if (M.townOwned(s, townModal)) townEl.innerHTML = townModalHtml(s, townModal);
       else openTown(null);
     }
+    if (dosEl) openDossier(true);
     syncFocusSiegeTimer(s);
     chrome(s);
     if (window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('advisor') && !NDAI.getCachedAdvisor()) {
@@ -2557,6 +2721,7 @@
     if (act === 'craft-sup') { var csr = NDC3.act.craftSupply(selH, el.dataset.sp); if (csr && csr.ok) { tapHaptic('success'); townSfx('build'); } return; }
     if (act === 'heal-wound') { var hwr = NDC3.act.healWound(selH); if (hwr && hwr.ok) tapHaptic('success'); return; }
     if (act === 'choose-spec') { var spr = NDC3.act.chooseSpec(selH, el.dataset.br); if (spr && spr.ok) { tapHaptic('success'); townSfx('build'); } return; }
+    if (act === 'dossier') { openDossier(true, selH, 'hero'); tapHaptic('light'); return; }
     if (act === 'swear-oath') { var sor = NDC3.act.swearOath(selH, el.dataset.tier, parseInt(el.dataset.cid, 10), el.dataset.cname); if (sor && sor.ok) tapHaptic('medium'); return; }
     if (act === 'clear-oath') { var cor = NDC3.act.clearOath(); if (cor && cor.ok) tapHaptic('light'); return; }
     if (act === 'pomo-barrage') { var pbr = NDC3.act.pomoBarrage(n); if (pbr && pbr.ok) tapHaptic('heavy'); return; }

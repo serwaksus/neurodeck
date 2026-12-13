@@ -647,3 +647,49 @@ details.c3-front[open] { padding-bottom:var(--sp-2); }
 .c3-kingroad { fill:none; stroke:var(--gilt); stroke-width:3; stroke-dasharray:6 3; vector-effect:non-scaling-stroke; }
 .c3-kingroad.is-gate { stroke:var(--fern); stroke-width:2; stroke-dasharray:3 5; }
 #c3Root .c3-node.is-exp-target { outline:2px dashed var(--fern); outline-offset:-1px; }
+
+/* 3.21 Досье полководца (#c3Dossier) и компактные статы в шапке героя */
+.c3-hstats { color:var(--gilt); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.c3-dos-btn { min-height:32px; vertical-align:middle; margin-inline-start:var(--sp-1); }
+.c3-dos-btn.is-pend { border-color:var(--gilt); color:var(--gilt); }
+.c3-dos-box { max-width:560px; width:100%; }
+.c3-dos-heroes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--sp-1); margin-bottom:var(--sp-2); }
+.c3-dos-htab {
+  min-height:44px; padding:var(--sp-1); border:1px solid var(--glass-edge); border-radius:var(--r-sm);
+  background:var(--ink); color:var(--silver); font:inherit; font-size:var(--t-xs); cursor:pointer; overflow-wrap:anywhere;
+}
+.c3-dos-htab.is-on { border-color:var(--realm); color:var(--ivory); background:color-mix(in srgb,var(--realm) 18%,var(--ink)); }
+.c3-dos-star { color:var(--gilt); font-weight:700; }
+.c3-dos-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--sp-1); margin-bottom:var(--sp-2); }
+.c3-dos-tab {
+  min-height:44px; padding:var(--sp-1); border:1px solid var(--glass-edge); border-radius:var(--r-sm);
+  background:var(--plate); color:var(--silver); font:inherit; font-size:var(--t-sm); cursor:pointer;
+}
+.c3-dos-tab.is-on { border-color:var(--gilt); color:var(--gilt); box-shadow:inset 0 -2px 0 var(--gilt); }
+.c3-dos-head { margin-bottom:var(--sp-2); color:var(--ivory); font-size:var(--t-sm); }
+.c3-dos-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--sp-1); margin-bottom:var(--sp-2); }
+.c3-dos-st {
+  padding:var(--sp-2) var(--sp-1); border:1px solid var(--glass-edge); border-radius:var(--r-sm);
+  background:var(--ink); text-align:center; font-size:var(--t-xs); color:var(--silver);
+}
+.c3-dos-st b { display:block; margin-top:2px; font-size:var(--t-lg); color:var(--gilt); font-variant-numeric:tabular-nums; }
+.c3-dos-sec { margin:var(--sp-2) 0 var(--sp-1); font-size:var(--t-xs); font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--gilt); }
+.c3-dos-pick { margin:var(--sp-2) 0; padding:var(--sp-2); border:1px solid var(--filigree); border-radius:var(--r-md); background:var(--plate); }
+.c3-dos-list { display:grid; gap:var(--sp-1); }
+.c3-dos-item {
+  display:flex; flex-direction:column; gap:2px; padding:var(--sp-2); border:1px solid var(--glass-edge);
+  border-radius:var(--r-sm); background:var(--ink); font-size:var(--t-sm); color:var(--silver);
+}
+.c3-dos-item b { color:var(--ivory); }
+.c3-dos-item.is-set { border-color:var(--gilt); background:color-mix(in srgb,var(--gilt) 12%,var(--ink)); }
+.c3-dos-item.is-locked { opacity:.62; }
+.c3-dos-item .c3-mini { align-self:flex-start; margin-top:var(--sp-1); min-height:44px; }
+.c3-dos-slots { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:var(--sp-2); margin-bottom:var(--sp-2); }
+.c3-dos-slot {
+  padding:var(--sp-2); border:1px dashed var(--glass-edge); border-radius:var(--r-md);
+  background:var(--ink); font-size:var(--t-sm); color:var(--silver);
+}
+.c3-dos-slot.is-filled { border-style:solid; border-color:var(--realm); }
+.c3-dos-slot b { display:block; color:var(--ivory); margin-bottom:2px; }
+.c3-dos-acts { display:flex; flex-wrap:wrap; gap:var(--sp-1); margin-top:var(--sp-2); }
+.c3-dos-acts .c3-mini { min-height:44px; }

@@ -316,3 +316,20 @@ body.tg-fullscreen .c3tw-card { padding-bottom:calc(var(--sp-3) + var(--tg-safe-
 .c3tw-obtn .c3tw-projection { display:flex; flex-wrap:wrap; gap:0 var(--sp-2); font-variant-numeric:tabular-nums; margin-top:var(--sp-1); }
 .c3tw-projection strong { color:var(--rose); font-size:var(--t-sm); white-space:nowrap; }
 .c3tw-projection strong + strong { color:var(--fern); }
+
+/* 3.21 Боевой Гримуар 2.0: выбор фланга, Резонанс и активные реликвии */
+.c3tw-relchips { display:flex; flex-wrap:wrap; gap:var(--sp-1); margin:0 0 var(--sp-2); }
+.c3tw-relchips span {
+  padding:2px var(--sp-2); border:1px solid var(--glass-edge); border-radius:var(--r-pill);
+  background:var(--plate); color:var(--gilt); font-size:var(--t-xs);
+}
+.c3tw-sptgt { display:grid; grid-template-columns:auto repeat(4,minmax(0,1fr)); align-items:center; gap:var(--sp-1); margin:var(--sp-1) 0; font-size:var(--t-xs); color:var(--silver); }
+.c3tw-tgtbtn {
+  min-height:44px; padding:0 var(--sp-1); border:1px solid var(--glass-edge); border-radius:var(--r-sm);
+  background:var(--ink); color:var(--ivory); font:inherit; cursor:pointer; overflow-wrap:anywhere;
+}
+.c3tw-tgtbtn[aria-pressed=true] { border-color:var(--fern); color:var(--fern); box-shadow:inset 0 -2px 0 var(--fern); }
+.c3tw-col.is-sptgt { outline:2px solid var(--fern); outline-offset:-2px; }
+.c3tw-fhead.is-sptgt { border-color:var(--fern); }
+.c3tw-spbtn.is-res { border-color:color-mix(in srgb,var(--fern) 55%,var(--glass-edge)); }
+.c3tw-spbtn s { opacity:.6; }
