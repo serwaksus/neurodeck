@@ -970,5 +970,75 @@ const s60Bytes = Buffer.byteLength(s60Str1, 'utf8');
 gate('C60', s60Bytes <= 4096 && s60Str1 === s60Str2,
   '3.19 Полный сейв (mpw+mpd+hst+ch1+rly+rec + 3.17): ' + s60Bytes + ' Б UTF-8 (≤ 4096), байт-стабилен');
 
+// C61 (3.21): Прокачка полководцев (статы, перки + Озарение, ранний путь, эволюция ульт, строго 0 ОД)
+const s61 = M.newState('2026-12-13', 1);
+s61.heroes[0].lvl = 4; s61.dc[0] = 1;
+const ap61Pre = s61.ap.slice();
+const off61 = M.perkOffer(s61, 0);
+const pk61 = M.pickPerk(s61, 0, off61[0]);
+const sp61 = M.chooseSpec(s61, 0, 'a');
+const ue61 = M.chooseUltEvo(s61, 0, 'a');
+gate('C61', off61.length === 3 && pk61.ok && sp61.ok && ue61.ok && s61.ap.every((v, i) => v === ap61Pre[i]),
+  '3.21 Прокачка полководцев: Озарение (3 перка), ранний путь, эволюция ульты — строго 0 ОД');
+
+// C62 (3.21): Полевые реликвии (2 слота, сет Авангарда, пробуждение от дела, передача, 0 ОД)
+const s62 = M.newState('2026-12-13', 1);
+s62.bag = ['std', 'horn']; s62.dc[0] = 1;
+const eq62a = M.equipFieldRelic(s62, 0, 'std'), eq62b = M.equipFieldRelic(s62, 0, 'horn');
+const rf62 = M.heroFieldRelics(s62, 0);
+const tr62 = M.transferFieldRelic(s62, 0, 0, 1);
+gate('C62', eq62a.ok && eq62b.ok && rf62.sets.indexOf('assault') >= 0 && rf62.awakened && tr62.ok && M.heroFieldRelics(s62, 1).slots[0] === 'std',
+  '3.21 Полевые реликвии: 2 слота, сет Авангарда, пробуждение ✦ и передача герою OK');
+
+// C63 (3.21): Боевая магия 2.0 (8 заклинаний, выбор фланга, 1/фазу, 0 расхождений previewOrder)
+const s63 = M.newState('2026-12-13', 1);
+for (let i63 = 0; i63 < 4; i63++) { s63.heroes[i63].lvl = 2; s63.dc[i63] = 1; }
+s63.heroes[0].node = 5; s63.heroes[0].army = { t1: 16, t2: 6, t4: 2 }; s63.ap[0] = 4; s63.mpw = 4;
+let c63Ok = M.unlockedBattleSpells(s63).length === 8, c63Mis = 0;
+for (const sp63 of D.BATTLE_SPELL_KEYS) {
+  const bt63 = B.createBattle(s63, 0, 7, null, []);
+  B.startBattle(bt63);
+  B.setSpellTarget(bt63, 0);
+  const r63 = B.castBattleSpell(bt63, sp63);
+  if (!r63.ok || bt63.spellFlank !== 0) c63Ok = false;
+  if (!r63.done) {
+    const pr63 = B.previewOrder(bt63, 'charge');
+    const bp63 = bt63.pRegs.reduce((a, r) => a + (r.maxHp - r.hp), 0);
+    const be63 = bt63.eRegs.reduce((a, r) => a + (r.maxHp - r.hp), 0);
+    B.stepPhase(bt63, 'charge', B.volleyTarget(bt63));
+    if (bt63.pRegs.reduce((a, r) => a + (r.maxHp - r.hp), 0) - bp63 !== pr63.player.hp ||
+        bt63.eRegs.reduce((a, r) => a + (r.maxHp - r.hp), 0) - be63 !== pr63.enemy.hp) c63Mis++;
+  }
+}
+gate('C63', c63Ok && c63Mis === 0, '3.21 Боевая магия 2.0: все 8 заклинаний по флангу OK, расхождений прогноза = ' + c63Mis);
+
+// C64 (3.21): Живые артефакты Странника (Корона → 5 маны, Кольцо Прозрения → Совет, Щит Воли → спасение)
+const rb64 = M.calcRelicBonuses({ head: { id: 'crownArchon', rank: 'S' }, shield: { id: 'shieldWill', rank: 'A' }, ring2: { id: 'ringInsight', rank: 'A' } }, null, null, { str: 20 });
+M.setRelics(rb64);
+const s64 = M.newState('2026-12-13', 1);
+s64.heroes[0].node = 5; s64.heroes[0].army = { t1: 10, t4: 1 }; s64.ap[0] = 4;
+const bt64 = B.createBattle(s64, 0, 7, null, []);
+B.startBattle(bt64);
+bt64.pRegs.forEach((r) => { r.hp = 1; });
+B.stepPhase(bt64, 'charge', 1);
+gate('C64', M.manaMax(s64) === 5 && bt64.council === true && bt64.shieldWillUsed === true,
+  '3.21 Живые артефакты Странника: Корона (5✨), Прозрение (Совет) и Щит Воли (спас-удар) OK');
+M.setRelics(null);
+
+// C65 (3.21): Полный тяжёлый сейв 3.21 (hp+ue+eq+bag+scr+hpd + 3.19 + 3.17) ≤ 4096 Б UTF-8 и байт-стабилен
+const h65 = JSON.parse(JSON.stringify(san60a));
+h65.heroes.forEach((hh) => { hh.lvl = 6; });
+h65.hp = [['log', 'med', 'arc'], ['sgm', 'ldr'], ['flk', 'vgr'], ['sup']];
+h65.ue = ['a', 'b', 'a', 'b'];
+h65.eq = [['std', 'horn'], ['scep', 'orb'], ['aeg', 'seal'], ['axe', 'chal']];
+h65.bag = ['bow', 'fang', 'lens', 'bell'];
+h65.scr = 7; h65.hpd = 3;
+const san65a = SG.sanitizeC3(h65);
+const san65b = SG.sanitizeC3(JSON.parse(JSON.stringify(san65a)));
+const s65Str1 = JSON.stringify(san65a), s65Str2 = JSON.stringify(san65b);
+const s65Bytes = Buffer.byteLength(s65Str1, 'utf8');
+gate('C65', s65Bytes <= 4096 && s65Str1 === s65Str2,
+  '3.21 Полный тяжёлый сейв (hp+ue+eq+bag+scr+hpd + 3.19 + 3.17): ' + s65Bytes + ' Б UTF-8 (≤ 4096), байт-стабилен');
+
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

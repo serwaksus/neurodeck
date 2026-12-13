@@ -1122,3 +1122,62 @@ test('3.20 · подготовка похода, тракт и военный с
     expect(await page.evaluate(()=>NDC3BattleUI.getBattle().pressUsed)).toBe(true);
     await expect(page.locator('[data-tw="wing"]')).toHaveCount(0);
 });
+
+test('3.21 · Досье полководца, перки, реликвии и боевая магия 2.0 на 320 и 390', async ({ page }) => {
+    await openMap(page, false);
+    await page.evaluate(() => {
+        const s = NDC3.getState();
+        s.nw = 0;
+        for (let i = 0; i < 4; i++) { s.heroes[i].lvl = 4; s.dc[i] = 1; }
+        s.heroes[0].node = 5; s.heroes[0].army = { t1: 16, t2: 6, t4: 2 };
+        s.ap[0] = 4; s.mpw = 4;
+        s.bag = ['std', 'horn'];
+        NeuroDeckC3Model.markSeen(s);
+        saveGameState();
+        renderCampaign3();
+    });
+
+    // Открываем Досье полководца: выбираем путь, перк (Озарение = 3 выбора) и эволюцию ульты
+    await page.locator('[data-c3="dossier"]').click();
+    await expect(page.locator('#c3Dossier')).toBeVisible();
+    await expect(page.locator('#c3Dossier [data-dos="pick-perk"]')).toHaveCount(3);
+    await page.locator('#c3Dossier [data-dos="choose-spec"][data-br="a"]').click();
+    await page.locator('#c3Dossier [data-dos="pick-perk"]').first().click();
+    await page.locator('#c3Dossier [data-dos="ult-evo"][data-br="a"]').click();
+    await expect(page.locator('#c3Dossier')).toContainText('Таран');
+
+    // Вкладка Арсенал: надеваем 2 реликвии → сет Авангарда → передаём Штандарт Мудрецу
+    await page.locator('#c3Dossier [data-dos="tab"][data-t="arsenal"]').click();
+    await page.locator('#c3Dossier [data-dos="equip"][data-rid="std"]').click();
+    await page.locator('#c3Dossier [data-dos="equip"][data-rid="horn"]').click();
+    await expect(page.locator('#c3Dossier')).toContainText('Комплект Авангарда');
+    await page.locator('#c3Dossier [data-dos="transfer"][data-sl="0"][data-to="1"]').click();
+    expect(await page.evaluate(() => NDC3.getState().eq[1][0])).toBe('std');
+
+    // Вкладка Гримуар: Резонанс и 8 заклинаний
+    await page.locator('#c3Dossier [data-dos="tab"][data-t="grimoire"]').click();
+    await expect(page.locator('#c3Dossier')).toContainText('Резонанс +25%');
+    await expect(page.locator('#c3Dossier')).toContainText('Цепная молния');
+    await page.locator('#c3Dossier [data-dos="close"]').first().click();
+    await expect(page.locator('#c3Dossier')).toHaveCount(0);
+
+    // 3-фланговый бой: таргетинг фланга «Левый» + Цепная молния (Ф1) → Воскрешение (Ф2)
+    await page.locator('.c3-node[data-n="7"]').click();
+    await page.locator('[data-c3="tw-open"]').click();
+    await page.locator('[data-tw="start"]').click();
+    await expect(page.locator('#c3TwBattle [data-tw="ability"]')).toContainText('Таран');
+    await page.locator('#c3TwBattle [data-tw="sp-target"][data-f="0"]').click();
+    await expect(page.locator('#c3TwBattle [data-tw="sp-target"][data-f="0"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#c3TwBattle [data-tw="spell"][data-sp="chain"]').click();
+    await expect(page.locator('#c3TwBattle')).toContainText('Цепная молния');
+    await page.locator('#c3TwBattle [data-tw="order"][data-o="shieldwall"]').click();
+    const stillFighting = await page.evaluate(() => NDC3BattleUI.getBattle().phase === 2);
+    if (stillFighting) {
+        await page.locator('#c3TwBattle [data-tw="spell"][data-sp="resurrect"]').click();
+        await expect(page.locator('#c3TwBattle')).toContainText('Воскрешение');
+    }
+    for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+        expect(await page.locator('.c3tw-card').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+});
