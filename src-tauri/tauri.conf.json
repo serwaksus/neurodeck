@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "NeuroDeck",
+  "version": "3.23.0",
+  "identifier": "ru.neurodeck.app",
+  "build": {
+    "frontendDist": "../_site-tauri"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "title": "NeuroDeck",
+        "width": 420,
+        "height": 860,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' https://tauri.localhost; script-src 'self' https://tauri.localhost; style-src 'self' 'unsafe-inline' https://tauri.localhost; img-src 'self' data: blob: https://tauri.localhost; font-src 'self' data: https://tauri.localhost; connect-src 'self' https: ipc: http://ipc.localhost https://ipc.localhost; object-src 'none'; base-uri 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.png"
+    ]
+  }
+}

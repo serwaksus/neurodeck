@@ -320,6 +320,7 @@ function safeTs(v, fallback) { // T2-M3: битые даты (NaN/строки/1
     return (Number.isFinite(n) && n > 0 && n < 8.64e15) ? Math.round(n) : (fallback === undefined ? null : fallback);
 }
 function saveGameState() {
+if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.syncWidget === 'function') NDNative.syncWidget();
 try {
 // Мульти-вкладка (LWW-гвард): если другая вкладка сохранила свежее поколение —
 // принимаем её состояние (adopt) перед сборкой своего снапшота, а не перетираем вслепую.
@@ -802,6 +803,10 @@ function ndCloudDiverged(meta) { // true — после последней си�
 }
 function getCloudStorage() {
     try {
+        if (typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.getCloudStorage === 'function') {
+            var vps = NDVpsSync.getCloudStorage();
+            if (vps) return vps;
+        }
         var tg = window.Telegram && window.Telegram.WebApp;
         if (!tg || !tg.CloudStorage) return null;
         // В обычном браузере telegram-web-app.js создаёт WebApp-заглушку с CloudStorage,

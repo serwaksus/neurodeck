@@ -1,0 +1,19 @@
+[package]
+name = "neurodeck"
+version = "3.23.0"
+description = "NeuroDeck — dark-fantasy habit tracker & kingdom strategy"
+authors = ["Sniper"]
+edition = "2021"
+
+[lib]
+name = "neurodeck_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri-plugin-neurodeck = { path = "plugins/neurodeck-android" }

@@ -32,8 +32,23 @@ function walkFiles(dir, extList, out = []) {
   return out;
 }
 
-function build(outDir) {
-  const targetDir = path.resolve(outDir || path.join(REPO_ROOT, '_site'));
+function transformTauriHtml(html) {
+  let out = html;
+  // Tauri Android WebView uses tauri.conf.json CSP (allows ipc: & http://ipc.localhost)
+  out = out.replace(/<meta\s+http-equiv="Content-Security-Policy"\s+content="[^"]*"\s*\/?>\s*/i, '');
+  // Strip synchronous Telegram SDK for 0ms offline cold boot on Android
+  out = out.replace(/<script\b[^>]*telegram-web-app\.js[^>]*><\/script>\s*/i, '');
+  // Strip inline SW registration script (bundled local assets don't use Service Worker)
+  out = out.replace(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>\s*/i, '');
+  // Mark document as Tauri build without inline JS
+  out = out.replace(/<html\b/i, '<html data-nd-platform="tauri"');
+  return out;
+}
+
+function build(outDir, opts) {
+  const isTauri = Boolean(opts && opts.tauri);
+  const defaultOut = isTauri ? '_site-tauri' : '_site';
+  const targetDir = path.resolve(outDir || path.join(REPO_ROOT, defaultOut));
   if (targetDir === REPO_ROOT) throw new Error('outDir must not equal repo root');
   fs.rmSync(targetDir, { recursive: true, force: true });
   fs.mkdirSync(targetDir, { recursive: true });
@@ -41,6 +56,13 @@ function build(outDir) {
   for (const item of COPY_ITEMS) {
     const src = path.join(REPO_ROOT, item);
     if (fs.existsSync(src)) copyRecursive(src, path.join(targetDir, item));
+  }
+
+  if (isTauri) {
+    const idxPath = path.join(targetDir, 'index.html');
+    if (fs.existsSync(idxPath)) {
+      fs.writeFileSync(idxPath, transformTauriHtml(fs.readFileSync(idxPath, 'utf8')), 'utf8');
+    }
   }
 
   const jsFiles = walkFiles(path.join(targetDir, 'js'), ['.js']);
@@ -59,13 +81,16 @@ function build(outDir) {
     fs.writeFileSync(file, res.code, 'utf8');
   }
 
-  return { outDir: targetDir, jsCount: jsFiles.length, cssCount: cssFiles.length };
+  return { outDir: targetDir, jsCount: jsFiles.length, cssCount: cssFiles.length, tauri: isTauri };
 }
 
 if (require.main === module) {
-  const outArg = process.argv[2] ? path.resolve(process.cwd(), process.argv[2]) : path.join(REPO_ROOT, '_site');
-  const info = build(outArg);
-  console.log(`build-site: ${info.jsCount} js, ${info.cssCount} css -> ${path.relative(REPO_ROOT, info.outDir) || info.outDir}`);
+  const args = process.argv.slice(2);
+  const tauri = args.includes('--tauri');
+  const posArg = args.find((a) => !a.startsWith('--'));
+  const outArg = posArg ? path.resolve(process.cwd(), posArg) : path.join(REPO_ROOT, tauri ? '_site-tauri' : '_site');
+  const info = build(outArg, { tauri });
+  console.log(`build-site${tauri ? ' (tauri)' : ''}: ${info.jsCount} js, ${info.cssCount} css -> ${path.relative(REPO_ROOT, info.outDir) || info.outDir}`);
 }
 
-module.exports = { build };
+module.exports = { build, transformTauriHtml };

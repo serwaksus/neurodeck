@@ -15,10 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=205" />
-    <link rel="stylesheet" href="css/style.css?v=205" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=205" />
-    <link rel="stylesheet" href="css/ai-oracle.css?v=205" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=206" />
+    <link rel="stylesheet" href="css/style.css?v=206" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=206" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=206" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -491,6 +491,37 @@
               <div class="sync-section-title">↩ Откат импорта</div>
               <div class="sync-section-desc" id="undoImportDesc">Перед последним импортом прежнее состояние сохранено.</div>
               <button class="demo-btn" data-action="undo-import">↩ Вернуть состояние до импорта</button>
+            </div>
+            <div class="sync-section" id="vpsSyncSection">
+              <div class="sync-section-title">📱 Общий прогресс (Android ↔ Telegram)</div>
+              <div class="sync-section-desc" id="vpsSyncStatus">
+                Не подключён — получи код в Telegram и введи его на Android (или наоборот).
+              </div>
+              <div id="vpsPairCodeBox" style="display: none; gap: 8px; align-items: center; margin-bottom: 10px">
+                <strong id="vpsPairCodeVal" style="font-size: 18px; letter-spacing: 2px"></strong>
+                <button class="demo-btn" data-action="vps-copy-code">📋 Копировать</button>
+              </div>
+              <div style="display: flex; gap: 8px; margin-bottom: 8px">
+                <button class="demo-btn primary" data-action="vps-pair" style="flex: 1">🔑 Получить код</button>
+                <button class="demo-btn" id="vpsUnlinkBtn" data-action="vps-unlink" style="display: none">Отключить</button>
+              </div>
+              <div style="display: flex; gap: 8px">
+                <input type="text" id="vpsPairInput" class="form-input" placeholder="Код 6 знаков" maxlength="7" autocomplete="off" style="flex: 1" />
+                <button class="demo-btn" data-action="vps-claim">🔗 Подключить</button>
+              </div>
+            </div>
+            <div class="sync-section" id="nativeRemSection" style="display: none">
+              <div class="sync-section-title">🔔 Напоминания Android</div>
+              <div class="sync-section-desc">
+                Ежедневное нативное напоминание с прогрессом Королевства (работает офлайн).
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center">
+                <label style="display: flex; gap: 6px; align-items: center; min-height: 44px">
+                  <input type="checkbox" id="nativeRemEnabled" checked /> Вкл
+                </label>
+                <input type="time" id="nativeRemTime" class="form-input" value="21:00" style="flex: 1" />
+                <button class="demo-btn primary" data-action="native-rem-save">Сохранить</button>
+              </div>
             </div>
             <div class="sync-section" id="cloudSection">
               <div class="sync-section-title">☁ Облако Telegram</div>
@@ -1551,19 +1582,21 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=205" defer></script>
-    <script src="js/perf-compat.js?v=205" defer></script>
-    <script src="js/event-bus.js?v=205" defer></script>
-    <script src="js/audio.js?v=205" defer></script>
-    <script src="js/telemetry.js?v=205" defer></script>
-    <script src="js/bosses-data.js?v=205" defer></script>
-    <script src="js/schedule.js?v=205" defer></script>
-<script src="js/state-guards.js?v=205" defer></script>
-    <script src="js/storage.js?v=205" defer></script>
-    <script src="js/art.js?v=205" defer></script>
-    <script src="js/armory.js?v=205" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=205" defer></script>
-    <script src="js/ai-oracle.js?v=205" defer></script>
-    <script src="js/app.js?v=205" defer></script>
+    <script src="js/perf.js?v=206" defer></script>
+    <script src="js/perf-compat.js?v=206" defer></script>
+    <script src="js/event-bus.js?v=206" defer></script>
+    <script src="js/audio.js?v=206" defer></script>
+    <script src="js/telemetry.js?v=206" defer></script>
+    <script src="js/bosses-data.js?v=206" defer></script>
+    <script src="js/schedule.js?v=206" defer></script>
+    <script src="js/state-guards.js?v=206" defer></script>
+    <script src="js/vps-sync.js?v=206" defer></script>
+    <script src="js/storage.js?v=206" defer></script>
+    <script src="js/art.js?v=206" defer></script>
+    <script src="js/armory.js?v=206" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=206" defer></script>
+    <script src="js/ai-oracle.js?v=206" defer></script>
+    <script src="js/native-bridge.js?v=206" defer></script>
+    <script src="js/app.js?v=206" defer></script>
   </body>
 </html>

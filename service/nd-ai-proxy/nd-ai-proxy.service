@@ -7,6 +7,8 @@ Wants=network-online.target
 Type=simple
 # Изоляция (правило 17): транзиентный пользователь systemd; neurodeck-bot.service и nd-config.service не затрагиваются.
 DynamicUser=yes
+StateDirectory=neurodeck-ai
+Environment=ND_SYNC_DIR=/var/lib/neurodeck-ai/sync
 EnvironmentFile=/etc/neurodeck-ai/env
 ExecStart=/usr/bin/env node /opt/neurodeck-ai/server.cjs
 Restart=always
