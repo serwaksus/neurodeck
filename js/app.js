@@ -31,7 +31,7 @@ function haptic(type) {
             else if (type === 'error') tg.notificationOccurred('error');
         } else { // P22: браузерный фоллбэк — navigator.vibrate (Android Chrome; iOS Safari не умеет — тихо)
             var _vb = (typeof ND_HAPTIC_VIBES !== 'undefined' && ND_HAPTIC_VIBES && ND_HAPTIC_VIBES[type]) || null;
-            if (_vb && typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(_vb);
+            if (_vb && typeof navigator !== 'undefined' && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(_vb);
         }
     } catch(e) {}
 }
@@ -2762,8 +2762,13 @@ function updateHeroAvatarSprites() {
             }
         }
     }
-    armPortrait(av,INVENTORY.equipped);
-    armPortrait(mini,INVENTORY.equipped);
+    if (evoUrl) {
+        armPortrait(av,INVENTORY.equipped);
+        armPortrait(mini,INVENTORY.equipped);
+    } else {
+        var ap = av && av.querySelector('.arm-portrait'); if (ap) ap.remove();
+        var mp = mini && mini.querySelector('.arm-portrait'); if (mp) mp.remove();
+    }
 }
 function capturedCount() { ensureStrongholdState(); return strongholds.filter(function(s) { return s && s.captured; }).length; }
 function applyKingdomAtmosphere(n) {
