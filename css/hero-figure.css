@@ -45,61 +45,188 @@
 .hero-avatar .champion { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
 .hero-avatar .hero-path { bottom: 26px !important; background: color-mix(in srgb, var(--s0) 82%, transparent); }
 
-/* ---- paperdoll: фигура + слоты по краям, связки к частям тела ---- */
-.paperdoll { position: relative; width: 270px; height: 372px; margin: 0 auto; }
-.paperdoll > .mannequin.hf-pd { position: absolute; left: 0; top: 0; transform: none; width: 100%; height: 100%; opacity: 1; filter: none; z-index: 0; }
-.hf-floor { fill: color-mix(in srgb, var(--s0) 70%, transparent); }
-.hf-plinth { fill: var(--s2); stroke: var(--border-hi); stroke-width: 1; }
-.hf-pd .pf-link { fill: none; stroke: var(--hairline); stroke-width: 1; stroke-dasharray: 2 3; }
-.hf-pd .pf-dot { fill: var(--s2); stroke: var(--hairline); stroke-width: 1; }
-
-.paperdoll .slot { width: 48px; height: 48px; transform: none; }
-.paperdoll .slot[data-slot="head"], .paperdoll .slot[data-slot="amulet"], .paperdoll .slot[data-slot="shield"], .paperdoll .slot[data-slot="ring2"] { left: 0; right: auto; }
-.paperdoll .slot[data-slot="cape"], .paperdoll .slot[data-slot="chest"], .paperdoll .slot[data-slot="ring1"], .paperdoll .slot[data-slot="weapon"] { right: 0; left: auto; }
-.paperdoll .slot[data-slot="head"], .paperdoll .slot[data-slot="cape"] { top: 6px; }
-.paperdoll .slot[data-slot="amulet"], .paperdoll .slot[data-slot="chest"] { top: 86px; }
-.paperdoll .slot[data-slot="shield"], .paperdoll .slot[data-slot="ring1"] { top: 166px; }
-.paperdoll .slot[data-slot="ring2"], .paperdoll .slot[data-slot="weapon"] { top: 246px; }
-.paperdoll .slot[data-slot="boots"] { top: 322px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); }
-.paperdoll .slot:hover { transform: translateY(-2px); }
-.paperdoll .slot[data-slot="boots"]:hover { transform: translateX(-50%) translateY(-2px); }
-.paperdoll .slot .nd-art.slot-icon { width: 24px; height: 24px; }
-
-/* ---- не надето: призрак (пунктир), надето: сталь + цвет ранга предмета ---- */
-.hf-pd .pf { fill: var(--s2); fill-opacity: 0.55; stroke: var(--tx-3); stroke-opacity: 0.5; stroke-dasharray: 3 2; }
-.hf-pd .pf-legs, .hf-pd .pf-tasset, .hf-pd .pf-arms, .hf-pd .pf-bracer, .hf-pd .pf-hand, .hf-pd .pf-neck, .hf-pd .pf-belt { fill: url(#hfp-steel); fill-opacity: 1; stroke: var(--hf-aura); stroke-opacity: 0.55; stroke-dasharray: none; }
-.hf-pd .pf-line, .hf-pd .pf-slit, .hf-pd .pf-trim, .hf-pd .pf-chain, .hf-pd .pf-buckle, .hf-pd .pf-plume, .hf-pd .pf-spike, .hf-pd .pf-crown { opacity: 0.35; }
-.hf-pd .pf-ring, .hf-pd .pf-amulet { opacity: 0.25; }
-.hf-pd .pf-weapon, .hf-pd .pf-shield { stroke-dasharray: 3 2; }
-
-.has-head .pf-head, .has-chest .pf-torso, .has-chest .pf-pauld, .has-cape .pf-cape, .has-boots .pf-boots, .has-weapon .pf-weapon, .has-shield .pf-shield {
-  fill: url(#hfp-steel); fill-opacity: 1; stroke-dasharray: none; stroke-opacity: 1; }
-.has-cape .pf-cape { fill: url(#hfp-cloth); }
-.has-head .pf-head { stroke: var(--eq-head); }
-.has-chest .pf-torso, .has-chest .pf-pauld { stroke: var(--eq-chest); }
-.has-cape .pf-cape { stroke: var(--eq-cape); }
-.has-boots .pf-boots { stroke: var(--eq-boots); }
-.has-weapon .pf-weapon { stroke: var(--eq-weapon); }
-.has-shield .pf-shield { stroke: var(--eq-shield); }
-.has-head .pf-plume, .has-head .pf-crown, .has-head .pf-slit, .has-chest .pf-line, .has-chest .pf-buckle, .has-chest .pf-spike, .has-chest .pf-trim, .has-weapon .pf-line, .has-shield .pf-line, .has-shield .pf-buckle, .has-cape .pf-line, .has-boots .pf-line { opacity: 1; }
-.has-amulet .pf-amulet, .has-amulet .pf-chain, .has-ring1 .pf-ring1, .has-ring2 .pf-ring2 { opacity: 1; }
-
-.has-head .pf-link-head, .has-amulet .pf-link-amulet, .has-chest .pf-link-chest, .has-cape .pf-link-cape, .has-weapon .pf-link-weapon, .has-shield .pf-link-shield, .has-ring1 .pf-link-ring1, .has-ring2 .pf-link-ring2, .has-boots .pf-link-boots { stroke-dasharray: none; stroke-opacity: 1; }
-.has-head .pf-link-head, .has-head .pf-dot-head { stroke: var(--eq-head); }
-.has-amulet .pf-link-amulet, .has-amulet .pf-dot-amulet { stroke: var(--eq-amulet); }
-.has-chest .pf-link-chest, .has-chest .pf-dot-chest { stroke: var(--eq-chest); }
-.has-cape .pf-link-cape, .has-cape .pf-dot-cape { stroke: var(--eq-cape); }
-.has-weapon .pf-link-weapon, .has-weapon .pf-dot-weapon { stroke: var(--eq-weapon); }
-.has-shield .pf-link-shield, .has-shield .pf-dot-shield { stroke: var(--eq-shield); }
-.has-ring1 .pf-link-ring1, .has-ring1 .pf-dot-ring1 { stroke: var(--eq-ring1); }
-.has-ring2 .pf-link-ring2, .has-ring2 .pf-dot-ring2 { stroke: var(--eq-ring2); }
-.has-boots .pf-link-boots, .has-boots .pf-dot-boots { stroke: var(--eq-boots); }
-.has-head .pf-dot-head { fill: var(--eq-head); }
-.has-amulet .pf-dot-amulet { fill: var(--eq-amulet); }
-.has-chest .pf-dot-chest { fill: var(--eq-chest); }
-.has-cape .pf-dot-cape { fill: var(--eq-cape); }
-.has-weapon .pf-dot-weapon { fill: var(--eq-weapon); }
-.has-shield .pf-dot-shield { fill: var(--eq-shield); }
-.has-ring1 .pf-dot-ring1 { fill: var(--eq-ring1); }
-.has-ring2 .pf-dot-ring2 { fill: var(--eq-ring2); }
-.has-boots .pf-dot-boots { fill: var(--eq-boots); }
+/* Оружейная. The page container includes neither the desktop sidebar nor the safe area. */
+.arm-heading, .arm-toolbar, .arm-actions, .arm-picked, .arm-cycles { display:flex; align-items:center; gap:var(--sp-2); }
+.arm-heading, .arm-toolbar { justify-content:space-between; }
+.arm-heading { margin-bottom:var(--sp-3); flex-wrap:wrap; }
+#view-inv .arm-heading .view-title { margin:0; }
+#armIdentity { color:var(--silver); font:700 var(--t-md)/1.2 var(--font-display); }
+#view-inv .inv-layout {
+  grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);
+  grid-template-areas:"stage pack" "stage item" "stage extras" "stats stats";
+  grid-template-rows:auto auto 1fr auto; gap:var(--sp-3);
+  align-items:start; min-height:0; max-width:1200px; margin:auto;
+}
+#view-inv .inv-main { display:contents; }
+#view-inv .backpack, #view-inv .item-panel, #view-inv .total-bonuses, #armStage {
+  min-width:0; min-height:0; width:100%; max-width:none; margin:0;
+  border:1px solid var(--glass-edge); border-radius:var(--r-lg);
+  background:var(--plate); box-shadow:var(--bevel),var(--elev-1);
+  padding:var(--sp-3);
+}
+#view-inv .backpack { grid-area:pack; }
+#view-inv .item-panel { grid-area:item; }
+#view-inv .total-bonuses { grid-area:stats; }
+#view-inv .total-bonuses-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--sp-2); }
+#view-inv .total-bonus-c3 { grid-column:1/-1; }
+#armStage {
+  container:arm / inline-size; grid-area:stage; padding:0; overflow:hidden;
+  --aura:var(--gilt); border-color:var(--filigree);
+}
+#armStage[data-path="guard"] { --aura:var(--mat-steel-text); }
+#armStage[data-path="ranger"] { --aura:var(--fern); }
+#armStage[data-path="warrior"] { --aura:var(--copper); }
+#armStage.is-trying { border-color:var(--gilt); }
+.arm-toolbar {
+  min-height:44px; padding:0 var(--sp-3); border-bottom:1px solid var(--filigree);
+  background:linear-gradient(100deg,var(--slate),var(--ink)); color:var(--gilt);
+  font:700 var(--t-sm)/1.2 var(--font-display); letter-spacing:.11em; text-transform:uppercase;
+}
+#armStatus::before { content:"✦"; margin-right:var(--sp-2); color:var(--aura); }
+.is-trying #armStatus { color:var(--ivory); }
+#armStage .paperdoll {
+  --slot-size:clamp(44px,11cqw,58px);
+  --inset:clamp(7px,3cqw,19px);
+  width:100%; height:clamp(318px,min(110cqw,57svh),630px);
+  margin:0; position:relative; isolation:isolate; overflow:hidden;
+  background:linear-gradient(90deg,var(--shade) -10%,transparent 23% 77%,var(--shade) 110%),
+    url("../img/armory/hall.webp") center bottom / 100% 100% no-repeat,var(--ink);
+}
+.arm-floor {
+  position:absolute; left:23%; bottom:3.5%; width:54%; height:13%; pointer-events:none;
+  background:radial-gradient(ellipse,var(--shade) 8%,transparent 69%);
+}
+.arm-orbit {
+  position:absolute; top:4%; left:50%; transform:translateX(-50%);
+  width:58%; aspect-ratio:1; border-radius:50%; opacity:.38; pointer-events:none;
+  border:1px solid var(--filigree); outline:1px dashed var(--filigree); outline-offset:6px;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--aura) 71%,transparent),transparent);
+}
+#armStage[data-tier="t5"] .arm-orbit, #armStage[data-tier="t6"] .arm-orbit { opacity:.78; }
+.arm-model {
+  display:block; position:absolute; left:50%; transform:translateX(-50%); bottom:6%;
+  height:93%; width:calc(100% - 2 * (var(--slot-size) + var(--inset)));
+  object-fit:contain; object-position:center bottom; pointer-events:none;
+  filter:drop-shadow(0 6px 6px var(--shade));
+}
+.arm-retry { display:none; }
+.arm-model[data-ready="error"] + .arm-retry { display:grid; text-align:center; position:absolute; inset:24% 22%; align-content:center; color:var(--ivory); }
+#armStage.is-close .arm-model { height:100%; width:100%; bottom:0; object-position:50% 45%; }
+#armStage.is-close :is(.slot,.arm-floor) { visibility:hidden; }
+#armStage.is-close .arm-orbit { width:82%; }
+#armStage .slot {
+  width:var(--slot-size); height:var(--slot-size); min-width:0; min-height:0;
+  padding:0; left:var(--inset); top:var(--pos); bottom:auto; right:auto; transform:translateY(-50%);
+  border:1px solid var(--slot-color,var(--filigree)); border-radius:var(--r-md);
+  background:radial-gradient(ellipse at top,var(--ridge),var(--ink) 88%);
+  box-shadow:0 3px 8px var(--shade),var(--bevel); overflow:visible; animation:none;
+}
+#armStage .slot:is([data-slot="amulet"],[data-slot="cape"],[data-slot="shield"],[data-slot="ring2"]) {
+  left:auto; right:var(--inset);
+}
+#armStage [data-slot="head"] { --pos:10%; }
+#armStage [data-slot="chest"] { --pos:29%; }
+#armStage [data-slot="weapon"] { --pos:48%; }
+#armStage [data-slot="ring1"] { --pos:67%; }
+#armStage [data-slot="boots"] { --pos:86%; }
+#armStage [data-slot="amulet"] { --pos:15%; }
+#armStage [data-slot="cape"] { --pos:37%; }
+#armStage [data-slot="shield"] { --pos:59%; }
+#armStage [data-slot="ring2"] { --pos:81%; }
+#armStage .slot::after {
+  opacity:1; bottom:-16px; height:14px; color:var(--ivory); text-shadow:0 1px 3px var(--ink),0 0 4px var(--ink);
+  text-transform:none; letter-spacing:0; font:400 var(--t-xs)/1.1 var(--font-display);
+}
+#armStage .slot .empty-art { color:var(--silver); opacity:.72; }
+#armStage .slot.arm-active, #armStage .slot:hover { outline:2px solid var(--gilt); outline-offset:2px; box-shadow:0 0 16px var(--filigree); }
+#armStage .slot .slot-rank-badge { font-size:var(--t-xs); top:-4px; right:-4px; line-height:1.35; }
+#armStage .slot-art-img { border-radius:inherit; }
+#view-inv .arm-icon { width:100%; height:100%; object-fit:contain; background:radial-gradient(circle,var(--ridge),var(--ink)); }
+#view-inv .item-btn, #view-inv .arm-control, .arm-cycles button {
+  appearance:none; padding:6px 10px; min-height:44px; min-width:44px; cursor:pointer;
+  background:var(--plate); color:var(--ivory); border:1px solid var(--glass-edge);
+  border-radius:var(--r-md); font:700 var(--t-sm)/1.2 var(--font-display); letter-spacing:.015em; text-transform:none;
+}
+#view-inv .arm-toolbar .arm-control { border:0; padding:0; background:none; color:var(--silver); }
+#view-inv .arm-toolbar .arm-control::before { content:"＋"; color:var(--gilt); margin-right:4px; }
+#view-inv .arm-toolbar .arm-control[aria-pressed="true"]::before { content:"−"; }
+.arm-cycles { border-block:1px solid var(--filigree); gap:0; }
+.arm-cycles button { flex:1; border:0; border-radius:0; font-size:var(--t-md); }
+.arm-cycles button + button { border-left:1px solid var(--filigree); }
+.arm-cycles span { font-size:var(--t-sm); color:var(--gilt); padding:0 4px; }
+#view-inv .arm-equip { background:var(--brass); color:var(--action-ink); border-color:var(--gilt); box-shadow:var(--bevel); }
+#view-inv .item-btn.danger { color:var(--rose); }
+#view-inv button:hover { border-color:var(--gilt); filter:brightness(1.16); }
+#view-inv button:focus-visible { outline:2px solid var(--ivory); outline-offset:2px; }
+#armSelection { padding:var(--sp-2); background:var(--ink); }
+.arm-help, #armHint, .arm-intro, .arm-note, .arm-living {
+  color:var(--silver); font-size:var(--t-sm); text-align:center; line-height:1.4;
+}
+.arm-help { padding:var(--sp-2); }
+.arm-picked, .arm-actions { justify-content:center; flex-wrap:wrap; }
+.arm-picked { font-size:var(--t-sm); color:var(--silver); margin-bottom:var(--sp-2); row-gap:2px; }
+.arm-picked strong { overflow-wrap:anywhere; font:700 var(--t-md)/1.25 var(--font-display); color:var(--ivory); }
+.arm-actions .item-btn, #view-inv .item-actions button { flex:1; }
+.arm-lock { color:var(--gilt); font-size:var(--t-sm); }
+.arm-gain { color:var(--fern); }
+.arm-loss { color:var(--rose); }
+#view-inv .backpack-header { margin-bottom:var(--sp-2); padding-bottom:var(--sp-2); }
+#view-inv .backpack-title, .arm-intro strong {
+  font:700 var(--t-lg)/1.25 var(--font-display); text-transform:none; letter-spacing:0; color:var(--gilt);
+}
+.arm-intro strong { display:block; margin-bottom:var(--sp-1); }
+#view-inv .backpack-info { color:var(--silver); font-size:var(--t-sm); }
+#view-inv .backpack-tabs { gap:3px; margin-bottom:var(--sp-2); }
+#view-inv .backpack-tab {
+  padding:4px 5px; background:var(--ink); border-color:transparent; color:var(--silver); flex:1 0 auto;
+  border-radius:var(--r-md); min-height:44px; text-transform:none; letter-spacing:0; font-size:var(--t-sm);
+}
+#view-inv .backpack-tab.active { color:var(--gilt); background:var(--ridge); border-color:var(--filigree); }
+#view-inv .backpack-grid { grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:var(--sp-2); }
+#view-inv .bp-cell { padding:0; width:100%; min-width:0; min-height:0; border-color:var(--item-color); animation:none; }
+#view-inv .bp-cell .bp-rank { font-size:var(--t-xs); background:var(--shade); }
+#view-inv .bp-cell.selected { outline:2px solid var(--gilt); outline-offset:1px; }
+#view-inv .item-preview { width:72px; height:72px; float:left; margin:0 var(--sp-3) var(--sp-2) 0; animation:none; }
+#view-inv .item-name { text-align:left; font:700 var(--t-xl)/1.15 var(--font-display); letter-spacing:0; text-transform:none; }
+#view-inv .item-type { text-align:left; text-transform:none; color:var(--silver); font-size:var(--t-sm); letter-spacing:0; }
+#view-inv .item-lore { text-align:left; background:none; padding:0; color:var(--silver); font-size:var(--t-sm); line-height:1.32; }
+#view-inv .item-bonuses, .arm-note { clear:both; margin:var(--sp-2) auto; }
+#view-inv .item-bonuses-title { display:none; }
+#view-inv .item-bonus { gap:var(--sp-2); margin:3px 0; }
+#view-inv .item-bonus-name, #view-inv .item-bonus-val { font-size:var(--t-sm); letter-spacing:0; }
+#view-inv .item-bonus-val { text-align:right; color:var(--fern); }
+#view-inv .item-actions { flex-direction:row; margin-top:var(--sp-2); align-items:center; flex-wrap:wrap; }
+.arm-note { color:var(--gilt); }
+.arm-living { text-align:left; padding-left:var(--sp-2); border-left:2px solid var(--filigree); }
+.arm-portrait { position:absolute; inset:0; width:100%; height:100%; border-radius:50%; background:var(--plate); }
+.arm-portrait:not([data-ready="true"]) { visibility:hidden; }
+:is(.hero-avatar,.hero-avatar-mini):has(.arm-portrait[data-ready="true"]) :is(.hero-evo-img,.hero-evo-mini,.champion) { display:none; }
+@container page (max-width:740px) {
+  #view-inv .inv-layout { grid-template-areas:"stage" "pack" "item" "extras" "stats"; grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(5,auto); gap:var(--sp-2); }
+  #view-inv .total-bonuses-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #view-inv .backpack, #view-inv .item-panel, #view-inv .total-bonuses { padding:var(--sp-2); }
+  #view-inv .backpack-grid { grid-template-columns:repeat(auto-fill,minmax(46px,1fr)); }
+}
+@container arm (max-width:330px) {
+  #armStage .paperdoll { --slot-size:44px; --inset:7px; height:318px; }
+  #armStage:not(.is-close) .arm-model { bottom:7%; }
+  #armStage .arm-actions { gap:4px; }
+  #armStage .arm-actions button { padding:4px; }
+  #armStage .arm-cycles button { font-size:var(--t-sm); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not(.perf-eco) .is-trying .arm-orbit { animation:armAura 5s ease-in-out infinite alternate; }
+  @keyframes armAura { to { opacity:.85; transform:translateX(-50%) rotate(9deg); } }
+}
+.arm-link {
+  display:block; min-height:44px; margin:0 auto 8px; padding:6px 15px; font:700 var(--t-md)/1.2 var(--font-display);
+  cursor:pointer; color:var(--gilt); border:1px solid var(--filigree); border-radius:var(--r-md); background:var(--plate);
+}
+.arm-result { clear:both; display:flex; flex-wrap:wrap; gap:4px 10px; font-size:var(--t-sm); color:var(--silver); padding:var(--sp-2); background:var(--ink); border-radius:var(--r-md); }
+.arm-result span { font-weight:700; }
+#armSets { grid-area:extras; width:100%; min-width:0; border-top:1px solid var(--glass-edge); }
+.arm-set { display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding:6px 0; border-bottom:1px solid var(--glass-edge); }
+.arm-set span { flex:1 1 98px; color:var(--silver); font-size:var(--t-xs); line-height:1.28; }
+.arm-set b { display:block; color:var(--ivory); font:700 var(--t-md)/1.25 var(--font-display); }
+#armSets button:disabled { opacity:.6; cursor:default; }
+#armSets button[data-action="arm-wear"] { color:var(--gilt); }

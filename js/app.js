@@ -223,11 +223,27 @@ el.classList.add('active');
 currentGoalFilter = el.dataset.filter;
 renderGoals();
 break;
+case 'arm-save': armSaveSet(Number(el.dataset.index)); break;
+case 'arm-wear': armWearSet(Number(el.dataset.index)); break;
+case 'arm-cycle': armCycle(el.dataset.slot); break;
+case 'arm-hand': {
+    var fitting = armChoice();
+    if (fitting && !fitting.worn && NDArmory.isRing(fitting.slot)) {
+        armView.ring = fitting.slot === 'ring1' ? 'ring2' : 'ring1';
+        armView.current = false;
+        renderSlots();
+    }
+    break;
+}
+case 'arm-zoom': armView.zoom = !armView.zoom; renderPaperdollFigure(); break;
+case 'arm-compare': armView.current = !armView.current; renderPaperdollFigure(); break;
+case 'arm-cancel': armChoose(null); break;
+case 'arm-retry': renderSlots(); renderBackpack(); updateHeroAvatarSprites(); break;
 case 'filter-backpack':
 document.querySelectorAll('.backpack-tab').forEach(function(x) { x.classList.remove('active'); });
 el.classList.add('active');
 currentFilter = el.dataset.filter;
-renderBackpack();
+armChoose(null);
 break;
 case 'open-task-modal': openTaskModal(); break;
 case 'close-task-modal': closeTaskModal(); break;
@@ -1354,6 +1370,10 @@ checkHeroLevelUp();
 updateHeroUI();
 }
 const ARTIFACTS = {
+axeMoon: { id: 'axeMoon', name: 'Лунная секира', icon: '🪓', rank: 'C', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 1, lore: 'На камне у перевала проступают две луны. Одна из них дрожит в такт твоему пульсу.', bonuses: [{ stat: 'str', value: 2, label: '⚔ Сила' }], special: null },
+chestRanger: { id: 'chestRanger', name: 'Доспех следопыта', icon: '🧥', rank: 'C', slot: 'chest', type: 'Нагрудник', category: 'armor', reqLevel: 1, lore: 'В потайном кармане зашита карта леса, которого давно нет.', bonuses: [{ stat: 'agi', value: 2, label: '⚡ Ловкость' }, { stat: 'end', value: 1, label: '🛡 Стойкость' }], special: null },
+swordGlacier: { id: 'swordGlacier', name: 'Сердце ледника', icon: '❄', rank: 'S', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 10, lore: 'Под слоем синего льда видны звёзды над городом, который ещё не построен.', bonuses: [{ stat: 'int', value: 7, label: '🧠 Интеллект' }, { stat: 'wil', value: 4, label: '🧘 Воля' }], special: null },
+chestWyrm: { id: 'chestWyrm', name: 'Чешуя дракона', icon: '🐉', rank: 'S', slot: 'chest', type: 'Нагрудник', category: 'armor', reqLevel: 10, lore: 'На рассвете рубин остывает. По ночам под ним бьётся второе сердце.', bonuses: [{ stat: 'end', value: 6, label: '🛡 Стойкость' }, { stat: 'str', value: 7, label: '⚔ Сила' }], special: null },
 swordDiscipline: { id: 'swordDiscipline', name: 'Меч Дисциплины', icon: '⚔', rank: 'A', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 6, lore: 'Выкован из стали тех обещаний, что ты сдержал.', bonuses: [{ stat: 'str', value: 5, label: '⚔ Сила' }, { stat: 'wil', value: 2, label: '🧘 Воля' }], special: '+10% XP за привычки' },
 shieldWill: { id: 'shieldWill', name: 'Щит Воли', icon: '🛡', rank: 'A', slot: 'shield', type: 'Щит', category: 'armor', reqLevel: 6, lore: 'Тяжесть этого щита — вес твоих решений.', bonuses: [{ stat: 'end', value: 6, label: '🛡 Стойкость' }, { stat: 'wil', value: 3, label: '🧘 Воля' }], special: 'Защита стрика +15%' },
 amuletFocus: { id: 'amuletFocus', name: 'Амулет Фокуса', icon: '💠', rank: 'S', slot: 'amulet', type: 'Амулет', category: 'accessory', reqLevel: 10, lore: 'Кристалл, в котором застыло мгновение полной концентрации.', bonuses: [{ stat: 'int', value: 8, label: '🧠 Интеллект' }, { stat: 'wil', value: 3, label: '🧘 Воля' }], special: '+15% XP за привычки' },
@@ -1392,17 +1412,29 @@ function artIconHtml(name, cls) { // инлайн-SVG силуэт: перекр
 }
 const INVENTORY = {
 backpack: [],
+loadouts: [null,null],
 equipped: { head: null, amulet: null, chest: null, cape: null, weapon: null, shield: null, ring1: null, ring2: null, boots: null },
 maxSlots: 30,
 };
 let selectedItemId = null;
 let currentFilter = 'all';
 let uidCounter = 10;
+function armOwned(id) {
+    return INVENTORY.backpack.concat(Object.values(INVENTORY.equipped)).find(function(it) { return it && it.id === id; });
+}
+function armUid() {
+    var uid;
+    do { uid = 'i' + (uidCounter++); }
+    while (INVENTORY.backpack.concat(Object.values(INVENTORY.equipped)).some(function(it) { return it && it.uid === uid; }));
+    return uid;
+}
 function addArtifactToBackpack(artifact) {
+if (armOwned(artifact.id)) { goldGain(5, 'loot'); return; }
 if (INVENTORY.backpack.length >= INVENTORY.maxSlots) { showToast('🎒 Рюкзак полон', 'Освободи место', 'blood'); return; }
-const newItem = Object.assign({}, artifact, { uid: 'i' + (uidCounter++) });
+const newItem = Object.assign({}, artifact, { uid: armUid() });
 INVENTORY.backpack.push(newItem);
-renderBackpack();
+if (armView.sample === artifact.id) armChoose(newItem);
+else renderBackpack();
 const bp = document.querySelector('.backpack');
 if (bp) {
 const r = bp.getBoundingClientRect();
@@ -1445,32 +1477,44 @@ var shardEl = document.getElementById('bpShards');
 if (shardEl) shardEl.textContent = '💰 ' + ndGoldNow();
 filtered.forEach(item => {
 const rc = getRankColorInfo(item.rank);
-const cell = document.createElement('div');
+const cell = document.createElement('button');
+cell.type = 'button';
+cell.setAttribute('aria-label',item.name + ', ранг ' + item.rank);
+cell.setAttribute('aria-pressed',String(selectedItemId === item.uid));
 cell.className = 'bp-cell has-item rank-' + item.rank;
 cell.style.setProperty('--item-color', rc.color);
 cell.style.setProperty('--item-bg', rc.bg);
 cell.style.setProperty('--item-glow', rc.glow);
 if (selectedItemId === item.uid) cell.classList.add('selected');
-cell.innerHTML = (ndArtImg('relic-' + item.id, 'bp-art-img') || artIconHtml(ART_ICON[item.id], 'bp-icon') || '<span class="bp-icon">' + item.icon + '</span>') + '<span class="bp-rank">' + item.rank + '</span>';
-cell.addEventListener('click', () => selectItem(item.uid));
+cell.innerHTML = (armArt(item, 'bp-art-img') || artIconHtml(ART_ICON[item.id], 'bp-icon') || '<span class="bp-icon">' + item.icon + '</span>') + '<span class="bp-rank">' + item.rank + '</span>';
+cell.addEventListener('click', function(e) {
+    selectItem(item.uid);
+    var stage = document.getElementById('armStage');
+    var panel = document.querySelector('.content');
+    if (stage && panel && stage.getBoundingClientRect().top < panel.getBoundingClientRect().top) {
+        stage.scrollIntoView({block:'start',behavior:'instant'});
+    }
+    if (e.detail === 0) {
+        var action = document.querySelector('#armSelection button');
+        if (action) action.focus({preventScroll:true});
+    }
+});
 cell.addEventListener('mouseenter', (e) => showTooltip(e, item));
 cell.addEventListener('mousemove', (e) => moveTooltip(e));
 cell.addEventListener('mouseleave', hideTooltip);
 grid.appendChild(cell);
 });
-const emptyCount = Math.max(0, 18 - filtered.length);
-for (let i = 0; i < emptyCount; i++) {
-const cell = document.createElement('div');
-cell.className = 'bp-cell';
-grid.appendChild(cell);
-}
+NDArmory.thumbs(grid);
+var hint = document.getElementById('armHint');
+if (hint) hint.textContent = filtered.length ? '' : INVENTORY.backpack.length ?
+    'В этой категории пока пусто.' : 'Артефакты выпадают за выполненные карты. Надетые вещи можно снять через слоты.';
 // 3.12: Кузница реликвий (перековка 2×B→A или 3×A→S за 30 💰 + 3 ⚒, 0 ОД; видна только при достаточном числе в рюкзаке)
 var rfBox = document.getElementById('bpReforge');
 var rfBtns = ['C', 'B', 'A'].map(function(rk) {
     var need = rk === 'A' ? 3 : 2;
     var cnt = INVENTORY.backpack.filter(function(i) { return i.rank === rk; }).length;
-    if (cnt < need) return '';
     var nxt = { C: 'B', B: 'A', A: 'S' }[rk];
+    if (cnt < need || !Object.values(ARTIFACTS).some(function(a) { return a.rank === nxt && !armOwned(a.id); })) return '';
     return '<button type="button" class="c3-reforge-btn" data-action="reforge-relics" data-rank="' + rk + '">⚒ ' + need + '×' + rk + ' → ' + nxt + ' (30💰 3⚒)</button>';
 }).filter(Boolean);
 if (rfBtns.length && grid.parentNode) {
@@ -1483,6 +1527,8 @@ function reforgeRelics(rank) { // 3.12: перековка реликвий од
     if (!nextRank) return;
     var same = INVENTORY.backpack.filter(function(i) { return i.rank === rank; });
     if (same.length < need) return;
+    var picked = Object.values(ARTIFACTS).find(function(a) { return a.rank === nextRank && !armOwned(a.id); });
+    if (!picked) { showToast('Коллекция полна', 'Все предметы ранга ' + nextRank + ' уже собраны.'); return; }
     if (ndC3On() && window.NDC3 && NDC3.act && typeof NDC3.act.payReforge === 'function') {
         var pr = NDC3.act.payReforge();
         if (!pr || !pr.ok) {
@@ -1490,21 +1536,13 @@ function reforgeRelics(rank) { // 3.12: перековка реликвий од
             sfxError(); haptic('warning'); return;
         }
     }
-    var drop = {}; same.slice(0, need).forEach(function(it) { drop[it.uid] = true; });
-    INVENTORY.backpack = INVENTORY.backpack.filter(function(i) { return !drop[i.uid]; });
-    var owned = {};
-    INVENTORY.backpack.forEach(function(i) { owned[i.id] = true; });
-    Object.values(INVENTORY.equipped).forEach(function(i) { if (i) owned[i.id] = true; });
-    var pool = Object.values(ARTIFACTS).filter(function(a) { return a.rank === nextRank; });
-    var fresh = pool.filter(function(a) { return !owned[a.id]; });
-    var picked = (fresh.length ? fresh : pool)[0];
-    if (!picked) return;
-    var forged = Object.assign({}, picked, { uid: 'item_' + (++uidCounter) });
+    var drop = same.slice(0,need);
+    INVENTORY.backpack = INVENTORY.backpack.filter(function(it) { return !drop.includes(it); });
+    var forged = Object.assign({}, picked, { uid: armUid() });
     INVENTORY.backpack.push(forged);
-    selectedItemId = forged.uid;
     sfxForge(); haptic('heavy');
     showToast('⚒ Перековано → ' + nextRank, forged.icon + ' ' + forged.name, 'save');
-    renderBackpack(); renderSlots(); updateTotalBonuses(); renderItemPanel(forged, 'backpack'); saveGameState();
+    armChoose(forged); updateTotalBonuses(); saveGameState();
 }
 const tooltipEl = document.getElementById('tooltip');
 function showTooltip(e, item) {
@@ -1550,11 +1588,189 @@ window.__ndSetEcoMode = function(isEco) {
     try { particlesRunning = !isEco; if (!isEco) animate(); } catch (e) { /* same */ }
     try { var dc = document.getElementById('dustCanvas'); if (dc) dc.style.visibility = isEco ? 'hidden' : ''; } catch (e) {} // QA2-L6: прямой вызов мимо perf.js — прячем канву вручную
 };
+// The fitting room is deliberately transient. Saves, combat and portraits
+// always read INVENTORY.equipped, including when a locked item is on display.
+const armView = { sample: '', ring: '', current: false, zoom: false };
+function armChoice() {
+    var eq = INVENTORY.equipped, bag = INVENTORY.backpack;
+    var worn = Object.values(eq).find(function(it) { return it && it.uid === selectedItemId; });
+    var sample = armView.sample && ARTIFACTS[armView.sample];
+    var item = worn || bag.find(function(it) { return it.uid === selectedItemId; }) || sample;
+    if (!item) return null;
+    var slot = worn ? item.slot : NDArmory.target(eq, item, armView.ring);
+    var required = getArtifactReqRank(item.rank);
+    var count = required ? countCardsAtRankOrHigher(required) : 0;
+    return { item: item, slot: slot, old: eq[slot], worn: !!worn, sample: item === sample,
+        locked: !!required && count < 2, required: required, count: count };
+}
+function armChoose(item,hand) {
+    selectedItemId = item && item.uid || null;
+    armView.sample = item && !item.uid ? item.id : '';
+    armView.ring = NDArmory.isRing(hand) ? hand : '';
+    armView.current = false;
+    armView.zoom = false;
+    hideTooltip();
+    renderSlots();
+    renderBackpack();
+}
+function armOptions(slot) {
+    return Object.values(ARTIFACTS).filter(function(a) { return a.slot === slot; })
+        .sort(function(a,b) { return RANK_PROGRESSION.indexOf(a.rank) - RANK_PROGRESSION.indexOf(b.rank); });
+}
+function armCycle(slot) {
+    var c = armChoice(), list = armOptions(slot);
+    if (NDArmory.isRing(slot)) {
+        var other = INVENTORY.equipped[slot === 'ring1' ? 'ring2' : 'ring1'];
+        var gem = Object.values(ARTIFACTS).find(function(it) { return NDArmory.isRing(it.slot) && (!other || other.id !== it.id); });
+        if (gem) armChoose(armOwned(gem.id) || gem,slot);
+        return;
+    }
+    if (!list.length) return;
+    var cur = c && c.slot === slot ? c.item : INVENTORY.equipped[slot];
+    var i = cur ? list.findIndex(function(it) { return it.id === cur.id; }) : -1;
+    var next = list[(i + 1) % list.length];
+    armChoose(armOwned(next.id) || next);
+}
+function armArt(item, cls) {
+    if (['swordGlacier','chestWyrm','chestRanger','axeMoon'].includes(item.id))
+        return '<canvas class="arm-icon ' + cls + '" data-sprite="' + item.id + '" width="212" height="212" aria-hidden="true"></canvas>';
+    return ndArtImg('relic-' + item.id, cls);
+}
+function armDeltas(c) {
+    var diff = NDArmory.delta(c.old, c.item);
+    return Object.keys(diff).filter(function(k) { return diff[k] && STATS[k]; }).map(function(k) {
+        return '<span class="' + (diff[k] > 0 ? 'arm-gain' : 'arm-loss') + '">' +
+            STATS[k].name + ' ' + (diff[k] > 0 ? '+' : '−') + Math.abs(diff[k]) + '</span>';
+    }).join('');
+}
+function armKingdomDelta(c) {
+    var M = window.NeuroDeckC3Model, D = window.NeuroDeckC3Data;
+    if (c.worn || !M || !D || !ndC3On()) return '';
+    function calc(eq) { return M.calcRelicBonuses(eq, HERO.bosses, HERO.totem && HERO.totem.id, HERO.stats); }
+    var now = calc(INVENTORY.equipped), next = calc(NDArmory.preview(INVENTORY.equipped,c.item,c.slot));
+    var fields = { atk:'Сила армий', attr:'Снижение потерь', def:'Оборона', income:'Доход',
+        hire:'Скидка на найм', build:'Скидка на стройку', shadow:'Ослабление теней', loot:'Добыча', tactic:'Тактики' };
+    var lines = Object.keys(fields).filter(function(k) { return now[k] !== next[k]; }).map(function(k) {
+        return '<span class="' + (next[k] > now[k] ? 'arm-gain' : 'arm-loss') + '">' + fields[k] + ' ' +
+            Math.round(now[k]*100) + '% → ' + Math.round(next[k]*100) + '%</span>';
+    });
+    Object.keys(D.RELIC_SETS || {}).forEach(function(k) {
+        var was = now.sets.includes(k), after = next.sets.includes(k);
+        if (was !== after) lines.push('<span class="' + (after ? 'arm-gain' : 'arm-loss') + '">' +
+            (after ? '+ ' : '− ') + esc(D.RELIC_SETS[k].name) + '</span>');
+    });
+    if (c.old && now.living[c.old.id]) lines.push('<span class="arm-loss">Уйдёт особый эффект «' + esc(c.old.name) + '»</span>');
+    return '<div class="arm-result">Итог в Королевстве' + (lines.join('') || '<span>Процентные бонусы сохранятся</span>') + '</div>';
+}
+function armSaveSet(index) {
+    if (index !== 0 && index !== 1) return;
+    if (!Object.values(INVENTORY.equipped).some(Boolean)) return;
+    var ids = NDArmory.snapshot(INVENTORY.equipped);
+    function save() {
+        INVENTORY.loadouts[index] = ids;
+        saveGameState(); armRenderSets(); showToast('Комплект ' + (index + 1), 'Запомнил надетые вещи');
+    }
+    if (INVENTORY.loadouts[index]) dungeonConfirm('Обновить комплект?', 'Сохранить вещи, которые надеты сейчас?').then(function(ok) { if (ok) save(); });
+    else save();
+}
+function armWearSet(index) {
+    if (index !== 0 && index !== 1) return;
+    var plan = NDArmory.plan(INVENTORY,INVENTORY.loadouts[index],ARTIFACTS,function(a) {
+        var rr = getArtifactReqRank(a.rank);
+        return !rr || countCardsAtRankOrHigher(rr) >= 2;
+    });
+    if (plan.error) { showToast('Комплект не надет',plan.error,'blood'); return; }
+    INVENTORY.equipped = plan.equipped;
+    INVENTORY.backpack = plan.backpack;
+    armChoose(null); ndC3SyncRelics(true);
+    updateTotalBonuses(); renderStats(); updateHeroAvatarSprites();
+    saveGameState(); sfxEquip(); haptic('medium');
+    showToast('Комплект ' + (index + 1), 'Снаряжение заменено');
+}
+function armRenderSets() {
+    var box = document.getElementById('armSets');
+    if (!box) return;
+    var current = NDArmory.snapshot(INVENTORY.equipped), empty = !current.some(Boolean);
+    box.innerHTML = [0,1].map(function(i) {
+        var ids = INVENTORY.loadouts[i], same = ids && ids.join('|') === current.join('|');
+        var label = ids && ids.map(function(id) { return ARTIFACTS[id]; }).filter(Boolean).map(function(a) { return a.name; });
+        var desc = ids ? ids.filter(Boolean).length + '/9 · ' +
+            (ids[4] && ARTIFACTS[ids[4]].name || ids[2] && ARTIFACTS[ids[2]].name || 'Без оружия') : 'Пусто';
+        return '<div class="arm-set"><span title="' + (label ? esc(label.join(', ')) : '') + '"><b>Комплект ' + (i+1) +
+            '</b> ' + desc + '</span>' +
+            (ids ? '<button class="arm-control" data-action="arm-wear" data-index="' + i + '"' +
+              (same ? ' disabled>Надет' : '>Надеть') + '</button>' : '') +
+            '<button class="arm-control" data-action="arm-save" data-index="' + i + '"' +
+            (empty || same ? ' disabled' : '') + '>' + (ids ? 'Обновить' : 'Запомнить') + '</button></div>';
+    }).join('');
+}
+function armAction(c) {
+    if (c.sample) return '<span class="arm-lock">Ещё не добыто</span>';
+    var item = c.item;
+    if (c.worn) return '<button class="item-btn danger" data-action="unequip-item" data-slot="' + c.slot + '">Снять</button>';
+    if (c.locked) return '<span class="arm-lock">Карты ' + c.required + '+ · ' + c.count + ' из 2</span>';
+    return '<button class="item-btn arm-equip" data-action="equip-item" data-uid="' + item.uid + '">' +
+        (c.old ? 'Заменить' : 'Надеть') + '</button>';
+}
+function renderPaperdollFigure() {
+    var canvas = document.getElementById('armModel');
+    if (!canvas) return;
+    var c = armChoice(), eq = INVENTORY.equipped;
+    if (!c) armView.current = false;
+    var trying = c && !c.worn && !armView.current;
+    var display = trying ? NDArmory.preview(eq,c.item,c.slot) : eq;
+    var focus = armView.zoom ? (c ? c.slot : 'chest') : '';
+    var stage = document.getElementById('armStage');
+    stage.dataset.path = heroFigureKind();
+    stage.dataset.tier = heroTierKey();
+    stage.classList.toggle('is-trying', !!trying);
+    stage.classList.toggle('is-close', !!focus);
+    var zoom = document.getElementById('armZoom');
+    zoom.textContent = focus ? 'Во весь рост' : 'Приблизить';
+    zoom.setAttribute('aria-pressed',String(!!focus));
+    var total = Object.values(eq).filter(Boolean).length;
+    document.getElementById('armIdentity').textContent = HERO.name + ' · ур. ' + HERO.level;
+    document.getElementById('armStatus').textContent = trying ? 'Примерка' : 'Надето ' + total + ' / 9';
+    canvas.setAttribute('aria-label',(trying ? 'Примерка. ' : 'Надето. ') +
+        (Object.values(display).filter(Boolean).map(function(it) { return it.name; }).join(', ') || 'Без снаряжения'));
+    NDArmory.figure(canvas,display,focus);
+    ['weapon','chest'].forEach(function(slot, i) {
+        var list = armOptions(slot);
+        var idx = list.findIndex(function(it) { return display[slot] && it.id === display[slot].id; });
+        document.getElementById(i ? 'armArmor' : 'armWeapon').textContent = (idx + 1) + ' / ' + list.length;
+    });
+    var detail = document.getElementById('armSelection');
+    if (!c) {
+        detail.innerHTML = '<div class="arm-help">Выбери вещь в рюкзаке или нажми на слот, чтобы примерить её.</div>';
+        document.getElementById('itemPanelContent').innerHTML = '<div class="arm-intro"><strong>Примерочная</strong>' +
+            'Посмотри, как сидят доспехи. Кнопки «Броня» и «Оружие» покажут и те вещи, которые ещё предстоит найти.</div>';
+        return;
+    }
+    var ring = !c.worn && NDArmory.isRing(c.slot) ? '<button class="arm-control" data-action="arm-hand">Кольцо ' +
+        (c.slot === 'ring1' ? '1 → 2' : '2 → 1') + '</button>' : '';
+    var name = armView.current ? 'Сейчас · ' + (c.old ? c.old.name : 'Пустой слот') : c.item.name;
+    detail.innerHTML = '<div class="arm-picked"><strong>' + esc(name) + '</strong>' +
+        (c.worn ? '<span>На герое</span>' : armView.current ? '' : armDeltas(c)) + '</div>' +
+        '<div class="arm-actions">' + (armView.current ? '' : armAction(c) + ring) +
+        (c.worn ? '' : '<button class="arm-control" data-action="arm-compare" aria-pressed="' + armView.current +
+            '">' + (armView.current ? 'Примерить' : 'Сравнить') + '</button>') +
+        '<button class="arm-control" data-action="arm-cancel" aria-label="Закрыть примерку">✕</button></div>';
+    renderItemPanel(c.item,c.worn ? 'equipped' : 'backpack',c);
+}
+function armPortrait(host, eq) {
+    if (!host) return;
+    var cv = host.querySelector('.arm-portrait');
+    if (!cv) {
+        cv = document.createElement('canvas');
+        cv.className = 'arm-portrait';
+        cv.setAttribute('aria-hidden','true');
+        host.insertBefore(cv,host.firstChild);
+    }
+    NDArmory.figure(cv,eq,'portrait');
+}
 function selectItem(uid) {
-selectedItemId = uid;
-const item = INVENTORY.backpack.find(i => i.uid === uid);
-if (item) renderItemPanel(item, 'backpack');
-renderBackpack(); renderSlots();
+    var item = INVENTORY.backpack.find(function(it) { return it.uid === uid; });
+    if (item) armChoose(item);
 }
 function ndC3SyncRelics(render) { try { if (window.NDC3 && typeof NDC3.syncRelics === 'function') NDC3.syncRelics(!!render); } catch (e) {} }
 function ndC3RelicDesc(id) {
@@ -1565,7 +1781,7 @@ function ndC3BossTrophyDesc(num) {
     var d = window.NeuroDeckC3Data && NeuroDeckC3Data.BOSS_TROPHY_EFFECTS && NeuroDeckC3Data.BOSS_TROPHY_EFFECTS[num];
     return d ? d.label : '';
 }
-function renderItemPanel(item, source) {
+function renderItemPanel(item, source, choice) {
 const rc = getRankColorInfo(item.rank);
 const panel = document.getElementById('itemPanel');
 panel.style.setProperty('--panel-glow', rc.glow.replace('0.5', '0.2').replace('0.7', '0.25'));
@@ -1574,33 +1790,33 @@ panel.style.setProperty('--item-bg', rc.bg);
 panel.style.setProperty('--item-glow', rc.glow);
 const slotLabels = { head: 'Голова', amulet: 'Амулет', chest: 'Торс', cape: 'Плащ', weapon: 'Оружие', shield: 'Щит', ring1: 'Кольцо 1', ring2: 'Кольцо 2', boots: 'Обувь' };
 const isEquipped = source === 'equipped';
-document.getElementById('itemPanelContent').innerHTML =
+var before = choice.old;
+var rules = window.NeuroDeckC3Data && NeuroDeckC3Data.LIVING_RELIC_RULES;
+var live = rules && rules[item.id];
+var panelContent = document.getElementById('itemPanelContent');
+panelContent.innerHTML =
 '<div class="item-preview rank-' + item.rank + '" style="--item-color:' + rc.color + '; --item-bg:' + rc.bg + '; --item-glow:' + rc.glow + ';">' +
-(ndArtImg('relic-' + item.id, 'item-art-img') || artIconHtml(ART_ICON[item.id]) || item.icon) +
+(armArt(item, 'item-art-img') || artIconHtml(ART_ICON[item.id]) || item.icon) +
 '<div class="item-preview-rank" style="background:' + rc.color + '">' + item.rank + '</div>' +
 '</div>' +
 '<div class="item-name" style="color:' + rc.color + '">' + item.name + '</div>' +
-'<div class="item-type">' + item.type + ' · Слот: ' + (slotLabels[item.slot] || '—') + '</div>' +
+'<div class="item-type">' + item.type + ' · Слот: ' + (slotLabels[choice.slot] || '—') + '</div>' +
 '<div class="item-lore">' + item.lore + '</div>' +
+(choice.sample ? '<div class="arm-note">Образец из коллекции. Найди предмет в награде за карту' + (item.rank === 'S' ? ' или перекуй три реликвии A' : '') + '.</div>' : '') +
+(!isEquipped && before ? '<div class="arm-note">Заменит «' + esc(before.name) + '»</div>' : '') +
+armKingdomDelta(choice) +
 '<div class="item-bonuses">' +
-'<div class="item-bonuses-title">⚡ Бонусы</div>' +
+'<div class="item-bonuses-title">Свойства</div>' +
 item.bonuses.map(b => '<div class="item-bonus"><span class="item-bonus-name">' + b.label + '</span><span class="item-bonus-val">+' + b.value + '</span></div>').join('') +
 (item.special ? '<div class="item-bonus special"><span class="item-bonus-name">★ Особое</span><span class="item-bonus-val">' + item.special + '</span></div>' : '') +
 (ndC3On() && ndC3RelicDesc(item.id) ? '<div class="item-bonus kingdom"><span class="item-bonus-name">🗺 Королевство</span><span class="item-bonus-val">' + esc(ndC3RelicDesc(item.id)) + '</span></div>' : '') +
+(ndC3On() && live ? '<div class="arm-living">' + esc(live.desc) + '</div>' : '') +
 '</div>' +
-(function() {
-var rr = getArtifactReqRank(item.rank);
-if (!rr) return '';
-var cnt = countCardsAtRankOrHigher(rr);
-var ok = cnt >= 2;
-return '<div style="margin-top:8px; padding:6px 10px; background:rgba(' + (ok ? '52,211,153' : '199,62,77') + ',0.1); border:1px solid rgba(' + (ok ? '52,211,153' : '199,62,77') + ',0.3); border-radius:3px; font-size:10px;">' +
-    (ok ? '✅' : '⚠') + ' Требует: <b>' + cnt + '/2</b> карточек ранга <b>' + rr + '+</b></div>';
-})() +
-'<div class="item-actions">' +
-(isEquipped
-? '<button class="item-btn danger" data-action="unequip-item" data-slot="' + item.slot + '">↶ Снять</button>'
-: '<button class="item-btn" data-action="equip-item" data-uid="' + item.uid + '">⚔ Экипировать</button><button class="item-btn danger" data-action="discard-item" data-uid="' + item.uid + '">✕ Выбросить</button>') +
+(!isEquipped && choice.required ? '<div class="arm-note">Нужно 2 карты ' + choice.required + '+ · есть ' + choice.count + '</div>' : '') +
+'<div class="item-actions">' + armAction(choice) +
+(!isEquipped && !choice.sample ? '<button class="item-btn danger" data-action="discard-item" data-uid="' + item.uid + '">Выбросить</button>' : '') +
 '</div>';
+NDArmory.thumbs(panelContent);
 }
 function getArtifactReqRank(artifactRank) {
 var tierMax = { 'C': null, 'B': 'BBB', 'A': 'AAA', 'S': 'SSS' };
@@ -1623,14 +1839,13 @@ sfxError(); haptic('warning');
 return;
 }
 }
-let targetSlot = item.slot;
-if (item.slot === 'ring1' && INVENTORY.equipped.ring1 && !INVENTORY.equipped.ring2) targetSlot = 'ring2';
-if (item.slot === 'ring2' && INVENTORY.equipped.ring2 && !INVENTORY.equipped.ring1) targetSlot = 'ring1';
+const targetSlot = NDArmory.target(INVENTORY.equipped,item,selectedItemId === uid ? armView.ring : '');
 const current = INVENTORY.equipped[targetSlot];
-if (current) INVENTORY.backpack.push(Object.assign({}, current, { slot: current.slot === 'ring2' ? 'ring1' : current.slot }));
-INVENTORY.equipped[targetSlot] = null;
-INVENTORY.backpack = INVENTORY.backpack.filter(i => i.uid !== uid);
+const index = INVENTORY.backpack.indexOf(item);
+if (current) INVENTORY.backpack[index] = Object.assign({}, current, { slot: ARTIFACTS[current.id].slot });
+else INVENTORY.backpack.splice(index,1);
 INVENTORY.equipped[targetSlot] = Object.assign({}, item, { slot: targetSlot });
+armChoose(INVENTORY.equipped[targetSlot]);
 const slotEl = document.querySelector('.slot[data-slot="' + targetSlot + '"]');
 if (slotEl) {
 const r = slotEl.getBoundingClientRect();
@@ -1645,23 +1860,20 @@ showToast('⚔ Экипировано', item.name);
 spiritSay('«' + item.name + '... Сила артефакта теперь твоя.»');
 screenShake(4, 250);
 sfxEquip(); haptic('medium');
-selectedItemId = null;
 ndC3SyncRelics(true);
-renderBackpack(); renderSlots(); updateTotalBonuses(); renderStats();
-renderItemPanel(INVENTORY.equipped[targetSlot], 'equipped');
+updateTotalBonuses(); renderStats(); updateHeroAvatarSprites();
 saveGameState();
 }
 function unequipItem(slotName) {
 const item = INVENTORY.equipped[slotName];
 if (!item) return;
 if (INVENTORY.backpack.length >= INVENTORY.maxSlots) { showToast('🎒 Рюкзак полон', 'Освободи место', 'blood'); return; }
-INVENTORY.backpack.push(Object.assign({}, item));
+INVENTORY.backpack.push(Object.assign({}, item, { slot: ARTIFACTS[item.id].slot }));
 INVENTORY.equipped[slotName] = null;
 showToast('↶ Снято', item.name);
-selectedItemId = null;
+armChoose(null);
 ndC3SyncRelics(true);
-renderBackpack(); renderSlots(); updateTotalBonuses(); renderStats();
-document.getElementById('itemPanelContent').innerHTML = '<div class="empty-state">Слот пуст.<br>Выбери предмет из рюкзака.</div>';
+updateTotalBonuses(); renderStats(); updateHeroAvatarSprites();
 saveGameState();
 }
 function discardItem(uid) {
@@ -1671,19 +1883,19 @@ dungeonConfirm('✕ Выбросить?', '«' + esc(item.name) + '» — вер
 if (!ok) return;
 INVENTORY.backpack = INVENTORY.backpack.filter(i => i.uid !== uid);
 showToast('✕ Выброшено', item.name, 'blood');
-selectedItemId = null;
-renderBackpack();
-document.getElementById('itemPanelContent').innerHTML = '<div class="empty-state">Слот пуст.</div>';
+armChoose(null);
 saveGameState();
 });
 }
 function renderSlots() {
 renderPaperdollFigure();
-var _pd = document.querySelector('.paperdoll');
+var chosen = armChoice();
 document.querySelectorAll('.slot').forEach(slot => {
-if (_pd) { var _it = INVENTORY.equipped[slot.dataset.slot]; _pd.classList.toggle('has-' + slot.dataset.slot, !!_it); if (_it) _pd.style.setProperty('--eq-' + slot.dataset.slot, getRankColorInfo(_it.rank).color); else _pd.style.removeProperty('--eq-' + slot.dataset.slot); }
 const key = slot.dataset.slot;
 const item = INVENTORY.equipped[key];
+slot.classList.remove('rank-A','rank-S','rank-C','rank-B');
+slot.classList.toggle('arm-active',!!chosen && chosen.slot === key);
+slot.setAttribute('aria-label',slot.dataset.slotLabel + ' · ' + (item ? item.name : 'пусто, примерить'));
 const defaultIcons = { head: '◇', amulet: '△', chest: '□', cape: '◁', weapon: '✕', shield: '◯', ring1: '○', ring2: '○', boots: '▽' };
 if (item) {
 const rc = getRankColorInfo(item.rank);
@@ -1691,23 +1903,22 @@ slot.classList.add('filled', 'rank-' + item.rank);
 slot.style.setProperty('--slot-color', rc.color);
 slot.style.setProperty('--slot-bg', rc.bg);
 slot.style.setProperty('--slot-glow', rc.glow);
-slot.innerHTML = (ndArtImg('relic-' + item.id, 'slot-art-img') || artIconHtml(ART_ICON[item.id], 'slot-icon') || '<span class="slot-icon">' + item.icon + '</span>') + '<span class="slot-rank-badge" style="background:' + rc.color + '">' + item.rank + '</span><div class="equip-flash"></div>';
-slot.onclick = () => { selectedItemId = item.uid || 'eq-' + key; renderItemPanel(item, 'equipped'); renderBackpack(); };
+slot.innerHTML = (armArt(item, 'slot-art-img') || artIconHtml(ART_ICON[item.id], 'slot-icon') || '<span class="slot-icon">' + item.icon + '</span>') + '<span class="slot-rank-badge" style="background:' + rc.color + '">' + item.rank + '</span><div class="equip-flash"></div>';
+slot.onclick = () => armChoose(item);
 slot.onmouseenter = (e) => showTooltip(e, item);
 slot.onmousemove = (e) => moveTooltip(e);
 slot.onmouseleave = hideTooltip;
 } else {
-        slot.classList.remove('filled');
-        for (let i = slot.classList.length - 1; i >= 0; i--) {
-            if (slot.classList[i].startsWith('rank-')) slot.classList.remove(slot.classList[i]);
-        }
-        slot.style.removeProperty('--slot-color');
+slot.classList.remove('filled');
+slot.style.removeProperty('--slot-color');
 slot.style.removeProperty('--slot-bg');
 slot.style.removeProperty('--slot-glow');
 slot.innerHTML = artIconHtml(SLOT_ART[key], 'slot-icon empty-art') || (defaultIcons[key] || '?');
-slot.onclick = null; slot.onmouseenter = null; slot.onmousemove = null; slot.onmouseleave = null;
+slot.onclick = () => armCycle(key); slot.onmouseenter = null; slot.onmousemove = null; slot.onmouseleave = null;
 }
 });
+NDArmory.thumbs(document.getElementById('armStage'));
+armRenderSets();
 }
 function getTotalGearBonuses() {
 const totals = { str: 0, end: 0, int: 0, cha: 0, wil: 0, agi: 0 };
@@ -2135,6 +2346,7 @@ if (view === 'strongholds' && typeof maybePendingBossReward === 'function') mayb
 if (view === 'quests') renderTasks();
 if (view === 'deck') renderDashboard();
 if (view === 'inv') { renderBackpack(); renderSlots(); updateTotalBonuses(); }
+else if (selectedItemId || armView.sample || armView.zoom) armChoose(null);
 if (view === 'deck') renderCards();
 if (view === 'stats') renderStatsView();
 if (typeof window.__ndSetCombatActive === 'function') window.__ndSetCombatActive(view === 'boss');
@@ -2509,26 +2721,6 @@ function championSvg(tier, kind) { // аватар: бюст героя в ме�
         '<circle class="hf-halo" cx="60" cy="52" r="56" fill="url(#hfa-aura)"/>' +
         '<g class="champion-breathe">' + P.cape + P.arms + P.weapon + P.torso + P.pauld + P.spike + P.neck + P.amulet + P.crest + P.head + P.crown + P.shield + '</g></svg>';
 }
-function paperdollFigureSvg(kind, tier) { // инвентарь: фигура в рост + линии-связки от слотов к частям тела
-    var P = heroFigureParts(kind, tier), K = 1.05, X0 = 72, Y0 = 10;
-    function pt(x, y) { return [Math.round((X0 + x * K) * 10) / 10, Math.round((Y0 + y * K) * 10) / 10]; }
-    var links = [ // слот → [точка на слоте, точка на фигуре]
-        ['head', [48, 30], pt(49, 28)], ['amulet', [48, 110], pt(60, 80)], ['shield', [48, 190], pt(20, 150)], ['ring2', [48, 270], pt(19, 157)],
-        ['cape', [222, 30], pt(100, 110)], ['chest', [222, 110], pt(80, 92)], ['ring1', [222, 190], pt(101, 157)], ['weapon', [222, 270], pt(100, 214)], ['boots', [135, 322], pt(67, 280)]
-    ].map(function(l) { return '<path class="pf-link pf-link-' + l[0] + '" d="M' + l[1][0] + ' ' + l[1][1] + ' L' + l[2][0] + ' ' + l[2][1] + '"/><circle class="pf-dot pf-dot-' + l[0] + '" cx="' + l[2][0] + '" cy="' + l[2][1] + '" r="2.6"/>'; }).join('');
-    return '<svg class="mannequin hf hf-pd hf-' + kind + ' hf-' + tier + '" data-hf="' + kind + '-' + tier + '" viewBox="0 0 270 372" aria-hidden="true">' + heroFigureDefs('hfp') +
-        '<ellipse class="hf-floor" cx="135" cy="318" rx="62" ry="12"/><path class="hf-plinth" d="M92 312 L178 312 L170 322 L100 322 Z"/>' +
-        '<circle class="hf-halo" cx="135" cy="150" r="130" fill="url(#hfp-aura)"/>' + links +
-        '<g transform="translate(' + X0 + ' ' + Y0 + ') scale(' + K + ')">' + P.cape + P.legs + P.boots + P.tasset + P.arms + P.weapon + P.torso + P.pauld + P.spike + P.neck + P.amulet + P.crest + P.head + P.crown + P.shield + P.rings + '</g></svg>';
-}
-function renderPaperdollFigure() { // идемпотентно: перерисовывает фигуру только при смене пути/ранга
-    var pd = document.querySelector('.paperdoll'); if (!pd) return;
-    var kind = heroFigureKind(), tier = heroTierKey(), key = kind + '-' + tier, cur = pd.querySelector('.mannequin');
-    if (cur && cur.getAttribute('data-hf') === key) return;
-    var html = paperdollFigureSvg(kind, tier);
-    if (cur) cur.outerHTML = html; else pd.insertAdjacentHTML('afterbegin', html);
-    var old = pd.querySelector('.paperdoll-silhouette'); if (old) old.remove();
-}
 function updateHeroAvatarSprites() {
     var tier = heroTierKey();
     var lvl = HERO.level || 1;
@@ -2570,6 +2762,8 @@ function updateHeroAvatarSprites() {
             }
         }
     }
+    armPortrait(av,INVENTORY.equipped);
+    armPortrait(mini,INVENTORY.equipped);
 }
 function capturedCount() { ensureStrongholdState(); return strongholds.filter(function(s) { return s && s.captured; }).length; }
 function applyKingdomAtmosphere(n) {
@@ -4332,8 +4526,10 @@ hirePool = { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 };
 TASKS = []; taskIdCounter = 1;
 GOALS = []; goalIdCounter = 1;
 INVENTORY.backpack = [];
+INVENTORY.loadouts = [null,null];
 Object.keys(INVENTORY.equipped).forEach(function(sl) { INVENTORY.equipped[sl] = null; });
 uidCounter = 10; selectedItemId = null;
+armView.sample = armView.ring = ''; armView.current = armView.zoom = false;
 dailyQuests = null; throne = 0; lastDayReset = null; lastWeekReset = getThisMondayKey();
 season = STATE_GUARDS.sanitizeSeason({ num: 1, start: getMSKDayKey() }, getMSKDayKey());
 xpHistory = []; bloodOath = null;

@@ -1241,13 +1241,14 @@ var cleanInventory = STATE_GUARDS.sanitizeInventory(data.inventory, ARTIFACTS, I
 INVENTORY.backpack = cleanInventory.backpack;
 INVENTORY.equipped = cleanInventory.equipped;
 INVENTORY.maxSlots = cleanInventory.maxSlots;
+INVENTORY.loadouts = cleanInventory.loadouts || [null,null];
 }
 if (data.forgedIdCounter) forgedIdCounter = Math.max(STATE_GUARDS.sanitizeCounter(data.forgedIdCounter, 100), maxExistingId(FORGED) + 1);
-if (data.uidCounter) {
+if (data.uidCounter || data.inventory) {
 var maxUid = 0;
-(INVENTORY.backpack || []).forEach(function(it) {
+(INVENTORY.backpack || []).concat(Object.values(INVENTORY.equipped || {})).forEach(function(it) {
 var n = parseInt(String(it && it.uid ? it.uid : '').replace(/^[^\d]*/, ''), 10);
-if (Number.isFinite(n) && n > maxUid) maxUid = n;
+if (Number.isSafeInteger(n) && n <= 1000000000 && n > maxUid) maxUid = n;
 });
 uidCounter = Math.max(STATE_GUARDS.sanitizeCounter(data.uidCounter, 10), maxUid + 1);
 }

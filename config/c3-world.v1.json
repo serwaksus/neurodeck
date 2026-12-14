@@ -1,6 +1,10 @@
 {
   "version": 1,
   "RELIC_EFFECTS": {
+    "axeMoon": { "loot": 0.02, "label": "+2% добычи золота с узлов" },
+    "chestRanger": { "attr": 0.01, "label": "−1% потерь в бою" },
+    "swordGlacier": { "tactic": 0.03, "label": "+3% к силе тактик" },
+    "chestWyrm": { "shadow": 0.09, "label": "−9% силы теней пороков" },
     "swordDiscipline": {
       "atk": 0.04,
       "label": "+4% сила армий в бою"

@@ -124,8 +124,10 @@
   function sanitizeArtifactItem(item, catalog, forcedSlot, fallbackUid) {
     if (!item || typeof item !== 'object' || !catalog || typeof item.id !== 'string' || !Object.prototype.hasOwnProperty.call(catalog, item.id) || !catalog[item.id]) return null;
     var canonical = catalog[item.id];
-    var targetSlot = forcedSlot || item.slot || canonical.slot;
+    var targetSlot = canonical.slot;
     if (!EQUIP_SLOT_SET[targetSlot]) return null;
+    // A backpack stores the natural slot. Only rings may occupy either hand.
+    if (/^ring[12]$/.test(targetSlot) && /^ring[12]$/.test(forcedSlot)) targetSlot = forcedSlot;
     var uid = safeString(item.uid, fallbackUid || ('i' + Date.now()), 40);
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(uid)) uid = fallbackUid || ('i' + Date.now()); // uid попадает в data-атрибуты/innerHTML
     return Object.assign({}, canonical, { uid: uid, slot: targetSlot });
@@ -135,28 +137,45 @@
     var clean = { backpack: [], equipped: createEmptyEquipped(), maxSlots: Math.max(1, (Number.isFinite(Number(maxSlots)) ? Math.min(60, Math.max(0, Number(maxSlots))) : 30)) };
     var usedIds = Object.create(null);
     var usedUids = Object.create(null);
+    var displaced = [];
     input = input && typeof input === 'object' ? input : {};
 
     EQUIP_SLOTS.forEach(function(slot, idx) {
       var item = input.equipped && input.equipped[slot];
       var cleanItem = sanitizeArtifactItem(item, catalog, slot, 'eq' + idx);
       if (!cleanItem || usedIds[cleanItem.id] || usedUids[cleanItem.uid]) return;
+      if (cleanItem.slot !== slot) { displaced.push(cleanItem); return; }
       clean.equipped[slot] = cleanItem;
       usedIds[cleanItem.id] = true;
       usedUids[cleanItem.uid] = true;
     });
 
-    if (Array.isArray(input.backpack)) {
-      input.backpack.forEach(function(item, idx) {
+    var bag = Array.isArray(input.backpack) ? input.backpack : [];
+    bag.concat(displaced).forEach(function(item, idx) {
         if (clean.backpack.length >= clean.maxSlots) return;
         var cleanItem = sanitizeArtifactItem(item, catalog, null, 'bp' + idx);
         if (!cleanItem || usedIds[cleanItem.id] || usedUids[cleanItem.uid]) return;
         clean.backpack.push(cleanItem);
         usedIds[cleanItem.id] = true;
         usedUids[cleanItem.uid] = true;
+    });
+
+    // Never import stats, markup or item copies from a saved outfit.
+    if (Array.isArray(input.loadouts)) {
+      clean.loadouts = [0,1].map(function(i) {
+        var ids = input.loadouts[i], seen = Object.create(null);
+        if (!Array.isArray(ids) || ids.length !== EQUIP_SLOTS.length) return null;
+        for (var j = 0; j < EQUIP_SLOTS.length; j++) {
+          var id = ids[j], slot = EQUIP_SLOTS[j];
+          if (id === null) continue;
+          if (!catalog || typeof id !== 'string' || seen[id] || !Object.prototype.hasOwnProperty.call(catalog,id)) return null;
+          var a = catalog[id];
+          if (!a || (a.slot !== slot && !(/^ring[12]$/.test(slot) && /^ring[12]$/.test(a.slot)))) return null;
+          seen[id] = true;
+        }
+        return ids.some(Boolean) ? ids.slice() : null;
       });
     }
-
     return clean;
   }
 

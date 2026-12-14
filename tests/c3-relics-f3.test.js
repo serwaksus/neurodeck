@@ -1,6 +1,6 @@
 'use strict';
 // Ф3 «Реликвии ↔ Королевство»:
-// — все 9 реликвий экипировки (ARTIFACTS) и все 11 трофеев боссов (BOSS_ARTIFACTS) имеют пассивный эффект в Королевстве;
+// — все 13 реликвий экипировки (ARTIFACTS) и все 11 трофеев боссов (BOSS_ARTIFACTS) имеют пассивный эффект в Королевстве;
 // — жёсткие потолки RELIC_CAPS, дедупликация, учёт rewardChoice/pendingReward, 0 байт в сейве c3;
 // — инвариант 0 ОД (C4/C18) и неприкосновенность DEED_GOLD_CAP_DAY = 10;
 // — проверка всех 9 каналов (atk, attr, def, income, hire, build, shadow, loot, tactic) и рантайма NDC3.syncRelics.
@@ -16,13 +16,16 @@ const RT = require('../js/campaign3/c3-runtime.js');
 const SD = require('../js/bosses-data.js');
 const appSrc = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
 
-const ALL_RELIC_IDS = Object.keys(D.RELIC_EFFECTS);
+// The original complete loadout. Mutually exclusive alternatives are tested separately.
+const BASE_RELIC_IDS = ['swordDiscipline','shieldWill','amuletFocus','ringCharisma','bootsWanderer',
+    'crownArchon','capeShadows','chestVirtue','ringInsight'];
 const ALL_BOSS_NUMS = SD.BOSS_ARTIFACTS.map((b) => b.num);
 
-test('Ф3 каталог: все 9 реликвий ARTIFACTS и все 11 трофеев BOSS_ARTIFACTS покрыты и не дают ОД', () => {
+test('Ф3 каталог: все 13 реликвий ARTIFACTS и все 11 трофеев BOSS_ARTIFACTS покрыты и не дают ОД', () => {
     const artBlock = appSrc.slice(appSrc.indexOf('const ARTIFACTS = {'), appSrc.indexOf('const ICON_PATHS ='));
     const appIds = [...artBlock.matchAll(/^\s*([a-zA-Z0-9_]+):\s*\{\s*id:\s*'([a-zA-Z0-9_]+)'/gm)].map((m) => m[2]);
-    assert.equal(appIds.length, 9, 'в app.js ровно 9 реликвий');
+    assert.equal(appIds.length, 13);
+    assert.deepEqual(appIds.slice().sort(), Object.keys(D.RELIC_EFFECTS).sort());
     for (const id of appIds) {
         assert.ok(D.RELIC_EFFECTS[id], 'нет эффекта Королевства для реликвии ' + id);
         assert.ok(D.RELIC_EFFECTS[id].label && D.RELIC_EFFECTS[id].label.length > 3, 'нужна подпись для ' + id);
@@ -45,7 +48,7 @@ test('Ф3 калькулятор: потолки RELIC_CAPS, дедуплика�
 
     // Максимум: все 9 реликвий (с дублем) + все 11 боссов (с дублем) → всё режется по RELIC_CAPS
     const maxEq = {};
-    ALL_RELIC_IDS.forEach((id, i) => { maxEq['s' + i] = { id }; });
+    BASE_RELIC_IDS.forEach((id, i) => { maxEq['s' + i] = { id }; });
     maxEq.dup = { id: 'swordDiscipline' }; // дубликат не должен удваиваться
     const maxRb = M.calcRelicBonuses(maxEq, { defeated: ALL_BOSS_NUMS.concat([1, 2]), rewardChoice: {}, pendingReward: null });
     assert.equal(maxRb.eqCount, 9);
@@ -95,7 +98,7 @@ test('Ф3 модель c3-model: все 9 каналов работают, се�
 
         // Включаем все 9 реликвий + 11 трофеев
         const maxEq = {};
-        ALL_RELIC_IDS.forEach((id, i) => { maxEq['s' + i] = { id }; });
+        BASE_RELIC_IDS.forEach((id, i) => { maxEq['s' + i] = { id }; });
         M.setRelics(M.calcRelicBonuses(maxEq, { defeated: ALL_BOSS_NUMS, rewardChoice: {}, pendingReward: null }));
 
         // 0 байт в сейве c3!
