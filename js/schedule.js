@@ -180,14 +180,32 @@
         return isUrgentToday(card, todayKey, cardHistory);
     }
 
+    // Одна дата защищает серию один раз. Полное дело после Искры расходует
+    // заряд, но не закрывает ещё один день недельной нормы.
+    function hasSpark(card, day) {
+        var sp = card.spk;
+        return !!(sp && sp.w === mondayOf(day) && (sp.d === day || (sp.n === 2 && sp.p === day)));
+    }
+    function protectedWeekCount(card, day, history) {
+        var done = weekDoneDays(card, day, history), sp = card.spk;
+        var mon = mondayOf(day);
+        var dates = Array.isArray(card.guardDays) ? card.guardDays.slice() : [];
+        if (sp && sp.w === mon) dates.push(sp.d, sp.n === 2 && sp.p);
+        dates.forEach(function(k) {
+            if (k && mondayOf(k) === mon && done.indexOf(isoWeekday(k)) < 0) done.push(isoWeekday(k));
+        });
+        return done.length;
+    }
+
     // Молчаливый пропуск при закрытии суток dayKey (opts.closedSunday — закрывшееся Вс при возврате после разрыва)
     function isSilentMissOnDay(card, dayKey, cardHistory, opts) {
-        if (!card || !card.firstCompletedAt || !DAY_RE.test(String(dayKey || ''))) return false;
+        if (!card || card.trad || !card.firstCompletedAt || !DAY_RE.test(String(dayKey || ''))) return false;
         var firstKey = mskDayFromTs(card.firstCompletedAt);
         var s = normalize(card);
         if (s.type === 'daily') {
             if (firstKey && firstKey > dayKey) return false;
             if (card.lastFailDay === dayKey) return false;
+            if (hasSpark(card, dayKey)) return false;
             if (isDoneOnDay(card, dayKey, cardHistory)) return false;
             return true;
         }
@@ -195,6 +213,7 @@
             if (firstKey && firstKey > dayKey) return false;
             if (s.days.indexOf(isoWeekday(dayKey)) === -1) return false;
             if (card.lastFailDay === dayKey) return false;
+            if (hasSpark(card, dayKey)) return false;
             if (isDoneOnDay(card, dayKey, cardHistory)) return false;
             return true;
         }
@@ -205,36 +224,38 @@
         if (!sunKey) return false;
         if (firstKey && firstKey > sunKey) return false;
         if (hasHonestSkipInWeek(card, sunKey)) return false;
-        return weekDoneCount(card, sunKey, cardHistory) < effectiveWeeklyTarget(card, sunKey);
+        return protectedWeekCount(card, sunKey, cardHistory) < effectiveWeeklyTarget(card, sunKey);
     }
 
     // Нужно ли обнулить стрик карточки при наступлении todayKey
     function shouldBreakStreak(card, todayKey, cardHistory) {
-        if (!card || !(card.streak > 0)) return false;
+        if (!card || card.trad || !(card.streak > 0)) return false;
         var lastKey = card.lastCompletedAt ? mskDayFromTs(card.lastCompletedAt) : null;
         if (!lastKey) return true;
         if (lastKey >= todayKey) return false;
+        var spkDay = (card.spk && DAY_RE.test(card.spk.d || '')) ? card.spk.d : null;
+        var effLast = (spkDay && hasSpark(card, spkDay) && spkDay > lastKey && spkDay < todayKey) ? spkDay : lastKey;
         var s = normalize(card);
-        if (s.type === 'daily') {
-            var yest = shiftDayKey(todayKey, -1);
-            return lastKey !== yest && lastKey !== todayKey;
-        }
-        if (s.type === 'days') {
+        if (s.type !== 'weekly') {
+            // Отсутствие до Искры тоже важно. Не переносим последнюю дату
+            // выполнения через пропущенный обязательный день.
             var gap = diffDays(lastKey, todayKey);
-            if (gap <= 1) return false;
-            if (gap > 7) return true;
+            if (gap > 21) return true;
             for (var i = 1; i < gap; i++) {
-                if (s.days.indexOf(isoWeekday(shiftDayKey(lastKey, i))) !== -1) return true;
+                var dk = shiftDayKey(lastKey, i);
+                if (s.type === 'days' && s.days.indexOf(isoWeekday(dk)) < 0) continue;
+                if (!hasSpark(card, dk) && !(Array.isArray(card.guardDays) && card.guardDays.indexOf(dk) !== -1)) return true;
             }
             return false;
         }
         // weekly: сгорает только если предыдущая завершённая неделя не набрала цель (или пропущена целиком)
         var thisMon = mondayOf(todayKey);
-        if (lastKey >= thisMon) return false;
+        if (effLast >= thisMon) return false;
         var prevMon = shiftDayKey(thisMon, -7);
         var prevSun = shiftDayKey(thisMon, -1);
-        if (lastKey < prevMon) return true;
-        return weekDoneCount(card, prevSun, cardHistory) < effectiveWeeklyTarget(card, prevSun);
+        if (effLast < prevMon && !(Array.isArray(card.guardDays) &&
+            card.guardDays.some(function(k) { return k >= prevMon && k <= prevSun; }))) return true;
+        return protectedWeekCount(card, prevSun, cardHistory) < effectiveWeeklyTarget(card, prevSun);
     }
 
     // Была ли хотя бы одна карточка с обязательным планом на dayKey (для честной заморозки серии дня в общий выходной)
@@ -245,7 +266,7 @@
             ? opts.closedSunday : (wd === 7 ? dayKey : null);
         for (var i = 0; i < cards.length; i++) {
             var c = cards[i];
-            if (!c) continue;
+            if (!c || c.trad) continue;
             var s = normalize(c);
             if (s.type === 'daily') return true;
             if (s.type === 'days' && s.days.indexOf(wd) !== -1) return true;

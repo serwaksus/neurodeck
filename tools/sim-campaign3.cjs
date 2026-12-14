@@ -2,16 +2,16 @@
 'use strict';
 // ============================================================
 // NeuroDeck — симулятор Кампании 3.0, Фаза 6 (4 героя-сферы, 33 узла, 4 ИИ-фракции, потеря городов, тактики, навыки, святилища, наследие, обелиски, новые карты).
-// Чистая Node-симуляция на РЕАЛЬНОЙ модели js/campaign3/c3-model.js: профили дисциплины × 3 сида × 26 недель,
+// Чистая Node-симуляция на РЕАЛЬНОЙ модели js/campaign3/c3-model.js: профили дисциплины × 5 сидов × 365 дней,
 // бот-игрок с простой политикой (зачистка своего региона → помощь отставшему региону → сбор армий → штурм Цитадели: победа = пали все 5 логов).
 // Гейты — рельсы против катастрофического дисбаланса, не тонкая настройка:
 //  C4 без дел очки движения не появляются, герои стоят в городах;
 //  C7 детерминизм: тот же сид и профиль → тот же хеш состояния;
 //  C6 размер сейва ≤ 4 КБ (общий кап c3 ≤ 8 КБ);
-//  C5 действий игрока ≤ 20 в день (10–15 минут в стратегии);
+//  C5 действий игрока ≤ 15 в день (10–15 минут в стратегии);
 //  C9 сфера не качается чужими делами: без дел Духа герой Духа не выходит из города и армия мира слабее;
-//  C1 дисциплина 70 %: карта пройдена (пали все 5 логов) за 8–18 недель на каждом сиде;
-//  C2 дисциплина 40 %: карта проходима ≤ 26 недель, города целы;
+//  C1 дисциплина 70 %: карта пройдена (пали все 5 логов) за 11–18 недель на каждом сиде;
+//  C2 дисциплина 40 %: карта проходима ≤ 30 недель, под контролем ≥ 20 % карты;
 //  C8 дисциплина окупается (медианы недель победы монотонны);
 //  C3 дисциплина 10 %: игра не «умирает» — хотя бы один город цел (последний не падает), армии живы, герои выходят за город; при 40 % остаётся ≥ 3 городов;
 //  C13 каждая следующая карта сложнее (монотонно), но проходима;
@@ -22,7 +22,7 @@
 //  C15 план честен (3.5 Э2): каждое действие фракций в понедельник совпадает с планом, объявленным до хода (или это «план сорван» / отступление);
 //  C16 ответ окупается (3.5 Э2): бот, который защищает цель плана («Укрепить узел»), при 40 % теряет узлов по медиане меньше, чем бот без защиты;
 //  C18 приказы и события (3.5 Э4): без дел прогон с приказами и событиями даёт тот же хеш, что без них; при 70 % ускоряют победу по медиане ≤ 2 недель;
-//  C19 две политики стройки (3.5 Э6): «сначала доход» (Ратуша) и «сначала армия» (жилища) обе проходят в окне C1 (10–14), разница медиан ≤ 2 нед.;
+//  C19 две политики стройки (3.5 Э6): «сначала доход» (Ратуша) и «сначала армия» (жилища) обе проходят в окне C1 (11–18), разница медиан ≤ 2 нед.;
 //  C20 дерево даёт выбор (3.5 Э6): при 70 % к дню победы полностью отстроено ≤ 1 города.
 // Бот получает золото из дел: +1 за каждое сделанное дело, а в день с ≥ 3 делами добирает до потолка (верхняя оценка наград квестов).
 // Выход 1 при провале любого гейта.
@@ -33,6 +33,8 @@ const D = require(ROOT + '/js/campaign3/c3-data.js');
 const M = require(ROOT + '/js/campaign3/c3-model.js');
 const B = require(ROOT + '/js/campaign3/c3-battle.js');
 
+// JSON.length считает кодовые единицы UTF-16. Размер русской хроники измеряем в байтах UTF-8.
+const saveBytes = (state) => Buffer.byteLength(JSON.stringify(state), 'utf8');
 const DAYS = 365; // плановый горизонт (аудит 2026-10-03: возвращён с 182)
 const SEEDS = [11, 23, 47, 13, 17]; // расширено 3 → 5 сидов (аудит 2026-12-06: защита от переобучения на 3 сида)
 const PROFILES = [0.9, 0.7, 0.4, 0.1];
@@ -121,7 +123,7 @@ function regionTargets(s, h) {
   });
   return out;
 }
-function bot(s, policy) {
+function bot(s, policy, orders) {
   let actions = 0;
   if (OPTS.defend) actions += defend(s); // сначала защита угрожаемого рубежа, затем стройка и найм на остаток ресурсов
   for (let h = 0; h < 4; h++) actions += econ(s, h, policy || OPTS.policy);
@@ -138,8 +140,15 @@ function bot(s, policy) {
     const t = regionTargets(s, h)[0];
     if (t === undefined) { // регион зачищен: сильнейший такой герой помогает взять оплот отставшего региона (победа — все 5 логов), остальные — домой нанимать
         const stuck = [0, 1, 2, 3].filter((u) => !doneH.includes(u));
-        const lead = doneH.slice().sort((x, y) => M.armyPower(s, y) - M.armyPower(s, x) || x - y)[0];
+        let lead = doneH.slice().sort((x, y) => M.armyPower(s, y) - M.armyPower(s, x) || x - y)[0];
         const fort = stuck.map((u) => forts[u]).sort((x, y) => M.nodeDefense(s, x) - M.nodeDefense(s, y))[0];
+        // Контрольный опыт. Новая покупка дома не должна отзывать героя на полпути.
+        if (orders && fort !== undefined) {
+          if (orders.target === fort && doneH.includes(orders.h) &&
+              !M.isHeroCaptive(s,orders.h) && M.armyPower(s,orders.h) >= M.nodeDefense(s,fort)*1.3) lead = orders.h;
+          orders.target = fort;
+          orders.h = lead;
+        }
         if (OPTS.helpLast && h === lead && fort !== undefined && M.armyPower(s, h) >= M.nodeDefense(s, fort) * 1.3) { actions += goTo(s, h, fort); continue; }
         if (M.townAt(s, h) < 0 && s.ap[h] > 0) actions += goTo(s, h, D.TOWNS[h]); continue;
     }
@@ -183,6 +192,7 @@ function declared(e, pl, bastion) {
 function run(p, seed, opts) {
   opts = opts || {};
   const rng = M.mulberry32(seed * 7919 + Math.round(p * 100));
+  const orders = opts.keepLead ? {} : null;
   const initOpts = {};
   if (opts.cyc) initOpts.cyc = opts.cyc;
   if (opts.mp) initOpts.mp = opts.mp;
@@ -195,6 +205,21 @@ function run(p, seed, opts) {
     const missedBy = [0, 0, 0, 0], overdue = [0, 0, 0, 0];
     let deeds = 0, goldDay = 0, askedDay = 0, ordAct = 0;
     if (OPTS.orders && !s.done && M.chooseOrder(s, 0).ok) ordAct = 1;
+    if (opts.bargains && !s.done) {
+      if (s.brg && s.brg.id === 'estrange' && s.res.g >= (s.brg.due || 100)) M.repayBargain(s);
+      if (!s.brg && !s.brgd && M.availableBargain(s)) M.acceptBargain(s);
+    }
+    if (opts.borderPactAndDoc && i === 0 && !s.done) {
+      s.dst = [3, 0, 0]; M.adoptDoctrine(s, 'iron'); M.chooseBorderPact(s, 0);
+    }
+    const mode = opts.frontier;
+    if ((mode === 'breach' || mode === 'raid' || mode === 'mixed') && !s.done && !M.expedition(s)) {
+      for (let j=0; j<4; j++) {
+        const h = (j+i)%4;
+        const n = regionTargets(s,h).find(id=>s.seen[id]==='1' && M.isHostile(s,id));
+        if (n !== undefined && M.planExpedition(s,h,n,mode==='mixed' ? 'breach' : mode).ok) break;
+      }
+    }
     if (opts.noDeeds !== true) {
       SPH.forEach((sp, k) => {
         if (opts.skipSphere === sp) { missedBy[k] += CARDS[sp]; return; }
@@ -210,11 +235,23 @@ function run(p, seed, opts) {
       }
       if (deeds >= 3) { askedDay += D.C.DEED_GOLD_CAP_DAY; goldDay += credit(D.C.DEED_GOLD_CAP_DAY); } // квесты и цель дня: верхняя оценка — до потолка
     }
+    if (s.opd) out.prepared = (out.prepared || 0) + 1;
+    if (mode === 'road' || mode === 'watch' || mode === 'mixed') {
+      SPH.forEach((sp,h) => {
+        if (M.frontier(s,h).ready) M.buildFrontier(s,h,mode === 'mixed' ? (h%2 ? 'watch' : 'road') : mode);
+      });
+    }
     out.deedGold += goldDay; out.deedGoldMaxDay = Math.max(out.deedGoldMaxDay, goldDay);
     out.deedGoldAsked += askedDay; out.deedGoldAskedMaxDay = Math.max(out.deedGoldAskedMaxDay, askedDay);
-    const a = opts.noDeeds === true ? 0 : (ordAct + bot(s, opts.policy));
+    const a = opts.noDeeds === true ? 0 : (ordAct + bot(s, opts.policy, orders));
     if (opts.noDeeds === true && OPTS.events) for (let eh = 0; eh < 4; eh++) M.resolveEvent(s, eh, 'a');
     out.maxActions = Math.max(out.maxActions, a);
+    if (opts.milestones) {
+      // Первое владение после действий бота и до ответа фракций.
+      const ownsType = type => D.NODES.some(n => n.type === type && s.own.charAt(n.id) === '1');
+      if (!out.firstMine && ownsType('mine')) out.firstMine = i+1;
+      if (!out.firstFort && ownsType('bastion')) out.firstFort = i+1;
+    }
     for (let h = 0; h < 4; h++) { const far = M.shortestPath(D.TOWNS[h], s.heroes[h].node); out.maxFar[h] = Math.max(out.maxFar[h], far ? far.cost : 0); }
     const honest = missedBy.map((m) => Math.round(m * 0.2)), silent = missedBy.map((m, k) => Math.min(3, m - honest[k]));
     M.dayEnd(s, dayKey(i + 1), { silent, honest, overdue });
@@ -232,10 +269,106 @@ function run(p, seed, opts) {
       out.fullTownsAtWin = [0, 1, 2, 3].filter((t) => M.townFullyBuilt(s, t)).length;
     }
   }
-  out.state = s; out.hash = M.stateHash(s); out.bytes = JSON.stringify(s).length;
+  out.state = s; out.hash = M.stateHash(s); out.bytes = saveBytes(s);
   out.towns = M.townsOwned(s); out.facNodes = [0, 1, 2, 3].map((f) => (s.own.split(M.facCode(f)).length - 1));
   out.armyPower = [0, 1, 2, 3].reduce((x, h) => x + M.armyPower(s, h), 0);
   return out;
+}
+
+// Карты с одинаковым потоком дел. Бот меняет только одну политику.
+// В отдельных боях перебираем расстановки, приказы держим неизменными.
+if (process.argv.includes('--expeditions')) {
+  const seeds = Array.from({length:31}, (_, i) => 101 + i);
+  const median = xs => xs.slice().sort((a,b) => a-b)[Math.floor(xs.length / 2)];
+  for (const p of [0.7, 0.4]) {
+    let base;
+    for (const mode of ['base', 'road', 'watch', 'watchCommit', 'breach', 'raid', 'mixed']) {
+      const runs = seeds.map(seed => {
+        const r = run(p, seed, mode === 'watchCommit' ? {frontier:'watch',keepLead:true} : {frontier:mode});
+        return {week:r.doneWeek ?? Infinity, lost:r.lostNodes, projects:(r.state.rd || []).filter(x=>x>=3).length,
+          plans:r.prepared || 0, bytes:r.bytes};
+      });
+      if (!base) base = runs;
+      const diff = (field,sign) => runs.filter((r,i) => Math.sign(r[field]-base[i][field]) === sign).length;
+      console.log(JSON.stringify({p,mode,n:runs.length,finished:runs.filter(r=>Number.isFinite(r.week)).length,
+        weeks:median(runs.map(r=>r.week)), faster:diff('week',-1), slower:diff('week',1),
+        lost:median(runs.map(r=>r.lost)), saved:diff('lost',-1), worse:diff('lost',1),
+        projects:median(runs.map(r=>r.projects)), plans:median(runs.map(r=>r.plans)), maxBytes:Math.max(...runs.map(r=>r.bytes))}));
+    }
+  }
+  const tally = {fights:0, wingMatters:0, winFromLoss:0, lossFromWin:0, forecasts:0, mismatches:0};
+  for (let h=0;h<4;h++) for (const preset of B.PRESETS) for (let k=1;k<=12;k++) {
+    const s=M.newState(dayKey(k)), id=h*8+4;
+    s.heroes[h].node=id-2;
+    s.heroes[h].army={t1:4+k, t2:1+Math.floor(k/3), t3:1+Math.floor(k/4)};
+    M.applyDeed(s,{kind:'habit',sphere:SPH[h],rank:'B'});
+    M.markSeen(s);
+    const origin=B.createBattle(s,h,id,null,[]);
+    B.applyPreset(origin,preset.id);
+    B.startBattle(origin);
+    const results=[];
+    for (const wing of [-1,0,1,2]) {
+      const bt=structuredClone(origin);
+      if (!B.planWing(bt,wing)) continue;
+      while (bt.phase<4) {
+        const id=B.ORDERS[bt.phase][0].id;
+        const pr=B.previewOrder(bt,id);
+        const hpLost=rs=>rs.reduce((sum,r)=>sum+r.maxHp-r.hp,0);
+        const p=hpLost(bt.pRegs),e=hpLost(bt.eRegs);
+        const r=B.stepPhase(bt,id,B.volleyTarget(bt));
+        if (!r.ok) throw Error('Order rejected');
+        tally.forecasts++;
+        if (!pr || pr.player.hp!==hpLost(bt.pRegs)-p || pr.enemy.hp!==hpLost(bt.eRegs)-e ||
+            JSON.stringify(pr.outcome)!==JSON.stringify(r.outcome || null)) tally.mismatches++;
+      }
+      results.push(bt.outcome);
+    }
+    tally.fights++;
+    if (new Set(results.map(r=>r.win)).size>1) tally.wingMatters++;
+    if (!results[0].win && results.some(r=>r.win)) tally.winFromLoss++;
+    if (results[0].win && results.some(r=>!r.win)) tally.lossFromWin++;
+  }
+  console.log(JSON.stringify(tally));
+  if (tally.mismatches || !tally.wingMatters) process.exitCode=1;
+  return;
+}
+
+// Эксперимент вне порогов CI. На каждом seed меняется одно решение.
+// Каждая пара использует ту же последовательность выполнений. Проигрыш или
+// незавершённая за 365 дней карта получает Infinity при расчёте медианы.
+if (process.argv.includes('--compare')) {
+  const seeds = Array.from({length:31}, (_, i) => 101 + i);
+  const median = xs => xs.slice().sort((a,b) => a-b)[Math.floor(xs.length / 2)];
+  const compare = (base, alt, field) => {
+    const score = {better:0, same:0, worse:0};
+    alt.forEach((v,i) => {
+      const x=v[field], y=base[i][field];
+      score[x<y ? 'better' : x===y ? 'same' : 'worse']++;
+    });
+    return score;
+  };
+  const profiles = [
+    {p:0.7, name:'base70'}, {p:0.7, name:'noTactics', tactics:false},
+    {p:0.7, name:'allDeals', bargains:true}, {p:0.7, name:'incomeFirst', policy:'income'},
+    {p:0.7, name:'defend70', defend:true}, {p:0.4, name:'base40'},
+    {p:0.4, name:'defend40', defend:true}
+  ];
+  const base = {};
+  for (const profile of profiles) {
+    OPTS.defend = !!profile.defend;
+    OPTS.tactics = profile.tactics !== false;
+    const runs = seeds.map(seed => {
+      const r = run(profile.p, seed, {policy:profile.policy, bargains:profile.bargains, milestones:true});
+      return {seed, week:r.doneWeek ?? Infinity, lost:r.lostNodes, mine:r.firstMine ?? Infinity, fort:r.firstFort ?? Infinity};
+    });
+    const ref = base[profile.p] || (base[profile.p]=runs);
+    const summary = {variant:profile.name, n:runs.length, finished:runs.filter(r=>Number.isFinite(r.week)).length,
+      medianWeek:median(runs.map(r=>r.week)), medianLost:median(runs.map(r=>r.lost)),
+      medianFirstMineDay:median(runs.map(r=>r.mine)), medianFirstFortDay:median(runs.map(r=>r.fort)),
+      firstWeekFort:runs.filter(r=>r.fort<=7).length, time:compare(ref,runs,'week'), losses:compare(ref,runs,'lost')};
+    console.log(JSON.stringify(process.argv.includes('--raw') ? {summary,runs} : summary, (_,v)=>v===Infinity ? null : v));
+  }
+  return;
 }
 
 let failed = 0;
@@ -386,7 +519,7 @@ twFull.heroes[0].node = 5; twFull.ap[0] = 2; twFull.res.g = 200; twFull.res['in'
 twFull.own = twFull.own.slice(0, 2) + '1' + twFull.own.slice(3);
 M.setHeroStance(twFull, 0, 'raid'); M.setHeroStance(twFull, 1, 'camp');
 M.startSiege(twFull, 0, 7); M.setEdict(twFull, 0, 'guard'); M.diploSabotage(twFull, 0); M.diploProvoke(twFull, 1);
-const twBytes = JSON.stringify(twFull).length;
+const twBytes = saveBytes(twFull);
 gate('C24', twBytes <= 4096, 'сейв с активными Total War полями (st/bs/ed/dp) ≤ 4096 Б (' + twBytes + ' Б)');
 
 // C25 (3.6 Т6): Арсенал войск за 💰 — строго 0 ОД, реально усиливает армию и снижает потери, сейв ≤ 4096 Б
@@ -395,7 +528,7 @@ twUpg.res.g = 2000;
 const pU0 = M.armyPower(twUpg, 0), bpU0 = M.battleParams(twUpg, 0, 2, null);
 M.buyUpgrade(twUpg, 'wpn'); M.buyUpgrade(twUpg, 'arm'); M.buyUpgrade(twUpg, 'rng'); M.buyUpgrade(twUpg, 'bnr');
 const pU1 = M.armyPower(twUpg, 0), bpU1 = M.battleParams(twUpg, 0, 2, null);
-const twUpgBytes = JSON.stringify(twUpg).length;
+const twUpgBytes = saveBytes(twUpg);
 gate('C25', twUpg.ap.every((v) => v === 0) && pU1 > pU0 && bpU1.attrMult < bpU0.attrMult && twUpgBytes <= 4096,
   'Арсенал войск (wpn/arm/rng/bnr): 0 ОД, сила ' + pU0 + '→' + pU1 + ', потери ×' + bpU1.attrMult.toFixed(2) + ', сейв ' + twUpgBytes + ' Б');
 
@@ -405,7 +538,7 @@ twVet.res.g = 400;
 const pV0 = M.armyPower(twVet, 0);
 M.drillArmy(twVet, 0); M.dayEnd(twVet, '2026-10-06'); M.drillArmy(twVet, 0); // 4 XP → ★
 const pV1 = M.armyPower(twVet, 0), vet1 = M.unitVet(twVet, 0, 't1');
-const twVetBytes = JSON.stringify(twVet).length;
+const twVetBytes = saveBytes(twVet);
 gate('C26', twVet.ap.every((v) => v === 0) && vet1.rank === 1 && pV1 > pV0 && twVetBytes <= 4096,
   'Ветераны войск (★): 0 ОД, сила ' + pV0 + '→' + pV1 + ' (' + vet1.name + ' ' + vet1.stars + '), сейв ' + twVetBytes + ' Б');
 
@@ -455,7 +588,7 @@ M.weekEnd(twEco); // спавн полевых наёмников
 const mcNode = twEco.mc ? twEco.mc.n : -1;
 if (mcNode >= 0) { twEco.heroes[0].node = mcNode; M.hireMerc(twEco, 0); }
 M.awardTrait(twEco, 0, 'unbroken'); M.awardTrait(twEco, 0, 'frugal'); M.scoutNode(twEco, 7);
-const twEcoBytes = JSON.stringify(twEco).length;
+const twEcoBytes = saveBytes(twEco);
 gate('C30', trdOk && mcNode >= 0 && twEco.ap.every((v) => v === 0) && twEcoBytes <= 4096,
   'Т13 Торговля + Наёмники + сейв 3.7: 0 ОД без дел, размер сейва ' + twEcoBytes + ' Б (≤ 4096)');
 
@@ -494,8 +627,8 @@ gate('C33', upk0 === 0 && upk1 === 22 && deb1 === 1 && hcU.deb === 2 && deserted
 
 // C34 (3.8 Хардкор): на 10% дисциплины 0/5 халявных побед, и полный хардкор-сейв ≤ 4096 Б
 const lowWins = res[0.1].filter((r) => r.doneWeek !== null).length;
-gate('C34', lowWins === 0 && JSON.stringify(hcU).length <= 4096,
-  'Хардкор-порог 10% дисциплины: ' + lowWins + '/5 побед (халявы нет), сейв с долгом ' + JSON.stringify(hcU).length + ' Б (≤ 4096)');
+gate('C34', lowWins === 0 && saveBytes(hcU) <= 4096,
+  'Хардкор-порог 10% дисциплины: ' + lowWins + '/5 побед (халявы нет), сейв с долгом ' + saveBytes(hcU) + ' Б (≤ 4096)');
 
 // C35 (3.9): Тактический Резерв + Манёвр Фазы 2 — детерминизм, резерв цел в Фазе 1 и выходит в Фазе 2 (+15% урона)
 const t39r = M.newState('2026-10-05');
@@ -545,7 +678,7 @@ while (btC.phase >= 1 && btC.phase <= 3) B.stepPhase(btC, B.ORDERS[btC.phase][0]
 M.engageManual(t39w, 0, 7, null, btC.outcome);
 M.transferGarrison(t39g, 0, 0, 'toHero', 't5', 1); // оставим 1 в гарнизоне и проверим размер сейва 3.9
 t39w.sup = [1, 2, 3, 3]; t39w.tg = [{ t5: 1 }, null, null, null];
-const s39Bytes = JSON.stringify(t39w).length;
+const s39Bytes = saveBytes(t39w);
 gate('C38', cr1 && pSupOk && nullified && M.heroSupplies(t39w, 0).length === 1 && s39Bytes <= 4096,
   '3.9 Полевые припасы: Контрразведка сорвала Оцепенение, расход 2→1, сейв 3.9 = ' + s39Bytes + ' Б (≤ 4096)');
 
@@ -595,7 +728,7 @@ t40p.sp = ['a', 'b', 'a', 'b']; t40p.sc2 = ['bane', null, null, null];
 t40p.nem = { '7': { f: 0, mut: 'iron', lvl: 2, gold: 60 } };
 t40p.crs = { id: 'black_winter', left: 2 }; t40p.crsd = 1;
 t40p.po = { h: 0, tier: 't5', cid: 55, cname: 'Спорт', miss: 0 };
-const s40Bytes = JSON.stringify(t40p).length;
+const s40Bytes = saveBytes(t40p);
 gate('C42', pm.barrage && brOk && kcOk && t40p.ap.every((v) => v === 0) && s40Bytes <= 4096,
   '3.10 Помодоро-залп + Кровавый контракт + сейв 3.10 = ' + s40Bytes + ' Б (≤ 4096, 0 ОД)');
 
@@ -641,7 +774,7 @@ gate('C45', bioChainOk && b2.ap.every((v) => v === 0) && b3.ap.every((v) => v ==
 
 // C46 (3.12): Полный сейв 3.12 (с bio + nemk + все поля 3.10) ≤ 4096 Б
 t40p.mp = 3; t40p.bio = 'shattered'; t40p.nemk = 4;
-const s46Bytes = JSON.stringify(t40p).length;
+const s46Bytes = saveBytes(t40p);
 gate('C46', s46Bytes <= 4096,
   '3.12 Полный сейв с биомом и счётчиком Немезид = ' + s46Bytes + ' Б (≤ 4096)');
 
@@ -689,9 +822,223 @@ t40p.mw = [[2, 0, 1, 0, 3, 0, 0], [0, 1, 0, 0, 0, 2, 0], [0, 0, 0, 0, 0, 0, 1], 
 t40p.amb = { f: 0, wd: 4, brk: 0 }; t40p.mww = 16; t40p.fsb = 7;
 t40p.fs = { n: 7, h: 0, cid: 101, cname: 'Утренний бег', end: 1760001500000, dur: 1500, brk: 1 };
 t40p.lw = [0, 1, 1, 2, 3, 4]; t40p.gh = t49b.gh; t40p.ghw = 1;
-const s50Bytes = JSON.stringify(t40p).length;
+const s50Bytes = saveBytes(t40p);
 gate('C50', s50Bytes <= 4096,
   '3.13 Полный сейв со всеми 3 фишками (Зеркало + Фокус-осада + Призрак) = ' + s50Bytes + ' Б (≤ 4096)');
+
+// C51 (3.15–3.17): злоупотребление Сделками — бот всегда принимает доступную Сделку и гасит заём → окна C1 и C8 держатся
+const brgRes = {};
+PROFILES.forEach((p) => { brgRes[p] = SEEDS.map((seed) => run(p, seed, { bargains: true })); });
+const brgWk = (p) => brgRes[p].map((r) => r.doneWeek);
+const brgMed = (p) => medOf(brgRes[p].map((r) => r.doneWeek === null ? Infinity : r.doneWeek));
+const c51C1Ok = brgWk(0.7).every((w) => w !== null && w >= 11 && w <= 18);
+const c51C8Ok = brgMed(0.9) < brgMed(0.7) && brgMed(0.7) < brgMed(0.4) && brgMed(0.4) <= brgMed(0.1);
+gate('C51', c51C1Ok && c51C8Ok,
+  '3.16 Сделки (бот берёт каждую и гасит заём): 70% = [' + brgWk(0.7).join(', ') + '] (окно 11–18), медианы 90/70/40/10 = ' + [0.9, 0.7, 0.4, 0.1].map(brgMed).join(' < '));
+
+// C52 (3.15–3.16): Пограничный Пакт + Доктрина дают 0 ОД без закрытых дел
+const c52 = run(0.7, 11, { noDeeds: true, borderPactAndDoc: true });
+gate('C52', c52.apGained.every((v) => v === 0) && c52.maxFar.every((v) => v === 0) && !c52.state.done && c52.state.heroes.every((h, i) => h.node === D.TOWNS[i]),
+  '3.16 Пограничный Пакт + Доктрина без дел: ОД = 0, герои в городах');
+
+// C53 (3.15): Раскол доверия (≤ −2) и Ультиматум — все 4 героя применяют штрафы без крашей
+const t53Base = M.newState('2026-10-05');
+t53Base.heroes[0].node = 15; t53Base.heroes[0].army = { t1: 10, t5: 2 };
+t53Base.heroes[1].node = 14; t53Base.heroes[1].army = { t1: 10 };
+const t53Rift = M.newState('2026-10-05');
+t53Rift.heroes[0].node = 15; t53Rift.heroes[0].army = { t1: 10, t5: 2 };
+t53Rift.heroes[1].node = 14; t53Rift.heroes[1].army = { t1: 10 };
+t53Rift.own = t53Rift.own.slice(0, D.MINES[2]) + '1' + t53Rift.own.slice(D.MINES[2] + 1);
+M.adjustHeroTrust(t53Rift, { 0: -2, 1: -2, 2: -2, 3: -2 });
+const ultObj53 = M.heroUltimatum(t53Rift);
+const ultsOk = [0, 1, 2, 3].every((h) => M.heroTrustState(t53Rift, h) === 'rift') && !!ultObj53;
+const reinfNoRift = M.alliedReinforcements(t53Base, 1, 15).some((r) => r.hero === 0);
+const reinfRift = M.alliedReinforcements(t53Rift, 1, 15).some((r) => r.hero === 0);
+const edictLock = M.setEdict(t53Rift, 2, 'guard');
+const upBase = M.armyUpkeep(t53Base), upRift = M.armyUpkeep(t53Rift);
+const btRift2 = B.createBattle(t53Rift, 2, 17, null, []);
+const btBase2 = B.createBattle(t53Base, 2, 17, null, []);
+const morBase2 = btBase2.pRegs[0] ? btBase2.pRegs[0].morale : 0;
+const morRift2 = btRift2.pRegs[0] ? btRift2.pRegs[0].morale : 0;
+const deedHealUlt = M.applyDeed(t53Rift, { kind: 'habit', sphere: D.SPHERES[ultObj53.h], rank: 'A' });
+gate('C53', ultsOk && reinfNoRift && !reinfRift && edictLock && !edictLock.ok && edictLock.reason === 'rift' && upRift > upBase && morRift2 < morBase2 && !!(deedHealUlt && deedHealUlt.ultimatumDone),
+  '3.15 Раскол (trust ≤ −2) + Ультиматум: штрафы 4 героев (подкрепление ' + reinfNoRift + '→' + reinfRift + ', указ=' + edictLock.reason + ', жалование ' + upBase + '→' + upRift + ', дух ' + morBase2 + '→' + morRift2 + '), дело снимает ультиматум');
+
+// C54 (3.17): цепочка Карт 2→4 с Железным Обетом и Личностями Пороков (вкл. imfail сохраняет Призрака и не растит сложность)
+const m54_1 = M.newState('2026-10-05');
+m54_1.heroes[0].army = { t1: 40, t5: 6 }; m54_1.done = true; M.weekEnd(m54_1);
+const m54_2 = M.newMap(m54_1, undefined, 'Бег');
+const ivOk = M.enableIronVow(m54_2).ok && M.isIronVow(m54_2);
+const persOk = [0, 1, 2, 3].every((f) => !!M.vicePersonality(m54_2, f));
+const ghPowBefore = m54_2.gh ? m54_2.gh.pow : 0;
+m54_2.heroes[0].node = 10; m54_2.heroes[0].army = { t1: 1 };
+m54_2.own = '1' + M.facCode(0).repeat(m54_2.own.length - 1);
+m54_2.sg = [2, 0, 0, 0];
+m54_2.fac[0].sh[m54_2.fac[0].sh.length - 1] = 20;
+m54_2.fac[0].pl = [0, 0];
+m54_2.wk = 5; M.weekEnd(m54_2);
+const imFailOk = m54_2.done === true && m54_2.imfail === 1;
+const m54_retry = M.newMap(m54_2);
+const retryOk = m54_retry.cyc === m54_2.cyc && (m54_retry.gh ? m54_retry.gh.pow : 0) === ghPowBefore;
+const m54_w2 = M.newMap(m54_1); m54_w2.done = true;
+const m54_3 = M.newMap(m54_w2); m54_3.done = true;
+const m54_4 = M.newMap(m54_3);
+gate('C54', ivOk && persOk && imFailOk && retryOk && m54_3.mp === 3 && m54_4.mp === 4 && [0, 1, 2, 3].every((f) => !!M.vicePersonality(m54_4, f)),
+  '3.17 Карты 2→4 + Железный Обет + Личности: imfail сохранил Призрака (' + ghPowBefore + ') и cyc=' + m54_retry.cyc + ', К3/К4 ок');
+
+// C55 (3.17): тяжёлый сейв 3.17 (brg, bp, nr, cap, bcv, im, dtr, dst, wf, trzn) ≤ 4096 Б + раундтрип sanitizeC3 байт-стабилен
+const SG = require(ROOT + '/js/state-guards.js');
+const h55 = JSON.parse(JSON.stringify(t40p));
+h55.mp = 2; h55.im = 1;
+h55.dtr = [2, -1, 1, 3]; h55.dst = [3, 1, 2]; h55.doc = 'iron'; h55.sf = 'i';
+h55.ult = { h: 1, left: 2 };
+h55.brg = { id: 'estrange', left: 3, due: 100 }; h55.brgd = 1;
+h55.bp = { pair: 0, d0: 1, d1: 1, act: 1 };
+h55.nr = [{ h: 0, tier: 't5', name: 'Гвардия Тела', motto: 'Не отступим', b: 4 }];
+h55.wf = [{ h: 1, tier: 't3', name: 'Искатели', motto: 'Заря', b: 2, cid: 55 }];
+h55.trzn = { h: 1, cid: 55, name: 'Искатели', motto: 'Заря', left: 2, done: 1 };
+h55.cap = { h: 1, n: 10, rt: [10, 12, 15], st: 1, left: 2, to: 0 };
+h55.bcv = { f: 0, rt: [7, 15, 32], st: 0, left: 2, pow: 45, g: 30 };
+const san1 = SG.sanitizeC3(h55);
+const san2 = SG.sanitizeC3(JSON.parse(JSON.stringify(san1)));
+const s55Str1 = JSON.stringify(san1), s55Str2 = JSON.stringify(san2);
+const s55Bytes = s55Str1.length;
+gate('C55', s55Bytes <= 4096 && s55Str1 === s55Str2,
+  '3.17 Тяжёлый сейв (brg+bp+nr+cap+bcv+im+dtr+dst+wf+trzn): ' + s55Bytes + ' Б (≤ 4096), раундтрип sanitizeC3 байт-стабилен');
+
+// C56 (3.19): Гримуар похода — 0 дел = 0 маны и 0 ОД; 2+ сферы → +1 мана; Попутный ветер / Орлиный глаз / Ослепление — строго 0 лишних ОД
+const c56NoDeeds = run(0.7, 11, { noDeeds: true });
+const s56 = M.newState('2026-10-05');
+M.applyDeed(s56, { kind: 'habit', sphere: 'body', rank: 'B' });
+M.applyDeed(s56, { kind: 'habit', sphere: 'mind', rank: 'B' });
+const m56After2 = M.mana(s56);
+M.applyPomodoro(s56, 'body'); M.applyCombo(s56, 'blades');
+const ap56Before = s56.ap.slice();
+const h56 = M.castMapSpell(s56, 0, 'haste');
+const v56 = M.castMapSpell(s56, 0, 'vision', 7);
+s56.heroes[0].node = 5; s56.heroes[0].army = { t1: 12, t3: 4 };
+const bt56 = B.createBattle(s56, 0, 7, null, []);
+B.startBattle(bt56);
+const sp56 = B.castBattleSpell(bt56, 'stoneskin');
+while (bt56.phase >= 1 && bt56.phase <= 3) B.stepPhase(bt56, B.ORDERS[bt56.phase][0].id);
+gate('C56', M.mana(c56NoDeeds.state) === 0 && m56After2 === 1 && h56.ok && v56.ok && sp56.ok && s56.ap.every((v, i) => v === ap56Before[i]),
+  '3.19 Гримуар похода: 0 дел → 0 ✨, 2 сферы → +1 ✨, Ветер/Глаз/Каменная кожа OK (строго 0 ОД)');
+
+// C57 (3.19): Первая глава (hold & push) завершается с 0 ОД и не ломает окна C1/C8
+const s57 = M.newState('2026-10-05');
+s57.heroes[0].node = 1; s57.heroes[0].army = { t1: 40 }; s57.ap[0] = 3;
+M.engage(s57, 0, 2, null);
+const c57Pick = M.chooseChapter1(s57, 'push');
+const ap57Pre = s57.ap[0];
+M.engage(s57, 0, 4, null);
+const c57Info = M.chapter1Info(s57);
+gate('C57', c57Pick.ok && c57Info && c57Info.done && c57Info.inTime && s57.ap[0] === ap57Pre - 1,
+  '3.19 Первая глава (Прорыв): закрыта в срок с наградой (+35💰, +1✨, +2 XP ★), строго 0 бесплатных ОД');
+
+// C58 (3.19): Цена тактики, Решающий фактор и Оборона/Поход — чистый read-only (stateHash неизменен)
+const s58 = M.newState('2026-10-05');
+s58.own = s58.own.slice(0, 4) + '1' + s58.own.slice(5);
+s58.fac[0].pl = [M.PLAN.ATK, 4]; s58.pend.s[0] = 2;
+s58.heroes[0].node = 5; s58.heroes[0].army = { t1: 8, t4: 1 }; s58.ux = [{ t4: 6 }, {}, {}, {}];
+const h58Before = M.stateHash(s58);
+const rep58 = M.tacticLossReport(s58, 0, 7, null);
+const dil58 = M.topThreatDilemma(s58);
+const df58 = M.decisiveFactor({ win: true, countered: true, stance: 'wall', tactic: { kind: 'cunning' }, ratio: 1.2 });
+gate('C58', M.stateHash(s58) === h58Before && rep58.vetRisks.length > 0 && !!dil58 && df58.length > 10,
+  '3.19 Цена тактики + Оборона/Поход + Решающий фактор: read-only stateHash OK');
+
+// C59 (3.19): HoMM3 Эстафета полков — блок без дела, 1×/день с делом, бережёт ≥1 юнита и Присягу (0 ОД)
+const s59 = M.newState('2026-10-05');
+s59.heroes[0].node = 1; s59.heroes[1].node = 3; s59.heroes[0].army = { t1: 8, t3: 1 }; s59.ux = [{ t3: 6 }, {}, {}, {}];
+M.swearRegimentOath(s59, 0, 't3', 10, 'Спорт');
+const r59NoDeed = M.relayTransfer(s59, 0, 1);
+M.applyDeed(s59, { kind: 'habit', sphere: 'body', rank: 'C' });
+const ap59Pre = s59.ap.slice();
+const r59Ok = M.relayTransfer(s59, 0, 1);
+const r59Twice = M.relayTransfer(s59, 0, 1);
+gate('C59', r59NoDeed.reason === 'deed' && r59Ok.ok && r59Twice.reason === 'used' && s59.heroes[0].army.t3 === 1 && s59.ap.every((v, i) => v === ap59Pre[i]),
+  '3.19 Эстафета полков: блок без дела → 1×/день с делом, Присяга цела, 0 ОД');
+
+// C60 (3.19): Полный сейв 3.19 (mpw+mpd+hst+ch1+rly+rec + все поля 3.17) ≤ 4096 Б и байт-стабилен
+const h60 = JSON.parse(JSON.stringify(san1));
+h60.mpw = 4; h60.mpd = h60.day; h60.hst = 5;
+h60.ch1 = { sp: 0, st: 2, p: 'push' }; h60.rly = 3; h60.rec = { m1: 1, b1: 4 };
+const san60a = SG.sanitizeC3(h60);
+const san60b = SG.sanitizeC3(JSON.parse(JSON.stringify(san60a)));
+const s60Str1 = JSON.stringify(san60a), s60Str2 = JSON.stringify(san60b);
+const s60Bytes = Buffer.byteLength(s60Str1, 'utf8');
+gate('C60', s60Bytes <= 4096 && s60Str1 === s60Str2,
+  '3.19 Полный сейв (mpw+mpd+hst+ch1+rly+rec + 3.17): ' + s60Bytes + ' Б UTF-8 (≤ 4096), байт-стабилен');
+
+// C61 (3.21): Прокачка полководцев (статы, перки + Озарение, ранний путь, эволюция ульт, строго 0 ОД)
+const s61 = M.newState('2026-12-13', 1);
+s61.heroes[0].lvl = 4; s61.dc[0] = 1;
+const ap61Pre = s61.ap.slice();
+const off61 = M.perkOffer(s61, 0);
+const pk61 = M.pickPerk(s61, 0, off61[0]);
+const sp61 = M.chooseSpec(s61, 0, 'a');
+const ue61 = M.chooseUltEvo(s61, 0, 'a');
+gate('C61', off61.length === 3 && pk61.ok && sp61.ok && ue61.ok && s61.ap.every((v, i) => v === ap61Pre[i]),
+  '3.21 Прокачка полководцев: Озарение (3 перка), ранний путь, эволюция ульты — строго 0 ОД');
+
+// C62 (3.21): Полевые реликвии (2 слота, сет Авангарда, пробуждение от дела, передача, 0 ОД)
+const s62 = M.newState('2026-12-13', 1);
+s62.bag = ['std', 'horn']; s62.dc[0] = 1;
+const eq62a = M.equipFieldRelic(s62, 0, 'std'), eq62b = M.equipFieldRelic(s62, 0, 'horn');
+const rf62 = M.heroFieldRelics(s62, 0);
+const tr62 = M.transferFieldRelic(s62, 0, 0, 1);
+gate('C62', eq62a.ok && eq62b.ok && rf62.sets.indexOf('assault') >= 0 && rf62.awakened && tr62.ok && M.heroFieldRelics(s62, 1).slots[0] === 'std',
+  '3.21 Полевые реликвии: 2 слота, сет Авангарда, пробуждение ✦ и передача герою OK');
+
+// C63 (3.21): Боевая магия 2.0 (8 заклинаний, выбор фланга, 1/фазу, 0 расхождений previewOrder)
+const s63 = M.newState('2026-12-13', 1);
+for (let i63 = 0; i63 < 4; i63++) { s63.heroes[i63].lvl = 2; s63.dc[i63] = 1; }
+s63.heroes[0].node = 5; s63.heroes[0].army = { t1: 16, t2: 6, t4: 2 }; s63.ap[0] = 4; s63.mpw = 4;
+let c63Ok = M.unlockedBattleSpells(s63).length === 8, c63Mis = 0;
+for (const sp63 of D.BATTLE_SPELL_KEYS) {
+  const bt63 = B.createBattle(s63, 0, 7, null, []);
+  B.startBattle(bt63);
+  B.setSpellTarget(bt63, 0);
+  const r63 = B.castBattleSpell(bt63, sp63);
+  if (!r63.ok || bt63.spellFlank !== 0) c63Ok = false;
+  if (!r63.done) {
+    const pr63 = B.previewOrder(bt63, 'charge');
+    const bp63 = bt63.pRegs.reduce((a, r) => a + (r.maxHp - r.hp), 0);
+    const be63 = bt63.eRegs.reduce((a, r) => a + (r.maxHp - r.hp), 0);
+    B.stepPhase(bt63, 'charge', B.volleyTarget(bt63));
+    if (bt63.pRegs.reduce((a, r) => a + (r.maxHp - r.hp), 0) - bp63 !== pr63.player.hp ||
+        bt63.eRegs.reduce((a, r) => a + (r.maxHp - r.hp), 0) - be63 !== pr63.enemy.hp) c63Mis++;
+  }
+}
+gate('C63', c63Ok && c63Mis === 0, '3.21 Боевая магия 2.0: все 8 заклинаний по флангу OK, расхождений прогноза = ' + c63Mis);
+
+// C64 (3.21): Живые артефакты Странника (Корона → 5 маны, Кольцо Прозрения → Совет, Щит Воли → спасение)
+const rb64 = M.calcRelicBonuses({ head: { id: 'crownArchon', rank: 'S' }, shield: { id: 'shieldWill', rank: 'A' }, ring2: { id: 'ringInsight', rank: 'A' } }, null, null, { str: 20 });
+M.setRelics(rb64);
+const s64 = M.newState('2026-12-13', 1);
+s64.heroes[0].node = 5; s64.heroes[0].army = { t1: 10, t4: 1 }; s64.ap[0] = 4;
+const bt64 = B.createBattle(s64, 0, 7, null, []);
+B.startBattle(bt64);
+bt64.pRegs.forEach((r) => { r.hp = 1; });
+B.stepPhase(bt64, 'charge', 1);
+gate('C64', M.manaMax(s64) === 5 && bt64.council === true && bt64.shieldWillUsed === true,
+  '3.21 Живые артефакты Странника: Корона (5✨), Прозрение (Совет) и Щит Воли (спас-удар) OK');
+M.setRelics(null);
+
+// C65 (3.21): Полный тяжёлый сейв 3.21 (hp+ue+eq+bag+scr+hpd + 3.19 + 3.17) ≤ 4096 Б UTF-8 и байт-стабилен
+const h65 = JSON.parse(JSON.stringify(san60a));
+h65.heroes.forEach((hh) => { hh.lvl = 6; });
+h65.hp = [['log', 'med', 'arc'], ['sgm', 'ldr'], ['flk', 'vgr'], ['sup']];
+h65.ue = ['a', 'b', 'a', 'b'];
+h65.eq = [['std', 'horn'], ['scep', 'orb'], ['aeg', 'seal'], ['axe', 'chal']];
+h65.bag = ['bow', 'fang', 'lens', 'bell'];
+h65.scr = 7; h65.hpd = 3;
+const san65a = SG.sanitizeC3(h65);
+const san65b = SG.sanitizeC3(JSON.parse(JSON.stringify(san65a)));
+const s65Str1 = JSON.stringify(san65a), s65Str2 = JSON.stringify(san65b);
+const s65Bytes = Buffer.byteLength(s65Str1, 'utf8');
+gate('C65', s65Bytes <= 4096 && s65Str1 === s65Str2,
+  '3.21 Полный тяжёлый сейв (hp+ue+eq+bag+scr+hpd + 3.19 + 3.17): ' + s65Bytes + ' Б UTF-8 (≤ 4096), байт-стабилен');
 
 console.log(failed ? '\nГЕЙТЫ КАМПАНИИ 3.0: ПРОВАЛ (' + failed + ')' : '\nИТОГО: гейты кампании 3.0 пройдены');
 process.exit(failed ? 1 : 0);

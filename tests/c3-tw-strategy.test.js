@@ -119,5 +119,5 @@ test('Т3–Т4 sanitizeC3: ленивые поля st/bs/ed/dp проходят
     assert.deepEqual(clean1.bs, { '7': { h: 0, d: 2, ram: 1 } });
     assert.deepEqual(clean1.ed, ['tax', null, 'guard', null]);
     assert.deepEqual(clean1.dp, { 0: 'sabotage', 2: 'provoke' });
-    assert.ok(JSON.stringify(clean1).length <= 4096, 'размер сейва с активными полями <= 4096 Б (C6)');
+    assert.ok(Buffer.byteLength(JSON.stringify(clean1), 'utf8') <= 4096, 'размер сейва с активными полями <= 4096 Б (C6)');
 });

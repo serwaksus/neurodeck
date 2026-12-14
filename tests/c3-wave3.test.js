@@ -321,3 +321,96 @@ test('Волна 3.6 (регресс 3.17.3): Личности Пороков К
     m1.heroes[1].node = 13; m1.amb = { f: 1, wd: 2, brk: 0 };
     assert.equal(B.createBattle(m1, 1, 15, null, []).distractWeaver, false, 'на Карте 1 Ткач суеты выключен');
 });
+
+test('Волна 0.3 «Срок Короны»: флаг ct=1 в Зале Славы при победе ≤ 12 нед., отсутствие при > 12 нед. и санитайзер', () => {
+    const SG = require('../js/state-guards.js');
+    const sIn = fresh();
+    sIn.wk = 10; sIn.done = true; // 11-я неделя ≤ 12
+    const mIn = M.newMap(sIn);
+    assert.equal(mIn.hof && mIn.hof[0] && mIn.hof[0].wk, 11);
+    assert.equal(mIn.hof[0].ct, 1, 'победа на 11-й неделе ставит ct=1');
+
+    const sLate = fresh();
+    sLate.wk = 15; sLate.done = true; // 16-я неделя > 12
+    const mLate = M.newMap(sLate);
+    assert.equal(mLate.hof && mLate.hof[0] && mLate.hof[0].wk, 16);
+    assert.equal(mLate.hof[0].ct, undefined, 'победа после 12-й недели без ct');
+
+    const sanIn = SG.sanitizeC3(JSON.parse(JSON.stringify(mIn)));
+    const sanLate = SG.sanitizeC3(JSON.parse(JSON.stringify(mLate)));
+    assert.equal(sanIn.hof[0].ct, 1, 'sanitizeC3 сохраняет ct=1');
+    assert.equal(sanLate.hof[0].ct, undefined, 'sanitizeC3 не добавляет ct, если его не было');
+});
+
+test('Волна 0.4: sanitizeHero сохраняет и клампит pityCounter (0..25)', () => {
+    const SG = require('../js/state-guards.js');
+    assert.equal(SG.sanitizeHero({ pityCounter: 17 }).pityCounter, 17);
+    assert.equal(SG.sanitizeHero({ pityCounter: 99 }).pityCounter, 25);
+    assert.equal(SG.sanitizeHero({ pityCounter: -3 }).pityCounter, 0);
+    assert.equal(SG.sanitizeHero({}).pityCounter, 0);
+});
+
+test('Волна A.1 «Искра»: sanitizeCard spk (0..2), 0 тени в isSilentMissOnDay и заморозка серии в shouldBreakStreak', () => {
+    const SG = require('../js/state-guards.js');
+    const S = require('../js/schedule.js');
+    const cClean = SG.sanitizeCard({ id: 10, name: 'Чтение', stat: 'int', spk: { w: '2026-10-05', n: 5, d: '2026-10-06' } });
+    assert.deepEqual(cClean.spk, { w: '2026-10-05', n: 2, d: '2026-10-06' });
+    assert.equal(SG.sanitizeCard({ id: 11, name: 'Тест' }).spk, undefined);
+
+    const card = { id: 10, stat: 'int', streak: 7, firstCompletedAt: Date.parse('2026-10-01T10:00:00Z'), lastCompletedAt: Date.parse('2026-10-05T10:00:00Z'), spk: { w: '2026-10-05', n: 1, d: '2026-10-06' } };
+    assert.equal(S.isSilentMissOnDay(card, '2026-10-06', {}), false, 'в день Искры нет молчаливого пропуска');
+    assert.equal(S.shouldBreakStreak(card, '2026-10-07', {}), false, 'Искра вчера замораживает серию на сегодня');
+    const noSpk = Object.assign({}, card, { spk: undefined });
+    assert.equal(S.isSilentMissOnDay(noSpk, '2026-10-06', {}), true);
+    assert.equal(S.shouldBreakStreak(noSpk, '2026-10-07', {}), true);
+});
+
+test('Волна A.2 «Якорь»: sanitizeCard cue (≤40, без <> и переносов) и proxy.sanitizeRoleOutput forge proposal.cue', () => {
+    const SG = require('../js/state-guards.js');
+    const proxy = require('../service/nd-ai-proxy/server.cjs');
+    const c1 = SG.sanitizeCard({ id: 12, name: 'Чтение', stat: 'int', cue: '<b>после\nкофе</b>   и длинный текст сверх сорока символов' });
+    assert.equal(c1.cue.length <= 40, true);
+    assert.equal(/[<>]|\n|\r/.test(c1.cue), false);
+    assert.ok(c1.cue.startsWith('b после кофе /b'));
+    assert.equal(SG.sanitizeCard({ id: 13, name: 'Бег', cue: '   <>  ' }).cue, undefined);
+
+    const out = proxy.sanitizeRoleOutput('forge', {
+        reply: 'Усиливаем',
+        ready: true,
+        proposal: { name: 'Чтение 25 мин', duration: 25, timeOfDay: 'вечер', cue: '<script>после ужина и чая перед сном очень длинно</script>', triggerRule: 'Если 21:00, то книга', why: 'Закрепит ранг' }
+    });
+    assert.ok(out && out.proposal && out.proposal.cue);
+    assert.equal(out.proposal.cue.length <= 40, true);
+    assert.equal(/[<>]/.test(out.proposal.cue), false);
+});
+
+test('Волна A.3 «Традиция»: nodeDefense +10/+20, sanitizeCard.trad, sanitizeC3.tdn и schedule.js', () => {
+    const SG = require('../js/state-guards.js');
+    const S = require('../js/schedule.js');
+    const s = fresh();
+    const baseDef = M.nodeDefense(s, 0);
+    M.setTraditions(s, [1, 0, 0, 0]);
+    assert.deepEqual(s.tdn, [1, 0, 0, 0]);
+    assert.equal(M.nodeDefense(s, 0), baseDef + 10, '+10 защиты города за 1 традицию');
+    M.setTraditions(s, [5, 0, 0, 0]);
+    assert.deepEqual(s.tdn, [2, 0, 0, 0], 'лимит 2 традиции на сферу');
+    assert.equal(M.nodeDefense(s, 0), baseDef + 20, '+20 защиты города за 2 традиции');
+    M.setTraditions(s, [0, 0, 0, 0]);
+    assert.equal(s.tdn, undefined, 'при нулях tdn не хранится в сейве');
+
+    const sanCard = SG.sanitizeCard({ id: 14, name: 'Чтение', stat: 'int', rank: 'S', trad: { s: '2026-10-06' } });
+    assert.deepEqual(sanCard.trad, { s: '2026-10-06' });
+    assert.equal(SG.sanitizeCard({ id: 15, name: 'Бег', stat: 'str', trad: { s: 'bad' } }).trad, undefined);
+
+    const sanS = SG.sanitizeC3(Object.assign(fresh(), { tdn: [2, 9, -1, 1] }));
+    assert.deepEqual(sanS.tdn, [2, 2, 0, 1]);
+
+    const tradCard = {
+        id: 14, stat: 'int', rank: 'S', streak: 30, trad: true,
+        firstCompletedAt: Date.parse('2026-06-01T10:00:00Z'),
+        lastCompletedAt: Date.parse('2026-10-01T10:00:00Z')
+    };
+    assert.equal(S.isSilentMissOnDay(tradCard, '2026-10-06', {}), false, 'Традиция не даёт молчаливого пропуска');
+    assert.equal(S.shouldBreakStreak(tradCard, '2026-10-07', {}), false, 'Традиция не ломает серию');
+    assert.equal(S.anyRequiredOnDay([tradCard], '2026-10-06', {}), false, 'Традиция не считается ежедневным обязательством');
+});

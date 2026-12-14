@@ -15,10 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=199" />
-    <link rel="stylesheet" href="css/style.css?v=199" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=199" />
-    <link rel="stylesheet" href="css/ai-oracle.css?v=199" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=205" />
+    <link rel="stylesheet" href="css/style.css?v=205" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=205" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=205" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -333,6 +333,15 @@
                 class="form-input"
                 id="editCardName"
                 placeholder="Медитация"
+              />
+            </div>
+            <div class="form-row">
+              <label class="form-label">⚓ Якорь (если — то, до 40 симв.)</label
+              ><input
+                class="form-input"
+                id="editCardCue"
+                maxlength="40"
+                placeholder="после утреннего кофе"
               />
             </div>
             <div class="form-row">
@@ -1094,8 +1103,8 @@
     <div class="shake-wrap" id="shakeWrap">
       <div class="app">
         <div class="header">
-          <div class="logo">NEURODECK <span>Learn by Doing</span></div>
-          <button class="sync-header-btn" data-action="open-sync-modal">
+          <div class="logo">NEURODECK <span>Королевство</span></div>
+          <button class="sync-header-btn" data-action="open-sync-modal" aria-label="Синхронизация и настройки">
             <span id="syncBadge" style="font-size: 14px">☁</span>
             <span>Синхра</span>
           </button>
@@ -1188,17 +1197,23 @@
           <main class="content" tabindex="0" aria-label="Основная область прокрутки">
             <section class="view active" id="view-deck">
               <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Колода</div>
-              <div id="dashboardBar" class="dashboard-bar"></div>
-              <div class="deck-toolbar">
-                <div class="deck-count">
-                  Всего карточек: <b id="deckCount">0</b>
+              <div class="deck-layout">
+                <div class="deck-day">
+                  <div id="dashboardBar" class="dashboard-bar"></div>
                 </div>
-                <button class="forge-btn" data-action="open-forge">
-                  <svg class="icn" aria-hidden="true"><use href="#i-sword"/></svg> Выковать карточку
-                </button>
+                <div class="deck-collection">
+                  <div class="deck-toolbar">
+                    <div class="deck-count">
+                      Всего карточек: <b id="deckCount">0</b>
+                    </div>
+                    <button class="forge-btn" data-action="open-forge">
+                      <svg class="icn" aria-hidden="true"><use href="#i-sword"/></svg> Выковать карточку
+                    </button>
+                  </div>
+                  <div class="cards" id="cardGrid"></div>
+                  <div id="grimoireBox" class="grimoire-box"></div>
+                </div>
               </div>
-              <div class="cards" id="cardGrid"></div>
-              <div id="grimoireBox" class="grimoire-box"></div>
             </section>
             <section class="view" id="view-quests">
   <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg> Квесты</div>
@@ -1249,6 +1264,7 @@
                       <div class="hero-level" id="heroLevelLabel">LVL 1</div>
                     </div>
                   </div>
+                  <button type="button" class="arm-link" data-action="switch-view" data-view="inv">Снаряжение ›</button>
                   <div class="hero-name" id="heroName">Странник</div>
                   <div class="hero-title" id="heroTitle">
                     «Тот, кто только начал путь»
@@ -1301,107 +1317,44 @@
               </div>
             </section>
             <section class="view" id="view-inv">
-              <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-inv"/></svg> Инвентарь героя</div>
-              <div class="view-subtitle">
-                Экипируй артефакты · Получай бонусы к характеристикам
+              <div class="arm-heading">
+                <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-inv"/></svg> Оружейная</div>
+                <span id="armIdentity"></span>
               </div>
               <div class="inv-layout">
                 <div class="inv-main">
-                  <div class="paperdoll-wrap">
-                    <div class="paperdoll-title">⚔ Снаряжение</div>
+                  <div class="paperdoll-wrap" id="armStage">
+                    <div class="arm-toolbar">
+                      <span id="armStatus"></span>
+                      <button type="button" class="arm-control" data-action="arm-zoom" id="armZoom" aria-pressed="false">Приблизить</button>
+                    </div>
                     <div class="paperdoll">
-                      <div
-                        class="slot"
-                        data-slot="head"
-                        data-slot-label="Голова"
-                        role="img"
-                        aria-label="Слот: Голова"
-                      >
-                        ◇
+                      <div class="arm-orbit" aria-hidden="true"></div>
+                      <div class="arm-floor" aria-hidden="true"></div>
+                      <canvas class="arm-model" id="armModel" width="740" height="1060" role="img" aria-label="Герой"></canvas>
+                      <div class="arm-retry">
+                        Не удалось загрузить облик
+                        <button type="button" data-action="arm-retry" class="arm-control">Повторить</button>
                       </div>
-                      <div
-                        class="slot"
-                        data-slot="amulet"
-                        data-slot-label="Амулет"
-                        role="img"
-                        aria-label="Слот: Амулет"
-                      >
-                        △
-                      </div>
-                      <div
-                        class="slot"
-                        data-slot="chest"
-                        data-slot-label="Торс"
-                        role="img"
-                        aria-label="Слот: Торс"
-                      >
-                        □
-                      </div>
-                      <div
-                        class="slot"
-                        data-slot="cape"
-                        data-slot-label="Плащ"
-                        role="img"
-                        aria-label="Слот: Плащ"
-                      >
-                        ◁
-                      </div>
-                      <div
-                        class="slot"
-                        data-slot="weapon"
-                        data-slot-label="Оружие"
-                        role="img"
-                        aria-label="Слот: Оружие"
-                      >
-                        ✕
-                      </div>
-                      <div
-                        class="slot"
-                        data-slot="shield"
-                        data-slot-label="Щит"
-                        role="img"
-                        aria-label="Слот: Щит"
-                      >
-                        ◯
-                      </div>
-                      <div
-                        class="slot"
-                        data-slot="ring1"
-                        data-slot-label="Кольцо 1"
-                        role="img"
-                        aria-label="Слот: Кольцо 1"
-                      >
-                        ○
-                      </div>
-                      <div
-                        class="slot"
-                        data-slot="ring2"
-                        data-slot-label="Кольцо 2"
-                        role="img"
-                        aria-label="Слот: Кольцо 2"
-                      >
-                        ○
-                      </div>
-                      <div
-                        class="slot"
-                        data-slot="boots"
-                        data-slot-label="Обувь"
-                        role="img"
-                        aria-label="Слот: Обувь"
-                      >
-                        ▽
-                      </div>
+                      <button type="button" class="slot" data-slot="head" data-slot-label="Голова" aria-label="Голова"></button>
+                      <button type="button" class="slot" data-slot="amulet" data-slot-label="Амулет" aria-label="Амулет"></button>
+                      <button type="button" class="slot" data-slot="chest" data-slot-label="Торс" aria-label="Торс"></button>
+                      <button type="button" class="slot" data-slot="cape" data-slot-label="Плащ" aria-label="Плащ"></button>
+                      <button type="button" class="slot" data-slot="weapon" data-slot-label="Оружие" aria-label="Оружие"></button>
+                      <button type="button" class="slot" data-slot="shield" data-slot-label="Щит" aria-label="Щит"></button>
+                      <button type="button" class="slot" data-slot="ring1" data-slot-label="Кольцо 1" aria-label="Кольцо 1"></button>
+                      <button type="button" class="slot" data-slot="ring2" data-slot-label="Кольцо 2" aria-label="Кольцо 2"></button>
+                      <button type="button" class="slot" data-slot="boots" data-slot-label="Обувь" aria-label="Обувь"></button>
                     </div>
-                    <div class="total-bonuses">
-                      <div class="total-bonuses-title">
-                        ⚡ Бонусы экипировки
-                      </div>
-                      <div class="total-bonuses-grid" id="totalBonuses"></div>
+                    <div class="arm-cycles" aria-label="Примерка снаряжения">
+                      <button type="button" data-action="arm-cycle" data-slot="weapon" aria-label="Примерить следующее оружие">Оружие <span id="armWeapon"></span> ›</button>
+                      <button type="button" data-action="arm-cycle" data-slot="chest" aria-label="Примерить следующую броню">Броня <span id="armArmor"></span> ›</button>
                     </div>
+                    <div id="armSelection" aria-live="polite"></div>
                   </div>
                   <div class="backpack">
                     <div class="backpack-header">
-                      <div class="backpack-title">🎒 Рюкзак</div>
+                      <div class="backpack-title">Рюкзак</div>
                       <div class="backpack-info" id="bpShards"></div>
                       <div class="backpack-info">
                         <b id="bpCount">0</b> / <b id="bpMax">30</b>
@@ -1438,16 +1391,16 @@
                       </button>
                     </div>
                     <div class="backpack-grid" id="backpackGrid"></div>
+                    <div id="armHint"></div>
                   </div>
                 </div>
                 <div class="item-panel" id="itemPanel">
-                  <div class="item-panel-header">📜 Свойства предмета</div>
-                  <div id="itemPanelContent">
-                    <div class="empty-state">
-                      Выбери предмет в рюкзаке<br />или кликни по слоту
-                      экипировки.
-                    </div>
-                  </div>
+                  <div id="itemPanelContent"></div>
+                </div>
+                <div id="armSets" aria-label="Сохранённые комплекты"></div>
+                <div class="total-bonuses">
+                  <div class="total-bonuses-title">Бонусы надетых вещей</div>
+                  <div class="total-bonuses-grid" id="totalBonuses"></div>
                 </div>
               </div>
             </section>
@@ -1473,6 +1426,7 @@
         <footer class="bottom-nav">
           <button
             class="bnav-btn active"
+            aria-current="page"
             data-action="switch-view"
             data-view="deck"
           >
@@ -1597,18 +1551,19 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=199" defer></script>
-    <script src="js/perf-compat.js?v=199" defer></script>
-    <script src="js/event-bus.js?v=199" defer></script>
-    <script src="js/audio.js?v=199" defer></script>
-    <script src="js/telemetry.js?v=199" defer></script>
-    <script src="js/bosses-data.js?v=199" defer></script>
-    <script src="js/schedule.js?v=199" defer></script>
-<script src="js/state-guards.js?v=199" defer></script>
-    <script src="js/storage.js?v=199" defer></script>
-    <script src="js/art.js?v=199" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=199" defer></script>
-    <script src="js/ai-oracle.js?v=199" defer></script>
-    <script src="js/app.js?v=199" defer></script>
+    <script src="js/perf.js?v=205" defer></script>
+    <script src="js/perf-compat.js?v=205" defer></script>
+    <script src="js/event-bus.js?v=205" defer></script>
+    <script src="js/audio.js?v=205" defer></script>
+    <script src="js/telemetry.js?v=205" defer></script>
+    <script src="js/bosses-data.js?v=205" defer></script>
+    <script src="js/schedule.js?v=205" defer></script>
+<script src="js/state-guards.js?v=205" defer></script>
+    <script src="js/storage.js?v=205" defer></script>
+    <script src="js/art.js?v=205" defer></script>
+    <script src="js/armory.js?v=205" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=205" defer></script>
+    <script src="js/ai-oracle.js?v=205" defer></script>
+    <script src="js/app.js?v=205" defer></script>
   </body>
 </html>

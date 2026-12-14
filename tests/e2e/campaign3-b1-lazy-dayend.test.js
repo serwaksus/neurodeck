@@ -54,6 +54,7 @@ test('B1: перезагрузка в новый день — вчерашнее
 test('B2: отмена честного пропуска откатывает и тень фракции (pend.h)', async ({ page }) => {
     await boot(page);
     const r = await page.evaluate(() => {
+        bloodOath = null; // детерминизм по понедельникам: checkBloodOath() на старте в Пн вешает Клятву на единственную карту 1, и failCard уничтожает её
         const before = { gold: HERO.gold, streak: findCard(1).streak, shields: HERO.streakShields };
         failCard(null, 1);
         const afterFail = NDC3.getState().pend.h[0];

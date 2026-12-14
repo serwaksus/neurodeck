@@ -51,6 +51,7 @@
     getHero: null,
     getDayKey: null,
     applyReforge: null,
+    applyCue: null,
     applyEvoPreset: null,
     openManualEdit: null,
     spiritSay: null,
@@ -325,13 +326,15 @@
     var hero = readHero();
 
     var cardList = cards.slice(0, 12).map(function(c) {
-      return {
+      var o = {
         name: String(c.name || '').slice(0, 40),
         stat: c.stat,
         rank: c.rank,
         streak: c.streak || 0,
         done: isCardDoneToday(c, today)
       };
+      if (c.cue) o.cue = String(c.cue).slice(0, 40);
+      return o;
     });
     var snap = {
       day: today,
@@ -518,7 +521,9 @@
     if (!bt || bt.mode === 'ghost' || !isEnabled('commander')) return Promise.resolve(null);
     var snap = buildCommanderSnapshot(bt);
     return postOracle('commander', snap, { timeoutMs: 7000 }).then(function(res) {
-      if (!res || !res.data) return null;
+      // После расстановки игрок уже видит расчёт приказов. Не подменять
+      // намерение противника, если ответ пришёл после начала первой фазы.
+      if (bt.phase > 0 || !res || !res.data) return null;
       var orders = sanitizeLegalOrders(res.data.orders);
       var plan = {
         taunt: res.data.taunt || '',
@@ -623,8 +628,10 @@
         '<div class="ndai-prop-title">' + (isEvo ? '⚔ Проект эволюции' : '⚒ Проект перековки') + '</div>' +
         '<div class="ndai-row"><b>Новое имя:</b> ' + esc(pr.name) + '</div>' +
         '<div class="ndai-row"><b>Формат:</b> ' + pr.duration + ' мин · ' + esc(pr.timeOfDay) + '</div>' +
+        (pr.cue ? '<div class="ndai-row"><b>⚓ Якорь:</b> ' + esc(pr.cue) + '</div>' : '') +
         (pr.triggerRule ? '<div class="ndai-row"><b>Правило:</b> ' + esc(pr.triggerRule) + '</div>' : '') +
         (pr.why ? '<div class="ndai-muted">' + esc(pr.why) + '</div>' : '') +
+        (pr.cue ? '<button type="button" class="ndai-chip" data-ndai="forge-cue">⚓ Принять якорь</button>' : '') +
         '<button type="button" class="demo-btn primary ndai-apply-btn" data-ndai="forge-apply">' + (isEvo ? '⚔ Закалить на новый ранг' : '⚒ Применить перековку в 1 клик') + '</button>' +
       '</div>';
     }
@@ -817,6 +824,15 @@
     var act = b.dataset.ndai;
     if (act === 'forge-close') { closeForgeModal(); return; }
     if (act === 'forge-chip') { sendForgeTurn(b.dataset.txt || ''); return; }
+    if (act === 'forge-cue' && forgeState && forgeState.proposal && forgeState.proposal.cue) {
+      var okCue = hooks.applyCue ? hooks.applyCue(forgeState.card.id, forgeState.proposal.cue) : false;
+      if (okCue !== false) {
+        forgeState.card.cue = forgeState.proposal.cue;
+        if (hooks.toast) hooks.toast('⚓ Якорь принят', forgeState.proposal.cue, 'save');
+        renderForgeModal();
+      }
+      return;
+    }
     if (act === 'forge-apply' && forgeState && forgeState.proposal) {
       var ok = hooks.applyReforge ? hooks.applyReforge(forgeState.card.id, forgeState.proposal) : false;
       if (ok !== false) closeForgeModal();
@@ -1031,8 +1047,8 @@
   }
   function detectDmSceneId(s) {
     var M = root && root.NeuroDeckC3Model, dm = syncDmMap(s), prol = prologueIdOf(s);
+    if (s.done) return s.imfail ? 'act4_defeat' : 'act4_victory';
     if (s.cap) return 'cap_ambush';
-    if (s.done) return 'act4_victory';
     if (M && M.citadelReady && M.citadelReady(s) && !dm.seen.act3_ring) return 'act3_ring';
     if (M && M.lairsLeft && M.lairsLeft(s) <= 4 && !dm.seen.act2_frontier) return 'act2_frontier';
     if (!dm.seen[prol] && (!M || !M.lairsLeft || M.lairsLeft(s) >= 5)) return prol;
@@ -1067,13 +1083,13 @@
     var dm = getDmMemory(), M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, ctx = dmContextMeta(s);
     var trCur = modelTrust(s, dm);
     var ciM = (sid === 'cap_ambush' && s.cap && M && M.captiveInfo) ? M.captiveInfo(s) : null;
-    var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (ciM ? (ciM.h + ':' + (s.cap.st || 0) + ':' + ciM.left + ':' + ciM.to) : 0) + '|' + trCur.join(',');
+    var seenK = sceneSeenKey(s, sid), sig = seenK + '|' + (dm.sageFate || '') + '|' + (ciM ? (ciM.h + ':' + ciM.f + ':' + (s.cap.st || 0) + ':' + ciM.left + ':' + ciM.to) : 0) + '|' + trCur.join(',');
     var c = dm.scenes && dm.scenes[seenK] && dm.scenes[seenK].sig === sig ? dm.scenes[seenK] : null;
     var actLbl = base.actLabel, narration = c ? c.narration : fillDmTpl(base.narration, s, ctx);
     var capNm = ciM ? ((D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[ciM.h]] : (HERO_DEF[ciM.h] ? HERO_DEF[ciM.h].name : 'Герой')) : '';
     var capGen = ciM ? (HERO_GEN[ciM.h] || capNm) : '';
-    if (!c && ciM && (ciM.h !== 1 || ciM.to !== 0)) {
-      var facNm0 = (D && D.FACTIONS && D.FACTIONS[ciM.h]) ? D.FACTIONS[ciM.h].name : 'Порока';
+    if (!c && ciM && (ciM.h !== 1 || ciM.to !== 0 || ciM.f !== 1)) {
+      var facNm0 = (D && D.FACTIONS && D.FACTIONS[ciM.f]) ? D.FACTIONS[ciM.f].name : 'Порока';
       var toNm0 = (D && D.HERO_NAME && D.SPHERES) ? D.HERO_NAME[D.SPHERES[ciM.to]] : (HERO_DEF[ciM.to] ? HERO_DEF[ciM.to].name : 'союзник');
       var spNm0 = (D && D.SPHERE_NAME && D.SPHERES) ? D.SPHERE_NAME[D.SPHERES[ciM.h]] : '';
       actLbl = ciM.h === 1 ? base.actLabel : ('Кризис · Плен: ' + capNm);
@@ -1109,14 +1125,14 @@
         }
         if (ciM && ciM.h !== 1) fact = 'На совете о плене ' + capGen + ' ты выбрал силовой перехват конвоя.';
       } else if (ch.id === 'cap_exchange' && s.cap && M && M.captiveInfo) {
-        var ci = M.captiveInfo(s), dip = !canDip(ci.h);
-        var facNm = (D && D.FACTIONS && D.FACTIONS[ci.h]) ? D.FACTIONS[ci.h].name : 'фракции';
+        var ci = M.captiveInfo(s), dip = !canDip(ci.f);
+        var facNm = (D && D.FACTIONS && D.FACTIONS[ci.f]) ? D.FACTIONS[ci.f].name : 'фракции';
         dis = Boolean(dip || s.res['in'] < ci.exCost['in'] || s.res.g < ci.exCost.g);
         if (ci.h === 3) lbl = '🤝 Дипломатический выкуп: освободить Посла';
         if (dis) stake = dip ? ('Дипломатия «' + facNm + '» занята') : ('Нужно ' + ci.exCost['in'] + '🤝 и ' + ci.exCost.g + '💰');
         else if (ci.h !== 1 && !(c && c.choiceNotes && c.choiceNotes[ch.id])) stake = ci.exCost['in'] + '🤝 + ' + ci.exCost.g + '💰 + слот дипломатии недели · 0 ОД, без боя · 🤝+1';
         if (ci.h !== 1) fact = ci.h === 3 ? 'На совете о плене Посла ты решил выкупить его дипломатией.' : ('На совете о плене ' + capGen + ' ты доверил спасение дипломатии Посла.');
-      } else if (ch.id === 'cap_wait' && ciM && ciM.h !== 1) {
+      } else if (ch.id === 'cap_wait' && ciM) {
         lbl = (ciM.h === 2 ? '🕯 Путь выдержки' : '🕯 Путь Подвижника') + ': переждать плен (' + ciM.left + ' дн.)';
         if (!(c && c.choiceNotes && c.choiceNotes[ch.id])) stake = '0 ОД и 0 ресурсов · ' + capNm + ' вырвется сам (+0.5 тени) · 🕯+1';
         fact = 'На совете о плене ты решил беречь армии и дождаться побега ' + capGen + '.';
@@ -1160,7 +1176,7 @@
   }
   function buildDmSnapshot(s, sc) {
     var M = root && root.NeuroDeckC3Model, D = root && root.NeuroDeckC3Data, dm = getDmMemory();
-    var ci = s.cap && M && M.captiveInfo ? M.captiveInfo(s) : null;
+    var ci = !s.done && s.cap && M && M.captiveInfo ? M.captiveInfo(s) : null;
     var bio = M && M.biomeMeta ? M.biomeMeta(s) : null;
     return {
       sceneId: sc.id, act: sc.act, actLabel: sc.actLabel, map: s.mp || 1, biome: bio ? bio.name : '', wk: (s.wk || 0) + 1, day: s.day || readDayKey(),
@@ -1471,6 +1487,58 @@
     return false;
   }
 
+    var BEACON_KEY = 'nd_beacon_v1';
+    var BEACON_INTERVAL_MS = 6 * 3600 * 1000;
+    var beaconPending = false;
+    function buildBeaconPayload() {
+      var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
+      var M = root && root.NeuroDeckC3Model;
+      if (!s || !M || typeof M.buildBeaconLines !== 'function') return null;
+      return { lines: M.buildBeaconLines(s), day: String(s.day || '') };
+    }
+    function maybeSendBeacon(opts) {
+      var o = opts || {};
+      var tgInit = getTgInitData();
+      if (!tgInit) return Promise.resolve({ skipped: 'no_tg' });
+      var cfg = o.config || getConfig();
+      if (!cfg.enabled) return Promise.resolve({ skipped: 'disabled' });
+      var url = effectiveUrl(cfg);
+      if (!url) return Promise.resolve({ skipped: 'no_url' });
+      var payload = o.payload || buildBeaconPayload();
+      if (!payload) return Promise.resolve({ skipped: 'no_state' });
+      var now = o.now || Date.now();
+      if (!o.force) {
+        try {
+          var prev = JSON.parse(storageGet(BEACON_KEY) || 'null');
+          if (prev && Number.isFinite(prev.at) && (now - prev.at) < BEACON_INTERVAL_MS) {
+            return Promise.resolve({ skipped: 'throttled' });
+          }
+        } catch (e) {}
+      }
+      var fetchFn = o.fetch || (root && root.fetch);
+      if (typeof fetchFn !== 'function') return Promise.resolve({ skipped: 'no_fetch' });
+      if (beaconPending) return Promise.resolve({ skipped: 'pending' });
+      beaconPending = true;
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      var timer = controller && setTimeout(function() { controller.abort(); }, 10000);
+      return Promise.resolve().then(function() {
+        return fetchFn(url + '/v1/beacon', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-TG-Init-Data': tgInit },
+          signal: controller ? controller.signal : undefined,
+          body: JSON.stringify(payload)
+        });
+      }).then(function(res) {
+        if (res && res.ok) storageSet(BEACON_KEY, JSON.stringify({ at: now }));
+        return { ok: Boolean(res && res.ok), status: res ? res.status : 0 };
+      }, function() {
+        return { ok: false };
+      }).finally(function() {
+        if (timer) clearTimeout(timer);
+        beaconPending = false;
+      });
+    }
+
   function init(h) {
     if (h && typeof h === 'object') {
       Object.keys(h).forEach(function(k) { if (k in hooks) hooks[k] = h[k]; });
@@ -1497,6 +1565,8 @@
     isEnabled: isEnabled,
     ping: ping,
     postOracle: postOracle,
+    buildBeaconPayload: buildBeaconPayload,
+    maybeSendBeacon: maybeSendBeacon,
     buildAdvisorSnapshot: buildAdvisorSnapshot,
     getCachedAdvisor: getCachedAdvisor,
     requestAdvisor: requestAdvisor,

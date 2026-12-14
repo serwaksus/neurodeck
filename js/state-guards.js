@@ -87,6 +87,33 @@
         out.wkDays = wDays;
       }
     }
+    if (Array.isArray(card.guardDays)) {
+      var safe = [];
+      card.guardDays.slice(-21).forEach(function(k) {
+        if (typeof k === 'string' && DAY_KEY_RE.test(k) && Number.isFinite(Date.parse(k)) &&
+            new Date(k).toISOString().slice(0, 10) === k && safe.indexOf(k) < 0) safe.push(k);
+      });
+      if (safe.length) out.guardDays = safe;
+    }
+    if (card.spk && typeof card.spk === 'object') {
+      var sw = (typeof card.spk.w === 'string' && DAY_KEY_RE.test(card.spk.w)) ? card.spk.w : null;
+      var sn = Math.round(clampNumber(card.spk.n, 0, 2, 0));
+      var sd = (typeof card.spk.d === 'string' && DAY_KEY_RE.test(card.spk.d)) ? card.spk.d : null;
+      if (sw && (sn > 0 || sd)) {
+        out.spk = { w: sw, n: sn };
+        if (sd) out.spk.d = sd;
+        var prevSpark = card.spk.p;
+        if (sn === 2 && sd && typeof prevSpark === 'string' && DAY_KEY_RE.test(prevSpark) &&
+            prevSpark >= sw && prevSpark < sd && Date.parse(sd) - Date.parse(sw) < 7 * 86400000) out.spk.p = prevSpark;
+      }
+    }
+    if (typeof card.cue === 'string') {
+      var cleanCue = card.cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (cleanCue) out.cue = cleanCue;
+    }
+    if (card.trad && typeof card.trad === 'object' && typeof card.trad.s === 'string' && DAY_KEY_RE.test(card.trad.s)) {
+      out.trad = { s: card.trad.s };
+    }
     return out;
   }
 
@@ -97,8 +124,10 @@
   function sanitizeArtifactItem(item, catalog, forcedSlot, fallbackUid) {
     if (!item || typeof item !== 'object' || !catalog || typeof item.id !== 'string' || !Object.prototype.hasOwnProperty.call(catalog, item.id) || !catalog[item.id]) return null;
     var canonical = catalog[item.id];
-    var targetSlot = forcedSlot || item.slot || canonical.slot;
+    var targetSlot = canonical.slot;
     if (!EQUIP_SLOT_SET[targetSlot]) return null;
+    // A backpack stores the natural slot. Only rings may occupy either hand.
+    if (/^ring[12]$/.test(targetSlot) && /^ring[12]$/.test(forcedSlot)) targetSlot = forcedSlot;
     var uid = safeString(item.uid, fallbackUid || ('i' + Date.now()), 40);
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(uid)) uid = fallbackUid || ('i' + Date.now()); // uid попадает в data-атрибуты/innerHTML
     return Object.assign({}, canonical, { uid: uid, slot: targetSlot });
@@ -108,28 +137,45 @@
     var clean = { backpack: [], equipped: createEmptyEquipped(), maxSlots: Math.max(1, (Number.isFinite(Number(maxSlots)) ? Math.min(60, Math.max(0, Number(maxSlots))) : 30)) };
     var usedIds = Object.create(null);
     var usedUids = Object.create(null);
+    var displaced = [];
     input = input && typeof input === 'object' ? input : {};
 
     EQUIP_SLOTS.forEach(function(slot, idx) {
       var item = input.equipped && input.equipped[slot];
       var cleanItem = sanitizeArtifactItem(item, catalog, slot, 'eq' + idx);
       if (!cleanItem || usedIds[cleanItem.id] || usedUids[cleanItem.uid]) return;
+      if (cleanItem.slot !== slot) { displaced.push(cleanItem); return; }
       clean.equipped[slot] = cleanItem;
       usedIds[cleanItem.id] = true;
       usedUids[cleanItem.uid] = true;
     });
 
-    if (Array.isArray(input.backpack)) {
-      input.backpack.forEach(function(item, idx) {
+    var bag = Array.isArray(input.backpack) ? input.backpack : [];
+    bag.concat(displaced).forEach(function(item, idx) {
         if (clean.backpack.length >= clean.maxSlots) return;
         var cleanItem = sanitizeArtifactItem(item, catalog, null, 'bp' + idx);
         if (!cleanItem || usedIds[cleanItem.id] || usedUids[cleanItem.uid]) return;
         clean.backpack.push(cleanItem);
         usedIds[cleanItem.id] = true;
         usedUids[cleanItem.uid] = true;
+    });
+
+    // Never import stats, markup or item copies from a saved outfit.
+    if (Array.isArray(input.loadouts)) {
+      clean.loadouts = [0,1].map(function(i) {
+        var ids = input.loadouts[i], seen = Object.create(null);
+        if (!Array.isArray(ids) || ids.length !== EQUIP_SLOTS.length) return null;
+        for (var j = 0; j < EQUIP_SLOTS.length; j++) {
+          var id = ids[j], slot = EQUIP_SLOTS[j];
+          if (id === null) continue;
+          if (!catalog || typeof id !== 'string' || seen[id] || !Object.prototype.hasOwnProperty.call(catalog,id)) return null;
+          var a = catalog[id];
+          if (!a || (a.slot !== slot && !(/^ring[12]$/.test(slot) && /^ring[12]$/.test(a.slot)))) return null;
+          seen[id] = true;
+        }
+        return ids.some(Boolean) ? ids.slice() : null;
       });
     }
-
     return clean;
   }
 
@@ -163,6 +209,7 @@
       weeklyPrev: sanitizeWeeklyPrev(hero.weeklyPrev), // #42: снапшот прошлой недели для дельт
       storm: sanitizeStorm(hero.storm), // Г1-5: коррупционная буря сезона
       warlordAhead: hero.warlordAhead === true, // Г1-6: обгон воеводы
+      pityCounter: Math.round(clampNumber(hero.pityCounter, 0, 25, 0)),
       doctrines: (function(d) { // Г1-2: whitelist 9 id доктрин по тирам, иначе null
         if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
         function pick(v, ids) { return (ids.indexOf(v) !== -1) ? v : null; }
@@ -604,6 +651,7 @@
         if (r.p === 'frost' || r.p === 'tithe' || r.p === 'duel') item.p = r.p;
         if (typeof r.ti === 'string' && r.ti) item.ti = safeString(r.ti, '', 60); // Т10: титул лучшего героя
         if (r.im) item.im = 1;
+        if (r.ct) item.ct = 1;
         hof.push(item);
       });
       if (hof.length) out.hof = hof;
@@ -818,6 +866,12 @@
     if (out.mp >= 2 && typeof src.bio === 'string' && BIO_OK[src.bio]) out.bio = src.bio;
     var nemk = int(src.nemk, 0, 999, 0);
     if (nemk > 0) out.nemk = nemk;
+    // 3.19 + 3.21: Мана Дисциплины (mpw 0..6 с Короной Архонта, mpd, hst) — строго до mw/dom ради байт-стабильного раундтрипа c3-guards
+    var mpw = int(src.mpw, 0, 6, 0);
+    if (mpw > 0) out.mpw = mpw;
+    if (typeof src.mpd === 'string' && DAY_KEY_RE.test(src.mpd) && src.mpd === out.day) out.mpd = src.mpd;
+    var hst = int(src.hst, 0, 15, 0);
+    if (hst > 0) out.hst = hst;
     // 3.13: ленивые поля Зеркала Порока (mw, amb, dom, mww), Живой Фокус-осады (fs, fsb) и Призрака Прошлого Себя (lw, gh, ghw)
     if (Array.isArray(src.mw) && src.mw.length === 4) {
       var mwOut = [], anyMw = false;
@@ -848,6 +902,8 @@
       var fsend = Number(src.fs.end), fsdur = int(src.fs.dur, 60, 7200, 1500);
       if (fsn >= 0 && fsh >= 0 && Number.isFinite(fsend) && fsend > 0) {
         out.fs = { n: fsn, h: fsh, cid: int(src.fs.cid, 0, 1e9, 0), cname: safeString(src.fs.cname, 'Осада', 32), end: Math.round(fsend), dur: fsdur, brk: int(src.fs.brk, 0, 3, 0) };
+        if (src.fs.sp !== undefined) out.fs.sp = int(src.fs.sp, -1, 3, -1);
+        if (src.fs.hit > 0) out.fs.hit = int(src.fs.hit, 0, 100000, 0);
       }
     }
     var fsb = int(src.fsb, 0, N - 1, -1);
@@ -930,9 +986,9 @@
       var brt = (Array.isArray(src.bcv.rt) ? src.bcv.rt : []).slice(0, 4).map(function(v) { return int(v, 0, N - 1, -1); }).filter(function(v) { return v >= 0; });
       if (bf >= 0 && brt.length) out.bcv = { f: bf, rt: brt, st: int(src.bcv.st, 0, brt.length - 1, 0), left: int(src.bcv.left, 1, 3, 1) };
     }
-      if (src.bp && typeof src.bp === 'object' && !Array.isArray(src.bp)) {
+    if (src.bp && typeof src.bp === 'object' && !Array.isArray(src.bp)) {
       var bpp = int(src.bp.p, 0, 3, -1);
-      if (bpp >= 0) out.bp = { p: bpp, a: src.bp.a ? 1 : 0, b: src.bp.b ? 1 : 0, on: src.bp.on ? 1 : 0 };
+      if (bpp >= 0) out.bp = { p: bpp, a: src.bp.on || out.dc[bpp] ? 1 : 0, b: src.bp.on || out.dc[(bpp + 1) % 4] ? 1 : 0, on: src.bp.on ? 1 : 0 };
     }
     // 3.17 Волна 3: Именные полки (nr), Стена Павших (wf), Тризна (trzn), Тень Поверенного (ec), Железный Обет (im/imfail)
     if (Array.isArray(src.nr)) {
@@ -963,10 +1019,125 @@
     if (src.trzn && typeof src.trzn === 'object' && !Array.isArray(src.trzn) && /^t[1-7]$/.test(String(src.trzn.tier || ''))) {
       var th = int(src.trzn.h, 0, 3, -1), tl = int(src.trzn.left, 1, 3, 0), tn = safeString(src.trzn.name, '', 24);
       if (th >= 0 && tl > 0 && tn) out.trzn = { h: th, tier: src.trzn.tier, name: tn, cid: int(src.trzn.cid, 0, 1e9, 0), left: tl };
+      if (out.trzn && src.trzn.motto) {
+        out.trzn.motto = safeString(src.trzn.motto, '', 24);
+        out.trzn.b = int(src.trzn.b, 0, 999, 0);
+      }
     }
     if (typeof src.ec === 'number' && src.ec >= 0) out.ec = int(src.ec, 0, 99, 0);
     if (src.im && out.mp >= 2) out.im = 1;
     if (src.imfail && out.mp >= 2) out.imfail = 1;
+    var victory = src.victory;
+    if (out.done && !out.imfail && victory && Number.isInteger(victory.wk) &&
+        victory.wk >= 1 && victory.wk <= out.wk + 1 && typeof victory.d === 'string' &&
+        DATE.test(victory.d) && victory.d <= out.day && Number.isFinite(Date.parse(victory.d)) &&
+        new Date(victory.d).toISOString().slice(0, 10) === victory.d) {
+      out.victory = { wk: victory.wk, d: victory.d };
+    }
+    if (Array.isArray(src.tdn)) {
+      var tdnArr = [0, 1, 2, 3].map(function(i) { return int(src.tdn[i], 0, 2, 0); });
+      if (tdnArr.some(Boolean)) out.tdn = tdnArr;
+    }
+    if (src.opd === 1) out.opd = 1;
+    var op = src.op;
+    if (op && !out.done && Number.isInteger(op.h) && op.h >= 0 && op.h < 4 &&
+        Number.isInteger(op.n) && op.n >= 0 && op.n < out.own.length &&
+        (op.k === 'raid' || op.k === 'breach') && out.own.charAt(op.n) !== '1' &&
+        (out.gar[op.n] > 0 || out.own.charAt(op.n) !== '0')) {
+      out.op = { h: op.h, n: op.n, k: op.k };
+      if (op.a === 1) out.op.a = 1;
+    }
+    // 3.20. Не округлять и не зажимать мусор до готового проекта.
+    if (Array.isArray(src.rd) && src.rd.length === 4) {
+      var ranks = [0, 1, 2, 3].map(function(i) {
+        var v = src.rd[i];
+        return Number.isInteger(v) && v >= 0 && v <= 4 ? v : 0;
+      });
+      if (ranks.some(Boolean)) {
+        out.rd = ranks;
+        var mask = 0;
+        ranks.forEach(function(rank, i) {
+          if (rank > 0 && rank <= 2 && out.dc[i] > 0 && Number.isInteger(src.rdm) &&
+              src.rdm > 0 && src.rdm <= 15 && (src.rdm & (1 << i))) mask |= 1 << i;
+        });
+        if (mask) out.rdm = mask;
+      }
+    }
+    // 3.19: Первая глава (ch1), Эстафета полков (rly), Личные рекорды карты (rec) — строго ленивые
+    if (src.ch1 && typeof src.ch1 === 'object' && !Array.isArray(src.ch1)) {
+      var c1sp = int(src.ch1.sp, 0, 3, -1), c1st = int(src.ch1.st, 1, 3, 0);
+      if (c1sp >= 0 && c1st >= 1) {
+        var c1o = { sp: c1sp, st: c1st };
+        if (src.ch1.p === 'hold' || src.ch1.p === 'push') c1o.p = src.ch1.p;
+        if (src.ch1.w) c1o.w = 1;
+        out.ch1 = c1o;
+      }
+    }
+    var rly = int(src.rly, 0, 15, 0);
+    if (rly > 0) out.rly = rly;
+    if (src.rec && typeof src.rec === 'object' && !Array.isArray(src.rec)) {
+      var recO = {};
+      var rm1 = int(src.rec.m1, 1, 52, 0), rb1 = int(src.rec.b1, 1, 52, 0);
+      if (rm1 > 0) recO.m1 = rm1;
+      if (rb1 > 0) recO.b1 = rb1;
+      if (recO.m1 || recO.b1) out.rec = recO;
+    }
+    // 3.21: Перки героев (hp), эволюция ульт (ue), полевые реликвии (eq, bag), свитки школ (sc), дневная логистика (hpd) — строго ленивые
+    var PERK_OK = { log: 1, med: 1, arc: 1, sgm: 1, ldr: 1, flk: 1, sup: 1, vgr: 1 };
+    if (Array.isArray(src.hp) && src.hp.length === 4) {
+      var hpAny = false;
+      var hpOut = [0, 1, 2, 3].map(function(i) {
+        var lvl = (out.heroes[i] && out.heroes[i].lvl) || 1;
+        var cap = (lvl >= 2 ? 1 : 0) + (lvl >= 4 ? 1 : 0) + (lvl >= 6 ? 1 : 0);
+        var arr = Array.isArray(src.hp[i]) ? src.hp[i] : [];
+        var seenP = Object.create(null), res = [];
+        for (var pi = 0; pi < arr.length && res.length < cap; pi++) {
+          var pk = arr[pi];
+          if (typeof pk === 'string' && PERK_OK[pk] && !seenP[pk]) { seenP[pk] = 1; res.push(pk); }
+        }
+        if (res.length) hpAny = true;
+        return res;
+      });
+      if (hpAny) out.hp = hpOut;
+    }
+    if (Array.isArray(src.ue) && src.ue.length === 4) {
+      var ueOut = [0, 1, 2, 3].map(function(i) {
+        var lvl = (out.heroes[i] && out.heroes[i].lvl) || 1;
+        var v = src.ue[i];
+        return (lvl >= 4 && (v === 'a' || v === 'b')) ? v : null;
+      });
+      if (ueOut.some(Boolean)) out.ue = ueOut;
+    }
+    var RELIC_SLOT = { std: 0, axe: 0, bow: 0, aeg: 0, scep: 0, fang: 0, orb: 1, seal: 1, horn: 1, chal: 1, lens: 1, bell: 1 };
+    var usedRelics = Object.create(null);
+    if (Array.isArray(src.eq) && src.eq.length === 4) {
+      var eqAny = false;
+      var eqOut = [0, 1, 2, 3].map(function(i) {
+        var pair = Array.isArray(src.eq[i]) ? src.eq[i] : [];
+        return [0, 1].map(function(sl) {
+          var id = pair[sl];
+          if (typeof id === 'string' && RELIC_SLOT[id] === sl && !usedRelics[id]) {
+            usedRelics[id] = 1; eqAny = true; return id;
+          }
+          return null;
+        });
+      });
+      if (eqAny) out.eq = eqOut;
+    }
+    if (Array.isArray(src.bag) && src.bag.length) {
+      var bagOut = [];
+      for (var bi = 0; bi < src.bag.length && bagOut.length < 8; bi++) {
+        var rid = src.bag[bi];
+        if (typeof rid === 'string' && RELIC_SLOT[rid] !== undefined && !usedRelics[rid]) {
+          usedRelics[rid] = 1; bagOut.push(rid);
+        }
+      }
+      if (bagOut.length) out.bag = bagOut;
+    }
+    var scr = int(src.scr, 0, 15, 0);
+    if (scr > 0) out.scr = scr;
+    var hpd = int(src.hpd, 0, 15, 0);
+    if (hpd > 0) out.hpd = hpd;
     return out;
   }
 

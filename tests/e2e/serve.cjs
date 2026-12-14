@@ -3,7 +3,8 @@ const fs = require('fs');
 const path = require('path');
 
 const PORT = Number(process.env.ND_E2E_PORT) || 8099; // ND_E2E_PORT — параллельные рабочие копии (worktree) не делят порт
-const ROOT = path.join(__dirname, '..', '..');
+const REPO_ROOT = path.join(__dirname, '..', '..');
+const ROOT = process.env.ND_E2E_ROOT ? path.resolve(REPO_ROOT, process.env.ND_E2E_ROOT) : REPO_ROOT;
 
 const server = http.createServer((req, res) => {
   const file = req.url.split('?')[0].slice(1) || 'index.html'; // '/?c3=0' тоже отдаёт index.html

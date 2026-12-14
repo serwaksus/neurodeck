@@ -31,7 +31,7 @@ function haptic(type) {
             else if (type === 'error') tg.notificationOccurred('error');
         } else { // P22: браузерный фоллбэк — navigator.vibrate (Android Chrome; iOS Safari не умеет — тихо)
             var _vb = (typeof ND_HAPTIC_VIBES !== 'undefined' && ND_HAPTIC_VIBES && ND_HAPTIC_VIBES[type]) || null;
-            if (_vb && typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(_vb);
+            if (_vb && typeof navigator !== 'undefined' && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(_vb);
         }
     } catch(e) {}
 }
@@ -93,7 +93,8 @@ consecutivePerfectDays: 0,
 streakShields: 0,
 dailyCompletions: 0, dailySkips: 0,
 lastSessionAt: Date.now(), dailyUniqueStats: {}, cardHistory: {}, lastWeeklyReport: null,
-doctrines: { t1: null, t2: null, t3: null } // Г1-2: военные доктрины
+doctrines: { t1: null, t2: null, t3: null }, // Г1-2: военные доктрины
+pityCounter: 0
 };
 const STATS = {
 str: { name: 'Сила',      icon: '⚔', desc: 'Урон',       color: '#c73e4d', dark: '#8b2635', value: 3, max: 100, attributePoints: 0 },
@@ -103,13 +104,17 @@ cha: { name: 'Харизма',   icon: '🎭', desc: 'Шанс крита', colo
 wil: { name: 'Воля',      icon: '🧘', desc: 'Стрик',      color: '#34d399', dark: '#047857', value: 3, max: 100, attributePoints: 0 },
 agi: { name: 'Ловкость',  icon: '⚡', desc: 'Скорость',   color: '#fb923c', dark: '#c2410c', value: 3, max: 100, attributePoints: 0 },
 };
-var pityCounter = 0; // в сессии; персист через cardHistory не нужен — счёт глобальный
+function ndHashStr(s) { var h = 2166136261 >>> 0; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function ndMulberry32(seed) { var a = seed >>> 0; return function() { a = (a + 0x6D2B79F5) >>> 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function getLootChance(card) { return 0.05 + Math.min(0.05, (card.streak || 0) * 0.0025); }
 function lootPityCheck(card) {
-pityCounter++;
+var n = (HERO.pityCounter || 0) + 1;
+HERO.pityCounter = n;
 var chance = getLootChance(card);
-if (pityCounter >= 25) { pityCounter = 0; return true; }
-return Math.random() < chance;
+if (n >= 25) { HERO.pityCounter = 0; return true; }
+var cid = (card && card.id != null) ? card.id : '0';
+var day = (typeof getMSKDayKey === 'function') ? getMSKDayKey() : new Date().toISOString().slice(0, 10);
+return ndMulberry32(ndHashStr(cid + '|' + day + '|' + n))() < chance;
 }
 const STARTER_DECK = [
     { name: 'Зарядка 10 мин',     stat: 'str', time: 'утро',  duration: 10 },
@@ -218,11 +223,27 @@ el.classList.add('active');
 currentGoalFilter = el.dataset.filter;
 renderGoals();
 break;
+case 'arm-save': armSaveSet(Number(el.dataset.index)); break;
+case 'arm-wear': armWearSet(Number(el.dataset.index)); break;
+case 'arm-cycle': armCycle(el.dataset.slot); break;
+case 'arm-hand': {
+    var fitting = armChoice();
+    if (fitting && !fitting.worn && NDArmory.isRing(fitting.slot)) {
+        armView.ring = fitting.slot === 'ring1' ? 'ring2' : 'ring1';
+        armView.current = false;
+        renderSlots();
+    }
+    break;
+}
+case 'arm-zoom': armView.zoom = !armView.zoom; renderPaperdollFigure(); break;
+case 'arm-compare': armView.current = !armView.current; renderPaperdollFigure(); break;
+case 'arm-cancel': armChoose(null); break;
+case 'arm-retry': renderSlots(); renderBackpack(); updateHeroAvatarSprites(); break;
 case 'filter-backpack':
 document.querySelectorAll('.backpack-tab').forEach(function(x) { x.classList.remove('active'); });
 el.classList.add('active');
 currentFilter = el.dataset.filter;
-renderBackpack();
+armChoose(null);
 break;
 case 'open-task-modal': openTaskModal(); break;
 case 'close-task-modal': closeTaskModal(); break;
@@ -234,6 +255,10 @@ case 'claim-task-gold': claimTaskChest(parseInt(el.dataset.id), 'gold'); break;
 case 'claim-task-xp': claimTaskChest(parseInt(el.dataset.id), 'xp'); break;
 case 'delete-task': deleteTask(parseInt(el.dataset.id)); break;
 case 'complete-card': completeCard(e, parseInt(el.dataset.id)); break;
+case 'spark-card': sparkCard(e, parseInt(el.dataset.id)); break;
+case 'crown-tradition': crownTradition(e, parseInt(el.dataset.id)); break;
+case 'tg-add-home': ndTgAddHome(); break;
+case 'tg-dismiss-home': ndTgDismissHome(); break;
 case 'fail-card': failCard(e, parseInt(el.dataset.id)); break;
 case 'edit-card': openEditCardDirect(parseInt(el.dataset.id)); break;
 case 'delete-card': deleteCard(parseInt(el.dataset.id)); break;
@@ -280,6 +305,7 @@ function dailyCardPair() {
     var seed = parseInt(tk.replace(/-/g, ''), 10) || 0;
     var S = ndSched();
     var eligible = FORGED.filter(function(c) {
+        if (c.trad) return false;
         if (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk) return false;
         if (S && !S.isPlannedToday(c, tk, HERO.cardHistory)) return false;
         return true;
@@ -336,6 +362,7 @@ function comboApplyEffect(c, finalXp) {
     else if (c.id === 'vortex') HERO.comboDayXp = 1.1;
 }
 function renderGrimoire() { // Г2-4: раздел «📖 Гримуар связей» в Колоде — найденные полные vs «???»
+    if (typeof renderTraditionsSection === 'function') renderTraditionsSection();
     var box = document.getElementById('grimoireBox');
     if (!box) return;
     var found = HERO.combosFound || [];
@@ -358,10 +385,31 @@ function comboHint(c) { // силуэт: подсказка-условие бе�
     return c.need.map(function(s) { return STATS[s].icon; }).join('+') + ' за один день';
 }
 
+function renderTraditionsSection(grid) {
+    grid = grid || document.getElementById('cardGrid');
+    if (!grid) return;
+    var old = grid.querySelector('.traditions-section');
+    if (old) old.remove();
+    var trads = FORGED.filter(function(c) { return !!(c && c.trad); });
+    if (!trads.length) return;
+    var sec = document.createElement('div');
+    sec.className = 'traditions-section';
+    var html = '<div class="traditions-head">🏛 Традиции Королевства (' + trads.length + ')</div>';
+    trads.forEach(function(c) {
+        var st = STATS[c.stat] || { icon: '🏛', name: c.stat };
+        var cue = c.cue ? ' <span class="card-cue">⚓ ' + esc(c.cue) + '</span>' : '';
+        html += '<div class="trad-item" data-id="' + c.id + '">' +
+            '<span class="trad-name">' + st.icon + ' ' + esc(c.name) + cue + '</span>' +
+            '<span class="trad-badge">+10 🛡</span>' +
+            '</div>';
+    });
+    sec.innerHTML = html;
+    grid.appendChild(sec);
+}
 function renderCards() {
 const grid = document.getElementById('cardGrid');
 grid.innerHTML = '';
-let all = [...FORGED];
+let all = FORGED.filter(function(c) { return !c.trad; });
 document.getElementById('deckCount').textContent = all.length;
 _dailyPairIds = {};
 dailyCardPair().forEach(function(c) { _dailyPairIds[c.id] = true; });
@@ -410,8 +458,12 @@ const st = STATS[card.stat] || STATS.str;
 const progressPct = Math.min(100, Math.round((card.mastery / card.masteryThreshold) * 100));
 const el = document.createElement('div');
 el.className = 'card rank-' + card.rank;
+el.dataset.sphere = ND_SPHERE_OF_STAT[card.stat] || 'body';
 var todayKey = getMSKDayKey();
 const doneToday = card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey;
+var sparkedToday = !!(card.spk && card.spk.d === todayKey);
+var spkUsed = ndSparkWeekCount(card, getThisMondayKey());
+var spkDis = spkUsed >= 2;
 var S = ndSched();
 var schedObj = S ? S.normalize(card) : { type: 'daily' };
 var isPlanned = !S || S.isPlannedToday(card, todayKey, HERO.cardHistory);
@@ -443,11 +495,12 @@ var dayBadge = _dailyPairIds[card.id] ? '<div class="day-card-badge" title="Ка
 // имя/мета/теги/трек мастерства справа, действия одним рядом снизу. Классы rank-*/done-today/day-card/blood-oath и
 // data-action-кнопки — прежние (тесты и делегированные обработчики не меняются).
 var _cardTools =
-   '<div class="card-btn edit" data-action="edit-card" data-id="' + card.id + '" title="Редактировать" role="button" aria-label="Редактировать"><svg class="icn" aria-hidden="true"><use href="#i-edit"/></svg></div>' +
-   '<div class="card-btn delete" data-action="delete-card" data-id="' + card.id + '" title="Удалить" role="button" aria-label="Удалить"><svg class="icn" aria-hidden="true"><use href="#i-trash"/></svg></div>' +
-   '<div class="card-btn pomodoro" data-action="pomodoro-toggle" data-id="' + card.id + '" title="Помодоро 25 мин (+5 XP, +1 ресурс сферы, 1/день)" role="button" aria-label="Помодоро"><svg class="icn" aria-hidden="true"><use href="#i-timer"/></svg></div>' + // #65 + Ф13: помодоро в карточке
-   (window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') ? '<div class="card-btn" data-action="ai-forge-card" data-id="' + card.id + '" title="Разобрать срыв и перековать с ИИ" role="button" aria-label="ИИ-Кузня">🧠</div>' : '') +
-   (card.rank === 'SSS' && (card.prestige || 0) < 3 ? '<div class="card-btn prestige" data-action="prestige-card" data-id="' + card.id + '" title="Переродить" role="button" aria-label="Переродить"><svg class="icn" aria-hidden="true"><use href="#i-star"/></svg></div>' : '');
+   '<button type="button" class="card-btn edit" data-action="edit-card" data-id="' + card.id + '" title="Редактировать" aria-label="Редактировать"><svg class="icn" aria-hidden="true"><use href="#i-edit"/></svg></button>' +
+   '<button type="button" class="card-btn delete" data-action="delete-card" data-id="' + card.id + '" title="Удалить" aria-label="Удалить"><svg class="icn" aria-hidden="true"><use href="#i-trash"/></svg></button>' +
+   '<button type="button" class="card-btn pomodoro" data-action="pomodoro-toggle" data-id="' + card.id + '" title="Помодоро 25 мин (+5 XP, +1 ресурс сферы, 1/день)" aria-label="Помодоро"><svg class="icn" aria-hidden="true"><use href="#i-timer"/></svg></button>' + // #65 + Ф13: помодоро в карточке
+   (ndCanCrownTradition(card, todayKey) ? '<button type="button" class="card-btn tradition" data-action="crown-tradition" data-id="' + card.id + '" title="Возвести в Традицию (+10 защиты города)" aria-label="Традиция">🏛</button>' : '') +
+   (window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') ? '<button type="button" class="card-btn" data-action="ai-forge-card" data-id="' + card.id + '" title="Разобрать срыв и перековать с ИИ" aria-label="ИИ-Кузня">🧠</button>' : '') +
+   (card.rank === 'SSS' && (card.prestige || 0) < 3 ? '<button type="button" class="card-btn prestige" data-action="prestige-card" data-id="' + card.id + '" title="Переродить" aria-label="Переродить"><svg class="icn" aria-hidden="true"><use href="#i-star"/></svg></button>' : '');
 var _nameHtml = schedBadge
     ? '<div class="card-head"><div class="card-name">' + esc(card.name) + '</div>' + schedBadge + '</div>'
     : '<div class="card-name">' + esc(card.name) + '</div>';
@@ -460,6 +513,7 @@ oathBadge +
 '<div class="card-seal" title="Ранг ' + card.rank + '"><div class="card-rank" data-len="' + card.rank.length + '">' + card.rank + '</div></div>' +
 '<div class="card-main">' +
   _nameHtml +
+  (card.cue ? '<div class="card-cue">⚓ ' + esc(card.cue) + '</div>' : '') +
   '<div class="card-tags">' +
     '<span class="card-meta">' + esc(card.meta || '') + '</span>' +
     '<span class="card-stat-tag" style="color: ' + st.color + '; border-color: ' + st.color + '40;">' +
@@ -478,7 +532,10 @@ oathBadge +
 (doneToday
     ? '<div class="card-complete-btn done">' + ndIcon('check') + ' Выполнено</div>'
     : '<button class="card-complete-btn" data-action="complete-card" data-id="' + card.id + '">' + ndIcon('sword') + ' ' + _completeLabel + '</button>' +
-      (isSkippable ? '<button class="card-skip-btn" data-action="fail-card" data-id="' + card.id + '" title="Пропустить (−1💰)" aria-label="Пропустить (−1 золото)">' + ndIcon('x') + '</button>' : '')
+      (!isPlanned || card.lastFailDay === todayKey ? '' : sparkedToday
+        ? '<span class="card-spark-btn is-today" role="img" aria-label="Искра уже засчитана сегодня" title="Искра уже засчитана сегодня (' + spkUsed + '/2 на нед.)">⚡</span>'
+        : '<button class="card-spark-btn" data-action="spark-card" data-id="' + card.id + '" aria-label="Искра — 2-минутная версия дела"' + (spkDis ? ' disabled title="Лимит Искр: 2/2 на этой неделе"' : ' title="2-минутная версия: 0 тени, серия заморожена, 0 ОД (' + spkUsed + '/2 на нед.)"') + '>⚡</button>' +
+          (isSkippable ? '<button class="card-skip-btn" data-action="fail-card" data-id="' + card.id + '" title="Пропустить (−1💰)" aria-label="Пропустить (−1 золото)">' + ndIcon('x') + '</button>' : ''))
 ) +
 '<div class="card-corner-actions">' + _cardTools + '</div>' +
 '</div>';
@@ -586,8 +643,8 @@ window.addEventListener('pagehide', function() { if (_ndMetricsFlushTimer) { cle
 function completeCard(e, id) {
 e.stopPropagation();
 const card = findCard(id);
-if (!card) {
-console.warn('Card not found:', id);
+if (!card || card.trad) {
+if (!card) console.warn('Card not found:', id);
 return;
 }
 if (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey()) {
@@ -671,7 +728,7 @@ goldGain(dayMult, 'card');
 checkCombos(finalXp); // Г2-4: комбо статов дня — после счётчика и награды карты, до тостов
 dqProgress('cards');
 hintOnce('firstcard', 'За выполнение капает 💰, а Мастерство растит ранг карточки — ранг-ап качает атрибут.');
-if (lootPityCheck(card)) dropRandomLoot(x, y);
+if (lootPityCheck(card)) dropRandomLoot(x, y, card);
 checkHeroLevelUp();
 renderCards();
 renderDashboard();
@@ -688,11 +745,53 @@ onBloodOathComplete(id);
 // Ф0.1 (кампания 3.0): честность выгоднее молчания. Молчаливый пропуск = 1 гнев и −1 💰, честный = 0.5 гнева (−1 💰, как раньше).
 // Гнев недели от пропусков = целые молчаливые (wkSkips) + половина честных (wkHonest, округление вниз).
 var SILENT_MISS_CAP = 3; // в сутки: молчание не должно в один день выжигать всю казну и весь гнев
+function ndSparkWeekCount(card, monKey) {
+    return (card && card.spk && card.spk.w === monKey) ? (card.spk.n || 0) : 0;
+}
+// Только защита серии. Ни отметок выполнения, ни опыта, ни вклада в Традицию.
+function ndGuardDay(card, day, today) {
+    if (!day || !card.streak || day > today) return;
+    var start = Date.parse(today) - 20 * 86400000;
+    var dates = (card.guardDays || []).filter(function(k) { return k <= today && Date.parse(k) >= start; });
+    if (Date.parse(day) >= start && dates.indexOf(day) < 0) dates.push(day);
+    if (dates.length) card.guardDays = dates;
+}
+function sparkCard(e, id) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const card = findCard(id);
+    if (!card || card.trad) return;
+    var todayKey = getMSKDayKey(), sched = ndSched();
+    if (card.lastFailDay === todayKey || (sched && !sched.isPlannedToday(card, todayKey, HERO.cardHistory))) return;
+    if (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey) return;
+    if (card.spk && card.spk.d === todayKey) return;
+    var monKey = getThisMondayKey();
+    var used = ndSparkWeekCount(card, monKey);
+    if (used >= 2) {
+        showToast('⚡ Лимит Искр исчерпан', 'Максимум 2 Искры в неделю на карточку', 'save');
+        return;
+    }
+    // После смены недели счётчик обновляется, но защищённые выходные ещё
+    // нужны при проверке разрыва от последнего полного выполнения.
+    if (!used && card.spk && card.spk.w < monKey && sched) {
+        [card.spk.d, card.spk.n === 2 && card.spk.p].forEach(function(k) {
+            if (k && sched.mondayOf(k) === card.spk.w) ndGuardDay(card, k, todayKey);
+        });
+    }
+    var prev = used && card.spk.d;
+    card.spk = { w: monKey, n: used + 1, d: todayKey };
+    if (prev && prev < todayKey) card.spk.p = prev;
+    haptic('light');
+    showToast('⚡ Искра засчитана (' + card.spk.n + '/2)', '«' + card.name + '» — серия заморожена, 0 тени Пороку, 0 ОД', 'save');
+    renderCards(); renderDashboard();
+    saveGameState();
+}
 function ndIsSilentMiss(c, dayKey, opts) {
+    if (!c || c.trad) return false;
     var S = ndSched();
     if (S) return S.isSilentMissOnDay(c, dayKey, HERO.cardHistory, opts);
     if (!c.firstCompletedAt) return false;
     if (c.lastFailDay === dayKey) return false;
+    if (c.spk && (c.spk.d === dayKey || c.spk.p === dayKey)) return false;
     if (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === dayKey) return false;
     return true;
 }
@@ -727,10 +826,71 @@ function applySilentMisses(dayKey, opts) {
     if (!(opts && opts.quiet)) showToast('🌫 Молчание — тоже пропуск', n + ' ' + (n === 1 ? 'дело' : 'дел') + ' без отметки: −' + n + ' 💰 и ' + ndT('гнев +' + n + '. Честная отметка ✕ стоит вдвое меньше гнева.', 'miss'), 'blood');
     return n;
 }
+function ndTraditionSphereCount(stat) {
+    var sphere = ND_SPHERE_OF_STAT[stat];
+    return FORGED.filter(function(c) { return c && c.trad && ND_SPHERE_OF_STAT[c.stat] === sphere; }).length;
+}
+function ndTraditionsBySphere() {
+    var arr = [0, 0, 0, 0];
+    var map = { body: 0, mind: 1, spirit: 2, ties: 3 };
+    for (var i = 0; i < FORGED.length; i++) {
+        var c = FORGED[i];
+        if (!c || !c.trad) continue;
+        var idx = map[ND_SPHERE_OF_STAT[c.stat]];
+        if (idx != null) arr[idx] = Math.min(2, arr[idx] + 1);
+    }
+    return arr;
+}
+function ndCanCrownTradition(card, todayKey) {
+    if (!card || card.trad) return false;
+    if (card.rank !== 'S' && card.rank !== 'SS' && card.rank !== 'SSS') return false;
+    if (getCardDaysActive(card) < 66) return false;
+    if (ndTraditionSphereCount(card.stat) >= 2) return false;
+    if (bloodOath && bloodOath.status === 'active' && bloodOath.cardId === card.id) return false;
+    var keys = [];
+    var S = ndSched();
+    for (var i = 0; i < 28; i++) keys.push(S ? S.shiftDayKey(todayKey, -i) : getMSKDayKey(Date.now() - i * 86400000));
+    var exp28 = S ? S.expectedInDays(card, keys) : 28;
+    if (exp28 <= 0) return false;
+    var hist = HERO.cardHistory || {};
+    var done = keys.filter(function(k) { return hist[k] && hist[k][card.id]; });
+    // Внеплановые дела дают обычный опыт, но не закрывают пропуски других недель.
+    var done28 = S ? S.expectedInDays(card, done) : done.length;
+    return (done28 / exp28) >= 0.8;
+}
+function crownTradition(e, id) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    var card = findCard(id);
+    var tk = getMSKDayKey();
+    if (!card || !ndCanCrownTradition(card, tk)) return false;
+    card.trad = { s: tk };
+    // Карточка уходит из активной колоды. Не оставляем недоступную цель Тризны или полка.
+    ndC3Pend('onCardDelete', id);
+    saveGameState();
+    if (window.NDC3 && typeof NDC3.setTraditions === 'function') NDC3.setTraditions(ndTraditionsBySphere());
+    renderCards(); renderDashboard();
+    if (window.NDC3 && typeof NDC3.render === 'function') NDC3.render();
+    showToast('🏛 ТРАДИЦИЯ', '«' + card.name + '» стала Традицией (+10 защиты города).', 'success');
+    return true;
+}
+function breakTradition(id) {
+    var card = findCard(id);
+    if (!card || !card.trad) return false;
+    delete card.trad;
+    card.rank = 'A';
+    card.streak = 0;
+    saveGameState();
+    if (window.NDC3 && typeof NDC3.setTraditions === 'function') NDC3.setTraditions(ndTraditionsBySphere());
+    renderCards(); renderDashboard();
+    if (window.NDC3 && typeof NDC3.render === 'function') NDC3.render();
+    showToast('↩ ТРАДИЦИЯ СОРВАЛАСЬ', '«' + card.name + '» вернулась в колоду в ранге A.', 'warn');
+    return true;
+}
 var MASTERY_MIN = 5; // Ф0.3
 function failCard(e, id) {
 const card = findCard(id);
-if (!card) return;
+if (!card || card.trad || (card.spk && card.spk.d === getMSKDayKey()) ||
+    (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey())) return;
 if (card.lastFailDay === getMSKDayKey()) {
 showToast('Карта уже отмечена пропущенной сегодня', '', 'save');
 return;
@@ -744,14 +904,15 @@ var oathBreak = bloodOath && bloodOath.status === 'active' && bloodOath.cardId =
  ndC3Pend('onCardMiss', card.id); // 3.10: присяга ветеранского полка к карточке
  var hadShield = (HERO.streakShields || 0) > 0;
  if (hadShield) {
+ndGuardDay(card, card.lastFailDay, card.lastFailDay);
 HERO.streakShields--;
 showToast('🛡 Щит стрика сработал', '«' + card.name + '» — стрик сохранён, +0,5 тени (щитов: ' + HERO.streakShields + ')', 'save');
 } else {
-card.streak = 0; renderCards();
+card.streak = 0;
 ndGold(-1);
 showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 тени (вдвое меньше молчания; при <1 порок не ходит), −1 💰', 'save', (!oathBreak && ndGoldNow() >= 1) ? { label: '↩ Отменить (−1💰)', fn: function() { undoSkip(id, undo); } } : null); // Ф5 + #89: спокойный отклик, клятву не отменяем
 }
- updateHeroUI();
+ renderCards(); updateHeroUI();
  renderDashboard();
  renderStatsView();
  onBloodOathSkip(id);
@@ -759,12 +920,13 @@ showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 
 }
 function undoSkip(id, undo) { // #89: восстановить прогресс/стрик, пошлина −1💰
 var card = findCard(id);
-if (!card) return;
+if (!card || card.lastFailDay !== getMSKDayKey() ||
+    (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey())) return;
 if (undo.shields > 0) ndGold(-1); // «Королевство»: пошлина из казны
 card.streak = undo.streak;
 card.lastFailDay = null;
 HERO.dailySkips = Math.max(0, (HERO.dailySkips || 0) - 1);
-ndC3Pend('onUndoSkip', card.stat); // кампания 3.0: отменённый честный пропуск не даёт тень фракции
+ndC3Pend('onUndoSkip', { stat: card.stat, cardId: id }); // кампания 3.0: отменённый честный пропуск не даёт тень фракции
 HERO.streakShields = undo.shields;
 showToast('↩ Отменено', '«' + card.name + '» — стрик восстановлен, пошлина −1 💰', 'save');
 renderCards(); updateHeroUI(); renderDashboard(); saveGameState();
@@ -779,9 +941,9 @@ bloodOath = null;
 showToast('🩸 Клятва', 'Клятва нарушена — карта уничтожена', 'blood');
 }
 FORGED = FORGED.filter(c => c.id !== id);
-if (window.NDC3 && typeof NDC3.onCardDelete === 'function') NDC3.onCardDelete(id);
 if (FORGED.length === 0) { try { localStorage.removeItem('neurodeck_cards_backup'); } catch(e) {} if (typeof clearIDBSave === 'function') clearIDBSave(); } // hard-delete последней карточки мимо бэкапа (T1-M1)
-renderCards();
+ndC3Pend('onCardDelete', id);
+renderCards(); renderDashboard();
 showToast('🗑 Удалено', card.name, 'blood');
 saveGameState();
 });
@@ -1122,6 +1284,8 @@ function openEditCardDirect(cardId) {
     if (!card) return;
     editingCardId = cardId;
     document.getElementById('editCardName').value = card.name;
+    var _cueIn = document.getElementById('editCardCue');
+    if (_cueIn) _cueIn.value = card.cue || '';
     const metaParts = (card.meta || '').split(' · ');
     document.getElementById('editCardTime').value = metaParts[1] || 'утро';
     document.getElementById('editCardDuration').value = parseInt((card.meta || '').match(/\d+/)?.[0]) || 15;
@@ -1171,6 +1335,11 @@ card.name = name;
 card.stat = newStat;
 card.meta = st.icon + ' ' + newDuration + ' мин · ' + newTime;
 card.masteryThreshold = newMastery;
+var _cueValEl = document.getElementById('editCardCue');
+if (_cueValEl) {
+    var _cleanCue = String(_cueValEl.value || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (_cleanCue) card.cue = _cleanCue; else delete card.cue;
+}
 if (newSched) card.schedule = newSched; else delete card.schedule;
 if (ndSched()) ndSched().syncWeeklyFromHistory(card, getMSKDayKey(), HERO.cardHistory);
 if (card.meta !== oldMeta || newStat !== oldStat) {
@@ -1201,6 +1370,10 @@ checkHeroLevelUp();
 updateHeroUI();
 }
 const ARTIFACTS = {
+axeMoon: { id: 'axeMoon', name: 'Лунная секира', icon: '🪓', rank: 'C', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 1, lore: 'На камне у перевала проступают две луны. Одна из них дрожит в такт твоему пульсу.', bonuses: [{ stat: 'str', value: 2, label: '⚔ Сила' }], special: null },
+chestRanger: { id: 'chestRanger', name: 'Доспех следопыта', icon: '🧥', rank: 'C', slot: 'chest', type: 'Нагрудник', category: 'armor', reqLevel: 1, lore: 'В потайном кармане зашита карта леса, которого давно нет.', bonuses: [{ stat: 'agi', value: 2, label: '⚡ Ловкость' }, { stat: 'end', value: 1, label: '🛡 Стойкость' }], special: null },
+swordGlacier: { id: 'swordGlacier', name: 'Сердце ледника', icon: '❄', rank: 'S', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 10, lore: 'Под слоем синего льда видны звёзды над городом, который ещё не построен.', bonuses: [{ stat: 'int', value: 7, label: '🧠 Интеллект' }, { stat: 'wil', value: 4, label: '🧘 Воля' }], special: null },
+chestWyrm: { id: 'chestWyrm', name: 'Чешуя дракона', icon: '🐉', rank: 'S', slot: 'chest', type: 'Нагрудник', category: 'armor', reqLevel: 10, lore: 'На рассвете рубин остывает. По ночам под ним бьётся второе сердце.', bonuses: [{ stat: 'end', value: 6, label: '🛡 Стойкость' }, { stat: 'str', value: 7, label: '⚔ Сила' }], special: null },
 swordDiscipline: { id: 'swordDiscipline', name: 'Меч Дисциплины', icon: '⚔', rank: 'A', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 6, lore: 'Выкован из стали тех обещаний, что ты сдержал.', bonuses: [{ stat: 'str', value: 5, label: '⚔ Сила' }, { stat: 'wil', value: 2, label: '🧘 Воля' }], special: '+10% XP за привычки' },
 shieldWill: { id: 'shieldWill', name: 'Щит Воли', icon: '🛡', rank: 'A', slot: 'shield', type: 'Щит', category: 'armor', reqLevel: 6, lore: 'Тяжесть этого щита — вес твоих решений.', bonuses: [{ stat: 'end', value: 6, label: '🛡 Стойкость' }, { stat: 'wil', value: 3, label: '🧘 Воля' }], special: 'Защита стрика +15%' },
 amuletFocus: { id: 'amuletFocus', name: 'Амулет Фокуса', icon: '💠', rank: 'S', slot: 'amulet', type: 'Амулет', category: 'accessory', reqLevel: 10, lore: 'Кристалл, в котором застыло мгновение полной концентрации.', bonuses: [{ stat: 'int', value: 8, label: '🧠 Интеллект' }, { stat: 'wil', value: 3, label: '🧘 Воля' }], special: '+15% XP за привычки' },
@@ -1239,17 +1412,29 @@ function artIconHtml(name, cls) { // инлайн-SVG силуэт: перекр
 }
 const INVENTORY = {
 backpack: [],
+loadouts: [null,null],
 equipped: { head: null, amulet: null, chest: null, cape: null, weapon: null, shield: null, ring1: null, ring2: null, boots: null },
 maxSlots: 30,
 };
 let selectedItemId = null;
 let currentFilter = 'all';
 let uidCounter = 10;
+function armOwned(id) {
+    return INVENTORY.backpack.concat(Object.values(INVENTORY.equipped)).find(function(it) { return it && it.id === id; });
+}
+function armUid() {
+    var uid;
+    do { uid = 'i' + (uidCounter++); }
+    while (INVENTORY.backpack.concat(Object.values(INVENTORY.equipped)).some(function(it) { return it && it.uid === uid; }));
+    return uid;
+}
 function addArtifactToBackpack(artifact) {
+if (armOwned(artifact.id)) { goldGain(5, 'loot'); return; }
 if (INVENTORY.backpack.length >= INVENTORY.maxSlots) { showToast('🎒 Рюкзак полон', 'Освободи место', 'blood'); return; }
-const newItem = Object.assign({}, artifact, { uid: 'i' + (uidCounter++) });
+const newItem = Object.assign({}, artifact, { uid: armUid() });
 INVENTORY.backpack.push(newItem);
-renderBackpack();
+if (armView.sample === artifact.id) armChoose(newItem);
+else renderBackpack();
 const bp = document.querySelector('.backpack');
 if (bp) {
 const r = bp.getBoundingClientRect();
@@ -1259,12 +1444,14 @@ burstParticles(r.left + r.width / 2, r.top + r.height / 2, 50, { color: rc.color
 showToast('🎁 Получен ' + artifact.rank + '-ранг!', artifact.name);
 spiritSay('«' + artifact.name + '... Этот артефакт ждал тебя.»');
 }
-function dropRandomLoot(x, y) {
+function dropRandomLoot(x, y, card) {
 const pool = Object.values(ARTIFACTS).filter(a => !INVENTORY.backpack.some(b => b.id === a.id) && !Object.values(INVENTORY.equipped).some(e => e && e.id === a.id));
 if (pool.length === 0) { goldGain(5, 'loot'); return; }
 const weights = pool.map(a => a.rank === 'S' ? 1 : a.rank === 'A' ? 3 : a.rank === 'B' ? 6 : 10);
 const total = weights.reduce((a, b) => a + b, 0);
-let r = Math.random() * total;
+var cid = (card && card.id != null) ? card.id : '0';
+var day = (typeof getMSKDayKey === 'function') ? getMSKDayKey() : new Date().toISOString().slice(0, 10);
+let r = ndMulberry32(ndHashStr(cid + '|' + day + '|' + (HERO.pityCounter || 0) + '|loot'))() * total;
 let picked = pool[0];
 for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) { picked = pool[i]; break; } }
 addArtifactToBackpack(picked);
@@ -1290,32 +1477,44 @@ var shardEl = document.getElementById('bpShards');
 if (shardEl) shardEl.textContent = '💰 ' + ndGoldNow();
 filtered.forEach(item => {
 const rc = getRankColorInfo(item.rank);
-const cell = document.createElement('div');
+const cell = document.createElement('button');
+cell.type = 'button';
+cell.setAttribute('aria-label',item.name + ', ранг ' + item.rank);
+cell.setAttribute('aria-pressed',String(selectedItemId === item.uid));
 cell.className = 'bp-cell has-item rank-' + item.rank;
 cell.style.setProperty('--item-color', rc.color);
 cell.style.setProperty('--item-bg', rc.bg);
 cell.style.setProperty('--item-glow', rc.glow);
 if (selectedItemId === item.uid) cell.classList.add('selected');
-cell.innerHTML = (ndArtImg('relic-' + item.id, 'bp-art-img') || artIconHtml(ART_ICON[item.id], 'bp-icon') || '<span class="bp-icon">' + item.icon + '</span>') + '<span class="bp-rank">' + item.rank + '</span>';
-cell.addEventListener('click', () => selectItem(item.uid));
+cell.innerHTML = (armArt(item, 'bp-art-img') || artIconHtml(ART_ICON[item.id], 'bp-icon') || '<span class="bp-icon">' + item.icon + '</span>') + '<span class="bp-rank">' + item.rank + '</span>';
+cell.addEventListener('click', function(e) {
+    selectItem(item.uid);
+    var stage = document.getElementById('armStage');
+    var panel = document.querySelector('.content');
+    if (stage && panel && stage.getBoundingClientRect().top < panel.getBoundingClientRect().top) {
+        stage.scrollIntoView({block:'start',behavior:'instant'});
+    }
+    if (e.detail === 0) {
+        var action = document.querySelector('#armSelection button');
+        if (action) action.focus({preventScroll:true});
+    }
+});
 cell.addEventListener('mouseenter', (e) => showTooltip(e, item));
 cell.addEventListener('mousemove', (e) => moveTooltip(e));
 cell.addEventListener('mouseleave', hideTooltip);
 grid.appendChild(cell);
 });
-const emptyCount = Math.max(0, 18 - filtered.length);
-for (let i = 0; i < emptyCount; i++) {
-const cell = document.createElement('div');
-cell.className = 'bp-cell';
-grid.appendChild(cell);
-}
+NDArmory.thumbs(grid);
+var hint = document.getElementById('armHint');
+if (hint) hint.textContent = filtered.length ? '' : INVENTORY.backpack.length ?
+    'В этой категории пока пусто.' : 'Артефакты выпадают за выполненные карты. Надетые вещи можно снять через слоты.';
 // 3.12: Кузница реликвий (перековка 2×B→A или 3×A→S за 30 💰 + 3 ⚒, 0 ОД; видна только при достаточном числе в рюкзаке)
 var rfBox = document.getElementById('bpReforge');
 var rfBtns = ['C', 'B', 'A'].map(function(rk) {
     var need = rk === 'A' ? 3 : 2;
     var cnt = INVENTORY.backpack.filter(function(i) { return i.rank === rk; }).length;
-    if (cnt < need) return '';
     var nxt = { C: 'B', B: 'A', A: 'S' }[rk];
+    if (cnt < need || !Object.values(ARTIFACTS).some(function(a) { return a.rank === nxt && !armOwned(a.id); })) return '';
     return '<button type="button" class="c3-reforge-btn" data-action="reforge-relics" data-rank="' + rk + '">⚒ ' + need + '×' + rk + ' → ' + nxt + ' (30💰 3⚒)</button>';
 }).filter(Boolean);
 if (rfBtns.length && grid.parentNode) {
@@ -1328,6 +1527,8 @@ function reforgeRelics(rank) { // 3.12: перековка реликвий од
     if (!nextRank) return;
     var same = INVENTORY.backpack.filter(function(i) { return i.rank === rank; });
     if (same.length < need) return;
+    var picked = Object.values(ARTIFACTS).find(function(a) { return a.rank === nextRank && !armOwned(a.id); });
+    if (!picked) { showToast('Коллекция полна', 'Все предметы ранга ' + nextRank + ' уже собраны.'); return; }
     if (ndC3On() && window.NDC3 && NDC3.act && typeof NDC3.act.payReforge === 'function') {
         var pr = NDC3.act.payReforge();
         if (!pr || !pr.ok) {
@@ -1335,21 +1536,13 @@ function reforgeRelics(rank) { // 3.12: перековка реликвий од
             sfxError(); haptic('warning'); return;
         }
     }
-    var drop = {}; same.slice(0, need).forEach(function(it) { drop[it.uid] = true; });
-    INVENTORY.backpack = INVENTORY.backpack.filter(function(i) { return !drop[i.uid]; });
-    var owned = {};
-    INVENTORY.backpack.forEach(function(i) { owned[i.id] = true; });
-    Object.values(INVENTORY.equipped).forEach(function(i) { if (i) owned[i.id] = true; });
-    var pool = Object.values(ARTIFACTS).filter(function(a) { return a.rank === nextRank; });
-    var fresh = pool.filter(function(a) { return !owned[a.id]; });
-    var picked = (fresh.length ? fresh : pool)[0];
-    if (!picked) return;
-    var forged = Object.assign({}, picked, { uid: 'item_' + (++uidCounter) });
+    var drop = same.slice(0,need);
+    INVENTORY.backpack = INVENTORY.backpack.filter(function(it) { return !drop.includes(it); });
+    var forged = Object.assign({}, picked, { uid: armUid() });
     INVENTORY.backpack.push(forged);
-    selectedItemId = forged.uid;
     sfxForge(); haptic('heavy');
     showToast('⚒ Перековано → ' + nextRank, forged.icon + ' ' + forged.name, 'save');
-    renderBackpack(); renderSlots(); updateTotalBonuses(); renderItemPanel(forged, 'backpack'); saveGameState();
+    armChoose(forged); updateTotalBonuses(); saveGameState();
 }
 const tooltipEl = document.getElementById('tooltip');
 function showTooltip(e, item) {
@@ -1395,11 +1588,189 @@ window.__ndSetEcoMode = function(isEco) {
     try { particlesRunning = !isEco; if (!isEco) animate(); } catch (e) { /* same */ }
     try { var dc = document.getElementById('dustCanvas'); if (dc) dc.style.visibility = isEco ? 'hidden' : ''; } catch (e) {} // QA2-L6: прямой вызов мимо perf.js — прячем канву вручную
 };
+// The fitting room is deliberately transient. Saves, combat and portraits
+// always read INVENTORY.equipped, including when a locked item is on display.
+const armView = { sample: '', ring: '', current: false, zoom: false };
+function armChoice() {
+    var eq = INVENTORY.equipped, bag = INVENTORY.backpack;
+    var worn = Object.values(eq).find(function(it) { return it && it.uid === selectedItemId; });
+    var sample = armView.sample && ARTIFACTS[armView.sample];
+    var item = worn || bag.find(function(it) { return it.uid === selectedItemId; }) || sample;
+    if (!item) return null;
+    var slot = worn ? item.slot : NDArmory.target(eq, item, armView.ring);
+    var required = getArtifactReqRank(item.rank);
+    var count = required ? countCardsAtRankOrHigher(required) : 0;
+    return { item: item, slot: slot, old: eq[slot], worn: !!worn, sample: item === sample,
+        locked: !!required && count < 2, required: required, count: count };
+}
+function armChoose(item,hand) {
+    selectedItemId = item && item.uid || null;
+    armView.sample = item && !item.uid ? item.id : '';
+    armView.ring = NDArmory.isRing(hand) ? hand : '';
+    armView.current = false;
+    armView.zoom = false;
+    hideTooltip();
+    renderSlots();
+    renderBackpack();
+}
+function armOptions(slot) {
+    return Object.values(ARTIFACTS).filter(function(a) { return a.slot === slot; })
+        .sort(function(a,b) { return RANK_PROGRESSION.indexOf(a.rank) - RANK_PROGRESSION.indexOf(b.rank); });
+}
+function armCycle(slot) {
+    var c = armChoice(), list = armOptions(slot);
+    if (NDArmory.isRing(slot)) {
+        var other = INVENTORY.equipped[slot === 'ring1' ? 'ring2' : 'ring1'];
+        var gem = Object.values(ARTIFACTS).find(function(it) { return NDArmory.isRing(it.slot) && (!other || other.id !== it.id); });
+        if (gem) armChoose(armOwned(gem.id) || gem,slot);
+        return;
+    }
+    if (!list.length) return;
+    var cur = c && c.slot === slot ? c.item : INVENTORY.equipped[slot];
+    var i = cur ? list.findIndex(function(it) { return it.id === cur.id; }) : -1;
+    var next = list[(i + 1) % list.length];
+    armChoose(armOwned(next.id) || next);
+}
+function armArt(item, cls) {
+    if (['swordGlacier','chestWyrm','chestRanger','axeMoon'].includes(item.id))
+        return '<canvas class="arm-icon ' + cls + '" data-sprite="' + item.id + '" width="212" height="212" aria-hidden="true"></canvas>';
+    return ndArtImg('relic-' + item.id, cls);
+}
+function armDeltas(c) {
+    var diff = NDArmory.delta(c.old, c.item);
+    return Object.keys(diff).filter(function(k) { return diff[k] && STATS[k]; }).map(function(k) {
+        return '<span class="' + (diff[k] > 0 ? 'arm-gain' : 'arm-loss') + '">' +
+            STATS[k].name + ' ' + (diff[k] > 0 ? '+' : '−') + Math.abs(diff[k]) + '</span>';
+    }).join('');
+}
+function armKingdomDelta(c) {
+    var M = window.NeuroDeckC3Model, D = window.NeuroDeckC3Data;
+    if (c.worn || !M || !D || !ndC3On()) return '';
+    function calc(eq) { return M.calcRelicBonuses(eq, HERO.bosses, HERO.totem && HERO.totem.id, HERO.stats); }
+    var now = calc(INVENTORY.equipped), next = calc(NDArmory.preview(INVENTORY.equipped,c.item,c.slot));
+    var fields = { atk:'Сила армий', attr:'Снижение потерь', def:'Оборона', income:'Доход',
+        hire:'Скидка на найм', build:'Скидка на стройку', shadow:'Ослабление теней', loot:'Добыча', tactic:'Тактики' };
+    var lines = Object.keys(fields).filter(function(k) { return now[k] !== next[k]; }).map(function(k) {
+        return '<span class="' + (next[k] > now[k] ? 'arm-gain' : 'arm-loss') + '">' + fields[k] + ' ' +
+            Math.round(now[k]*100) + '% → ' + Math.round(next[k]*100) + '%</span>';
+    });
+    Object.keys(D.RELIC_SETS || {}).forEach(function(k) {
+        var was = now.sets.includes(k), after = next.sets.includes(k);
+        if (was !== after) lines.push('<span class="' + (after ? 'arm-gain' : 'arm-loss') + '">' +
+            (after ? '+ ' : '− ') + esc(D.RELIC_SETS[k].name) + '</span>');
+    });
+    if (c.old && now.living[c.old.id]) lines.push('<span class="arm-loss">Уйдёт особый эффект «' + esc(c.old.name) + '»</span>');
+    return '<div class="arm-result">Итог в Королевстве' + (lines.join('') || '<span>Процентные бонусы сохранятся</span>') + '</div>';
+}
+function armSaveSet(index) {
+    if (index !== 0 && index !== 1) return;
+    if (!Object.values(INVENTORY.equipped).some(Boolean)) return;
+    var ids = NDArmory.snapshot(INVENTORY.equipped);
+    function save() {
+        INVENTORY.loadouts[index] = ids;
+        saveGameState(); armRenderSets(); showToast('Комплект ' + (index + 1), 'Запомнил надетые вещи');
+    }
+    if (INVENTORY.loadouts[index]) dungeonConfirm('Обновить комплект?', 'Сохранить вещи, которые надеты сейчас?').then(function(ok) { if (ok) save(); });
+    else save();
+}
+function armWearSet(index) {
+    if (index !== 0 && index !== 1) return;
+    var plan = NDArmory.plan(INVENTORY,INVENTORY.loadouts[index],ARTIFACTS,function(a) {
+        var rr = getArtifactReqRank(a.rank);
+        return !rr || countCardsAtRankOrHigher(rr) >= 2;
+    });
+    if (plan.error) { showToast('Комплект не надет',plan.error,'blood'); return; }
+    INVENTORY.equipped = plan.equipped;
+    INVENTORY.backpack = plan.backpack;
+    armChoose(null); ndC3SyncRelics(true);
+    updateTotalBonuses(); renderStats(); updateHeroAvatarSprites();
+    saveGameState(); sfxEquip(); haptic('medium');
+    showToast('Комплект ' + (index + 1), 'Снаряжение заменено');
+}
+function armRenderSets() {
+    var box = document.getElementById('armSets');
+    if (!box) return;
+    var current = NDArmory.snapshot(INVENTORY.equipped), empty = !current.some(Boolean);
+    box.innerHTML = [0,1].map(function(i) {
+        var ids = INVENTORY.loadouts[i], same = ids && ids.join('|') === current.join('|');
+        var label = ids && ids.map(function(id) { return ARTIFACTS[id]; }).filter(Boolean).map(function(a) { return a.name; });
+        var desc = ids ? ids.filter(Boolean).length + '/9 · ' +
+            (ids[4] && ARTIFACTS[ids[4]].name || ids[2] && ARTIFACTS[ids[2]].name || 'Без оружия') : 'Пусто';
+        return '<div class="arm-set"><span title="' + (label ? esc(label.join(', ')) : '') + '"><b>Комплект ' + (i+1) +
+            '</b> ' + desc + '</span>' +
+            (ids ? '<button class="arm-control" data-action="arm-wear" data-index="' + i + '"' +
+              (same ? ' disabled>Надет' : '>Надеть') + '</button>' : '') +
+            '<button class="arm-control" data-action="arm-save" data-index="' + i + '"' +
+            (empty || same ? ' disabled' : '') + '>' + (ids ? 'Обновить' : 'Запомнить') + '</button></div>';
+    }).join('');
+}
+function armAction(c) {
+    if (c.sample) return '<span class="arm-lock">Ещё не добыто</span>';
+    var item = c.item;
+    if (c.worn) return '<button class="item-btn danger" data-action="unequip-item" data-slot="' + c.slot + '">Снять</button>';
+    if (c.locked) return '<span class="arm-lock">Карты ' + c.required + '+ · ' + c.count + ' из 2</span>';
+    return '<button class="item-btn arm-equip" data-action="equip-item" data-uid="' + item.uid + '">' +
+        (c.old ? 'Заменить' : 'Надеть') + '</button>';
+}
+function renderPaperdollFigure() {
+    var canvas = document.getElementById('armModel');
+    if (!canvas) return;
+    var c = armChoice(), eq = INVENTORY.equipped;
+    if (!c) armView.current = false;
+    var trying = c && !c.worn && !armView.current;
+    var display = trying ? NDArmory.preview(eq,c.item,c.slot) : eq;
+    var focus = armView.zoom ? (c ? c.slot : 'chest') : '';
+    var stage = document.getElementById('armStage');
+    stage.dataset.path = heroFigureKind();
+    stage.dataset.tier = heroTierKey();
+    stage.classList.toggle('is-trying', !!trying);
+    stage.classList.toggle('is-close', !!focus);
+    var zoom = document.getElementById('armZoom');
+    zoom.textContent = focus ? 'Во весь рост' : 'Приблизить';
+    zoom.setAttribute('aria-pressed',String(!!focus));
+    var total = Object.values(eq).filter(Boolean).length;
+    document.getElementById('armIdentity').textContent = HERO.name + ' · ур. ' + HERO.level;
+    document.getElementById('armStatus').textContent = trying ? 'Примерка' : 'Надето ' + total + ' / 9';
+    canvas.setAttribute('aria-label',(trying ? 'Примерка. ' : 'Надето. ') +
+        (Object.values(display).filter(Boolean).map(function(it) { return it.name; }).join(', ') || 'Без снаряжения'));
+    NDArmory.figure(canvas,display,focus);
+    ['weapon','chest'].forEach(function(slot, i) {
+        var list = armOptions(slot);
+        var idx = list.findIndex(function(it) { return display[slot] && it.id === display[slot].id; });
+        document.getElementById(i ? 'armArmor' : 'armWeapon').textContent = (idx + 1) + ' / ' + list.length;
+    });
+    var detail = document.getElementById('armSelection');
+    if (!c) {
+        detail.innerHTML = '<div class="arm-help">Выбери вещь в рюкзаке или нажми на слот, чтобы примерить её.</div>';
+        document.getElementById('itemPanelContent').innerHTML = '<div class="arm-intro"><strong>Примерочная</strong>' +
+            'Посмотри, как сидят доспехи. Кнопки «Броня» и «Оружие» покажут и те вещи, которые ещё предстоит найти.</div>';
+        return;
+    }
+    var ring = !c.worn && NDArmory.isRing(c.slot) ? '<button class="arm-control" data-action="arm-hand">Кольцо ' +
+        (c.slot === 'ring1' ? '1 → 2' : '2 → 1') + '</button>' : '';
+    var name = armView.current ? 'Сейчас · ' + (c.old ? c.old.name : 'Пустой слот') : c.item.name;
+    detail.innerHTML = '<div class="arm-picked"><strong>' + esc(name) + '</strong>' +
+        (c.worn ? '<span>На герое</span>' : armView.current ? '' : armDeltas(c)) + '</div>' +
+        '<div class="arm-actions">' + (armView.current ? '' : armAction(c) + ring) +
+        (c.worn ? '' : '<button class="arm-control" data-action="arm-compare" aria-pressed="' + armView.current +
+            '">' + (armView.current ? 'Примерить' : 'Сравнить') + '</button>') +
+        '<button class="arm-control" data-action="arm-cancel" aria-label="Закрыть примерку">✕</button></div>';
+    renderItemPanel(c.item,c.worn ? 'equipped' : 'backpack',c);
+}
+function armPortrait(host, eq) {
+    if (!host) return;
+    var cv = host.querySelector('.arm-portrait');
+    if (!cv) {
+        cv = document.createElement('canvas');
+        cv.className = 'arm-portrait';
+        cv.setAttribute('aria-hidden','true');
+        host.insertBefore(cv,host.firstChild);
+    }
+    NDArmory.figure(cv,eq,'portrait');
+}
 function selectItem(uid) {
-selectedItemId = uid;
-const item = INVENTORY.backpack.find(i => i.uid === uid);
-if (item) renderItemPanel(item, 'backpack');
-renderBackpack(); renderSlots();
+    var item = INVENTORY.backpack.find(function(it) { return it.uid === uid; });
+    if (item) armChoose(item);
 }
 function ndC3SyncRelics(render) { try { if (window.NDC3 && typeof NDC3.syncRelics === 'function') NDC3.syncRelics(!!render); } catch (e) {} }
 function ndC3RelicDesc(id) {
@@ -1410,7 +1781,7 @@ function ndC3BossTrophyDesc(num) {
     var d = window.NeuroDeckC3Data && NeuroDeckC3Data.BOSS_TROPHY_EFFECTS && NeuroDeckC3Data.BOSS_TROPHY_EFFECTS[num];
     return d ? d.label : '';
 }
-function renderItemPanel(item, source) {
+function renderItemPanel(item, source, choice) {
 const rc = getRankColorInfo(item.rank);
 const panel = document.getElementById('itemPanel');
 panel.style.setProperty('--panel-glow', rc.glow.replace('0.5', '0.2').replace('0.7', '0.25'));
@@ -1419,33 +1790,33 @@ panel.style.setProperty('--item-bg', rc.bg);
 panel.style.setProperty('--item-glow', rc.glow);
 const slotLabels = { head: 'Голова', amulet: 'Амулет', chest: 'Торс', cape: 'Плащ', weapon: 'Оружие', shield: 'Щит', ring1: 'Кольцо 1', ring2: 'Кольцо 2', boots: 'Обувь' };
 const isEquipped = source === 'equipped';
-document.getElementById('itemPanelContent').innerHTML =
+var before = choice.old;
+var rules = window.NeuroDeckC3Data && NeuroDeckC3Data.LIVING_RELIC_RULES;
+var live = rules && rules[item.id];
+var panelContent = document.getElementById('itemPanelContent');
+panelContent.innerHTML =
 '<div class="item-preview rank-' + item.rank + '" style="--item-color:' + rc.color + '; --item-bg:' + rc.bg + '; --item-glow:' + rc.glow + ';">' +
-(ndArtImg('relic-' + item.id, 'item-art-img') || artIconHtml(ART_ICON[item.id]) || item.icon) +
+(armArt(item, 'item-art-img') || artIconHtml(ART_ICON[item.id]) || item.icon) +
 '<div class="item-preview-rank" style="background:' + rc.color + '">' + item.rank + '</div>' +
 '</div>' +
 '<div class="item-name" style="color:' + rc.color + '">' + item.name + '</div>' +
-'<div class="item-type">' + item.type + ' · Слот: ' + (slotLabels[item.slot] || '—') + '</div>' +
+'<div class="item-type">' + item.type + ' · Слот: ' + (slotLabels[choice.slot] || '—') + '</div>' +
 '<div class="item-lore">' + item.lore + '</div>' +
+(choice.sample ? '<div class="arm-note">Образец из коллекции. Найди предмет в награде за карту' + (item.rank === 'S' ? ' или перекуй три реликвии A' : '') + '.</div>' : '') +
+(!isEquipped && before ? '<div class="arm-note">Заменит «' + esc(before.name) + '»</div>' : '') +
+armKingdomDelta(choice) +
 '<div class="item-bonuses">' +
-'<div class="item-bonuses-title">⚡ Бонусы</div>' +
+'<div class="item-bonuses-title">Свойства</div>' +
 item.bonuses.map(b => '<div class="item-bonus"><span class="item-bonus-name">' + b.label + '</span><span class="item-bonus-val">+' + b.value + '</span></div>').join('') +
 (item.special ? '<div class="item-bonus special"><span class="item-bonus-name">★ Особое</span><span class="item-bonus-val">' + item.special + '</span></div>' : '') +
 (ndC3On() && ndC3RelicDesc(item.id) ? '<div class="item-bonus kingdom"><span class="item-bonus-name">🗺 Королевство</span><span class="item-bonus-val">' + esc(ndC3RelicDesc(item.id)) + '</span></div>' : '') +
+(ndC3On() && live ? '<div class="arm-living">' + esc(live.desc) + '</div>' : '') +
 '</div>' +
-(function() {
-var rr = getArtifactReqRank(item.rank);
-if (!rr) return '';
-var cnt = countCardsAtRankOrHigher(rr);
-var ok = cnt >= 2;
-return '<div style="margin-top:8px; padding:6px 10px; background:rgba(' + (ok ? '52,211,153' : '199,62,77') + ',0.1); border:1px solid rgba(' + (ok ? '52,211,153' : '199,62,77') + ',0.3); border-radius:3px; font-size:10px;">' +
-    (ok ? '✅' : '⚠') + ' Требует: <b>' + cnt + '/2</b> карточек ранга <b>' + rr + '+</b></div>';
-})() +
-'<div class="item-actions">' +
-(isEquipped
-? '<button class="item-btn danger" data-action="unequip-item" data-slot="' + item.slot + '">↶ Снять</button>'
-: '<button class="item-btn" data-action="equip-item" data-uid="' + item.uid + '">⚔ Экипировать</button><button class="item-btn danger" data-action="discard-item" data-uid="' + item.uid + '">✕ Выбросить</button>') +
+(!isEquipped && choice.required ? '<div class="arm-note">Нужно 2 карты ' + choice.required + '+ · есть ' + choice.count + '</div>' : '') +
+'<div class="item-actions">' + armAction(choice) +
+(!isEquipped && !choice.sample ? '<button class="item-btn danger" data-action="discard-item" data-uid="' + item.uid + '">Выбросить</button>' : '') +
 '</div>';
+NDArmory.thumbs(panelContent);
 }
 function getArtifactReqRank(artifactRank) {
 var tierMax = { 'C': null, 'B': 'BBB', 'A': 'AAA', 'S': 'SSS' };
@@ -1468,14 +1839,13 @@ sfxError(); haptic('warning');
 return;
 }
 }
-let targetSlot = item.slot;
-if (item.slot === 'ring1' && INVENTORY.equipped.ring1 && !INVENTORY.equipped.ring2) targetSlot = 'ring2';
-if (item.slot === 'ring2' && INVENTORY.equipped.ring2 && !INVENTORY.equipped.ring1) targetSlot = 'ring1';
+const targetSlot = NDArmory.target(INVENTORY.equipped,item,selectedItemId === uid ? armView.ring : '');
 const current = INVENTORY.equipped[targetSlot];
-if (current) INVENTORY.backpack.push(Object.assign({}, current, { slot: current.slot === 'ring2' ? 'ring1' : current.slot }));
-INVENTORY.equipped[targetSlot] = null;
-INVENTORY.backpack = INVENTORY.backpack.filter(i => i.uid !== uid);
+const index = INVENTORY.backpack.indexOf(item);
+if (current) INVENTORY.backpack[index] = Object.assign({}, current, { slot: ARTIFACTS[current.id].slot });
+else INVENTORY.backpack.splice(index,1);
 INVENTORY.equipped[targetSlot] = Object.assign({}, item, { slot: targetSlot });
+armChoose(INVENTORY.equipped[targetSlot]);
 const slotEl = document.querySelector('.slot[data-slot="' + targetSlot + '"]');
 if (slotEl) {
 const r = slotEl.getBoundingClientRect();
@@ -1490,23 +1860,20 @@ showToast('⚔ Экипировано', item.name);
 spiritSay('«' + item.name + '... Сила артефакта теперь твоя.»');
 screenShake(4, 250);
 sfxEquip(); haptic('medium');
-selectedItemId = null;
 ndC3SyncRelics(true);
-renderBackpack(); renderSlots(); updateTotalBonuses(); renderStats();
-renderItemPanel(INVENTORY.equipped[targetSlot], 'equipped');
+updateTotalBonuses(); renderStats(); updateHeroAvatarSprites();
 saveGameState();
 }
 function unequipItem(slotName) {
 const item = INVENTORY.equipped[slotName];
 if (!item) return;
 if (INVENTORY.backpack.length >= INVENTORY.maxSlots) { showToast('🎒 Рюкзак полон', 'Освободи место', 'blood'); return; }
-INVENTORY.backpack.push(Object.assign({}, item));
+INVENTORY.backpack.push(Object.assign({}, item, { slot: ARTIFACTS[item.id].slot }));
 INVENTORY.equipped[slotName] = null;
 showToast('↶ Снято', item.name);
-selectedItemId = null;
+armChoose(null);
 ndC3SyncRelics(true);
-renderBackpack(); renderSlots(); updateTotalBonuses(); renderStats();
-document.getElementById('itemPanelContent').innerHTML = '<div class="empty-state">Слот пуст.<br>Выбери предмет из рюкзака.</div>';
+updateTotalBonuses(); renderStats(); updateHeroAvatarSprites();
 saveGameState();
 }
 function discardItem(uid) {
@@ -1516,19 +1883,19 @@ dungeonConfirm('✕ Выбросить?', '«' + esc(item.name) + '» — вер
 if (!ok) return;
 INVENTORY.backpack = INVENTORY.backpack.filter(i => i.uid !== uid);
 showToast('✕ Выброшено', item.name, 'blood');
-selectedItemId = null;
-renderBackpack();
-document.getElementById('itemPanelContent').innerHTML = '<div class="empty-state">Слот пуст.</div>';
+armChoose(null);
 saveGameState();
 });
 }
 function renderSlots() {
 renderPaperdollFigure();
-var _pd = document.querySelector('.paperdoll');
+var chosen = armChoice();
 document.querySelectorAll('.slot').forEach(slot => {
-if (_pd) { var _it = INVENTORY.equipped[slot.dataset.slot]; _pd.classList.toggle('has-' + slot.dataset.slot, !!_it); if (_it) _pd.style.setProperty('--eq-' + slot.dataset.slot, getRankColorInfo(_it.rank).color); else _pd.style.removeProperty('--eq-' + slot.dataset.slot); }
 const key = slot.dataset.slot;
 const item = INVENTORY.equipped[key];
+slot.classList.remove('rank-A','rank-S','rank-C','rank-B');
+slot.classList.toggle('arm-active',!!chosen && chosen.slot === key);
+slot.setAttribute('aria-label',slot.dataset.slotLabel + ' · ' + (item ? item.name : 'пусто, примерить'));
 const defaultIcons = { head: '◇', amulet: '△', chest: '□', cape: '◁', weapon: '✕', shield: '◯', ring1: '○', ring2: '○', boots: '▽' };
 if (item) {
 const rc = getRankColorInfo(item.rank);
@@ -1536,23 +1903,22 @@ slot.classList.add('filled', 'rank-' + item.rank);
 slot.style.setProperty('--slot-color', rc.color);
 slot.style.setProperty('--slot-bg', rc.bg);
 slot.style.setProperty('--slot-glow', rc.glow);
-slot.innerHTML = (ndArtImg('relic-' + item.id, 'slot-art-img') || artIconHtml(ART_ICON[item.id], 'slot-icon') || '<span class="slot-icon">' + item.icon + '</span>') + '<span class="slot-rank-badge" style="background:' + rc.color + '">' + item.rank + '</span><div class="equip-flash"></div>';
-slot.onclick = () => { selectedItemId = item.uid || 'eq-' + key; renderItemPanel(item, 'equipped'); renderBackpack(); };
+slot.innerHTML = (armArt(item, 'slot-art-img') || artIconHtml(ART_ICON[item.id], 'slot-icon') || '<span class="slot-icon">' + item.icon + '</span>') + '<span class="slot-rank-badge" style="background:' + rc.color + '">' + item.rank + '</span><div class="equip-flash"></div>';
+slot.onclick = () => armChoose(item);
 slot.onmouseenter = (e) => showTooltip(e, item);
 slot.onmousemove = (e) => moveTooltip(e);
 slot.onmouseleave = hideTooltip;
 } else {
-        slot.classList.remove('filled');
-        for (let i = slot.classList.length - 1; i >= 0; i--) {
-            if (slot.classList[i].startsWith('rank-')) slot.classList.remove(slot.classList[i]);
-        }
-        slot.style.removeProperty('--slot-color');
+slot.classList.remove('filled');
+slot.style.removeProperty('--slot-color');
 slot.style.removeProperty('--slot-bg');
 slot.style.removeProperty('--slot-glow');
 slot.innerHTML = artIconHtml(SLOT_ART[key], 'slot-icon empty-art') || (defaultIcons[key] || '?');
-slot.onclick = null; slot.onmouseenter = null; slot.onmousemove = null; slot.onmouseleave = null;
+slot.onclick = () => armCycle(key); slot.onmouseenter = null; slot.onmousemove = null; slot.onmouseleave = null;
 }
 });
+NDArmory.thumbs(document.getElementById('armStage'));
+armRenderSets();
 }
 function getTotalGearBonuses() {
 const totals = { str: 0, end: 0, int: 0, cha: 0, wil: 0, agi: 0 };
@@ -1898,13 +2264,13 @@ function renderStarterDeck() {
         var st = STATS[spec.stat];
         if (!st) return;
         var checked = ' checked';
-        html += '<label class="starter-card" style="border-color:' + st.color + '; background:' + st.dark + '20;">' +
+        html += '<label class="starter-card" data-sphere="' + ND_SPHERE_OF_STAT[spec.stat] + '">' +
                 '<input type="checkbox" class="starter-cb" data-idx="' + idx + '"' + checked + '>' +
                 '<div class="starter-info">' +
-                '<div class="starter-icon" style="color:' + st.color + ';">' + st.icon + '</div>' +
+                '<div class="starter-icon">' + ndIcon(spec.stat) + '</div>' +
                 '<div class="starter-meta">' +
                 '<div class="starter-name">' + esc(spec.name) + '</div>' +
-                '<div class="starter-desc" style="color:var(--text-dim);">+1 к пулу ' + st.name + ' · ' + spec.duration + ' мин · ' + spec.time + '</div>' +
+                '<div class="starter-desc">+1 к пулу ' + st.name + ' · ' + spec.duration + ' мин · ' + spec.time + '</div>' +
                 '</div></div></label>';
     });
     list.innerHTML = html;
@@ -1953,7 +2319,7 @@ var _wr = document.getElementById('weeklyReportModal'); // Г5-Ф: уже пок
 if (_wr && _wr.classList.contains('show')) closeWeeklyReportModal();
 document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
 document.querySelectorAll('.tab[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === view)));
-document.querySelectorAll('.bnav-btn').forEach(t => t.classList.remove('active'));
+document.querySelectorAll('.bnav-btn').forEach(t => { t.classList.remove('active'); t.removeAttribute('aria-current'); });
 // DS2.0: направление перехода — захватить ДО снятия .active
 var _dsFrom = -1;
 try { var _dsPrev = document.querySelector('.view.active'); if (_dsPrev) _dsFrom = VIEW_ORDER.indexOf(_dsPrev.id.replace('view-', '')); } catch (e) {}
@@ -1961,7 +2327,7 @@ document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
 var tabEl = document.querySelector('.tab[data-view="' + view + '"]');
 var bnavEl = document.querySelector('.bnav-btn[data-view="' + view + '"]');
 if (tabEl) tabEl.classList.add('active');
-if (bnavEl) bnavEl.classList.add('active');
+if (bnavEl) { bnavEl.classList.add('active'); bnavEl.setAttribute('aria-current', 'page'); }
 var _dsTarget = document.getElementById('view-' + view);
 _dsTarget.classList.add('active');
 try { document.body.dataset.view = view; } catch (e) {} // свет по вкладкам (CSS body[data-view])
@@ -1976,11 +2342,11 @@ try {
 document.querySelector('.content').scrollTop = 0; // V-7: смена вкладки всегда сверху
 if (view === 'hero') { renderStats(); updateHeroUI(); renderGoals(); }
 if (view === 'strongholds') renderStrongholds();
-if (view === 'strongholds' && typeof renderCampaign3 === 'function') renderCampaign3(); // кампания 3.0 (флаг nd_c3)
 if (view === 'strongholds' && typeof maybePendingBossReward === 'function') maybePendingBossReward(); // C5: вернуть незакрытый выбор награды босса
 if (view === 'quests') renderTasks();
 if (view === 'deck') renderDashboard();
 if (view === 'inv') { renderBackpack(); renderSlots(); updateTotalBonuses(); }
+else if (selectedItemId || armView.sample || armView.zoom) armChoose(null);
 if (view === 'deck') renderCards();
 if (view === 'stats') renderStatsView();
 if (typeof window.__ndSetCombatActive === 'function') window.__ndSetCombatActive(view === 'boss');
@@ -2355,26 +2721,6 @@ function championSvg(tier, kind) { // аватар: бюст героя в ме�
         '<circle class="hf-halo" cx="60" cy="52" r="56" fill="url(#hfa-aura)"/>' +
         '<g class="champion-breathe">' + P.cape + P.arms + P.weapon + P.torso + P.pauld + P.spike + P.neck + P.amulet + P.crest + P.head + P.crown + P.shield + '</g></svg>';
 }
-function paperdollFigureSvg(kind, tier) { // инвентарь: фигура в рост + линии-связки от слотов к частям тела
-    var P = heroFigureParts(kind, tier), K = 1.05, X0 = 72, Y0 = 10;
-    function pt(x, y) { return [Math.round((X0 + x * K) * 10) / 10, Math.round((Y0 + y * K) * 10) / 10]; }
-    var links = [ // слот → [точка на слоте, точка на фигуре]
-        ['head', [48, 30], pt(49, 28)], ['amulet', [48, 110], pt(60, 80)], ['shield', [48, 190], pt(20, 150)], ['ring2', [48, 270], pt(19, 157)],
-        ['cape', [222, 30], pt(100, 110)], ['chest', [222, 110], pt(80, 92)], ['ring1', [222, 190], pt(101, 157)], ['weapon', [222, 270], pt(100, 214)], ['boots', [135, 322], pt(67, 280)]
-    ].map(function(l) { return '<path class="pf-link pf-link-' + l[0] + '" d="M' + l[1][0] + ' ' + l[1][1] + ' L' + l[2][0] + ' ' + l[2][1] + '"/><circle class="pf-dot pf-dot-' + l[0] + '" cx="' + l[2][0] + '" cy="' + l[2][1] + '" r="2.6"/>'; }).join('');
-    return '<svg class="mannequin hf hf-pd hf-' + kind + ' hf-' + tier + '" data-hf="' + kind + '-' + tier + '" viewBox="0 0 270 372" aria-hidden="true">' + heroFigureDefs('hfp') +
-        '<ellipse class="hf-floor" cx="135" cy="318" rx="62" ry="12"/><path class="hf-plinth" d="M92 312 L178 312 L170 322 L100 322 Z"/>' +
-        '<circle class="hf-halo" cx="135" cy="150" r="130" fill="url(#hfp-aura)"/>' + links +
-        '<g transform="translate(' + X0 + ' ' + Y0 + ') scale(' + K + ')">' + P.cape + P.legs + P.boots + P.tasset + P.arms + P.weapon + P.torso + P.pauld + P.spike + P.neck + P.amulet + P.crest + P.head + P.crown + P.shield + P.rings + '</g></svg>';
-}
-function renderPaperdollFigure() { // идемпотентно: перерисовывает фигуру только при смене пути/ранга
-    var pd = document.querySelector('.paperdoll'); if (!pd) return;
-    var kind = heroFigureKind(), tier = heroTierKey(), key = kind + '-' + tier, cur = pd.querySelector('.mannequin');
-    if (cur && cur.getAttribute('data-hf') === key) return;
-    var html = paperdollFigureSvg(kind, tier);
-    if (cur) cur.outerHTML = html; else pd.insertAdjacentHTML('afterbegin', html);
-    var old = pd.querySelector('.paperdoll-silhouette'); if (old) old.remove();
-}
 function updateHeroAvatarSprites() {
     var tier = heroTierKey();
     var lvl = HERO.level || 1;
@@ -2415,6 +2761,13 @@ function updateHeroAvatarSprites() {
                 mini.innerHTML = '<svg class="icn" aria-hidden="true" style="width:18px;height:18px"><use href="#i-hero"/></svg>';
             }
         }
+    }
+    if (evoUrl) {
+        armPortrait(av,INVENTORY.equipped);
+        armPortrait(mini,INVENTORY.equipped);
+    } else {
+        var ap = av && av.querySelector('.arm-portrait'); if (ap) ap.remove();
+        var mp = mini && mini.querySelector('.arm-portrait'); if (mp) mp.remove();
     }
 }
 function capturedCount() { ensureStrongholdState(); return strongholds.filter(function(s) { return s && s.captured; }).length; }
@@ -2800,11 +3153,12 @@ function getThisMondayKey() {
 function assignBloodOath() {
     if (FORGED.length === 0) return;
     var S = ndSched();
-    var eligible = FORGED.filter(function(c) { return !c.lastCompletedAt || getMSKDayKey(c.lastCompletedAt) !== getMSKDayKey(); });
-    if (eligible.length === 0) eligible = FORGED.slice();
+    var eligible = FORGED.filter(function(c) { return !c.trad && (!c.lastCompletedAt || getMSKDayKey(c.lastCompletedAt) !== getMSKDayKey()); });
+    if (eligible.length === 0) eligible = FORGED.filter(function(c) { return !c.trad; });
+    if (eligible.length === 0) return;
     var dailyOnly = S ? eligible.filter(function(c) { return S.isDaily(c); }) : eligible;
     if (dailyOnly.length > 0) eligible = dailyOnly;
-    var card = eligible[Math.floor(Math.random() * eligible.length)];
+    var card = eligible[ndHashStr('oath|' + getThisMondayKey()) % eligible.length];
     bloodOath = {
         cardId: card.id,
         cardName: card.name,
@@ -2914,7 +3268,7 @@ function showReturnScreen() {
     var phaseLabel = ndT('💰 Казна: ' + (HERO.gold || 0) + ' · 🏰 Твердыни: ' + capturedCount() + '/20', 'ret');
     var todayKey = getMSKDayKey();
     var S = ndSched();
-    var plannedToday = S ? FORGED.filter(function(c) { return S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED;
+    var plannedToday = S ? FORGED.filter(function(c) { return !c.trad && S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED.filter(function(c) { return !c.trad; });
     var doneToday = plannedToday.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
     var oathInfo = bloodOath && bloodOath.status === 'active' ? '🩸 Клятва: ' + bloodOath.streak + '/' + bloodOath.requiredDays + ' дней' : '🩸 Клятва: не активна';
     var failedGoals = GOALS.filter(function(g) { return g.failed && g.lastStepAt && (now - g.lastStepAt) < gapMs + 86400000; }).length;
@@ -2928,9 +3282,9 @@ function showReturnScreen() {
             if (dayData) totalDone += Object.values(dayData).filter(function(v) { return v; }).length;
         });
         if (S && FORGED.length) {
-            FORGED.forEach(function(c) { totalPossible += S.expectedInDays(c, recent); });
+            FORGED.forEach(function(c) { if (!c.trad) totalPossible += S.expectedInDays(c, recent); });
         } else {
-            totalPossible = recent.length * (FORGED.length || 1);
+            totalPossible = recent.length * (FORGED.filter(function(c) { return !c.trad; }).length || 1);
         }
         completionRate = totalPossible > 0 ? Math.min(100, Math.round(totalDone / totalPossible * 100)) + '%' : '—';
     }
@@ -3091,13 +3445,14 @@ function renderDashboard() {
     var pom = activePomodoro();
     if (pom) { // #65: помодоро — чип-обратный отсчёт
         var left = Math.max(0, Math.round((pom.end - Date.now()) / 1000));
-        html += '<div class="dash-line"><span class="dash-chip" title="Помодоро: ' + esc(pom.name) + '">🍅 ' + pom.name + ' · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '</span> <button class="dash-mini-btn danger" data-action="pomodoro-stop" data-id="' + pom.id + '" title="Отменить таймер" aria-label="Отменить таймер">✕</button></div>';
+        html += '<div class="dash-line"><span class="dash-chip" title="Помодоро: ' + esc(pom.name) + '">🍅 ' + esc(pom.name) + ' · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '</span> <button class="dash-mini-btn danger" data-action="pomodoro-stop" data-id="' + pom.id + '" title="Отменить таймер" aria-label="Отменить таймер">✕</button></div>';
     }
     var goal = dailyGoldGoal();
     var gp = ((dailyQuests && dailyQuests.progress) || {})['gold'] || 0;
-    html += '<div class="dash-line"><span class="dash-chip" title="Цель дня: заработай золото любым способом">🎯 Цель дня: ' + Math.min(gp, goal) + '/' + goal + '💰</span><span class="dash-goalbar"><span style="width:' + Math.min(100, Math.round(gp / goal * 100)) + '%"></span></span></div>'; // #71: дневная цель золота
+    html += '<div class="dash-line"><span class="dash-chip daily-target" title="Цель дня: заработай золото любым способом">' + ndIcon('gold') + ' Цель дня: ' + Math.min(gp, goal) + '/' + goal + '</span><progress class="dash-meter" value="' + Math.min(gp, goal) + '" max="' + goal + '" aria-label="Золото за сегодня"></progress></div>'; // #71: дневная цель золота
     var evoCnt = ndRankupQueueCount();
     if (evoCnt > 0) html += '<div class="dash-line"><button type="button" class="dash-chip is-evo" data-action="open-evo-batch" title="Усилить карточки после повышения ранга за сегодня">✨ Эволюция дня (' + evoCnt + ')</button></div>';
+    if (typeof ndTgCanAddHome === 'function' && ndTgCanAddHome()) html += '<div class="dash-line nd-home-line"><button type="button" class="dash-chip is-evo" data-action="tg-add-home" title="Добавить ярлык NeuroDeck на главный экран">📲 На главный экран</button> <button type="button" class="dash-mini-btn" data-action="tg-dismiss-home" title="Скрыть" aria-label="Скрыть">✕</button></div>';
     html += renderTodayPriority(); // Today Loop 2.0: одно главное действие дня — до инфо-блоков
     html += isBeginner ? renderDashboardBeginner() : renderDashboardVeteran();
     bar.innerHTML = html;
@@ -3106,7 +3461,7 @@ function renderDashboard() {
 function renderDashboardBeginner() {
     var todayKey = getMSKDayKey();
     var S = ndSched();
-    var planned = S ? FORGED.filter(function(c) { return S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED;
+    var planned = S ? FORGED.filter(function(c) { return !c.trad && S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED.filter(function(c) { return !c.trad; });
     var doneToday = planned.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
     var remaining = planned.length - doneToday;
     var openTasks = TASKS.filter(function(t) { return t.status === 'active'; }).length;
@@ -3122,7 +3477,7 @@ function renderDashboardBeginner() {
 function renderDashboardVeteran() {
     var todayKey = getMSKDayKey();
     var S = ndSched();
-    var planned = S ? FORGED.filter(function(c) { return S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED;
+    var planned = S ? FORGED.filter(function(c) { return !c.trad && S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED.filter(function(c) { return !c.trad; });
     var doneToday = planned.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
     var remaining = planned.length - doneToday;
     var openTasks = TASKS.filter(function(t) { return t.status === 'active'; }).length;
@@ -3153,7 +3508,7 @@ function renderDashboardVeteran() {
 // Порядок приоритета: (1) срочные / с горящим стриком — сначала больший стрик,
 // (2) ближе всех к ранг-апу, (3) первая невыполненная в колоде.
 function pickTodayCard(cards, todayKey, mskKey, cardHistory) {
-    var list = (Array.isArray(cards) ? cards : []).filter(function(c) { return c && c.id; });
+    var list = (Array.isArray(cards) ? cards : []).filter(function(c) { return c && c.id && !c.trad; });
     if (!list.length) return null;
     var key = mskKey || function(ts) { return new Date(ts + 3 * 3600000).toISOString().slice(0, 10); };
     var S = (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && typeof NeuroDeckSchedule.isPlannedToday === 'function') ? NeuroDeckSchedule : null;
@@ -3162,8 +3517,11 @@ function pickTodayCard(cards, todayKey, mskKey, cardHistory) {
     if (!planned.length) return { card: null, doneToday: 0, total: 0, restDay: true };
     var done = planned.filter(function(c) { return c.lastCompletedAt && key(c.lastCompletedAt) === todayKey; });
     if (done.length >= planned.length) return { card: null, doneToday: done.length, total: planned.length };
-    var pending = planned.filter(function(c) { return !(c.lastCompletedAt && key(c.lastCompletedAt) === todayKey); });
+    var pending = planned.filter(function(c) { return c.lastFailDay !== todayKey && !(c.lastCompletedAt && key(c.lastCompletedAt) === todayKey); });
+    if (!pending.length) return { card: null, doneToday: done.length, total: planned.length, skipped: planned.length - done.length };
     var best = pending.slice().sort(function(a, b) {
+        var sa = a.spk && a.spk.d === todayKey ? 1 : 0, sb = b.spk && b.spk.d === todayKey ? 1 : 0;
+        if (sa !== sb) return sa - sb;
         var ua = (S && hasIso && S.isUrgentToday(a, todayKey, cardHistory)) ? 1 : 0;
         var ub = (S && hasIso && S.isUrgentToday(b, todayKey, cardHistory)) ? 1 : 0;
         if (ua !== ub) return ub - ua; // обязательные сегодня — вперёд
@@ -3184,7 +3542,11 @@ function renderTodayPriority() {
         if (!FORGED.length) {
             return '<div class="today today-empty"><div class="today-kicker">ПРИОРИТЕТ ДНЯ</div><div class="today-line">Колода пуста — выкуй первую карточку кнопкой ниже.</div></div>';
         }
-        if (pick && pick.restDay) {
+        if (!pick || pick.skipped) {
+            return '<div class="today today-done"><div class="today-kicker">ИТОГ ДНЯ</div><div class="today-line">' +
+                (pick ? 'Выполнено ' + pick.doneToday + ' из ' + pick.total + ' · Пропущено ' + pick.skipped : 'Все дела стали Традициями. Города под защитой.') + '</div></div>';
+        }
+        if (pick.restDay) {
             return '<div class="today today-done"><div class="today-kicker">ПРИОРИТЕТ ДНЯ</div><div class="today-line ok">' + ic('check') + ' День свободен: по расписанию выходной или план недели закрыт.</div>' +
                 '<div class="today-foot">Можно сделать любую карточку ниже вне плана или отдохнуть без потерь.</div></div>';
         }
@@ -3195,19 +3557,41 @@ function renderTodayPriority() {
         }
         var c = pick.card;
         var st = STATS[c.stat] || STATS.str;
-        var masteryLeft = Math.max(0, (c.masteryThreshold || 0) - (c.mastery || 0));
-        var reward = masteryLeft <= 1 ? 'следующее выполнение — ранг-ап!' : 'до ранг-апа: ' + masteryLeft;
-        var atRisk = (c.streak || 0) > 0;
+        var masteryLeft = Math.ceil(Math.max(0, (c.masteryThreshold || 7) - (c.mastery || 0)) / (c.evolutionPath === 'depth' ? 1.5 : 1));
+        var reward = c.rank === 'SSS' ? 'Высший ранг' : (masteryLeft <= 1 ? 'Ещё одно дело до повышения' : 'До ранг-апа: ' + masteryLeft);
+        var frozen = c.spk && c.spk.d === getMSKDayKey();
+        var atRisk = !frozen && (c.streak || 0) > 0 && (typeof NeuroDeckSchedule !== 'object' ||
+            !NeuroDeckSchedule || NeuroDeckSchedule.isUrgentToday(c, getMSKDayKey(), _ch));
         var rank = String(c.rank || 'C');
-        var html = '<div class="today rank-' + rank + '">';
+        var sp = typeof ND_SPHERE_OF_STAT === 'object' ? ND_SPHERE_OF_STAT[c.stat] : null;
+        var artSp = sp, result = '', cap = false;
+        var state = typeof NDC3 === 'object' && NDC3 && NDC3.getState ? NDC3.getState() : null;
+        if (sp && state && !state.done && typeof NeuroDeckC3Model === 'object' && NeuroDeckC3Model.previewDeed) {
+            var D = NeuroDeckC3Data;
+            var quote = NeuroDeckC3Model.previewDeed(state, { kind:'habit', sphere:sp, rank:rank });
+            artSp = D.SPHERES[quote.hero];
+            cap = quote.hero !== quote.origHero;
+            result = D.HERO_NAME[artSp] + (quote.gained ? '  +' + quote.gained + ' ОД' : ' · лимит ОД');
+            var plan = NeuroDeckC3Model.expedition && NeuroDeckC3Model.expedition(state);
+            var border = NeuroDeckC3Model.frontier && NeuroDeckC3Model.frontier(state, quote.origHero);
+            if (plan && !plan.ready && !state.opd && plan.h === quote.origHero) result += ' · подготовка похода';
+            else if (border && border.held && !border.today && border.days < 2) result += border.days === 1 ? ' · выбор постройки' : ' · рубеж 1/2';
+        }
+        var portrait = artSp && typeof ndArtImg === 'function' ? ndArtImg('c3-hero-' + artSp, 'today-portrait') : '';
+        var html = '<div class="today today-quest rank-' + rank + '" data-sphere="' + (artSp || 'body') + '">' + portrait;
         html += '<div class="today-kicker">ПРИОРИТЕТ ДНЯ</div>';
-        html += '<div class="today-row"><div class="card-seal"><div class="card-rank" data-len="' + rank.length + '">' + rank + '</div></div>';
-        html += '<div class="today-info"><b class="today-name">' + esc(c.name) + '</b>' +
-            '<span class="today-sub">' + esc(st.name || '') + ' · ' + rank + '</span>' +
-            (atRisk ? '<span class="today-risk" title="Стрик сгорит при пропуске">🔥 ' + c.streak + ' дн. — под угрозой</span>' : '') + '</div></div>';
-        html += '<button class="card-complete-btn today-cta" data-action="complete-card" data-id="' + c.id + '">' + ic('sword') + ' Выполнить</button>';
-        html += '<div class="today-foot">Сегодня <b>' + pick.doneToday + '/' + pick.total + '</b> · ' + reward + '</div>';
-        html += '</div>';
+        html += '<div class="today-row"><div class="today-info"><b class="today-name">' + esc(c.name) + '</b>' +
+            (c.cue ? '<span class="today-cue">' + esc(c.cue) + '</span>' : '') +
+            '<span class="today-sub">' + esc(st.name || '') +
+            (atRisk ? ' <span class="today-risk" title="Стрик сгорит при пропуске">🔥 ' + c.streak + ' дн. — под угрозой</span>' :
+             (frozen ? ' · Серия защищена' : (c.streak ? ' · Серия ' + c.streak : ''))) + '</span>' +
+            '</div></div>';
+        html += '<div class="today-pay"><div class="card-seal" title="Ранг ' + rank + '"><div class="card-rank" data-len="' + rank.length + '">' + rank + '</div></div>' +
+            '<span>' + (cap ? 'Из плена → ' : '') + esc(result || reward) + '</span></div>';
+        html += '<button type="button" class="card-complete-btn today-cta" data-action="complete-card" data-id="' + c.id + '">' + ic('check') + (frozen ? ' Завершить полностью' : ' Выполнить') + '</button>';
+        html += '<div class="today-foot"><b>Сегодня ' + pick.doneToday + '/' + pick.total + '</b>' +
+            '<progress aria-label="Выполнено сегодня" value="' + pick.doneToday + '" max="' + pick.total + '"></progress>' +
+            (result ? '<span>' + reward + '</span>' : '') + '</div></div>';
         return html;
     } catch (e) { return ''; } // панель не должна ронять дашборд
 }
@@ -3414,8 +3798,8 @@ function showWeeklyReport() {
         weekDays.push(dayDone);
     }
     var _S = (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && typeof NeuroDeckSchedule.expectedInDays === 'function') ? NeuroDeckSchedule : null;
-    if (_S) FORGED.forEach(function(c) { totalCount += _S.expectedInDays(c, elapsedKeys); });
-    else totalCount = FORGED.length * elapsedKeys.length;
+    if (_S) FORGED.forEach(function(c) { if (!c.trad) totalCount += _S.expectedInDays(c, elapsedKeys); });
+    else totalCount = FORGED.filter(function(c) { return !c.trad; }).length * elapsedKeys.length;
     var rate = totalCount > 0 ? Math.min(100, Math.round(doneCount / totalCount * 100)) : 0;
     var bestStreak = FORGED.reduce(function(m, c) { return Math.max(m, c.streak || 0); }, 0);
     var goalsDone = GOALS.filter(function(g) { return g.completed && g.lastStepAt && (Date.now() - g.lastStepAt) < 604800000; }).length;
@@ -3539,7 +3923,7 @@ FORGED.forEach(c => {
 if (c.firstCompletedAt) {
 c.daysActive = getCardDaysActive(c);
 }
-if (c.streak) {
+if (c.streak && !c.trad) {
 if (_S) { if (_S.shouldBreakStreak(c, todayKey, HERO.cardHistory)) c.streak = 0; }
 else {
 var lastPlayKey = c.lastCompletedAt ? getMSKDayKey(c.lastCompletedAt) : null;
@@ -3642,6 +4026,7 @@ var diff = ((22 - h) * 60 - m) * 60;
 if (diff > 0 && diff <= 7200) {
 setTimeout(function() {
 var uncompleted = FORGED.filter(function(c) {
+if (c.trad) return false;
 if (!c.lastCompletedAt) return true;
 return getMSKDayKey(c.lastCompletedAt) !== getMSKDayKey();
 });
@@ -4067,7 +4452,7 @@ var overlay = document.createElement('div');
 overlay.className = 'onboarding-overlay';
 overlay.innerHTML =
 '<div class="onboarding-card">' +
-'<div class="onboarding-icon">⚔</div>' +
+'<div class="onboarding-icon"><span>NEURODECK</span></div>' +
 '<div class="onboarding-title">Добро пожаловать, Владыка</div>' +
 '<div class="onboarding-text">' +
 'Карточки — твои реальные дела: <b>✓</b> даёт ход герою своей сферы и <b class="c3-gold">+1 💰</b>, честный пропуск <b>✕</b> — вдвое меньше теней, чем молчание.<br><br>' +
@@ -4075,7 +4460,7 @@ ndT('Ходы двигают героев по карте Королевства
 'Каждый понедельник пороки исполняют объявленный план — <b>укрепляй рубежи и закрывай дела сферы</b>.<br><br>', 'onb') +
 '<span class="onb-dim">Подсказки будут появляться по мере знакомства с системами.</span>' +
 '</div>' +
-'<button class="demo-btn primary onb-cta">⚔ Начать!</button>' +
+'<button type="button" class="demo-btn primary onb-cta">Начать поход</button>' +
 '</div>';
 overlay.querySelector('button').addEventListener('click', function() {
 overlay.classList.remove('show');
@@ -4146,8 +4531,10 @@ hirePool = { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 };
 TASKS = []; taskIdCounter = 1;
 GOALS = []; goalIdCounter = 1;
 INVENTORY.backpack = [];
+INVENTORY.loadouts = [null,null];
 Object.keys(INVENTORY.equipped).forEach(function(sl) { INVENTORY.equipped[sl] = null; });
 uidCounter = 10; selectedItemId = null;
+armView.sample = armView.ring = ''; armView.current = armView.zoom = false;
 dailyQuests = null; throne = 0; lastDayReset = null; lastWeekReset = getThisMondayKey();
 season = STATE_GUARDS.sanitizeSeason({ num: 1, start: getMSKDayKey() }, getMSKDayKey());
 xpHistory = []; bloodOath = null;
@@ -4195,7 +4582,111 @@ importFromHash();
         if (view && typeof switchView === 'function') setTimeout(function() { switchView(view); }, 300);
     } catch (e) {}
 })();
-window.__tgReady = function(){ try{ var tg=window.Telegram&&window.Telegram.WebApp; if(tg){ tg.ready&&tg.ready(); tg.expand&&tg.expand(); tg.setHeaderColor&&tg.setHeaderColor('#0a0a0f'); tg.setBackgroundColor&&tg.setBackgroundColor('#0a0a0f'); tg.disableVerticalSwipes&&tg.disableVerticalSwipes(); applyTelegramTheme(tg); } }catch(e){} };
+var _tgHomeStatus = '', _tg8Bound = false, TG_HOME_KEY = 'nd_tg_home_v1';
+function ndTgAtLeast(ver) {
+    try { var tg = window.Telegram && window.Telegram.WebApp; return Boolean(tg && typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast(ver)); } catch (e) { return false; }
+}
+function ndTgCanFullscreen() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    return Boolean(ndTgAtLeast('8.0') && tg && typeof tg.requestFullscreen === 'function');
+}
+function ndTgIsFullscreen() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    return Boolean(tg && tg.isFullscreen);
+}
+function ndTgSyncSafeArea() {
+    try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        var fs = Boolean(tg && tg.isFullscreen);
+        if (document.body) document.body.classList.toggle('tg-fullscreen', fs);
+        var top = 0, bot = 0;
+        if (fs && tg) {
+            top = ((tg.safeAreaInset && tg.safeAreaInset.top) || 0) + ((tg.contentSafeAreaInset && tg.contentSafeAreaInset.top) || 0);
+            bot = ((tg.safeAreaInset && tg.safeAreaInset.bottom) || 0) + ((tg.contentSafeAreaInset && tg.contentSafeAreaInset.bottom) || 0);
+        }
+        document.documentElement.style.setProperty('--tg-safe-top', Math.max(0, Math.round(top)) + 'px');
+        document.documentElement.style.setProperty('--tg-safe-bottom', Math.max(0, Math.round(bot)) + 'px');
+    } catch (e) {}
+}
+function ndTgToggleFullscreen() {
+    try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (!ndTgCanFullscreen()) return false;
+        if (tg.isFullscreen && typeof tg.exitFullscreen === 'function') tg.exitFullscreen();
+        else tg.requestFullscreen();
+        return true;
+    } catch (e) { return false; }
+}
+function ndTgCanAddHome() {
+    try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (!ndTgAtLeast('8.0') || !tg || typeof tg.addToHomeScreen !== 'function') return false;
+        if (_tgHomeStatus === 'added' || _tgHomeStatus === 'unsupported') return false;
+        var st = localStorage.getItem(TG_HOME_KEY);
+        if (st === 'added' || st === 'dismissed') return false;
+        var maxS = (FORGED || []).reduce(function(m, c) { return Math.max(m, (c && c.streak) || 0); }, 0);
+        return maxS >= 7 || ((HERO && HERO.consecutivePerfectDays) || 0) >= 7;
+    } catch (e) { return false; }
+}
+function ndTgAddHome() {
+    try {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (!ndTgCanAddHome()) return false;
+        tg.addToHomeScreen();
+        return true;
+    } catch (e) { return false; }
+}
+function ndTgDismissHome() {
+    try { localStorage.setItem(TG_HOME_KEY, 'dismissed'); } catch (e) {}
+    renderDashboard();
+}
+function initTelegram8(tg) {
+    if (!tg || !ndTgAtLeast('8.0') || _tg8Bound) return;
+    _tg8Bound = true;
+    try {
+        if (tg.SettingsButton && typeof tg.SettingsButton.show === 'function') {
+            tg.SettingsButton.show();
+            if (typeof tg.SettingsButton.onClick === 'function') {
+                tg.SettingsButton.onClick(function() {
+                    if (typeof openSyncModal === 'function') {
+                        openSyncModal();
+                        if (window.NDAI && typeof NDAI.syncSettingsUI === 'function') NDAI.syncSettingsUI();
+                    }
+                });
+            }
+        }
+        if (typeof tg.checkHomeScreenStatus === 'function') {
+            tg.checkHomeScreenStatus(function(status) {
+                _tgHomeStatus = String(status || '');
+                if (_tgHomeStatus === 'added') { try { localStorage.setItem(TG_HOME_KEY, 'added'); } catch (e) {} }
+                renderDashboard();
+            });
+        }
+        if (typeof tg.onEvent === 'function') {
+            var onLayout = function() {
+                ndTgSyncSafeArea();
+                if (typeof renderCampaign3 === 'function') renderCampaign3();
+                if (window.NDC3BattleUI && typeof NDC3BattleUI.syncFullscreen === 'function') NDC3BattleUI.syncFullscreen();
+            };
+            tg.onEvent('fullscreenChanged', onLayout);
+            tg.onEvent('safeAreaChanged', onLayout);
+            tg.onEvent('contentSafeAreaChanged', onLayout);
+            tg.onEvent('homeScreenAdded', function() {
+                _tgHomeStatus = 'added';
+                try { localStorage.setItem(TG_HOME_KEY, 'added'); } catch (e) {}
+                showToast('📲 На главном экране', 'NeuroDeck добавлен на главный экран.', 'success');
+                renderDashboard();
+            });
+        }
+        ndTgSyncSafeArea();
+    } catch (e) {}
+}
+window.ndTgAtLeast = ndTgAtLeast;
+window.ndTgCanFullscreen = ndTgCanFullscreen;
+window.ndTgIsFullscreen = ndTgIsFullscreen;
+window.ndTgToggleFullscreen = ndTgToggleFullscreen;
+window.ndTgSyncSafeArea = ndTgSyncSafeArea;
+window.__tgReady = function(){ try{ var tg=window.Telegram&&window.Telegram.WebApp; if(tg){ tg.ready&&tg.ready(); tg.expand&&tg.expand(); tg.setHeaderColor&&tg.setHeaderColor('#0a0a0f'); tg.setBackgroundColor&&tg.setBackgroundColor('#0a0a0f'); tg.disableVerticalSwipes&&tg.disableVerticalSwipes(); applyTelegramTheme(tg); initTelegram8(tg); } }catch(e){} };
 // Форс-дарк (аудит 2026-09-28): прежняя light-ветка (body.tg-light) покрывала 7 селекторов
 // и выглядела сломанной — тёмные карточки на светлом фоне + рассинхрон шапки. Держим
 // фирменную тьму в любой теме клиента; шапка/фон TG всегда #0a0a0f (см. __tgReady выше).
@@ -4300,9 +4791,23 @@ if (window.NDAI && typeof NDAI.init === 'function') {
             var tod = ['утро', 'день', 'вечер', 'любое'].indexOf(proposal.timeOfDay) >= 0 ? proposal.timeOfDay : 'утро';
             card.name = nm;
             card.meta = st.icon + ' ' + dur + ' мин · ' + tod;
+            if (typeof proposal.cue === 'string') {
+                var pCue = proposal.cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+                if (pCue) card.cue = pCue;
+            }
             saveGameState();
             renderCards(); renderDashboard();
             showToast('⚒ Привычка перекована (ИИ)', '«' + esc(nm) + '» · ' + dur + ' мин · ' + tod, 'crit');
+            return true;
+        },
+        applyCue: function(cardId, cue) {
+            var card = findCard(parseInt(cardId, 10));
+            if (!card || typeof cue !== 'string') return false;
+            var clean = cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+            if (!clean) return false;
+            card.cue = clean;
+            saveGameState();
+            renderCards();
             return true;
         }
     });

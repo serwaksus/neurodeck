@@ -43,9 +43,9 @@ function httpPost(port, headers, bodyObj) {
     });
 }
 
-test('DM Lore JSON: валидная схема всех 14 сцен (Карты 1–4 + 6 развилок недели), доверия, эха и исходов плена', () => {
+test('DM Lore JSON: валидная схема всех 15 сцен (Карты 1–4 + 6 развилок недели), доверия, эха и исходов плена', () => {
     assert.equal(LORE.version, 2);
-    const allScenes = ['act1_gates', 'cap_ambush', 'act2_frontier', 'act3_ring', 'act4_victory', 'map_frost', 'map_shattered', 'map_iron', 'wk_ultimatum', 'wk_mirror', 'wk_nemesis', 'wk_attrition', 'wk_treasury', 'wk_front'];
+    const allScenes = ['act1_gates', 'cap_ambush', 'act2_frontier', 'act3_ring', 'act4_victory', 'act4_defeat', 'map_frost', 'map_shattered', 'map_iron', 'wk_ultimatum', 'wk_mirror', 'wk_nemesis', 'wk_attrition', 'wk_treasury', 'wk_front'];
     for (const sid of allScenes) {
         const sc = LORE.scenes[sid];
         assert.ok(sc, 'сцена присутствует: ' + sid);

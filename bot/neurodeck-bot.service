@@ -11,6 +11,7 @@ WorkingDirectory=/opt/neurodeck-bot
 EnvironmentFile=/etc/neurodeck-bot/token.conf
 # Прямая ссылка Mini App (BotFather /newapp, short name neurodeck) — включает контекстную кнопку «К твердыням» в напоминаниях (startapp=strongholds)
 Environment=NEURODECK_TG_LINK=https://t.me/NeuroDeckBot/neurodeck
+Environment=ND_BEACON_URL=http://127.0.0.1:8096
 ExecStart=/usr/bin/env node /opt/neurodeck-bot/polling.js
 Restart=always
 RestartSec=5

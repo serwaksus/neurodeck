@@ -29,7 +29,7 @@ test('Ф15.1 newMap записывает пройденную карту в hof 
     assert.equal(cur.hof[7].mp, 10);
     assert.ok(['frost', 'tithe', 'duel'].includes(cur.hof[7].p), 'пакт сохранён в записи');
     assert.deepEqual(cur.ap, [0, 0, 0, 0], 'строго 0 ОД');
-    assert.ok(JSON.stringify(cur).length <= 4096, 'сейв с полным hof ≤ 4096 Б');
+    assert.ok(Buffer.byteLength(JSON.stringify(cur), 'utf8') <= 4096, 'сейв с полным hof ≤ 4096 Б');
 });
 
 test('Ф15.2 STATE_GUARDS.sanitizeC3 сохраняет валидный hof и отбрасывает мусор', () => {

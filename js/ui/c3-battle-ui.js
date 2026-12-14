@@ -70,7 +70,7 @@
     var bnrObj = r.banner ? (D.REGIMENT_BANNERS || []).filter(function(x) { return x.id === r.banner; })[0] : null;
     var bnrTag = bnrObj ? '<span class="c3tw-bnr" title="' + e(bnrObj.name + ': ' + bnrObj.desc) + '">' + bnrObj.icon + '</span>' : '';
     var inner = '<span class="c3tw-rtop">' + ico + '<span class="c3tw-rname">' + e(r.name) + '</span>' + vetTag + bnrTag + '</span>' +
-      '<span class="c3tw-rmeta"><span>⚔ ' + r.hp + '</span><span>🚩 ' + morPct + '</span></span>' +
+      '<span class="c3tw-rmeta"><span title="Сила полка"><svg class="icn" aria-hidden="true"><use href="#i-sword"/></svg> ' + r.hp + '</span><span title="Боевой дух"><svg class="icn" aria-hidden="true"><use href="#i-flame"/></svg> ' + morPct + '</span></span>' +
       '<span class="c3tw-bars">' +
         '<span class="c3tw-bar"><span class="c3tw-bar-hp" style="width:' + hpPct + '%"></span></span>' +
         '<span class="c3tw-bar"><span class="c3tw-bar-mor' + morCls + '" style="width:' + morPct + '%"></span></span>' +
@@ -87,17 +87,54 @@
 
   function tacticStripHtml(s) {
     var stObj = D.STANCES[bt.stance];
+    function riskTag(rep) {
+      if (!rep) return '';
+      var f = rep.forecast, rLbl = isFinite(f.ratio) ? ('×' + f.ratio.toFixed(2)) : '×∞';
+      if (rep.vetRisks && rep.vetRisks.length) {
+        var v0 = rep.vetRisks[0];
+        return rLbl + ' · <span class="c3-bad">' + (v0.wiped ? '☠' : '⚠') + ' ' + e(v0.name) + ' −' + v0.lost + '</span>';
+      }
+      return rLbl + (f.win ? ' · <span class="c3-ok">✓</span>' : ' · <span class="c3-bad">риск</span>');
+    }
     var btns = bt.offer.map(function(t, i) {
       var T = D.TACTICS[t.kind], on = bt.tactic && bt.tactic.kind === t.kind;
       var cnt = stObj && stObj.counter === t.kind;
       var bpT = M.battleParams ? M.battleParams(s, bt.hero, bt.node, t) : null;
       var pctLbl = bpT ? Math.round(bpT.effP * 100) : Math.round(t.p * (cnt ? 200 : 100));
+      var rep = M.tacticLossReport ? M.tacticLossReport(s, bt.hero, bt.node, t) : null;
       return '<button type="button" class="c3tw-tbtn' + (on ? ' is-on' : '') + (cnt ? ' is-counter' : '') + '" data-tw="tac" data-i="' + i + '">' +
         '<span>' + T.icon + ' <b>' + e(T.name) + '</b>' + (cnt ? ' <span class="c3-tac2x">×2</span>' : '') + '</span>' +
-        '<span class="c3-bmuted">' + (t.rank ? 'ранг ' + e(t.rank) : 'база') + ' · +' + pctLbl + '%</span></button>';
+        '<span class="c3-bmuted">' + (t.rank ? e(t.rank) : 'база') + ' +' + pctLbl + '% · ' + riskTag(rep) + '</span></button>';
     }).join('');
-    btns += '<button type="button" class="c3tw-tbtn' + (!bt.tactic ? ' is-on' : '') + '" data-tw="tac" data-i="none"><span>🏳 <b>Без тактики</b></span><span class="c3-bmuted">стойка врага действует</span></button>';
+    var baseRep = M.tacticLossReport ? M.tacticLossReport(s, bt.hero, bt.node, null) : null;
+    btns += '<button type="button" class="c3tw-tbtn' + (!bt.tactic ? ' is-on' : '') + '" data-tw="tac" data-i="none"><span>🏳 <b>Без тактики</b></span><span class="c3-bmuted">' + (baseRep ? riskTag(baseRep) : 'стойка врага действует') + '</span></button>';
     return '<div class="c3tw-tstrip" role="group" aria-label="Тактика-знамя">' + btns + '</div>';
+  }
+  function spellStripHtml() {
+    if (!bt || bt.mode === 'ghost' || !D.SPELLS) return '';
+    var list = (bt.unlockedSpells && bt.unlockedSpells.length ? bt.unlockedSpells : ['stoneskin', 'blind']).filter(function(id) { return !!D.SPELLS[id]; });
+    if (!list.length) return '';
+    var mp = bt.manaAvail || 0, maxMp = bt.manaMax || D.C.MANA_MAX || 4;
+    var usedPhase = (bt.spellPhase === bt.phase);
+    var resNames = (bt.resonance || []).map(function(on, i) { return on ? D.SPHERE_NAME[SPH[i]] : null; }).filter(Boolean);
+    var tgtBtns = [-1, 0, 1, 2].map(function(f) {
+      var lbl = f < 0 ? 'Авто' : B.FLANKS[f].short;
+      return '<button type="button" class="c3tw-tgtbtn" data-tw="sp-target" data-f="' + f + '" aria-pressed="' + ((bt.spellTarget === f) ? 'true' : 'false') + '">' + e(lbl) + '</button>';
+    }).join('');
+    var btns = list.map(function(id) {
+      var sp = D.SPELLS[id], cost = B.effectiveSpellCost ? B.effectiveSpellCost(bt, id) : sp.cost;
+      var dis = usedPhase || mp < cost;
+      var prev = B.previewSpell ? B.previewSpell(bt, id) : sp.desc;
+      var si = sp.school ? SPH.indexOf(sp.school) : -1;
+      var hasRes = si >= 0 && bt.resonance && bt.resonance[si];
+      var costLbl = cost < sp.cost ? ('<s>' + sp.cost + '</s> ' + cost + '✨') : (cost + '✨');
+      return '<button type="button" class="c3tw-spbtn' + (bt.spellUsed === id && usedPhase ? ' is-used' : '') + (hasRes ? ' is-res' : '') + '" data-tw="spell" data-sp="' + id + '"' + (dis ? ' disabled' : '') + ' title="' + e(sp.desc) + '">' +
+        '<b>' + sp.icon + ' ' + e(sp.name) + ' (' + costLbl + ')' + (hasRes ? ' ✦' : '') + '</b><span>' + (bt.spellUsed === id && usedPhase ? ('Применено в Ф' + bt.phase + ' ✓') : e(prev)) + '</span></button>';
+    }).join('');
+    return '<div class="c3tw-spstrip" role="group" aria-label="Заклинания боя">' +
+      '<div class="c3tw-sph"><span>✨ Гримуар (' + mp + '/' + maxMp + (bt.tradCount > 0 ? ' · 🏛 +' + Math.round(bt.tradCount * (D.C.TRAD_SPELL_BONUS || 0.15) * 100) + '%' : '') + (resNames.length ? ' · ✦ ' + e(resNames.join(', ')) : '') + ')</span></div>' +
+      '<div class="c3tw-sptgt" role="group" aria-label="Цель магии и умения"><span>🎯 Цель:</span>' + tgtBtns + '</div>' +
+      '<div class="c3tw-spgrid">' + btns + '</div></div>';
   }
 
   function bannerStripHtml() {
@@ -154,6 +191,33 @@
     return '';
   }
 
+  function councilHtml() {
+    if (bt.mode === 'ghost') return '';
+    if (!bt.council) return '<div class="c3tw-council">Военный совет откроется в следующем бою после дела сферы «' + e(D.SPHERE_NAME[SPH[bt.hero]]) + '».</div>';
+    var head = '<b>Военный совет</b> · потери силы за фазу';
+    if (bt.pressUsed) return '<div class="c3tw-council">' + head + ' · прорыв использован</div>';
+    var wings = [-1, 0, 1, 2].map(function(f) {
+      return '<button type="button" data-tw="wing" data-f="' + f + '" aria-pressed="' + (bt.pendingWing === f) + '"' +
+        (f !== -1 && !B.canPress(bt, f) ? ' disabled' : '') + '>' + (f < 0 ? 'Беречь' : e(B.FLANKS[f].short)) + '</button>';
+    }).join('');
+    return '<div class="c3tw-council">' + head +
+      '<div class="c3tw-wings" role="group" aria-label="Где провести прорыв">' + wings + '</div>' +
+      '<span>Прорыв один раз за бой. Выбери участок для +35% атаки. Остальные потеряют 15% защиты. Подтверди приказом.</span></div>';
+  }
+  function projectionHtml(id) {
+    var p = B.previewOrder(bt, id);
+    if (!p) return '';
+    var verdict = p.outcome ? (p.outcome.retreated ? 'Отход' : (p.outcome.win ? 'Победа' : 'Поражение')) : '';
+    var broken = p.player.broken + p.enemy.broken > 0 ? '<span>Выбыло полков · у тебя ' + p.player.broken + ', у врага ' + p.enemy.broken + '</span>' : '';
+    return '<span class="c3tw-projection"><strong>Ты −' + p.player.hp + '</strong> <strong>Враг −' + p.enemy.hp + '</strong></span>' + broken +
+      (verdict ? '<b class="c3tw-verdict">' + verdict + '</b>' : '');
+  }
+
+  function impactText(impact) {
+    function amount(n) { return n > 0 ? '+' + n : String(n); }
+    return 'Прорыв ' + B.FLANKS[impact.wing].loc + ' · фаза ' + impact.phase +
+      '. С тем же приказом разница в потерях силы у тебя ' + amount(impact.player) + ', у врага ' + amount(impact.enemy) + '.';
+  }
   function controlsHtml(s) {
     if (bt.phase === 0) {
       var presets = B.PRESETS.map(function(p) {
@@ -182,24 +246,24 @@
         var dis = (o.id === 'rally' && bt.rallyUsed);
         var cls = 'c3tw-obtn' + (o.id === 'retreat' ? ' is-retreat' : '');
         return '<button type="button" class="' + cls + '" data-tw="order" data-o="' + o.id + '"' + (dis ? ' disabled' : '') + '>' +
-          '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span></button>';
+          '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span>' + projectionHtml(o.id) + '</button>';
       }).join('');
       var lsHtml = '';
       if (B.lastStandAvailable && B.lastStandAvailable(bt) && Array.isArray(D.LAST_STAND_ORDERS) && D.LAST_STAND_ORDERS.length) {
         var lsBtns = D.LAST_STAND_ORDERS.map(function(o) {
           return '<button type="button" class="c3tw-obtn is-laststand" data-tw="order" data-o="' + o.id + '">' +
-            '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span></button>';
+            '<b>' + o.icon + ' ' + e(o.name) + '</b><span>' + e(o.desc) + '</span>' + projectionHtml(o.id) + '</button>';
         }).join('');
         lsHtml = '<div class="c3tw-lsh">🩸 Последний приказ (кризис строя):</div><div class="c3tw-orders" role="group" aria-label="Последний приказ">' + lsBtns + '</div>';
       }
-      return abHtml + '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>' + lsHtml;
+      return abHtml + spellStripHtml() + councilHtml() + '<div class="c3tw-orders" role="group" aria-label="Приказы фазы ' + bt.phase + '">' + btns + '</div>' + lsHtml;
     }
     // Финал боя (phase === 4)
     var out = bt.outcome || {}, gm = GRADE_META[out.grade] || GRADE_META.defeat, cr = commitRes || {};
     var lossParts = D.UNIT_KEYS.filter(function(k) { return cr.losses && cr.losses[k] > 0; }).map(function(k) {
       return '<span class="c3-upill">' + unitIcon(k) + ' −' + cr.losses[k] + '</span>';
     });
-    var lossLine = lossParts.length ? lossParts.join(' · ') + ' <span class="c3-bmuted">(' + Math.round((out.attritionPct || 0) * 100) + '%)</span>' : 'Без потерь';
+    var lossLine = lossParts.length ? lossParts.join(' · ') + ' <span class="c3-bmuted">(' + Math.round((cr.attritionPct || out.attritionPct || 0) * 100) + '%)</span>' : 'Без потерь';
     var bonusBadge = '';
     if (out.win && !out.autoWin) bonusBadge = '<div class="c3tw-savebadge">⚡ Тактический триумф: ты выиграл бой, где авторасчёт давал поражение!</div>';
     else if (out.win && out.savedPct >= 3) bonusBadge = '<div class="c3tw-savebadge">🛡 Искусство полководца: спасено ~' + out.savedPct + '% армии против авторасчёта!</div>';
@@ -219,11 +283,23 @@
     if (bt.countered) factors.push('Тактика ×2 сняла стойку врага');
     if (bt.playerWalls) factors.push('🏰 Оборона стен (+25% защиты, +20% залпа)');
     if (bt.siegeEngine && D.SIEGE_ENGINES && D.SIEGE_ENGINES[bt.siegeEngine]) factors.push(D.SIEGE_ENGINES[bt.siegeEngine].icon + ' ' + D.SIEGE_ENGINES[bt.siegeEngine].name);
+    if (bt.pressImpact) factors.push(e(impactText(bt.pressImpact)));
     if (out.flankCount > 0) factors.push('↪ Фланговых ударов: ' + out.flankCount);
     if (out.reserveDeployed) factors.push('⚡ Выведен Резерв (+15% урона Ф2)');
     else if (out.maneuverUsed) factors.push('↪ Переброска полка в Ф2');
     if (out.usedSupply && D.WAR_SUPPLIES && D.WAR_SUPPLIES[out.usedSupply]) factors.push(D.WAR_SUPPLIES[out.usedSupply].icon + ' ' + D.WAR_SUPPLIES[out.usedSupply].name);
     if (out.abilityUsed && bt.ability) factors.push(bt.ability.icon + ' ' + bt.ability.name);
+    if (Array.isArray(out.spellsCast) && out.spellsCast.length) {
+      out.spellsCast.forEach(function(sc) {
+        var sm = D.SPELLS && D.SPELLS[sc.id];
+        if (sm) factors.push(sm.icon + ' ' + sm.name + ' (Ф' + sc.phase + ', ' + sc.cost + '✨)');
+      });
+    } else if (out.spellUsed && D.SPELLS && D.SPELLS[out.spellUsed]) {
+      factors.push(D.SPELLS[out.spellUsed].icon + ' ' + D.SPELLS[out.spellUsed].name + ' (' + (out.spellCost || 1) + '✨)');
+    }
+    if (out.shieldWillUsed) factors.push('🛡 Щит Воли спас полк от гибели');
+    if (bt.tradCount > 0) factors.push('🏛 Закалка Традиций (+' + bt.tradMorale + ' духа)');
+    if (bt.hasHaste) factors.push('⚡ Попутный ветер (+10% Ф1 и фланг)');
     if (out.reinforceArrived && bt.reinforce) factors.push('📯 Подкрепление Ф2: ' + bt.reinforce.name);
     if (out.reinforce2Arrived && bt.reinforce2) factors.push('📯 2-е подкрепление Ф3: ' + bt.reinforce2.name);
     if (bt.isCitadel) factors.push('👑 Гранд-штурм Цитадели (3 фазы Владыки)');
@@ -249,8 +325,10 @@
     if (!out.win && !out.retreated && bt.faction >= 0 && window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') && M.facSum && M.facSum(s, bt.faction) >= 2) {
       repairBtn = '<button type="button" class="demo-btn" data-tw="forge-repair">⚒ Перековать привычку с ИИ</button>';
     }
+    var decHtml = M.decisiveFactor ? ('<div class="c3-bline c3-decisive"><b>Решающий фактор:</b> ' + e(M.decisiveFactor(Object.assign({}, out, { stance: bt.stance, countered: bt.countered, tactic: bt.tactic, focusBreach: bt.focusBreach, atk: bt.pStartPower, def: bt.eStartPower }))) + '</div>') : '';
     return '<div class="c3tw-grade ' + gm.cls + '">' + gm.title + '</div>' +
       bonusBadge +
+      decHtml +
       '<div class="c3-bline"><b>Потери:</b> ' + lossLine + (out.routCount > 0 ? ' · <span class="c3-ok">обращено в бегство полков врага: ' + out.routCount + '</span>' : '') + '</div>' +
       breakHtml +
       extra +
@@ -269,6 +347,7 @@
     var pSum = bt.pRegs.reduce(function(a, r) { return a + (r.routed ? 0 : r.hp); }, 0) + (bt.reserve ? bt.reserve.hp : 0);
     var eSum = bt.eRegs.reduce(function(a, r) { return a + (r.routed ? 0 : r.hp); }, 0);
 
+    if (bt.pendingWing >= 0 && !B.canPress(bt, bt.pendingWing)) bt.pendingWing = -1;
     var cols = [0, 1, 2].map(function(f) {
       var ter = B.TERRAIN[bt.terrains[f]] || B.TERRAIN.plain;
       var terName = (bt.playerWalls && bt.terrains[f] === 'walls') ? 'Твои стены' : ter.name;
@@ -276,17 +355,21 @@
       var vMap = { win: '▲ Перевес', even: '≈ Равный', risk: '▼ Риск', empty: '⚠ Пусто' };
       var vLbl = isDeploy ? ('<span class="c3tw-verd is-' + fa.verdict + '">' + (fa.good ? '▲ Контра' : vMap[fa.verdict]) + '</span>') : '';
       var canDrop = canPickRegs && pickedReg !== null;
-      var headInner = '<b>' + e(B.FLANKS[f].short) + (canDrop ? ' ↪' : '') + '</b><span class="c3tw-ter" title="' + e(ter.desc) + '">' + ter.icon + ' ' + e(terName) + '</span>' + vLbl;
+      var canSpellTgt = (!canPickRegs && bt.phase >= 1 && bt.phase <= 3 && bt.mode !== 'ghost');
+      var isSpTgt = canSpellTgt && bt.spellTarget === f;
+      var headInner = '<b>' + e(B.FLANKS[f].short) + (canDrop ? ' ↪' : (isSpTgt ? ' 🎯' : '')) + '</b><span class="c3tw-ter" title="' + e(ter.desc) + '">' + ter.icon + ' ' + e(terName) + '</span>' + vLbl;
       var head = canPickRegs
         ? '<button type="button" class="c3tw-fhead' + (canDrop ? ' is-target' : '') + '" data-tw="' + (isDeploy ? 'drop' : 'maneuver') + '" data-f="' + f + '">' + headInner + '</button>'
-        : '<div class="c3tw-fhead">' + headInner + '</div>';
+        : (canSpellTgt
+          ? '<button type="button" class="c3tw-fhead' + (isSpTgt ? ' is-sptgt' : '') + '" data-tw="sp-target" data-f="' + f + '">' + headInner + '</button>'
+          : '<div class="c3tw-fhead">' + headInner + '</div>');
       var eList = bt.eRegs.filter(function(r) { return r.flank === f; });
       var pList = bt.pRegs.filter(function(r) { return r.flank === f; });
       var evHere = (bt.lastEvents || []).filter(function(ev) { return ev.flank === f; }).slice(0, 3);
       var mid = evHere.length
         ? evHere.map(function(ev) { return '<span class="c3tw-fx' + (ev.kind === 'rout' ? ' is-rout' : (ev.side === 'e' ? ' is-e' : '')) + '">' + e(ev.text) + '</span>'; }).join('')
         : '<span class="c3-bmuted">⚔</span>';
-      return '<div class="c3tw-col' + (canDrop ? ' is-drop' : '') + '">' +
+      return '<div class="c3tw-col' + (bt.pendingWing === f ? ' is-press' : '') + (isSpTgt ? ' is-sptgt' : '') + (canDrop ? ' is-drop' : '') + '">' +
         head +
         '<div class="c3tw-stack">' + (eList.length ? eList.map(function(r) { return regHtml(r, false); }).join('') : '<div class="c3tw-empty">Пусто</div>') + '</div>' +
         '<div class="c3tw-mid">' + mid + '</div>' +
@@ -305,6 +388,23 @@
     var woundBadge = bt.wound ? (' · <span class="c3-bad">' + bt.wound.icon + ' ' + e(bt.wound.name) + '</span>') : '';
     var oathBadge = bt.oathBroken ? ' · <span class="c3-bad">💔 Присяга −20 духа</span>' : '';
     var fsBadge = bt.focusBreach ? ' · <span class="c3-ok">⚡ Прорыв фокуса +15 духа</span>' : '';
+    var tradBadge = bt.tradCount > 0 ? (' · <span class="c3-ok">🏛 Традиции +' + bt.tradMorale + ' духа</span>') : '';
+    var hasteBadge = bt.hasHaste ? ' · <span class="c3-ok">⚡ Ветер +10%</span>' : '';
+    var relChips = [];
+    (bt.fieldRelics || []).forEach(function(rid) {
+      var rm = rid && D.FIELD_RELICS && D.FIELD_RELICS[rid];
+      if (rm) relChips.push(rm.icon + ' ' + rm.name + (bt.relicAwakened ? ' ✦' : ''));
+    });
+    (bt.fieldSets || []).forEach(function(sid) {
+      var st = D.FIELD_RELIC_SETS && D.FIELD_RELIC_SETS[sid];
+      if (st) relChips.push(st.icon + ' ' + st.name);
+    });
+    if (bt.livingRelics) {
+      if (bt.livingRelics.shieldWill && !bt.shieldWillUsed) relChips.push('🛡 Щит Воли');
+      if (bt.livingRelics.swordDiscipline) relChips.push('⚔ Прорыв +45%');
+      if (bt.livingRelics.amuletFocus && !bt.amuletDiscountUsed) relChips.push('💠 Фокус −1✨');
+    }
+    var relChipsHtml = relChips.length ? ('<div class="c3tw-relchips">' + relChips.map(function(t) { return '<span>' + e(t) + '</span>'; }).join('') + '</div>') : '';
     var ugBadges = chevronsHtml(bt.upgrades);
     var reinfHtml = bt.reinforce ? ('<div class="c3tw-reinf' + (bt.reinforce.arrived ? ' is-in' : '') + '">📯 ' + (bt.reinforce.arrived ? ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> уже в бою!') : ('Подкрепление: <b>' + e(bt.reinforce.name) + '</b> прибудет в ' + (bt.bpEarlyReinf ? 'Фазе 1 (Братство)' : 'Фазе 2') + ' (+' + bt.reinforce.power + ' силы)')) + '</div>') : '';
     if (bt.reinforce2) {
@@ -323,15 +423,19 @@
     var confHtml = confirmExit ? ('<div class="c3tw-confirm">Бой уже идёт! Досрочный выход засчитается как <b>Организованный отход</b> (потери 12–18%, ход спишется).<div class="c3-acts"><button type="button" class="demo-btn" data-tw="force-retreat">🏳 Отступить</button><button type="button" class="demo-btn primary" data-tw="stay">⚔ Продолжить</button></div></div>') : '';
     var titlePrefix = bt.mode === 'ghost' ? '👤 Дуэль Чести: ' : (bt.mode === 'convoy' ? '⛓ Засада: ' : (bt.playerWalls ? '🏰 Оборона стен: ' : (bt.mode === 'defense' ? '🛡 Перехват: ' : '⚔ ')));
 
+    var fsTop = (window.ndTgCanFullscreen && window.ndTgCanFullscreen())
+      ? '<div class="c3tw-top-acts"><button type="button" class="c3tw-x c3-fs-btn" data-tw="tg-fs" aria-label="Полный экран" title="Полный экран">' + (window.ndTgIsFullscreen && window.ndTgIsFullscreen() ? '🗗' : '⛶') + '</button><button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button></div>'
+      : '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>';
     el.innerHTML = '<div class="c3-sheet-card c3tw-card" role="document">' +
       '<div class="c3tw-top">' +
-        '<div><div class="c3tw-title">' + titlePrefix + e(bt.mode === 'ghost' ? bt.enemyProfile : n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + starvBadge + woundBadge + oathBadge + fsBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
-        '<button type="button" class="c3tw-x" data-tw="x" aria-label="Закрыть">✕</button>' +
+        '<div><div class="c3tw-title">' + titlePrefix + e(bt.mode === 'ghost' ? bt.enemyProfile : n.name) + '</div><div class="c3tw-sub">' + e(D.HERO_NAME[sp]) + stanceBadge + siegeBadge + seasonBadge + motivBadge + debtBadge + starvBadge + woundBadge + oathBadge + fsBadge + tradBadge + hasteBadge + ' vs ' + e(bt.enemyProfile) + ugBadges + '</div></div>' +
+        fsTop +
       '</div>' +
       '<div class="c3tw-bop-wrap">' +
         '<div class="c3tw-bop-lbl"><span>Твои силы: <b>' + pSum + '</b></span><span>Баланс ' + bop + '%</span><span>Враг: <b>' + eSum + '</b></span></div>' +
-        '<div class="c3tw-bop" role="progressbar" aria-valuenow="' + bop + '" aria-valuemin="0" aria-valuemax="100"><div class="c3tw-bop-p" style="width:' + bop + '%"></div><div class="c3tw-bop-e"></div></div>' +
+        '<div class="c3tw-bop" aria-label="Доля сил твоей армии" role="progressbar" aria-valuenow="' + bop + '" aria-valuemin="0" aria-valuemax="100"><div class="c3tw-bop-p" style="width:' + bop + '%"></div><div class="c3tw-bop-e"></div></div>' +
       '</div>' +
+      relChipsHtml +
       confHtml +
       reinfHtml +
       citHtml +
@@ -378,6 +482,7 @@
     }
     var b = ev.target.closest('[data-tw]'); if (!b || b.disabled || !bt) return;
     var act = b.dataset.tw, s = NDC3.getState();
+    if (act === 'tg-fs') { if (window.ndTgToggleFullscreen) window.ndTgToggleFullscreen(); render(); return; }
     if (act === 'x') {
       if (bt.phase >= 1 && bt.phase <= 3) { confirmExit = !confirmExit; render(); return; }
       close(); return;
@@ -454,6 +559,21 @@
       else { sfx('rally'); tapHaptic('heavy'); }
       render(); return;
     }
+    if (act === 'sp-target' && bt.phase >= 1 && bt.phase <= 3 && B.setSpellTarget) {
+      var stTop = el.querySelector('.c3tw-card').scrollTop;
+      B.setSpellTarget(bt, Number(b.dataset.f));
+      tapHaptic('light'); render();
+      el.querySelector('.c3tw-card').scrollTop = stTop;
+      return;
+    }
+    if (act === 'spell' && bt.phase >= 1 && bt.phase <= 3 && bt.spellPhase !== bt.phase && B.castBattleSpell) {
+      var spRes = B.castBattleSpell(bt, b.dataset.sp);
+      if (!spRes || !spRes.ok) return;
+      triggerClash();
+      if (spRes.done) finishAndCommit();
+      else { sfx('rally'); tapHaptic('heavy'); }
+      render(); return;
+    }
     if (act === 'tac' && bt.phase === 0) {
       var pick = b.dataset.i === 'none' ? null : bt.offer[parseInt(b.dataset.i, 10)];
       B.setTactic(bt, pick, s);
@@ -476,16 +596,25 @@
       B.startBattle(bt);
       tapHaptic('medium'); sfx('horn'); render(); return;
     }
+    if (act === 'wing') {
+      var wing = Number(b.dataset.f);
+      if (!B.planWing(bt, wing)) return;
+      var top = el.querySelector('.c3tw-card').scrollTop;
+      tapHaptic('light'); render();
+      el.querySelector('.c3tw-card').scrollTop = top;
+      var active = el.querySelector('[data-tw="wing"][aria-pressed="true"]');
+      if (active) active.focus({ preventScroll: true });
+      return;
+    }
     if (act === 'order' && bt.phase >= 1 && bt.phase <= 3) {
       var ord = b.dataset.o;
-      // Для залпа выбираем самый жирный фланг врага автоматически
-      var tgtF = 1, bestE = -1;
-      [0, 1, 2].forEach(function(fi) {
-        var sum = bt.eRegs.filter(function(r) { return r.flank === fi && r.hp > 0 && !r.routed; }).reduce(function(a, r) { return a + r.hp; }, 0);
-        if (sum > bestE) { bestE = sum; tgtF = fi; }
-      });
-      var step = B.stepPhase(bt, ord, tgtF);
+      var impact = B.pressImpact(bt, ord);
+      var step = B.stepPhase(bt, ord, B.volleyTarget(bt));
       if (!step || !step.ok) return;
+      if (impact) {
+        bt.pressImpact = impact;
+        bt.log.push(impactText(impact));
+      }
       triggerClash();
       var hasRout = (step.events || []).some(function(x) { return x.kind === 'rout'; });
       if (step.done) finishAndCommit();
@@ -513,7 +642,8 @@
   function open(h, nodeId, onAuto) {
     var s = NDC3.getState(); if (!s) return false;
     if (M.isHeroCaptive && M.isHeroCaptive(s, h)) return false;
-    if (!M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId, h)) return false;
+    if (s.done || !s.heroes[h] || M.ADJ[s.heroes[h].node].indexOf(nodeId) < 0 ||
+        !M.isHostile(s, nodeId) || s.ap[h] < M.nodeCost(s, nodeId, h)) return false;
     var offer = NDC3.act.offer(h);
     var defTac = pickBestTactic(s, h, nodeId, offer);
     var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
@@ -580,6 +710,7 @@
     openConvoy: openConvoy,
     openGhost: openGhost,
     close: close,
+    syncFullscreen: function() { if (bt && el && el.classList.contains('is-open')) render(); },
     isOpen: function() { return !!el; },
     getBattle: function() { return bt; }
   };

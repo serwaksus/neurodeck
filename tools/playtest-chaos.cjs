@@ -520,8 +520,12 @@ function finding(sev, title, evidence) { findings.push({ sev, title, evidence })
     await ev(() => { completeCard({ target: document.body, stopPropagation() {} }, 1); });
     const g1 = await ev(() => ndGoldNow());
     if (g1 !== 1 * mult) throw new Error('после выполнения карточки казна ' + g1 + ', ожидалось ' + (1 * mult));
-    await ev(() => { failCard({ stopPropagation() {} }, 1); });
-    const g2 = await ev(() => ({ gold: ndGoldNow(), streak: findCard(1).streak }));
+    await ev(() => {
+      FORGED.push(STATE_GUARDS.sanitizeCard({ id: 2, name: 'QA-пропуск', rank: 'C', stat: 'end', mastery: 0, masteryThreshold: 5, streak: 2 }));
+      renderCards();
+      failCard({ stopPropagation() {} }, 2);
+    });
+    const g2 = await ev(() => ({ gold: ndGoldNow(), streak: findCard(2).streak }));
     if (g2.gold < 0) throw new Error('failCard увёл казну в минус: ' + g2.gold);
     if (g2.streak !== 0) throw new Error('стрик не сброшен: ' + g2.streak);
   });
