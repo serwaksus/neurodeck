@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "ru.neurodeck.plugin"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24
