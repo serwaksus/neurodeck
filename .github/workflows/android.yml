@@ -9,6 +9,7 @@ on:
       - 'js/native-bridge.js'
       - 'js/vps-sync.js'
       - 'tools/build-site.cjs'
+      - 'package.json'
       - '.github/workflows/android.yml'
     tags:
       - 'v*'
