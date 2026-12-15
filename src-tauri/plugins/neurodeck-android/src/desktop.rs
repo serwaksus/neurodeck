@@ -1,7 +1,7 @@
 use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
-use crate::models::{PendingWidgetAction, ReminderConfig, WidgetPayload};
+use crate::models::{FocusTimerConfig, PendingWidgetAction, ReminderConfig, WidgetPayload};
 use crate::Result;
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
@@ -29,6 +29,18 @@ impl<R: Runtime> NeuroDeck<R> {
 
     pub fn haptic(&self, _kind: String) -> Result<()> {
         Ok(())
+    }
+
+    pub fn start_focus_timer(&self, _config: FocusTimerConfig) -> Result<()> {
+        Ok(())
+    }
+
+    pub fn stop_focus_timer(&self) -> Result<()> {
+        Ok(())
+    }
+
+    pub fn start_voice_input(&self) -> Result<String> {
+        Ok(String::new())
     }
 
     pub fn exit_app(&self) -> Result<()> {

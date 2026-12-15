@@ -16,6 +16,22 @@ import org.json.JSONObject
 class NeuroDeckReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        when (intent.action) {
+            ACTION_SNOOZE_1H -> {
+                nm?.cancel(REQ_CODE)
+                scheduleSnooze(context, 60)
+                return
+            }
+            ACTION_COMPLETE_FROM_NOTIF -> {
+                val habitId = intent.getLongExtra(NeuroDeckWidgetProvider.EXTRA_HABIT_ID, 0L)
+                if (habitId > 0L) {
+                    NeuroDeckWidgetProvider.completeFromNotification(context, habitId)
+                }
+                nm?.cancel(REQ_CODE)
+                return
+            }
+        }
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_ENABLED, false)) return
 
@@ -51,6 +67,10 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
         const val KEY_BODY = "body"
         private const val CHANNEL_ID = "neurodeck_daily_reminders"
         private const val REQ_CODE = 4401
+        private const val REQ_SNOOZE = 4402
+        private const val REQ_COMPLETE = 4403
+        const val ACTION_SNOOZE_1H = "ru.neurodeck.action.SNOOZE_1H"
+        const val ACTION_COMPLETE_FROM_NOTIF = "ru.neurodeck.action.COMPLETE_FROM_NOTIF"
 
         fun saveAndSchedule(
             context: Context,
@@ -104,6 +124,13 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
         }
 
+        private fun scheduleSnooze(context: Context, mins: Int) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val triggerAt = System.currentTimeMillis() + mins * 60_000L
+            val pi = alarmIntent(context)
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        }
+
         private fun cancel(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             am.cancel(alarmIntent(context))
@@ -140,6 +167,52 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
             if (contentPi != null) builder.setContentIntent(contentPi)
+
+            // Quick-Action 1: Complete top unfinished habit directly from notification shade
+            try {
+                val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+                val wRaw = wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
+                if (!wRaw.isNullOrBlank()) {
+                    val st = JSONObject(wRaw)
+                    val items = st.optJSONArray("items")
+                    val stale = st.optString("day", "").let { it.isNotEmpty() && it != NeuroDeckWidgetProvider.mskToday() }
+                    if (items != null) {
+                        for (i in 0 until items.length()) {
+                            val item = items.optJSONObject(i) ?: continue
+                            val isDone = !stale && item.optBoolean("done", false)
+                            val id = item.optLong("id", 0L)
+                            val nmItem = item.optString("name", "").take(22)
+                            if (!isDone && id > 0L && nmItem.isNotEmpty()) {
+                                val doneIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {
+                                    action = ACTION_COMPLETE_FROM_NOTIF
+                                    putExtra(NeuroDeckWidgetProvider.EXTRA_HABIT_ID, id)
+                                }
+                                val donePi = PendingIntent.getBroadcast(
+                                    context,
+                                    REQ_COMPLETE,
+                                    doneIntent,
+                                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                                )
+                                builder.addAction(0, "✓ $nmItem", donePi)
+                                break
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            // Quick-Action 2: Snooze +1 hour
+            val snoozeIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {
+                action = ACTION_SNOOZE_1H
+            }
+            val snoozePi = PendingIntent.getBroadcast(
+                context,
+                REQ_SNOOZE,
+                snoozeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "⏳ +1 ч", snoozePi)
 
             try {
                 nm.notify(REQ_CODE, builder.build())

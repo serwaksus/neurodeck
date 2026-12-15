@@ -244,6 +244,78 @@
         return true;
     }
 
+    function startFocusTimer(cfg) {
+        if (!isTauri() || !cfg) return Promise.resolve(null);
+        return invoke('start_focus_timer', {
+            config: {
+                label: trunc(cfg.label || 'Фокус-осада', 48),
+                target: trunc(cfg.target || 'Оплот Порока', 48),
+                durationSecs: Math.max(60, Math.min(7200, Math.round(Number(cfg.durationSecs) || 1500))),
+                startedAtMs: Math.round(Number(cfg.startedAtMs) || Date.now())
+            }
+        }).catch(function() { return null; });
+    }
+
+    function stopFocusTimer() {
+        if (!isTauri()) return Promise.resolve(null);
+        return invoke('stop_focus_timer').catch(function() { return null; });
+    }
+
+    function startVoiceInput() {
+        if (!isTauri()) return Promise.resolve('');
+        return invoke('start_voice_input').then(function(res) {
+            if (typeof res === 'string') return res.trim();
+            if (res && typeof res.text === 'string') return res.text.trim();
+            return '';
+        }).catch(function() { return ''; });
+    }
+
+    function compareSemver(a, b) {
+        var pa = String(a || '').replace(/^v/i, '').split('.').map(function(x) { return parseInt(x, 10) || 0; });
+        var pb = String(b || '').replace(/^v/i, '').split('.').map(function(x) { return parseInt(x, 10) || 0; });
+        for (var i = 0; i < 3; i++) {
+            var d = (pa[i] || 0) - (pb[i] || 0);
+            if (d !== 0) return d;
+        }
+        return 0;
+    }
+
+    function checkAppUpdate(force) {
+        if (!isTauri()) return Promise.resolve(null);
+        var cacheKey = 'nd_apk_upd_v1';
+        var now = Date.now();
+        if (!force) {
+            try {
+                var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');
+                if (c && now - (Number(c.checkedAt) || 0) < 86400000) return Promise.resolve(c);
+            } catch (e) {}
+        }
+        var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
+        if (!fetchFn) return Promise.resolve(null);
+        return invoke('get_native_info').then(function(info) {
+            var cur = String((info && info.version) || '3.24.0');
+            return fetchFn('https://api.github.com/repos/serwaksus/neurodeck/releases/latest', {
+                headers: { Accept: 'application/vnd.github+json' }
+            }).then(function(r) {
+                if (!r.ok) return { current: cur, latest: cur, hasUpdate: false, url: '', checkedAt: now };
+                return r.json().then(function(rel) {
+                    var latest = String((rel && rel.tag_name) || cur).replace(/^v/i, '');
+                    var res = {
+                        current: cur,
+                        latest: latest,
+                        hasUpdate: compareSemver(latest, cur) > 0,
+                        url: String((rel && rel.html_url) || 'https://github.com/serwaksus/neurodeck/releases'),
+                        checkedAt: now
+                    };
+                    try { if (root.localStorage) root.localStorage.setItem(cacheKey, JSON.stringify(res)); } catch (e) {}
+                    var el = typeof document !== 'undefined' && document.getElementById('nativeApkUpdateStatus');
+                    if (el) el.textContent = res.hasUpdate ? ('✨ Доступна v' + res.latest + ' (установлена v' + cur + ')') : ('✓ Android APK v' + cur + ' (актуально)');
+                    return res;
+                });
+            });
+        }).catch(function() { return null; });
+    }
+
     function renderReminderSection() {
         if (typeof document === 'undefined') return;
         var sec = document.getElementById('nativeRemSection');
@@ -292,6 +364,11 @@
         saveReminderConfig: saveReminderConfig,
         syncReminders: syncReminders,
         haptic: haptic,
+        startFocusTimer: startFocusTimer,
+        stopFocusTimer: stopFocusTimer,
+        startVoiceInput: startVoiceInput,
+        checkAppUpdate: checkAppUpdate,
+        compareSemver: compareSemver,
         handleBack: handleBack,
         renderReminderSection: renderReminderSection,
         init: init

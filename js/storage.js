@@ -527,6 +527,20 @@ function smartCloudSync() {
         loadCloudChunks(meta, function(chunkErr, data) {
             if (chunkErr || !data) { updateSyncBadge('offline'); return; }
             if (!diverged && typeof localEpoch !== 'undefined' && localEpoch !== myEpoch) return; // пока летали — локально изменилось
+            var isVps = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.isLinked === 'function' && NDVpsSync.isLinked();
+            if (diverged && isVps && typeof NDMerge !== 'undefined' && typeof NDMerge.mergeSaves === 'function') {
+                var mg = NDMerge.mergeSaves(buildSyncData(), data);
+                if (mg && mg.ok && mg.merged) {
+                    ndSnapshotBeforeImport();
+                    applySyncData(mg.merged);
+                    if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
+                    forceCloudSave(true);
+                    ndSyncHaptic();
+                    var mSum = mg.summary || {};
+                    if (typeof showToast === 'function') showToast('🔀 Прогресс объединён', mSum.totalChanges > 0 ? ('Слито обновлений: ' + mSum.totalChanges + ' · откат в Синхронизации') : 'Устройства синхронизированы без потерь', 'save');
+                    return;
+                }
+            }
             var cloudDate = new Date(cloudTime).toLocaleString('ru');
             var localDate = localTime ? new Date(localTime).toLocaleString('ru') : 'нет данных';
             if (typeof dungeonConfirm === 'function') {
@@ -612,6 +626,18 @@ function syncAfterVpsClaim() {
                 ndSyncHaptic();
                 if (typeof showToast === 'function') showToast('☁ Синхронизировано', 'Загружено из облака: ' + cloudDate);
                 return;
+            }
+            if (typeof NDMerge !== 'undefined' && typeof NDMerge.mergeSaves === 'function') {
+                var mgClaim = NDMerge.mergeSaves(buildSyncData(), data);
+                if (mgClaim && mgClaim.ok && mgClaim.merged) {
+                    ndSnapshotBeforeImport();
+                    applySyncData(mgClaim.merged);
+                    if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
+                    forceCloudSave(true);
+                    ndSyncHaptic();
+                    if (typeof showToast === 'function') showToast('🔀 Прогресс объединён', 'Отметки с обоих устройств сохранены без потерь', 'save');
+                    return;
+                }
             }
             if (typeof dungeonConfirm === 'function' && !window._cloudDialogOpen) {
                 var cloudInfo = ' · ур. ' + (Math.round(Number(data.hero && data.hero.level)) || '?') + ' · карточек ' + ((data.forged && data.forged.length) || 0);

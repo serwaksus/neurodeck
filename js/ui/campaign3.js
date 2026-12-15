@@ -2387,9 +2387,11 @@
     var heraldStrip = heraldStripHtml(s, docBar, ultBar, pactStr, pactIsBar, iron.bar, ordStr, ordIsBar);
     var councilHtml = dmHtml + advHtml + (dmHasCap || s.done ? '' : captiveHtml(s)) + rescueHtml(s);
     var fsBtn = (window.ndTgCanFullscreen && window.ndTgCanFullscreen()) ? ('<button type="button" class="c3-fs-btn" data-c3="tg-fs" aria-label="Полный экран" title="Полный экран">' + (window.ndTgIsFullscreen && window.ndTgIsFullscreen() ? '🗗' : '⛶') + '</button>') : '';
+    var stg = M.chapterStage ? M.chapterStage(s) : { stage: 1, label: 'Глава I' };
+    var recBtn = (!s.done && M.recommendedMove) ? ('<button type="button" class="c3-rec-btn" data-c3="rec-move" aria-label="Совет похода" title="' + e(stg.label + ' · Совет похода') + '">🎯</button>') : '';
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
-      '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-head-r"><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s) + '</span>' + fsBtn + '</span></div>' +
+      '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-head-r"><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s) + '</span>' + recBtn + fsBtn + '</span></div>' +
       heraldStrip +
       (pactIsBar ? '' : pactStr) +
       iron.btn +
@@ -2844,6 +2846,19 @@
     if (act === 'hire') { var hr = NDC3.act.hire(selH, el.dataset.t, parseInt(el.dataset.k, 10) || 1); if (hr && hr.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
     if (act === 'hire-all') { var ha = NDC3.act.hireAll(selH); if (ha && ha.ok) { tapHaptic('medium'); townSfx('hire'); } return; }
     if (act === 'town-open') { openTown(parseInt(el.dataset.town, 10)); return; }
+    if (act === 'rec-move') {
+      var stRec = NDC3.getState();
+      var rm = (stRec && M.recommendedMove) ? M.recommendedMove(stRec) : null;
+      if (!rm) return;
+      if (typeof rm.hero === 'number' && rm.hero >= 0 && rm.hero < 4) selH = rm.hero;
+      if (typeof rm.node === 'number' && rm.node >= 0) selN = rm.node;
+      if (rm.action === 'open-town' && typeof rm.town === 'number') openTown(rm.town);
+      else if (rm.action === 'go-deck' && typeof switchView === 'function') switchView('deck');
+      else renderCampaign3();
+      if (typeof showToast === 'function') showToast('🎯 ' + rm.title, rm.text, 'save');
+      tapHaptic('light');
+      return;
+    }
     if (act === 'town-close') { openTown(null); return; }
     if (act === 'town-tree') { townTreeOpen = !townTreeOpen; renderCampaign3(); return; }
     if (act === 'town-tab') {

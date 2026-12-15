@@ -913,7 +913,12 @@
         startFocusSiege: function(h, nodeId, cardInfo, durSecs) {
           if (!ensure() || typeof M.startFocusSiege !== 'function') return null;
           var r = M.startFocusSiege(state, h, nodeId, cardInfo, Date.now(), durSecs);
-          if (r && r.ok) { env.save(); env.render(); env.toast('🔥 Фокус-осада началась', '«' + D.NODES[nodeId].name + '»: выдержи ' + Math.round(r.siege.dur / 60) + ' мин до прорыва!', 'save'); }
+          if (r && r.ok) {
+            if (typeof window !== 'undefined' && window.NDNative && typeof window.NDNative.startFocusTimer === 'function') {
+              window.NDNative.startFocusTimer({ label: (cardInfo && cardInfo.name) || 'Фокус-осада', target: D.NODES[nodeId].name, durationSecs: r.siege.dur, startedAtMs: r.siege.at });
+            }
+            env.save(); env.render(); env.toast('🔥 Фокус-осада началась', '«' + D.NODES[nodeId].name + '»: выдержи ' + Math.round(r.siege.dur / 60) + ' мин до прорыва!', 'save');
+          }
           return r;
         },
         tickFocusSiege: function(nowMs) {
@@ -924,6 +929,7 @@
             if (r.done && r.freedCaptive && capHFs >= 0 && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept', capHFs, r.hero);
             env.save(); env.render();
             if (r.done) {
+              if (typeof window !== 'undefined' && window.NDNative && typeof window.NDNative.stopFocusTimer === 'function') window.NDNative.stopFocusTimer();
               var capNote = (r.freedCaptive && capHFs >= 0) ? (' · ⛓ ' + D.HERO_NAME[D.SPHERES[capHFs]] + ' освобождён!') : '';
               env.toast('⚡ Боевой прорыв Фокус-осады!', '«' + D.NODES[r.node].name + '»: гарнизон −' + r.drop + ', стены пробиты, +15 духа в штурме!' + capNote, 'crit');
               if (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.triggerSpirit === 'function') {
@@ -938,7 +944,10 @@
         abortFocusSiege: function() {
           if (!ensure() || typeof M.abortFocusSiege !== 'function') return null;
           var r = M.abortFocusSiege(state);
-          if (r && r.ok) { env.save(); env.render(); env.toast('💢 Бегство с осады', 'Полк дрогнул: +' + r.shadow + ' тени «' + D.FACTIONS[r.faction].name + '»', 'blood'); }
+          if (r && r.ok) {
+            if (typeof window !== 'undefined' && window.NDNative && typeof window.NDNative.stopFocusTimer === 'function') window.NDNative.stopFocusTimer();
+            env.save(); env.render(); env.toast('💢 Бегство с осады', 'Полк дрогнул: +' + r.shadow + ' тени «' + D.FACTIONS[r.faction].name + '»', 'blood');
+          }
           return r;
         },
         abortFocusSiegeIfCard: function(cardId) {

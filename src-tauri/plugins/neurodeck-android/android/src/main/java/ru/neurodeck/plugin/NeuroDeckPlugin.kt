@@ -3,16 +3,20 @@ package ru.neurodeck.plugin
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.speech.RecognizerIntent
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResult
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -53,6 +57,14 @@ class ReminderConfigArg {
 @InvokeArg
 class HapticArg {
     var kind: String = "light"
+}
+
+@InvokeArg
+class FocusTimerArg {
+    var label: String = "Фокус-осада"
+    var target: String = "Оплот Порока"
+    var durationSecs: Int = 1500
+    var startedAtMs: Long = 0L
 }
 
 @TauriPlugin
@@ -201,6 +213,67 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (_: Exception) {
         }
         invoke.resolve(JSObject())
+    }
+
+    @Command
+    fun startFocusTimer(invoke: Invoke) {
+        val args = invoke.parseArgs(FocusTimerArg::class.java)
+        try {
+            val intent = Intent(activity, NeuroDeckFocusService::class.java).apply {
+                action = NeuroDeckFocusService.ACTION_START
+                putExtra(NeuroDeckFocusService.EXTRA_LABEL, args.label)
+                putExtra(NeuroDeckFocusService.EXTRA_TARGET, args.target)
+                putExtra(NeuroDeckFocusService.EXTRA_DURATION, args.durationSecs)
+                putExtra(NeuroDeckFocusService.EXTRA_STARTED_AT, args.startedAtMs)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                activity.startForegroundService(intent)
+            } else {
+                activity.startService(intent)
+            }
+        } catch (_: Exception) {
+        }
+        invoke.resolve(JSObject())
+    }
+
+    @Command
+    fun stopFocusTimer(invoke: Invoke) {
+        try {
+            val intent = Intent(activity, NeuroDeckFocusService::class.java).apply {
+                action = NeuroDeckFocusService.ACTION_STOP
+            }
+            activity.startService(intent)
+        } catch (_: Exception) {
+        }
+        invoke.resolve(JSObject())
+    }
+
+    @Command
+    fun startVoiceInput(invoke: Invoke) {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Назови задачу (напр. «Завтра до 18:00 сдать отчёт»)")
+            }
+            startActivityForResult(invoke, intent, "onVoiceResult")
+        } catch (_: Exception) {
+            val ret = JSObject()
+            ret.put("text", "")
+            invoke.resolve(ret)
+        }
+    }
+
+    @ActivityCallback
+    fun onVoiceResult(invoke: Invoke, result: ActivityResult) {
+        val ret = JSObject()
+        val text = if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: ""
+        } else {
+            ""
+        }
+        ret.put("text", text)
+        invoke.resolve(ret)
     }
 
     @Command
