@@ -1,0 +1,123 @@
+name: Android APK (Tauri 2.0 Rust)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'feat/android-*']
+    paths:
+      - 'index.html'
+      - 'manifest.json'
+      - 'js/**'
+      - 'css/**'
+      - 'config/**'
+      - 'assets/**'
+      - 'img/**'
+      - 'fonts/**'
+      - 'src-tauri/**'
+      - 'tools/build-site.cjs'
+      - 'package.json'
+      - '.github/workflows/android.yml'
+    tags:
+      - 'v*'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JS deps & build _site-tauri
+        run: npm ci && npm run build:tauri
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Rust & Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Linux webkit deps for host cargo test
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Configure Android SDK & NDK
+        run: |
+          ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$ANDROID_HOME" ] || [ ! -d "$ANDROID_HOME" ]; then
+            ANDROID_HOME="/usr/local/lib/android/sdk"
+          fi
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          NDK_DIR="$(ls -d "$ANDROID_HOME/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"
+            NDK_DIR="$ANDROID_HOME/ndk/27.2.12479018"
+          fi
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "Using ANDROID_HOME=$ANDROID_HOME NDK_HOME=$NDK_DIR"
+
+      - name: Install Tauri CLI v2 & generate icons
+        run: |
+          npm install --no-save @tauri-apps/cli@^2
+          npx tauri icon img/icon-512.png
+
+      - name: Init & build Tauri Android APK (arm64)
+        run: |
+          npx tauri android init --ci
+          npx tauri android build --apk --target aarch64
+
+      - name: Sign & verify APK
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          RAW_APK="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)"
+          echo "Built APK: $RAW_APK"
+          test -n "$RAW_APK"
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$RAW_APK" neurodeck-aligned.apk
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 --decode > release.jks
+            KS_PASS="$ANDROID_KEYSTORE_PASS"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-neurodeck}"
+            KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+          elif [ "${GITHUB_REF}" = "refs/heads/main" ] || [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "::error::ANDROID_KEYSTORE_B64 secret is required for main/tag release APKs (ephemeral keys break in-place updates)"
+            exit 1
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 not set — signing dev branch APK with ephemeral key (cannot update in-place)"
+            KS_PASS="neurodeck-personal-dev"
+            KEY_ALIAS="neurodeck"
+            KEY_PASS="$KS_PASS"
+            keytool -genkeypair -v -keystore release.jks -storepass "$KS_PASS" -keypass "$KEY_PASS" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=NeuroDeck, OU=Personal, O=NeuroDeck, L=Moscow, C=RU"
+          fi
+          "$BUILD_TOOLS/apksigner" sign --ks release.jks --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" \
+            --out NeuroDeck-android-arm64.apk neurodeck-aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose NeuroDeck-android-arm64.apk
+          ls -lh NeuroDeck-android-arm64.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NeuroDeck-android-arm64.apk
+          path: NeuroDeck-android-arm64.apk
+          retention-days: 30

@@ -320,6 +320,7 @@ function safeTs(v, fallback) { // T2-M3: битые даты (NaN/строки/1
     return (Number.isFinite(n) && n > 0 && n < 8.64e15) ? Math.round(n) : (fallback === undefined ? null : fallback);
 }
 function saveGameState() {
+if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.syncWidget === 'function') NDNative.syncWidget();
 try {
 // Мульти-вкладка (LWW-гвард): если другая вкладка сохранила свежее поколение —
 // принимаем её состояние (adopt) перед сборкой своего снапшота, а не перетираем вслепую.
@@ -576,6 +577,74 @@ function smartCloudSync() {
         }, 15000);
     });
 }
+function syncAfterVpsClaim() {
+    var cs = getCloudStorage();
+    if (!cs) return;
+    window._lastReconcileTry = 0;
+    cs.getItem(CLOUD_META_KEY, function(err, metaStr) {
+        if (err) {
+            if (typeof showToast === 'function') showToast('⚠ Ошибка облака', String(err && err.message || err), 'blood');
+            return;
+        }
+        if (!metaStr) {
+            if (FORGED.length > 0) {
+                forceCloudSave(true);
+                if (typeof showToast === 'function') showToast('☁ Прогресс выгружен', 'Общий сейв создан в облаке', 'save');
+            } else if (typeof showToast === 'function') {
+                showToast('✓ Устройства связаны', 'В общем облаке пока нет сохранений', 'save');
+            }
+            return;
+        }
+        var meta;
+        try { meta = JSON.parse(metaStr); } catch(e) { return; }
+        loadCloudChunks(meta, function(chunkErr, data) {
+            if (chunkErr || !data) {
+                updateSyncBadge('offline');
+                if (typeof showToast === 'function') showToast('⚠ Ошибка облака', 'Не удалось загрузить общий сейв', 'blood');
+                return;
+            }
+            var cloudDate = new Date((meta && meta.t) || data.savedAt || data.t || Date.now()).toLocaleString('ru');
+            if (FORGED.length === 0) {
+                ndSnapshotBeforeImport();
+                applySyncData(data);
+                if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
+                saveGameState();
+                ndSyncHaptic();
+                if (typeof showToast === 'function') showToast('☁ Синхронизировано', 'Загружено из облака: ' + cloudDate);
+                return;
+            }
+            if (typeof dungeonConfirm === 'function' && !window._cloudDialogOpen) {
+                var cloudInfo = ' · ур. ' + (Math.round(Number(data.hero && data.hero.level)) || '?') + ' · карточек ' + ((data.forged && data.forged.length) || 0);
+                var localInfo = ' · ур. ' + (Math.round(Number(HERO.level)) || '?') + ' · карточек ' + FORGED.length;
+                var localTime = 0;
+                var localRaw = localStorage.getItem('neurodeck_full_save') || localStorage.getItem('neurodeck_backup');
+                if (localRaw) { try { localTime = JSON.parse(localRaw).savedAt || 0; } catch(e) {} }
+                var localDate = localTime ? new Date(localTime).toLocaleString('ru') : 'нет данных';
+                window._cloudDialogOpen = true;
+                dungeonConfirm('☁ Выбери общий прогресс',
+                    'Устройства связаны! В общем облаке уже есть сохранение:<br>' +
+                    '<b>Облако:</b> ' + cloudDate + cloudInfo + '<br>' +
+                    '<b>Это устройство:</b> ' + localDate + localInfo + '<br><br>' +
+                    '<span style="color:var(--gold-bright)">Что оставить? «Оставить моё» перезапишет облако.</span>',
+                    '☁ Взять облако', 'Оставить моё'
+                ).then(function(ok) {
+                    window._cloudDialogOpen = false;
+                    if (ok) {
+                        ndSnapshotBeforeImport();
+                        applySyncData(data);
+                        if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
+                        saveGameState();
+                        ndSyncHaptic();
+                        if (typeof showToast === 'function') showToast('☁ Синхронизировано', 'Загружено из облака: ' + cloudDate);
+                    } else {
+                        forceCloudSave(true);
+                        if (typeof showToast === 'function') showToast('☁ Оставлено локальное', 'Облако обновлено этим устройством', 'save');
+                    }
+                });
+            }
+        }, 10000);
+    });
+}
 function updateSyncBadge(state) {
     var badge = document.getElementById('syncBadge');
     if (!badge) return;
@@ -802,6 +871,10 @@ function ndCloudDiverged(meta) { // true — после последней си�
 }
 function getCloudStorage() {
     try {
+        if (typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.getCloudStorage === 'function') {
+            var vps = NDVpsSync.getCloudStorage();
+            if (vps) return vps;
+        }
         var tg = window.Telegram && window.Telegram.WebApp;
         if (!tg || !tg.CloudStorage) return null;
         // В обычном браузере telegram-web-app.js создаёт WebApp-заглушку с CloudStorage,
@@ -956,7 +1029,10 @@ var checksum = (typeof ndSnapshotChecksum === 'function') ? ndSnapshotChecksum(j
 var saveId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 var chunkPrefix = CLOUD_DATA_PREFIX + saveId + '_';
 var prevMeta = null;
-try { if (typeof cs.getItem === 'function') cs.getItem(CLOUD_META_KEY, function(e, s) { if (!e && s) { try { prevMeta = JSON.parse(s); } catch(_) {} } }); } catch(e) {}
+var isVpsLinked = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.isLinked === 'function' && NDVpsSync.isLinked();
+if (!isVpsLinked) {
+    try { if (typeof cs.getItem === 'function') cs.getItem(CLOUD_META_KEY, function(e, s) { if (!e && s) { try { prevMeta = JSON.parse(s); } catch(_) {} } }); } catch(e) {}
+}
 var chunks = [];
 for (var i = 0; i < json.length; i += CLOUD_MAX_CHUNK) { chunks.push(json.slice(i, i + CLOUD_MAX_CHUNK));
         { if (chunks.length >= 200) { finished = true; ndClosingGuard(false); if (el) el.textContent = '⚠ Слишком много данных'; showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); return; } } }
@@ -1039,7 +1115,7 @@ return;
                     applySyncData(data);
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
                     ndSyncHaptic();
-                    showToast('☁ Загружено', new Date(data.t).toLocaleString('ru'));
+                    showToast('☁ Загружено', new Date(data.savedAt || data.t || meta.t || Date.now()).toLocaleString('ru'));
                     spiritSay('«Облако поделилось воспоминаниями...»');
                     screenShake(6, 400);
                     closeSyncModal();
@@ -1121,7 +1197,7 @@ showToast('📋 Ссылка скопирована', 'Отправь себе �
 }).catch(function() { fallbackCopy(link); });
 } else { fallbackCopy(link); }
 }
-function fallbackCopy(text) {
+function fallbackCopy(text, title, sub) {
 var ta = document.createElement('textarea');
 ta.value = text;
 ta.style.position = 'fixed';
@@ -1130,7 +1206,7 @@ document.body.appendChild(ta);
 ta.select();
 document.execCommand('copy');
 ta.remove();
-showToast('📋 Ссылка скопирована', 'Отправь себе в «Избранное» в Telegram');
+showToast(title || '📋 Ссылка скопирована', sub !== undefined ? sub : 'Отправь себе в «Избранное» в Telegram');
 }
 function shareLinkNative() {
 var link = generateShareLink();
@@ -1158,7 +1234,7 @@ if (!data.v || !data.hero) { window.location.hash = ''; return; }
 dungeonConfirm('📥 Данные из ссылки', 'Прогресс от <b>' + new Date(data.t).toLocaleString('ru') + '</b>. Импортировать?<br><br><span style="color:var(--blood-bright)">Текущие данные будут перезаписаны.</span>').then(function(ok) {
 if (!ok) { window.location.hash = ''; return; }
 ndSnapshotBeforeImport();
-applySyncData(data);
+if (applySyncData(data) === false) { window.location.hash = ''; return; }
 window.location.hash = '';
 showToast('📥 Импортировано из ссылки', 'Прогресс восстановлен');
 ndOfferUndoImport('Импорт из ссылки');
@@ -1194,7 +1270,7 @@ var data = JSON.parse(e.target.result);
 dungeonConfirm('📥 Импортировать из файла?', 'Текущие данные будут перезаписаны.').then(function(ok) {
 if (!ok) return;
 ndSnapshotBeforeImport();
-applySyncData(data);
+if (applySyncData(data) === false) return;
 showToast('✅ Импортировано', 'Данные из файла');
 spiritSay('«Чужие воспоминания... но теперь они твои.»');
 screenShake(6, 400);
@@ -1212,7 +1288,7 @@ if (!data || typeof data !== 'object') return;
 if (typeof data.v === 'number' && data.v > SCHEMA_VERSION) {
 if (typeof showToast === 'function') showToast('⚠ Слишком новая версия', 'Данные из более новой версии игры — обновите приложение', 'blood');
 if (typeof ndTelErr === 'function') ndTelErr('SAVE_FROM_FUTURE', String(data.v), { current: SCHEMA_VERSION });
-return;
+return false;
 }
 if (typeof data.gen === 'number' && Number.isFinite(data.gen) && data.gen > stateGen) stateGen = Math.floor(data.gen);
 migrateSyncData(data);
@@ -1318,15 +1394,19 @@ function resetAllData() {
 dungeonConfirm('🗑 Удалить ВСЕ данные?', 'Это действие <b>нельзя отменить</b>. Весь прогресс будет потерян навсегда.').then(function(ok) {
 if (!ok) return;
 // Clear all NeuroDeck keys (covers current and future keys; performant for the <=20 keys we use).
+var wasVpsLinked = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.isLinked === 'function' && NDVpsSync.isLinked();
 try {
+    if (wasVpsLinked) NDVpsSync.unlink();
     for (var i = localStorage.length - 1; i >= 0; i--) {
         var k = localStorage.key(i);
-        if (k && (k.indexOf('neurodeck_') === 0 || k === 'nd_c3_lastwk' || k === 'nd_c3_backup_v6' || k === 'nd_cloud_base')) localStorage.removeItem(k);
+        if (k && (k.indexOf('neurodeck_') === 0 || k.indexOf('nd_') === 0)) localStorage.removeItem(k);
     }
     window.__ndC3Raw = undefined; window.__ndC3Early = null;
     if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
 } catch(e) {}
-try { var csR = getCloudStorage(); if (csR) csR.removeItem(CLOUD_META_KEY, function() {}); } catch(e) {}
+if (!wasVpsLinked) {
+    try { var csR = getCloudStorage(); if (csR) csR.removeItem(CLOUD_META_KEY, function() {}); } catch(e) {}
+}
 try {
     if (!idb) { location.reload(); return; }
     var tx = idb.transaction('saves', 'readwrite');

@@ -393,6 +393,8 @@
       nemesis: nem,
       nemesisExposed: nemExp,
       oathBroken: !!(po && po.h === h && po.miss > 0),
+      oathTier: (po && po.h === h && po.miss > 0) ? po.tier : null,
+      extraMor: extraMor,
       suppliesAvail: suppliesAvail,
       supplyPick: null,
       reserve: null,
@@ -436,6 +438,7 @@
       spellUsed: null,
       spellsCast: [],
       spellCost: 0,
+      manaGain: 0,
       spellPhase: 0,
       spellFlank: -1,
       shieldWillUsed: false,
@@ -593,10 +596,19 @@
       var prevResId = bt.reserve ? bt.reserve.id : null;
       var prevPick = bt.bannerPick ? Object.assign({}, bt.bannerPick) : null;
       var ug = bt.upgrades || { wpn: 0, arm: 0, rng: 0, bnr: 0 };
-      var morShift = calcMorShift(b, bt.heroStance, ug, bt.traits || [], bt.season, bt.motivated, false, bt.inDebt || 0, !!bt.starving);
+      var morShift = calcMorShift(b, bt.heroStance, ug, bt.traits || [], bt.season, bt.motivated, false, bt.inDebt || 0, !!bt.starving, bt.extraMor || 0);
       var atkEff = Math.max(4, Math.round(b.atk * (bt.heroStance === 'raid' ? D.C.STANCE_RAID_ATK : 1)));
       var defEff = Math.max(4, b.def);
       var pNew = buildPlayerRegiments(s, bt.hero, atkEff, morShift);
+      if (bt.oathBroken && bt.oathTier) {
+        pNew.forEach(function(r) {
+          if (r.tier === bt.oathTier) {
+            r.oathBroken = true;
+            r.morale = clamp(r.morale - 20, 20, 100);
+            r.baseMorale = r.morale;
+          }
+        });
+      }
       pNew.forEach(function(r) { if (oldFlanks[r.id] !== undefined) r.flank = oldFlanks[r.id]; });
       var enNew = buildEnemyRegiments(s, bt.node, defEff, bt.faction, bt.hasRam, bt.siegeEngine);
       if (bt.citadelPrep && bt.citadelPrep.morPen) {
@@ -806,6 +818,7 @@
       spellUsed: bt.spellUsed || null,
       spellsCast: (bt.spellsCast || []).slice(),
       spellCost: bt.spellCost || 0,
+      manaGain: bt.manaGain || 0,
       shieldWillUsed: !!bt.shieldWillUsed,
       tradCount: bt.tradCount || 0,
       hasHaste: !!bt.hasHaste,
@@ -968,7 +981,10 @@
           events.push({ flank: r.flank, kind: 'ability', side: 'p', dmg: dmg2, text: '⚡ −' + dmg2 });
         });
         var capM = bt.manaMax || (D.C.MANA_MAX || 4);
-        if ((bt.manaAvail || 0) < capM) bt.manaAvail = Math.min(capM, (bt.manaAvail || 0) + 1);
+        if ((bt.manaAvail || 0) < capM) {
+          bt.manaAvail = Math.min(capM, (bt.manaAvail || 0) + 1);
+          bt.manaGain = (bt.manaGain || 0) + 1;
+        }
         abLog.push('⚡ Контрудар ума ' + FLANKS[bestF].loc + ': −20% урона, тактический удар и +1✨ Маны!');
       } else {
         events.push({ flank: bestF, kind: 'ability', side: 'p', text: '🧠 Ловушка!' });
@@ -1239,8 +1255,10 @@
     if (wing >= 0) {
       bt.pressUsed = true;
       targetFlank = wing;
+      var pressPct = btHasLiving(bt, 'swordDiscipline') ? 45 : 35;
+      var pressPen = btHasAwake(bt, 'std') ? 'без потери защиты других флангов.' : 'остальные направления теряют 15% защиты.';
       events.push({ flank: wing, kind: 'press', side: 'p', text: 'Натиск' });
-      phLog.push('Натиск ' + FLANKS[wing].loc + ' · атака +35%, остальные направления теряют 15% защиты.');
+      phLog.push('Натиск ' + FLANKS[wing].loc + ' · атака +' + pressPct + '%, ' + pressPen);
     }
 
     // 0. Т8 + 3.16 Боевое братство: Прибытие союзного подкрепления в Фазе 2 (или Фазе 1 при Боевом братстве!)
@@ -1557,6 +1575,14 @@
         if (wing >= 0 && !isPlayer && tgt.flank !== wing && !btHasAwake(bt, 'std')) ordMult /= 0.85;
         var summerMult = isSummer ? 1.10 : 1;
         var dmg = Math.max(1, Math.round(r.hp * 0.28 * tm.atk * cm * ordMult * upgMult * summerMult * moraleState(r.morale, r.routed).atkMult));
+        if (!isPlayer && tgt.hp - dmg <= 0 && btHasLiving(bt, 'shieldWill') && !bt.shieldWillUsed) {
+          bt.shieldWillUsed = true;
+          tgt.hp = Math.max(1, Math.round(tgt.maxHp * 0.15));
+          tgt.morale = clamp(tgt.morale + 20, 0, 100);
+          events.push({ flank: tgt.flank, kind: 'ability', side: 'p', text: '🛡 Щит Воли!' });
+          phLog.push('🛡 Щит Воли спас полк «' + tgt.name + '» от залпа (+20 духа)!');
+          return;
+        }
         tgt.hp = Math.max(0, tgt.hp - dmg);
         var tgtMorRes = isPlayer ? 1 : (pBnrRes * (tgt.banner === 'valor' ? 0.70 : 1) * (btHasPerk(bt, 'ldr') ? 0.80 : 1) * (btHasRelic(bt, 'chal') ? 0.85 : 1));
         var mHit = ((dmg / Math.max(1, tgt.maxHp)) * 45 + (isPlayer && orderId === 'volley' ? 12 : (!isPlayer && eOrd.id === 'e_volley' ? 10 : 4)) + (isPlayer && btHasAwake(bt, 'bow') ? 10 : 0)) * tgtMorRes;

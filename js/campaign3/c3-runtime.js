@@ -134,7 +134,7 @@
             equipped: (typeof INVENTORY !== 'undefined' && INVENTORY && INVENTORY.equipped) ? INVENTORY.equipped : null,
             bosses: (typeof HERO !== 'undefined' && HERO && HERO.bosses) ? HERO.bosses : null,
             totem: (typeof HERO !== 'undefined' && HERO && HERO.totem) ? HERO.totem.id : null,
-            stats: (typeof HERO !== 'undefined' && HERO && HERO.stats) ? HERO.stats : null
+            stats: (typeof STATS !== 'undefined' && STATS) ? STATS : ((typeof HERO !== 'undefined' && HERO && HERO.stats) ? HERO.stats : null)
           };
         } catch (e) { return {}; }
       },
@@ -269,6 +269,7 @@
         hydrate(true);
         env.render();
         if (env.refreshRelicUI) env.refreshRelicUI();
+        if (typeof window !== 'undefined' && window.NDNative && typeof window.NDNative.onC3Ready === 'function') window.NDNative.onC3Ready();
         pingBeacon();
       },
 

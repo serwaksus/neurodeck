@@ -6,6 +6,7 @@
 // Авторизация: либо HMAC-SHA256 подпись Telegram.WebApp.initData (+ whitelist user_id), либо личный PIN (timing-safe).
 
 const fs = require('fs');
+const path = require('path');
 const http = require('http');
 const https = require('https');
 const net = require('net');
@@ -14,6 +15,13 @@ const crypto = require('crypto');
 
 const VERSION = 1;
 const MAX_BODY_BYTES = 24 * 1024;
+const SYNC_MAX_BODY = 256 * 1024;
+const SYNC_MAX_PAYLOAD_BYTES = 240 * 1024;
+const SYNC_MAX_VAULTS = 64;
+const SYNC_PAIR_TTL_MS = 10 * 60 * 1000;
+const SYNC_PAIR_MAX_CODES = 64;
+const SYNC_PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const SYNC_TOKEN_RE = /^[a-f0-9]{64}$/;
 const BEACON_MAX_BODY = 1024;
 const BEACON_LINES_TTL_MS = 48 * 3600 * 1000;
 const BEACON_RECORD_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -80,6 +88,7 @@ function isOriginAllowed(origin, extraOrigins) {
     if (!origin) return false;
     const o = String(origin).trim();
     if (o === 'https://serwaksus.github.io') return true;
+    if (o === 'https://tauri.localhost' || o === 'http://tauri.localhost' || o === 'tauri://localhost') return true;
     if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) return true;
     if (Array.isArray(extraOrigins) && extraOrigins.includes(o)) return true;
     return false;
@@ -434,7 +443,9 @@ function socks5Connect(socksUrl, targetHost, targetPort, timeoutMs) {
                 clearTimeout(timer);
                 sock.removeListener('data', onData);
                 sock.removeListener('error', fail);
-                if (chunk.length < 4 || chunk[1] !== 0x00) return reject(new Error('socks_connect_fail'));
+                if (chunk.length < 4 || chunk[1] !== 0x00) { sock.destroy(); return reject(new Error('socks_connect_fail')); }
+                const atyp = chunk[3];
+                if (atyp !== 0x01 && atyp !== 0x03 && atyp !== 0x04) { sock.destroy(); return reject(new Error('socks_bad_atyp')); }
                 sock.pause();
                 resolve(sock);
             }
@@ -590,6 +601,8 @@ function createHandler(userCfg) {
         beaconFile: process.env.ND_AI_BEACON_FILE || '',
         beaconSecret: process.env.ND_AI_BEACON_SECRET || '',
         beaconMaxUsers: parseInt(process.env.ND_AI_BEACON_MAX_USERS || String(BEACON_MAX_USERS), 10) || BEACON_MAX_USERS,
+        syncDir: process.env.ND_SYNC_DIR || '',
+        syncMaxBytes: parseInt(process.env.ND_SYNC_MAX_BYTES || String(SYNC_MAX_BODY), 10) || SYNC_MAX_BODY,
         nowFn: null,
         llmCall: null // тест-хук для подмены вызова NVIDIA в юнит-тестах
     }, userCfg || {});
@@ -597,7 +610,129 @@ function createHandler(userCfg) {
     const limiter = createRateLimiter(cfg.ratePerMin, cfg.ratePerDay, cfg.rateIpMin, cfg.rateIpDay);
     const beaconStore = new Map();
     const beaconRate = new Map();
+    const syncMemStore = new Map();
+    const syncIssuedTokens = new Set();
+    const syncPairCodes = new Map();
+    const syncPairRate = new Map();
+    const syncClaimRate = new Map();
+    const syncVaultRate = new Map();
     const nowMs = () => (typeof cfg.nowFn === 'function' ? cfg.nowFn() : Date.now());
+    function syncTokenHash(tok) {
+        return crypto.createHash('sha256').update(String(tok)).digest('hex');
+    }
+    function syncFilePath(hash) {
+        return cfg.syncDir ? path.join(cfg.syncDir, hash + '.json') : '';
+    }
+    function rememberSyncToken(hash) {
+        if (!hash) return;
+        if (syncIssuedTokens.has(hash)) syncIssuedTokens.delete(hash);
+        syncIssuedTokens.add(hash);
+        while (syncIssuedTokens.size > SYNC_MAX_VAULTS * 4) {
+            const oldest = syncIssuedTokens.values().next().value;
+            if (oldest === undefined) break;
+            syncIssuedTokens.delete(oldest);
+        }
+    }
+    function isKnownSyncToken(tok) {
+        if (!SYNC_TOKEN_RE.test(tok)) return false;
+        const h = syncTokenHash(tok);
+        if (syncIssuedTokens.has(h) || syncMemStore.has(h)) return true;
+        const fp = syncFilePath(h);
+        if (fp && fs.existsSync(fp)) {
+            rememberSyncToken(h);
+            return true;
+        }
+        return false;
+    }
+    function evictSyncMem() {
+        while (syncMemStore.size > SYNC_MAX_VAULTS) {
+            const oldest = syncMemStore.keys().next().value;
+            if (oldest === undefined) break;
+            syncMemStore.delete(oldest);
+        }
+    }
+    function countSyncDiskVaults() {
+        if (!cfg.syncDir) return 0;
+        try {
+            return fs.readdirSync(cfg.syncDir).filter((f) => f.endsWith('.json')).length;
+        } catch (e) { return 0; }
+    }
+    function readSyncVault(tok) {
+        const h = syncTokenHash(tok);
+        if (syncMemStore.has(h)) return syncMemStore.get(h);
+        const fp = syncFilePath(h);
+        if (!fp) return null;
+        try {
+            const raw = fs.readFileSync(fp, 'utf8');
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && typeof parsed.meta === 'string' && Array.isArray(parsed.chunks)) {
+                rememberSyncToken(h);
+                syncMemStore.set(h, parsed);
+                evictSyncMem();
+                return parsed;
+            }
+        } catch (e) {}
+        return null;
+    }
+    function writeSyncVault(tok, rec) {
+        const h = syncTokenHash(tok);
+        const fp = syncFilePath(h);
+        const isExisting = syncMemStore.has(h) || (fp && fs.existsSync(fp));
+        if (!isExisting && Math.max(syncMemStore.size, countSyncDiskVaults()) >= SYNC_MAX_VAULTS) {
+            const err = new Error('sync_vault_limit');
+            err.status = 507;
+            throw err;
+        }
+        rememberSyncToken(h);
+        if (syncMemStore.has(h)) syncMemStore.delete(h);
+        syncMemStore.set(h, rec);
+        evictSyncMem();
+        if (!fp) return;
+        fs.mkdirSync(cfg.syncDir, { recursive: true });
+        const tmp = fp + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
+        fs.writeFileSync(tmp, JSON.stringify(rec), { encoding: 'utf8', mode: 0o600 });
+        fs.renameSync(tmp, fp);
+    }
+    function deleteSyncVault(tok) {
+        const h = syncTokenHash(tok);
+        syncMemStore.delete(h);
+        const fp = syncFilePath(h);
+        if (!fp) return;
+        try { fs.unlinkSync(fp); } catch (e) {}
+    }
+    function takeWindowRate(map, key, limit, windowMs, now) {
+        if (!key) return true;
+        const win = Math.floor(now / windowMs);
+        if (map.size > 512) {
+            for (const [k, v] of map.entries()) {
+                if (!v || v.w !== win) map.delete(k);
+            }
+        }
+        const cur = map.get(key);
+        if (!cur || cur.w !== win) {
+            map.set(key, { w: win, n: 1 });
+            return true;
+        }
+        if (cur.n >= limit) return false;
+        cur.n++;
+        return true;
+    }
+    function genPairCode() {
+        const bytes = crypto.randomBytes(6);
+        let out = '';
+        for (let i = 0; i < 6; i++) out += SYNC_PAIR_ALPHABET[bytes[i] % SYNC_PAIR_ALPHABET.length];
+        return out;
+    }
+    function prunePairCodes(now) {
+        for (const [k, v] of syncPairCodes.entries()) {
+            if (!v || now > v.exp) syncPairCodes.delete(k);
+        }
+        while (syncPairCodes.size >= SYNC_PAIR_MAX_CODES) {
+            const first = syncPairCodes.keys().next().value;
+            if (first === undefined) break;
+            syncPairCodes.delete(first);
+        }
+    }
     if (cfg.beaconFile) {
         try {
             const loaded = JSON.parse(fs.readFileSync(cfg.beaconFile, 'utf8'));
@@ -633,6 +768,11 @@ function createHandler(userCfg) {
     }
     function takeBeaconRate(userId, now) {
         const hourKey = Math.floor(now / 3600000);
+        if (beaconRate.size > 512) {
+            for (const [k, v] of beaconRate.entries()) {
+                if (!v || v.h !== hourKey) beaconRate.delete(k);
+            }
+        }
         const prev = beaconRate.get(userId);
         if (!prev || prev.h !== hourKey) {
             beaconRate.set(userId, { h: hourKey, n: 1 });
@@ -656,8 +796,8 @@ function createHandler(userCfg) {
         if (origin && isOriginAllowed(origin, cfg.allowedOrigins)) {
             res.setHeader('Access-Control-Allow-Origin', origin);
             res.setHeader('Vary', 'Origin');
-            res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-ND-AI-Pin, X-TG-Init-Data');
+            res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-ND-AI-Pin, X-TG-Init-Data, X-ND-Sync-Token');
             res.setHeader('Access-Control-Max-Age', '86400');
         }
     }
@@ -696,7 +836,7 @@ function createHandler(userCfg) {
         if (pinOk) {
             return { ok: true, method: 'pin', tgUserId: (tgCheck && tgCheck.ok) ? tgCheck.userId : null };
         }
-        if (cfg.nativeOpen && origin === 'https://serwaksus.github.io') {
+        if (cfg.nativeOpen && (origin === 'https://serwaksus.github.io' || origin === 'https://tauri.localhost')) {
             return { ok: true, method: 'native', tgUserId: null };
         }
         return { ok: false };
@@ -807,6 +947,101 @@ function createHandler(userCfg) {
                 at: rec.at,
                 day: rec.day || ''
             });
+        }
+
+        if (req.method === 'POST' && urlPath === '/v1/sync/pair') {
+            const now = nowMs();
+            const ip = clientIp(req);
+            if (!takeWindowRate(syncPairRate, ip, 12, 10 * 60 * 1000, now)) {
+                return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+            }
+            const hdrTok = String(req.headers['x-nd-sync-token'] || '').trim();
+            const hasValidTok = isKnownSyncToken(hdrTok);
+            if (!hasValidTok && !authenticate(req).ok) {
+                return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+            }
+            const syncToken = hasValidTok ? hdrTok : crypto.randomBytes(32).toString('hex');
+            rememberSyncToken(syncTokenHash(syncToken));
+            prunePairCodes(now);
+            let code = genPairCode();
+            for (let i = 0; i < 8 && syncPairCodes.has(code); i++) code = genPairCode();
+            syncPairCodes.set(code, { token: syncToken, exp: now + SYNC_PAIR_TTL_MS });
+            return sendJson(res, 200, { ok: true, code, syncToken, expiresIn: Math.floor(SYNC_PAIR_TTL_MS / 1000) });
+        }
+
+        if (req.method === 'POST' && urlPath === '/v1/sync/claim') {
+            const now = nowMs();
+            const ip = clientIp(req);
+            if (!takeWindowRate(syncClaimRate, ip, 10, 10 * 60 * 1000, now)) {
+                return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+            }
+            let cBody;
+            try {
+                const rawC = await readBody(req, 1024);
+                cBody = rawC ? JSON.parse(rawC) : {};
+                if (!cBody || typeof cBody !== 'object' || Array.isArray(cBody)) throw new Error('bad_json');
+            } catch (e) {
+                return sendJson(res, e.status === 413 ? 413 : 400, { ok: false, error: e.status === 413 ? 'payload_too_large' : 'invalid_json' });
+            }
+            const code = String(cBody.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            prunePairCodes(now);
+            const entry = code.length === 6 ? syncPairCodes.get(code) : null;
+            if (!entry || now > entry.exp) {
+                if (entry) syncPairCodes.delete(code);
+                return sendJson(res, 404, { ok: false, error: 'invalid_or_expired' });
+            }
+            syncPairCodes.delete(code);
+            return sendJson(res, 200, { ok: true, syncToken: entry.token });
+        }
+
+        if (urlPath === '/v1/sync' && (req.method === 'GET' || req.method === 'PUT' || req.method === 'DELETE')) {
+            const now = nowMs();
+            const ip = clientIp(req);
+            if (!takeWindowRate(syncVaultRate, ip, 120, 60 * 1000, now)) {
+                return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+            }
+            const tok = String(req.headers['x-nd-sync-token'] || '').trim();
+            if (!SYNC_TOKEN_RE.test(tok)) {
+                return sendJson(res, 401, { ok: false, error: 'invalid_sync_token' });
+            }
+            if (!isKnownSyncToken(tok)) {
+                return sendJson(res, 401, { ok: false, error: 'unknown_sync_token' });
+            }
+            if (req.method === 'GET') {
+                const rec = readSyncVault(tok);
+                if (!rec) return sendJson(res, 200, { ok: true, meta: null, chunks: [], updatedAt: 0 });
+                return sendJson(res, 200, { ok: true, meta: rec.meta, chunks: rec.chunks, updatedAt: rec.updatedAt || 0 });
+            }
+            if (req.method === 'DELETE') {
+                deleteSyncVault(tok);
+                return sendJson(res, 200, { ok: true });
+            }
+            let sBody;
+            try {
+                const rawS = await readBody(req, cfg.syncMaxBytes);
+                sBody = rawS ? JSON.parse(rawS) : {};
+                if (!sBody || typeof sBody !== 'object' || Array.isArray(sBody)) throw new Error('bad_json');
+            } catch (e) {
+                return sendJson(res, e.status === 413 ? 413 : 400, { ok: false, error: e.status === 413 ? 'payload_too_large' : 'invalid_json' });
+            }
+            if (typeof sBody.meta !== 'string' || sBody.meta.length === 0 || sBody.meta.length > 4096 || !Array.isArray(sBody.chunks)) {
+                return sendJson(res, 400, { ok: false, error: 'invalid_sync_payload' });
+            }
+            let totalBytes = 0;
+            const cleanChunks = [];
+            for (let i = 0; i < sBody.chunks.length; i++) {
+                if (typeof sBody.chunks[i] !== 'string') return sendJson(res, 400, { ok: false, error: 'invalid_chunk' });
+                totalBytes += Buffer.byteLength(sBody.chunks[i], 'utf8');
+                if (totalBytes > SYNC_MAX_PAYLOAD_BYTES) return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
+                cleanChunks.push(sBody.chunks[i]);
+            }
+            const updatedAt = nowMs();
+            try {
+                writeSyncVault(tok, { meta: sBody.meta, chunks: cleanChunks, updatedAt });
+            } catch (e) {
+                return sendJson(res, e && e.status === 507 ? 507 : 500, { ok: false, error: e && e.status === 507 ? 'sync_vault_limit' : 'sync_write_failed' });
+            }
+            return sendJson(res, 200, { ok: true, updatedAt });
         }
 
         if (req.method !== 'POST' || urlPath !== '/v1/oracle') {

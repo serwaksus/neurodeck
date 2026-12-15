@@ -116,17 +116,18 @@
 
     var RELIC_KEYS = ['atk', 'attr', 'def', 'income', 'hire', 'build', 'shadow', 'loot', 'tactic'];
     function emptyRelics() {
-        return { atk: 0, attr: 0, def: 0, income: 0, hire: 0, build: 0, shadow: 0, loot: 0, tactic: 0, siegeBonus: 0, upkeepCut: 0, moraleBonus: 0, sets: [], eqCount: 0, bossCount: 0, activeCount: 0, living: {}, wStats: { atk: 0, def: 0, spwr: 0, lead: 0 } };
+        return { atk: 0, attr: 0, def: 0, income: 0, hire: 0, build: 0, shadow: 0, loot: 0, tactic: 0, siegeBonus: 0, upkeepCut: 0, moraleBonus: 0, sets: [], eqCount: 0, bossCount: 0, totemCount: 0, activeCount: 0, living: {}, wStats: { atk: 0, def: 0, spwr: 0, lead: 0 } };
     }
     var _rb = emptyRelics();
     function calcWandererStats(wStats) {
         if (!wStats || typeof wStats !== 'object') return { atk: 0, def: 0, spwr: 0, lead: 0 };
-        var cl = function(v) { return Math.max(0, Math.min(3, Math.floor((Number(v) || 0) / 10))); };
+        var gv = function(v) { return (v && typeof v === 'object') ? Number(v.value) : Number(v); };
+        var cl = function(v) { return Math.max(0, Math.min(3, Math.floor((gv(v) || 0) / 10))); };
         return {
             atk: cl(wStats.str),
             def: cl(wStats.end),
-            spwr: cl(Math.max(Number(wStats.int) || 0, Number(wStats.wil) || 0)),
-            lead: cl(Math.max(Number(wStats.cha) || 0, Number(wStats.agi) || 0))
+            spwr: cl(Math.max(gv(wStats.int) || 0, gv(wStats.wil) || 0)),
+            lead: cl(Math.max(gv(wStats.cha) || 0, gv(wStats.agi) || 0))
         };
     }
     function calcRelicBonuses(equipped, bosses, totemId, wStats) {
@@ -202,7 +203,8 @@
         clean.sets = Array.isArray(rb.sets) ? rb.sets.filter(function(id) { return !!(D.RELIC_SETS && D.RELIC_SETS[id]); }) : [];
         clean.eqCount = Math.max(0, Math.floor(Number(rb.eqCount) || 0));
         clean.bossCount = Math.max(0, Math.floor(Number(rb.bossCount) || 0));
-        clean.activeCount = clean.eqCount + clean.bossCount;
+        clean.totemCount = Math.max(0, Math.min(1, Math.floor(Number(rb.totemCount) || 0)));
+        clean.activeCount = clean.eqCount + clean.bossCount + clean.totemCount;
         if (rb.living && typeof rb.living === 'object') {
             Object.keys(rb.living).forEach(function(id) {
                 if (rb.living[id] && D.LIVING_RELIC_RULES && D.LIVING_RELIC_RULES[id]) clean.living[id] = 1;
@@ -1232,7 +1234,7 @@
         pct = Math.max(0.04, Math.min(0.55, pct));
         var out = { win: !!manualOut.win, ratio: isFinite(Number(manualOut.ratio)) ? Number(manualOut.ratio) : (b.def > 0 ? b.atk / b.def : Infinity), attritionPct: pct };
         if (manualOut.usedSupply) consumeSupply(s, h, manualOut.usedSupply);
-        if (manualOut.spellUsed && manualOut.spellCost > 0) spendMana(s, manualOut.spellCost);
+        settleBattleMana(s, manualOut);
         var resM = commitBattle(s, h, id, b, out, { manual: true, grade: manualOut.grade || null, retreated: !!manualOut.retreated, savedPct: manualOut.savedPct || 0, flankCount: manualOut.flankCount || 0, regLoss: manualOut.regLoss || null, wipedTiers: manualOut.wipedTiers || null, lastStand: manualOut.lastStand || null });
         if (resM.ok && resM.win && isNodeSupplied(s, s.heroes[h].node)) setHeroSupply(s, h, C.SUPPLY_MAX);
         return resM;
@@ -2899,7 +2901,7 @@
         var heroPresent = (hn === tgt || ADJ[hn].indexOf(tgt) >= 0 || (from >= 0 && ADJ[hn].indexOf(from) >= 0));
         var hasGar = (ti >= 0 && s.own.charAt(tgt) === '1' && townGarrisonPower(s, ti) > 0);
         if (manualOut && manualOut.usedSupply) consumeSupply(s, h, manualOut.usedSupply);
-        if (manualOut && manualOut.spellUsed && manualOut.spellCost > 0) spendMana(s, manualOut.spellCost);
+        settleBattleMana(s, manualOut);
         var win, pct;
         if (manualOut && typeof manualOut === 'object') {
             win = !!manualOut.win;
@@ -3538,11 +3540,13 @@
         }
         if (pct >= 0.60 && fs.brk < 2) {
             fs.brk = 2; milestone = 2;
-            var orig2 = NODES[fs.n].type === 'town' ? C.FAC_TOWN_GAR : NODES[fs.n].gar;
-            var fl2 = Math.round(orig2 * C.WEAKEN_GAR_FLOOR);
-            var before = s.gar[fs.n];
-            s.gar[fs.n] = weakenedGar(before, fl2, 0.92);
-            fs.hit = before - s.gar[fs.n];
+            if (s.fsd !== s.day) {
+                var orig2 = NODES[fs.n].type === 'town' ? C.FAC_TOWN_GAR : NODES[fs.n].gar;
+                var fl2 = Math.round(orig2 * C.WEAKEN_GAR_FLOOR);
+                var before = s.gar[fs.n];
+                s.gar[fs.n] = weakenedGar(before, fl2, 0.92);
+                fs.hit = before - s.gar[fs.n];
+            }
         }
         if (leftMs <= 0) {
             var comp = completeFocusSiege(s);
@@ -3555,19 +3559,24 @@
         if (!fs) return { ok: false, reason: 'none' };
         var id = fs.n, h = fs.h;
         delete s.fs;
+        var firstToday = s.fsd !== s.day;
         var orig = NODES[id].type === 'town' ? C.FAC_TOWN_GAR : NODES[id].gar;
         var fl = Math.round(orig * C.WEAKEN_GAR_FLOOR), was = s.gar[id];
-        var remDrop = fs.brk >= 2 ? 0.13 : (C.FOCUS_SIEGE_DROP || 0.20);
-        var nowG = weakenedGar(was, fl, 1 - remDrop);
-        if (isHostile(s, id)) {
-            s.gar[id] = nowG;
-            s.fsb = id;
-        }
+        var nowG = was;
         var rk = D.RES_KEY[SPHERES[h]];
-        s.res[rk] = (s.res[rk] || 0) + 1;
-        addXp(s, h, 2);
-        var pbMax = C.POMO_BARRAGE_MAX || 2;
-        if ((s.pb || 0) < pbMax) s.pb = (s.pb || 0) + 1;
+        if (firstToday) {
+            s.fsd = s.day;
+            var remDrop = fs.brk >= 2 ? 0.13 : (C.FOCUS_SIEGE_DROP || 0.20);
+            nowG = weakenedGar(was, fl, 1 - remDrop);
+            if (isHostile(s, id)) {
+                s.gar[id] = nowG;
+                s.fsb = id;
+            }
+            s.res[rk] = (s.res[rk] || 0) + 1;
+            addXp(s, h, 2);
+            var pbMax = C.POMO_BARRAGE_MAX || 2;
+            if ((s.pb || 0) < pbMax) s.pb = (s.pb || 0) + 1;
+        }
         if (s.brg && s.brg.id === 'distract') { delete s.brg; pushLog(s, '🔥 Долг «Десять огней» погашен Фокус-осадой!'); }
         var freedCap = false, ci = captiveInfo(s);
         if (ci && id === ci.bastion && isHostile(s, id) && fs.cid > 0 && (fs.sp === undefined || fs.sp === ci.h)) {
@@ -3578,8 +3587,12 @@
             freedCap = true;
         }
         var drop = (fs.hit || 0) + Math.max(0, was - s.gar[id]);
-        pushLog(s, '⚡ Прорыв Фокус-осады на «' + NODES[id].name + '»: гарнизон −' + drop + ', стены пробиты, +15 духа в штурме!');
-        return { ok: true, node: id, hero: h, drop: drop, resKey: rk, breach: true, freedCaptive: freedCap };
+        if (firstToday) {
+            pushLog(s, '⚡ Прорыв Фокус-осады на «' + NODES[id].name + '»: гарнизон −' + drop + ', стены пробиты, +15 духа в штурме!');
+        } else {
+            pushLog(s, '🔥 Фокус-сессия завершена (дневная награда осады уже получена сегодня).');
+        }
+        return { ok: true, node: id, hero: h, drop: drop, resKey: rk, breach: firstToday, capped: !firstToday, freedCaptive: freedCap };
     }
     function abortFocusSiege(s) {
         var fs = focusSiege(s);
@@ -3813,7 +3826,7 @@
         var out = manualOut ? { win: !!manualOut.win, ratio: def > 0 ? atk / def : Infinity, attritionPct: Math.max(0.04, Math.min(0.55, Number(manualOut.attritionPct) || (manualOut.win ? 0.14 : 0.30))) }
             : assaultOutcome(atk, def, { rand: mulberry32(hashStr(s.day + '|' + s.bc + '|cap')), attritionMult: 1 });
         if (manualOut && manualOut.usedSupply) consumeSupply(s, h, manualOut.usedSupply);
-        if (manualOut && manualOut.spellUsed && manualOut.spellCost > 0) spendMana(s, manualOut.spellCost);
+        settleBattleMana(s, manualOut);
         var losses = heroLoss(s, h, chk.node, out.attritionPct, manualOut ? { regLoss: manualOut.regLoss, wipedTiers: manualOut.wipedTiers } : null);
         var capH = captiveInfo(s).h;
         if (out.win) {
@@ -4293,8 +4306,11 @@
             out.push(clip('⚔ ' + FAC[top.f].name + ' идёт на ' + NODES[top.node].name + ' (' + top.power + ' против ' + top.def + '). Поставь героя на цель до понедельника', 90));
         }
         if (out.length < 2 && s.brg && D.BARGAINS && D.BARGAINS[s.brg.id]) {
-            if (s.brg.id === 'estrange' && s.brg.debt > 0) {
-                out.push(clip('😈 Сделка «' + D.BARGAINS.estrange.name + '»: долг ' + s.brg.debt + '💰 (' + (s.brg.left || 0) + ' дн.)', 90));
+            var due = s.brg.due != null ? s.brg.due : s.brg.debt;
+            if (s.brg.id === 'estrange' && (due || 0) > 0) {
+                out.push(clip('😈 Сделка «' + D.BARGAINS.estrange.name + '»: долг ' + due + '💰 (' + (s.brg.left || 0) + ' дн.)', 90));
+            } else if (s.brg.id === 'gloom' && s.brg.left > 0) {
+                out.push(clip('😈 Сделка «' + D.BARGAINS.gloom.name + '»: осталось ' + s.brg.left + ' боёв', 90));
             } else if (s.brg.left > 0) {
                 out.push(clip('😈 Сделка «' + D.BARGAINS[s.brg.id].name + '»: осталось ' + s.brg.left + ' дн.', 90));
             }
@@ -4346,6 +4362,18 @@
         var next = mana(s) - amt;
         if (next > 0) s.mpw = next; else delete s.mpw;
         return true;
+    }
+    function settleBattleMana(s, manualOut) {
+        if (!s || !manualOut || typeof manualOut !== 'object') return;
+        var spent = Math.max(0, Math.floor(Number(manualOut.spellCost) || 0));
+        var gained = Math.max(0, Math.floor(Number(manualOut.manaGain) || 0));
+        var net = spent - gained;
+        if (net > 0) {
+            var take = Math.min(mana(s), net);
+            if (take > 0) spendMana(s, take);
+        } else if (net < 0) {
+            grantMana(s, -net);
+        }
     }
     function hasHaste(s, h) {
         return !!(s && h >= 0 && h < 4 && ((s.hst || 0) & (1 << h)));

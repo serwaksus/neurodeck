@@ -1,0 +1,195 @@
+package ru.neurodeck.plugin
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.widget.RemoteViews
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+class NeuroDeckWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        for (widgetId in appWidgetIds) {
+            updateSingleWidget(context, appWidgetManager, widgetId)
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_COMPLETE_HABIT) {
+            val habitId = intent.getLongExtra(EXTRA_HABIT_ID, 0L)
+            if (habitId > 0L) {
+                markHabitDoneLocally(context, habitId)
+                refreshAll(context)
+            }
+        }
+    }
+
+    companion object {
+        const val PREFS_NAME = "neurodeck_widget"
+        const val KEY_STATE = "state_json"
+        const val KEY_PENDING = "pending_actions"
+        const val ACTION_COMPLETE_HABIT = "ru.neurodeck.action.COMPLETE_HABIT"
+        const val EXTRA_HABIT_ID = "habit_id"
+
+        private val ROW_IDS = intArrayOf(R.id.nd_row_1, R.id.nd_row_2, R.id.nd_row_3)
+        private val LABEL_IDS = intArrayOf(R.id.nd_label_1, R.id.nd_label_2, R.id.nd_label_3)
+        private val BTN_IDS = intArrayOf(R.id.nd_btn_1, R.id.nd_btn_2, R.id.nd_btn_3)
+
+        fun mskToday(): String {
+            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            fmt.timeZone = TimeZone.getTimeZone("Europe/Moscow")
+            return fmt.format(Date())
+        }
+
+        fun refreshAll(context: Context) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, NeuroDeckWidgetProvider::class.java))
+            if (ids.isEmpty()) return
+            for (id in ids) {
+                updateSingleWidget(context, mgr, id)
+            }
+        }
+
+        private fun markHabitDoneLocally(context: Context, habitId: Long) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val stateRaw = prefs.getString(KEY_STATE, null) ?: return
+            try {
+                val state = JSONObject(stateRaw)
+                val today = mskToday()
+                val storedDay = state.optString("day", "")
+                val items = state.optJSONArray("items") ?: JSONArray()
+                if (storedDay.isNotEmpty() && storedDay != today) {
+                    state.put("day", today)
+                    state.put("done", 0)
+                    for (i in 0 until items.length()) {
+                        items.optJSONObject(i)?.put("done", false)
+                    }
+                }
+                var changed = false
+                for (i in 0 until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    if (item.optLong("id", 0L) == habitId && !item.optBoolean("done", false)) {
+                        item.put("done", true)
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    state.put("done", state.optInt("done", 0) + 1)
+                    val pending = try {
+                        JSONArray(prefs.getString(KEY_PENDING, "[]") ?: "[]")
+                    } catch (_: Exception) {
+                        JSONArray()
+                    }
+                    val act = JSONObject()
+                    act.put("id", habitId)
+                    act.put("day", today)
+                    pending.put(act)
+                    prefs.edit()
+                        .putString(KEY_STATE, state.toString())
+                        .putString(KEY_PENDING, pending.toString())
+                        .apply()
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int
+        ) {
+            val views = RemoteViews(context.packageName, R.layout.widget_neurodeck)
+
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                val openPi = PendingIntent.getActivity(
+                    context,
+                    0,
+                    launchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.nd_widget_header, openPi)
+            }
+
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val raw = prefs.getString(KEY_STATE, null)
+            if (raw.isNullOrBlank()) {
+                views.setTextViewText(R.id.nd_widget_title, "⚔ NeuroDeck")
+                views.setTextViewText(R.id.nd_widget_sub, "Открой приложение, чтобы синхронизировать дела")
+                for (rowId in ROW_IDS) views.setViewVisibility(rowId, View.GONE)
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+                return
+            }
+
+            try {
+                val state = JSONObject(raw)
+                val today = mskToday()
+                val staleDay = state.optString("day", "").let { it.isNotEmpty() && it != today }
+                val streak = state.optInt("streak", 0)
+                val done = if (staleDay) 0 else state.optInt("done", 0)
+                val total = state.optInt("total", 0)
+                val kingdom = state.optString("kingdom", "")
+                val items = state.optJSONArray("items") ?: JSONArray()
+
+                views.setTextViewText(R.id.nd_widget_title, "⚔ NeuroDeck · 🔥 ${streak}д · $done/$total")
+                views.setTextViewText(
+                    R.id.nd_widget_sub,
+                    if (kingdom.isNotBlank()) kingdom else "Привычки дня"
+                )
+
+                for (i in 0 until 3) {
+                    if (i < items.length()) {
+                        val item = items.getJSONObject(i)
+                        val id = item.optLong("id", 0L)
+                        val icon = item.optString("icon", "⚔")
+                        val name = item.optString("name", "")
+                        val isDone = if (staleDay) false else item.optBoolean("done", false)
+
+                        views.setViewVisibility(ROW_IDS[i], View.VISIBLE)
+                        views.setTextViewText(
+                            LABEL_IDS[i],
+                            if (isDone) "✓ $name" else "$icon $name"
+                        )
+                        views.setTextViewText(BTN_IDS[i], if (isDone) "✓" else "Готово")
+                        views.setViewVisibility(BTN_IDS[i], if (isDone) View.INVISIBLE else View.VISIBLE)
+
+                        val doneIntent = Intent(context, NeuroDeckWidgetProvider::class.java).apply {
+                            action = ACTION_COMPLETE_HABIT
+                            putExtra(EXTRA_HABIT_ID, id)
+                        }
+                        val donePi = PendingIntent.getBroadcast(
+                            context,
+                            1000 + i,
+                            doneIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                        views.setOnClickPendingIntent(BTN_IDS[i], donePi)
+                    } else {
+                        views.setViewVisibility(ROW_IDS[i], View.GONE)
+                    }
+                }
+            } catch (_: Exception) {
+                views.setTextViewText(R.id.nd_widget_title, "⚔ NeuroDeck")
+                views.setTextViewText(R.id.nd_widget_sub, "Открой приложение")
+                for (rowId in ROW_IDS) views.setViewVisibility(rowId, View.GONE)
+            }
+
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+    }
+}

@@ -198,14 +198,14 @@
       consecutivePerfectDays: Math.round(clampNumber(hero.consecutivePerfectDays, 0, 1000, 0)),
       streakShields: Math.round(clampNumber(hero.streakShields, 0, 100, 0)), // QA3-M1: whitelist вместо Object.assign-потери
       dayStreak: Math.round(clampNumber(hero.dayStreak, 0, 100000, 0)), // #19: дневной стрик активности
-      streakMilestones: (hero.streakMilestones && typeof hero.streakMilestones === 'object') ? hero.streakMilestones : {},
+      streakMilestones: (hero.streakMilestones && typeof hero.streakMilestones === 'object' && !Array.isArray(hero.streakMilestones)) ? hero.streakMilestones : {},
       lastActiveDay: safeString(hero.lastActiveDay, '', 10),
       dailyCompletions: Math.round(clampNumber(hero.dailyCompletions, 0, 1000, 0)),
       dailySkips: Math.round(clampNumber(hero.dailySkips, 0, 1000, 0)),
       lastSessionAt: Number.isFinite(Number(hero.lastSessionAt)) ? Number(hero.lastSessionAt) : Date.now(),
-      dailyUniqueStats: (hero.dailyUniqueStats && typeof hero.dailyUniqueStats === 'object') ? hero.dailyUniqueStats : {},
-      cardHistory: (hero.cardHistory && typeof hero.cardHistory === 'object') ? hero.cardHistory : {},
-      lastWeeklyReport: hero.lastWeeklyReport || null,
+      dailyUniqueStats: (hero.dailyUniqueStats && typeof hero.dailyUniqueStats === 'object' && !Array.isArray(hero.dailyUniqueStats)) ? hero.dailyUniqueStats : {},
+      cardHistory: (hero.cardHistory && typeof hero.cardHistory === 'object' && !Array.isArray(hero.cardHistory)) ? hero.cardHistory : {},
+      lastWeeklyReport: (hero.lastWeeklyReport && typeof hero.lastWeeklyReport === 'object' && !Array.isArray(hero.lastWeeklyReport)) ? hero.lastWeeklyReport : null,
       weeklyPrev: sanitizeWeeklyPrev(hero.weeklyPrev), // #42: снапшот прошлой недели для дельт
       storm: sanitizeStorm(hero.storm), // Г1-5: коррупционная буря сезона
       warlordAhead: hero.warlordAhead === true, // Г1-6: обгон воеводы
@@ -908,6 +908,7 @@
     }
     var fsb = int(src.fsb, 0, N - 1, -1);
     if (src.fsb !== undefined && src.fsb !== null && fsb >= 0) out.fsb = fsb;
+    if (typeof src.fsd === 'string' && DAY_KEY_RE.test(src.fsd) && src.fsd === out.day) out.fsd = src.fsd;
     if (Array.isArray(src.lw) && src.lw.length) {
       out.lw = src.lw.slice(0, 12).map(function(v) { return int(v, 0, 5, 0); });
     }

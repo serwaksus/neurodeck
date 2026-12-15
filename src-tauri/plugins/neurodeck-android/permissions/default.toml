@@ -1,0 +1,9 @@
+[default]
+description = "Default permissions for NeuroDeck Android native plugin"
+permissions = [
+    "allow-update-widget",
+    "allow-consume-pending-actions",
+    "allow-schedule-reminders",
+    "allow-haptic",
+    "allow-exit-app",
+]

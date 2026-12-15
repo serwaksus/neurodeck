@@ -1,0 +1,164 @@
+use serde::{Deserialize, Serialize};
+use tauri_plugin_neurodeck::{
+    NeuroDeckExt, PendingWidgetAction, ReminderConfig, WidgetItem, WidgetPayload,
+};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeInfo {
+    pub platform: &'static str,
+    pub version: &'static str,
+}
+
+pub fn sanitize_text(input: &str, max_chars: usize) -> String {
+    let cleaned: String = input
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let trimmed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = String::new();
+    for (idx, ch) in trimmed.chars().enumerate() {
+        if idx >= max_chars {
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+pub fn normalize_widget_payload(mut payload: WidgetPayload) -> WidgetPayload {
+    payload.day = sanitize_text(&payload.day, 16);
+    payload.kingdom = sanitize_text(&payload.kingdom, 64);
+    payload.items.truncate(3);
+    payload.items = payload
+        .items
+        .into_iter()
+        .map(|mut item: WidgetItem| {
+            item.name = sanitize_text(&item.name, 36);
+            item.icon = sanitize_text(&item.icon, 4);
+            item
+        })
+        .collect();
+    payload
+}
+
+pub fn normalize_reminder_config(mut config: ReminderConfig) -> ReminderConfig {
+    config.hour = config.hour.min(23);
+    config.min = config.min.min(59);
+    config.title = sanitize_text(&config.title, 64);
+    config.body = sanitize_text(&config.body, 140);
+    if config.title.is_empty() {
+        config.title = "NeuroDeck".to_string();
+    }
+    if config.body.is_empty() {
+        config.body = "Отметь привычки дня".to_string();
+    }
+    config
+}
+
+#[tauri::command]
+fn sync_widget_state(app: tauri::AppHandle, payload: WidgetPayload) -> Result<(), String> {
+    let clean = normalize_widget_payload(payload);
+    app.neurodeck()
+        .update_widget(clean)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn consume_widget_actions(app: tauri::AppHandle) -> Result<Vec<PendingWidgetAction>, String> {
+    app.neurodeck()
+        .consume_pending_actions()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn schedule_reminders(app: tauri::AppHandle, config: ReminderConfig) -> Result<(), String> {
+    let clean = normalize_reminder_config(config);
+    app.neurodeck()
+        .schedule_reminders(clean)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn trigger_haptic(app: tauri::AppHandle, kind: String) -> Result<(), String> {
+    let clean = sanitize_text(&kind, 16);
+    app.neurodeck().haptic(clean).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn exit_app(app: tauri::AppHandle) -> Result<(), String> {
+    app.neurodeck().exit_app().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_native_info() -> NativeInfo {
+    NativeInfo {
+        platform: if cfg!(target_os = "android") {
+            "android"
+        } else {
+            "desktop"
+        },
+        version: env!("CARGO_PKG_VERSION"),
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_neurodeck::init())
+        .invoke_handler(tauri::generate_handler![
+            sync_widget_state,
+            consume_widget_actions,
+            schedule_reminders,
+            trigger_haptic,
+            exit_app,
+            get_native_info
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running NeuroDeck Tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn widget_payload_is_clamped_and_sanitized() {
+        let p = WidgetPayload {
+            day: "2026-12-14\n".into(),
+            streak: 12,
+            done: 1,
+            total: 4,
+            kingdom: "Нед. 3/12\t·\nЛогова 2/5".into(),
+            items: (1..=5)
+                .map(|i| WidgetItem {
+                    id: i,
+                    name: format!("Привычка {} {}", i, "а".repeat(50)),
+                    icon: "⚔".into(),
+                    done: false,
+                })
+                .collect(),
+        };
+        let clean = normalize_widget_payload(p);
+        assert_eq!(clean.day, "2026-12-14");
+        assert_eq!(clean.kingdom, "Нед. 3/12 · Логова 2/5");
+        assert_eq!(clean.items.len(), 3);
+        assert!(clean.items[0].name.chars().count() <= 36);
+    }
+
+    #[test]
+    fn reminder_config_clamps_time_and_defaults_empty_text() {
+        let c = ReminderConfig {
+            enabled: true,
+            hour: 99,
+            min: 75,
+            title: "   ".into(),
+            body: "\n\t".into(),
+        };
+        let clean = normalize_reminder_config(c);
+        assert_eq!(clean.hour, 23);
+        assert_eq!(clean.min, 59);
+        assert_eq!(clean.title, "NeuroDeck");
+        assert_eq!(clean.body, "Отметь привычки дня");
+    }
+}
