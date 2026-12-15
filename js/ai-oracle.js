@@ -376,6 +376,18 @@
         activeBargain: s && s.brg ? s.brg.id : ''
       };
     }
+    if (root && root.NDSmart && typeof root.NDSmart.buildPatternMatrix === 'function') {
+      var pm = root.NDSmart.buildPatternMatrix(cards, hero);
+      if (pm && pm.daysTracked > 0) {
+        snap.patterns = {
+          daysTracked: pm.daysTracked,
+          weakestDow: pm.weakestDow,
+          weakestSlot: pm.weakestSlot,
+          sparkRate: pm.sparkRate,
+          summary: pm.summary
+        };
+      }
+    }
     return snap;
   }
 

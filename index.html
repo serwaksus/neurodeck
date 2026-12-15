@@ -15,10 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=206" />
-    <link rel="stylesheet" href="css/style.css?v=206" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=206" />
-    <link rel="stylesheet" href="css/ai-oracle.css?v=206" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=207" />
+    <link rel="stylesheet" href="css/style.css?v=207" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=207" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=207" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -521,6 +521,10 @@
                 </label>
                 <input type="time" id="nativeRemTime" class="form-input" value="21:00" style="flex: 1" />
                 <button class="demo-btn primary" data-action="native-rem-save">Сохранить</button>
+              </div>
+              <div class="native-upd-row">
+                <span id="nativeApkUpdateStatus" class="native-upd-status">Android APK · актуальная сборка</span>
+                <button class="demo-btn" data-action="check-apk-update">🔄 Обновление</button>
               </div>
             </div>
             <div class="sync-section" id="cloudSection">
@@ -1045,12 +1049,15 @@
         </div>
         <div class="modal-body">
           <div class="form-row">
-            <label class="form-label">Что сделать</label
-            ><input
-              class="form-input"
-              id="taskName"
-              placeholder="Сдать отчёт до 13:00"
-            />
+            <label class="form-label">Что сделать</label>
+            <div class="task-name-row">
+              <input
+                class="form-input"
+                id="taskName"
+                placeholder="Сдать отчёт до 13:00"
+              />
+              <button type="button" class="task-voice-btn" id="taskVoiceBtn" data-action="voice-task" title="Надиктовать задачу голосом" aria-label="Голосовой ввод задачи">🎤</button>
+            </div>
           </div>
           <div class="form-row">
             <label class="form-label">Сложность</label>
@@ -1236,6 +1243,10 @@
                   <div class="deck-toolbar">
                     <div class="deck-count">
                       Всего карточек: <b id="deckCount">0</b>
+                    </div>
+                    <div class="deck-smart-wrap">
+                      <button type="button" class="deck-smart-btn" id="deckSortNowBtn" data-action="toggle-deck-now" title="Сортировать по текущему времени суток (МСК)">⏰ Сейчас</button>
+                      <button type="button" class="deck-smart-btn" id="dayRitualBtn" data-action="open-day-ritual" title="Утренний совет и итог дня">🌙 Итог</button>
                     </div>
                     <button class="forge-btn" data-action="open-forge">
                       <svg class="icn" aria-hidden="true"><use href="#i-sword"/></svg> Выковать карточку
@@ -1582,21 +1593,24 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=206" defer></script>
-    <script src="js/perf-compat.js?v=206" defer></script>
-    <script src="js/event-bus.js?v=206" defer></script>
-    <script src="js/audio.js?v=206" defer></script>
-    <script src="js/telemetry.js?v=206" defer></script>
-    <script src="js/bosses-data.js?v=206" defer></script>
-    <script src="js/schedule.js?v=206" defer></script>
-    <script src="js/state-guards.js?v=206" defer></script>
-    <script src="js/vps-sync.js?v=206" defer></script>
-    <script src="js/storage.js?v=206" defer></script>
-    <script src="js/art.js?v=206" defer></script>
-    <script src="js/armory.js?v=206" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=206" defer></script>
-    <script src="js/ai-oracle.js?v=206" defer></script>
-    <script src="js/native-bridge.js?v=206" defer></script>
-    <script src="js/app.js?v=206" defer></script>
+    <script src="js/perf.js?v=207" defer></script>
+    <script src="js/perf-compat.js?v=207" defer></script>
+    <script src="js/event-bus.js?v=207" defer></script>
+    <script src="js/audio.js?v=207" defer></script>
+    <script src="js/telemetry.js?v=207" defer></script>
+    <script src="js/bosses-data.js?v=207" defer></script>
+    <script src="js/schedule.js?v=207" defer></script>
+    <script src="js/state-guards.js?v=207" defer></script>
+    <script src="js/sync-merge.js?v=207" defer></script>
+    <script src="js/smart-habits.js?v=207" defer></script>
+    <script src="js/vps-sync.js?v=207" defer></script>
+    <script src="js/storage.js?v=207" defer></script>
+    <script src="js/art.js?v=207" defer></script>
+    <script src="js/armory.js?v=207" defer></script>
+    <script src="js/icons.js?v=207" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=207" defer></script>
+    <script src="js/ai-oracle.js?v=207" defer></script>
+    <script src="js/native-bridge.js?v=207" defer></script>
+    <script src="js/app.js?v=207" defer></script>
   </body>
 </html>

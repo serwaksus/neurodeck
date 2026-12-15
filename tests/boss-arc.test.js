@@ -30,10 +30,8 @@ function extractBlock(anchor) {
 }
 const extractFn = (name) => extractBlock('function ' + name + '(');
 
-function iconPathsMap() { // ICON_PATHS из app.js — валидный JSON (все ключи/строки в кавычках)
-    const m = app.match(/const ICON_PATHS = (\{[\s\S]*?\});\n/);
-    assert.ok(m, 'ICON_PATHS найден');
-    return JSON.parse(m[1]);
+function iconPathsMap() { // ICON_PATHS из js/icons.js (вынесен из app.js в 3.24)
+    return require(path.join(root, 'js', 'icons.js'));
 }
 
 // ----------------------------------------------------------------

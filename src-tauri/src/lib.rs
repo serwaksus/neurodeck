@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use tauri_plugin_neurodeck::{
-    NeuroDeckExt, PendingWidgetAction, ReminderConfig, WidgetItem, WidgetPayload,
+    FocusTimerConfig, NeuroDeckExt, PendingWidgetAction, ReminderConfig, WidgetItem, WidgetPayload,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +85,41 @@ fn trigger_haptic(app: tauri::AppHandle, kind: String) -> Result<(), String> {
     app.neurodeck().haptic(clean).map_err(|e| e.to_string())
 }
 
+pub fn normalize_focus_timer_config(mut config: FocusTimerConfig) -> FocusTimerConfig {
+    config.label = sanitize_text(&config.label, 48);
+    config.target = sanitize_text(&config.target, 48);
+    if config.label.is_empty() {
+        config.label = "Фокус-осада".to_string();
+    }
+    if config.target.is_empty() {
+        config.target = "Оплот Порока".to_string();
+    }
+    config.duration_secs = config.duration_secs.clamp(60, 7200);
+    config
+}
+
+#[tauri::command]
+fn start_focus_timer(app: tauri::AppHandle, config: FocusTimerConfig) -> Result<(), String> {
+    let clean = normalize_focus_timer_config(config);
+    app.neurodeck()
+        .start_focus_timer(clean)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn stop_focus_timer(app: tauri::AppHandle) -> Result<(), String> {
+    app.neurodeck()
+        .stop_focus_timer()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn start_voice_input(app: tauri::AppHandle) -> Result<String, String> {
+    app.neurodeck()
+        .start_voice_input()
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn exit_app(app: tauri::AppHandle) -> Result<(), String> {
     app.neurodeck().exit_app().map_err(|e| e.to_string())
@@ -111,6 +146,9 @@ pub fn run() {
             consume_widget_actions,
             schedule_reminders,
             trigger_haptic,
+            start_focus_timer,
+            stop_focus_timer,
+            start_voice_input,
             exit_app,
             get_native_info
         ])
@@ -160,5 +198,19 @@ mod tests {
         assert_eq!(clean.min, 59);
         assert_eq!(clean.title, "NeuroDeck");
         assert_eq!(clean.body, "Отметь привычки дня");
+    }
+
+    #[test]
+    fn focus_timer_config_clamps_duration_and_defaults_empty_fields() {
+        let cfg = FocusTimerConfig {
+            label: " \n ".into(),
+            target: "\t".into(),
+            duration_secs: 5,
+            started_at_ms: 1797260000000,
+        };
+        let clean = normalize_focus_timer_config(cfg);
+        assert_eq!(clean.duration_secs, 60);
+        assert_eq!(clean.label, "Фокус-осада");
+        assert_eq!(clean.target, "Оплот Порока");
     }
 }

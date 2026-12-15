@@ -4839,6 +4839,55 @@
         });
     }
 
+    function chapterStage(s) {
+        if (!s || typeof s !== 'object') return { stage: 1, label: 'Глава I · Становление', advanced: false };
+        var cap = 5 - lairsLeft(s);
+        var mp = Number(s.mp) || 1;
+        var wk = Number(s.wk) || 0;
+        if (mp >= 2 || cap >= 4) return { stage: 3, label: 'Глава III · Тотальная война', advanced: true };
+        if (wk >= 2 || cap >= 1) return { stage: 2, label: 'Глава II · Эскалация', advanced: true };
+        return { stage: 1, label: 'Глава I · Становление', advanced: false };
+    }
+
+    function recommendedMove(s) {
+        if (!s || s.done) return { kind: 'done', title: 'Кампания завершена', text: 'Открой следующую карту в Зале Славы.', action: 'none' };
+        if (s.cap && s.cap.left > 0 && SPHERES[s.cap.h]) {
+            var spC = SPHERES[s.cap.h];
+            return { kind: 'captive', title: 'Освободи полководца', text: D.HERO_NAME[spC] + ' в плену (' + s.cap.left + ' дн.) — закрой дело «' + D.SPHERE_NAME[spC] + '» или выкупи.', action: 'select-hero', hero: s.cap.h };
+        }
+        var fcs = planForecasts(s).filter(function(fc) { return fc && fc.out === 'pass' && fc.node >= 0 && NODES[fc.node]; });
+        if (fcs.length) {
+            fcs.sort(function(a, b) { return (b.falls ? 1 : 0) - (a.falls ? 1 : 0) || (b.power - b.def) - (a.power - a.def); });
+            var top = fcs[0];
+            return { kind: 'threat', title: 'Прикрой рубеж до Пн', text: FAC[top.f].name + ' идёт на «' + NODES[top.node].name + '» (' + top.power + ' vs ' + top.def + '). Поставь героя или укрепи.', action: 'select-node', node: top.node };
+        }
+        var tr = triznaInfo(s);
+        if (tr) {
+            return { kind: 'trizna', title: 'Тризна ветерана', text: 'Выполни дело сферы «' + D.SPHERE_NAME[SPHERES[tr.h]] + '» (' + tr.left + ' дн.), чтобы вернуть полк.', action: 'go-deck' };
+        }
+        for (var h = 0; h < 4; h++) {
+            if (!s.heroes[h] || (s.ap[h] || 0) < 2) continue;
+            var adj = ADJ[s.heroes[h].node] || [];
+            for (var ai = 0; ai < adj.length; ai++) {
+                var nid = adj[ai];
+                if (!isHostile(s, nid)) continue;
+                var fc = forecast(s, h, nid, 'rush');
+                if (fc && fc.win) {
+                    return { kind: 'attack', title: 'Выгодный удар', text: D.HERO_NAME[SPHERES[h]] + ' (' + s.ap[h] + ' ОД) может взять «' + NODES[nid].name + '».', action: 'select-node', hero: h, node: nid };
+                }
+            }
+        }
+        if (s.res && s.res.g >= 40) {
+            for (var th = 0; th < 4; th++) {
+                var tw = townAt(s, th);
+                if (tw >= 0) {
+                    return { kind: 'hire', title: 'Усиль армию', text: 'В казне ' + s.res.g + ' 💰 — зайди в город и найми полки для ' + D.HERO_NAME[SPHERES[th]] + '.', action: 'open-town', hero: th, town: tw };
+                }
+            }
+        }
+        return { kind: 'deck', title: 'Собери ОД в Колоде', text: 'Выполни 1–2 привычки дня или запусти Фокус-осаду, чтобы двинуть армию.', action: 'go-deck' };
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -4905,6 +4954,7 @@
         choosePlan: choosePlan, planWeek: planWeek, ensurePlans: ensurePlans, planBlock: planBlock, planForecast: planForecast, planForecasts: planForecasts, planThreshold: planThreshold, powerAt: powerAt, weekShadows: weekShadows, fortifyNode: fortifyNode, retreatNode: retreatNode, mondayRitual: mondayRitual,
         offerOrders: offerOrders, chooseOrder: chooseOrder, parseOrder: parseOrder, raidActive: raidActive,
         eventAt: eventAt, spawnEvents: spawnEvents, resolveEvent: resolveEvent,
+        chapterStage: chapterStage, recommendedMove: recommendedMove,
         PLAN: { ATK: PL_ATK, TAKE: PL_TAKE, FORT: PL_FORT, HOLD: PL_HOLD },
         ADJ: ADJ
     };

@@ -1,5 +1,6 @@
 package ru.neurodeck.plugin
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -11,6 +12,7 @@ import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -25,15 +27,22 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
         for (widgetId in appWidgetIds) {
             updateSingleWidget(context, appWidgetManager, widgetId)
         }
+        scheduleMidnightRefresh(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_COMPLETE_HABIT) {
-            val habitId = intent.getLongExtra(EXTRA_HABIT_ID, 0L)
-            if (habitId > 0L) {
-                markHabitDoneLocally(context, habitId)
+        when (intent.action) {
+            ACTION_COMPLETE_HABIT -> {
+                val habitId = intent.getLongExtra(EXTRA_HABIT_ID, 0L)
+                if (habitId > 0L) {
+                    markHabitDoneLocally(context, habitId)
+                    refreshAll(context)
+                }
+            }
+            ACTION_MIDNIGHT_REFRESH -> {
                 refreshAll(context)
+                scheduleMidnightRefresh(context)
             }
         }
     }
@@ -43,7 +52,9 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
         const val KEY_STATE = "state_json"
         const val KEY_PENDING = "pending_actions"
         const val ACTION_COMPLETE_HABIT = "ru.neurodeck.action.COMPLETE_HABIT"
+        const val ACTION_MIDNIGHT_REFRESH = "ru.neurodeck.action.MIDNIGHT_REFRESH"
         const val EXTRA_HABIT_ID = "habit_id"
+        private const val REQ_MIDNIGHT = 4601
 
         private val ROW_IDS = intArrayOf(R.id.nd_row_1, R.id.nd_row_2, R.id.nd_row_3)
         private val LABEL_IDS = intArrayOf(R.id.nd_label_1, R.id.nd_label_2, R.id.nd_label_3)
@@ -62,6 +73,35 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
             for (id in ids) {
                 updateSingleWidget(context, mgr, id)
             }
+            scheduleMidnightRefresh(context)
+        }
+
+        fun completeFromNotification(context: Context, habitId: Long) {
+            if (habitId <= 0L) return
+            markHabitDoneLocally(context, habitId)
+            refreshAll(context)
+        }
+
+        fun scheduleMidnightRefresh(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow")).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 1)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val intent = Intent(context, NeuroDeckWidgetProvider::class.java).apply {
+                action = ACTION_MIDNIGHT_REFRESH
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                REQ_MIDNIGHT,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.cancel(pi)
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
         }
 
         private fun markHabitDoneLocally(context: Context, habitId: Long) {

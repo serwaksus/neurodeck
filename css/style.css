@@ -2558,3 +2558,17 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 #view-hero .hero-hp-header { color:var(--gilt); }
 #view-hero .hero-hp-meta { color:var(--silver); }
 #view-hero .stat-card { background:var(--plate); }
+.deck-smart-wrap { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.deck-smart-btn { padding:6px 10px; min-height:44px; border:1px solid var(--border); border-radius:8px; background:var(--plate); color:var(--text-dim); font-size:13px; cursor:pointer; }
+.deck-smart-btn.is-on { border-color:var(--gold); color:var(--gold-bright); }
+.card.is-stack-next { border-color:var(--gold-bright); }
+.card-stack-badge { display:inline-block; padding:2px 6px; border:1px solid var(--gold); border-radius:6px; font-size:11px; color:var(--gold-bright); margin-left:6px; }
+.task-name-row { display:flex; gap:8px; align-items:center; }
+.task-name-row .form-input { flex:1; min-width:0; }
+.task-voice-btn { min-width:44px; min-height:44px; border:1px solid var(--border); border-radius:8px; background:var(--plate); color:var(--gold-bright); font-size:17px; cursor:pointer; }
+.task-voice-btn.is-listening { border-color:var(--gold-bright); }
+.native-upd-row { display:flex; gap:8px; align-items:center; margin-top:10px; }
+.native-upd-status { flex:1; font-size:13px; color:var(--text-dim); }
+.ritual-summary { text-align:left; font-size:13px; line-height:1.5; }
+.ritual-row { margin:4px 0; }
+.ritual-dim { color:var(--text-dim); font-size:11px; margin-top:6px; }

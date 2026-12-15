@@ -12,10 +12,88 @@
     var META_KEY = 'nd_meta';
     var TOKEN_RE = /^[a-f0-9]{64}$/;
 
-    var cache = { meta: '', chunks: Object.create(null), updatedAt: 0 };
+    var cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
     var staged = Object.create(null);
+    var keyCache = Object.create(null);
     var lastPairCode = '';
     var lastPairExp = 0;
+
+    function hasWebCrypto() {
+        return Boolean(root && root.crypto && root.crypto.subtle && typeof root.crypto.getRandomValues === 'function' && typeof TextEncoder === 'function' && typeof TextDecoder === 'function');
+    }
+    function hexToBytes(hex) {
+        var out = new Uint8Array(hex.length / 2);
+        for (var i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+        return out;
+    }
+    function bytesToB64(bytes) {
+        var bin = '';
+        for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return (root && typeof root.btoa === 'function' ? root.btoa : btoa)(bin);
+    }
+    function b64ToBytes(b64) {
+        var bin = (root && typeof root.atob === 'function' ? root.atob : atob)(b64);
+        var out = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+    }
+    function deriveKey(tok) {
+        if (keyCache[tok]) return keyCache[tok];
+        var enc = new TextEncoder();
+        var subtle = root.crypto.subtle;
+        keyCache[tok] = subtle.importKey('raw', hexToBytes(tok), 'HKDF', false, ['deriveKey'])
+            .then(function(baseKey) {
+                return subtle.deriveKey(
+                    { name: 'HKDF', hash: 'SHA-256', salt: enc.encode('neurodeck-sync-e2ee-v1'), info: enc.encode('aes-gcm-256') },
+                    baseKey,
+                    { name: 'AES-GCM', length: 256 },
+                    false,
+                    ['encrypt', 'decrypt']
+                );
+            });
+        return keyCache[tok];
+    }
+    function encryptPayload(tok, metaStr, parsedMeta, arr) {
+        if (!hasWebCrypto()) return Promise.resolve({ meta: metaStr, chunks: arr, encrypted: false });
+        var iv = root.crypto.getRandomValues(new Uint8Array(12));
+        var plain = new TextEncoder().encode(JSON.stringify({ m: metaStr, c: arr }));
+        return deriveKey(tok).then(function(key) {
+            return root.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, plain);
+        }).then(function(ctBuf) {
+            var cipherStr = 'e2ee_v1:' + bytesToB64(iv) + ':' + bytesToB64(new Uint8Array(ctBuf));
+            var envMeta = JSON.stringify({
+                e2ee: 1,
+                n: 1,
+                t: Number(parsedMeta && parsedMeta.t) || Date.now(),
+                id: String((parsedMeta && parsedMeta.id) || ''),
+                p: 'nd_e_'
+            });
+            return { meta: envMeta, chunks: [cipherStr], encrypted: true };
+        });
+    }
+    function decryptPayload(tok, metaStr, chunksArr) {
+        if (!metaStr || !Array.isArray(chunksArr) || !chunksArr.length) {
+            return Promise.resolve({ meta: metaStr || '', chunks: chunksArr || [], encrypted: false });
+        }
+        var parsed = null;
+        try { parsed = JSON.parse(metaStr); } catch (e) {}
+        var first = String(chunksArr[0] || '');
+        if (!parsed || parsed.e2ee !== 1 || first.indexOf('e2ee_v1:') !== 0) {
+            return Promise.resolve({ meta: metaStr, chunks: chunksArr, encrypted: false });
+        }
+        if (!hasWebCrypto()) return Promise.reject(new Error('e2ee_crypto_unavailable'));
+        var parts = first.split(':');
+        if (parts.length !== 3) return Promise.reject(new Error('e2ee_bad_format'));
+        var iv = b64ToBytes(parts[1]);
+        var ct = b64ToBytes(parts[2]);
+        return deriveKey(tok).then(function(key) {
+            return root.crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ct);
+        }).then(function(plainBuf) {
+            var decoded = JSON.parse(new TextDecoder().decode(new Uint8Array(plainBuf)));
+            return { meta: String(decoded.m || ''), chunks: Array.isArray(decoded.c) ? decoded.c : [], encrypted: true };
+        });
+    }
+    function isEncrypted() { return hasWebCrypto(); }
 
     function lsGet(k) {
         try { return root && root.localStorage ? root.localStorage.getItem(k) : null; } catch (e) { return null; }
@@ -107,7 +185,12 @@
                 doFetch('/v1/sync', { method: 'GET', headers: { 'X-ND-Sync-Token': tok } })
                     .then(function(data) {
                         cache.updatedAt = Number(data && data.updatedAt) || 0;
-                        hydrateChunks(data && data.meta, data && data.chunks);
+                        return decryptPayload(tok, data && data.meta, data && data.chunks);
+                    })
+                    .then(function(plain) {
+                        cache.encrypted = Boolean(plain && plain.encrypted);
+                        hydrateChunks(plain && plain.meta, plain && plain.chunks);
+                        renderSection();
                         if (cb) cb(null, cache.meta || '');
                     })
                     .catch(function(err) { if (cb) cb(err, null); });
@@ -136,16 +219,19 @@
                 if (typeof piece !== 'string') { if (cb) cb(new Error('missing_chunk_' + i), false); return; }
                 arr.push(piece);
             }
-            doFetch('/v1/sync', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json', 'X-ND-Sync-Token': tok },
-                body: JSON.stringify({ meta: metaStr, chunks: arr })
-            }).then(function(data) {
-                cache.updatedAt = Number(data && data.updatedAt) || Date.now();
-                hydrateChunks(metaStr, arr);
-                staged = Object.create(null);
-                renderSection();
-                if (cb) cb(null, true);
+            encryptPayload(tok, metaStr, parsed, arr).then(function(wire) {
+                return doFetch('/v1/sync', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'X-ND-Sync-Token': tok },
+                    body: JSON.stringify({ meta: wire.meta, chunks: wire.chunks })
+                }).then(function(data) {
+                    cache.updatedAt = Number(data && data.updatedAt) || Date.now();
+                    cache.encrypted = Boolean(wire.encrypted);
+                    hydrateChunks(metaStr, arr);
+                    staged = Object.create(null);
+                    renderSection();
+                    if (cb) cb(null, true);
+                });
             }).catch(function(err) { if (cb) cb(err, false); });
         },
         removeItem: function(key, cb) {
@@ -215,7 +301,8 @@
         if (!st) return;
         if (isLinked()) {
             var suffix = cache.updatedAt ? (' · синк ' + new Date(cache.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })) : '';
-            st.textContent = '✓ Подключён общий сейв (Android ↔ Telegram)' + suffix;
+            var encTag = (cache.encrypted || hasWebCrypto()) ? ' · 🔒 E2EE' : '';
+            st.textContent = '✓ Подключён общий сейв (Android ↔ Telegram)' + encTag + suffix;
         } else {
             st.textContent = 'Не подключён — получи код в Telegram и введи его на Android (или наоборот).';
         }
@@ -233,6 +320,7 @@
 
     return {
         isLinked: isLinked,
+        isEncrypted: isEncrypted,
         getToken: getToken,
         setToken: setToken,
         unlink: unlink,
