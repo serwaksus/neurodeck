@@ -113,10 +113,10 @@ function socks5Connect(targetHost, targetPort, timeoutMs) {
         clearTimeout(timer);
         sock.removeListener('data', onData);
         sock.removeListener('error', fail);
-        if (chunk.length < 4 || chunk[1] !== 0x00) return reject(new Error('socks CONNECT отказ, код: ' + (chunk[1] !== undefined ? chunk[1] : '??')));
+        if (chunk.length < 4 || chunk[1] !== 0x00) { sock.destroy(); return reject(new Error('socks CONNECT отказ, код: ' + (chunk[1] !== undefined ? chunk[1] : '??'))); }
         let off = 4;
         const atyp = chunk[3];
-        if (atyp === 0x01) off += 4; else if (atyp === 0x03) off += 1 + chunk[4]; else if (atyp === 0x04) off += 16; else return reject(new Error('socks: неизвестный ATYP ' + atyp));
+        if (atyp === 0x01) off += 4; else if (atyp === 0x03) off += 1 + chunk[4]; else if (atyp === 0x04) off += 16; else { sock.destroy(); return reject(new Error('socks: неизвестный ATYP ' + atyp)); }
         sock.pause();
         resolve(sock); // сырой туннель, TLS — сверху
       }
@@ -251,18 +251,22 @@ async function schedulerTick(now = Date.now()) {
       if (!Object.prototype.hasOwnProperty.call(db0, id)) continue;
       const e = normEntry(db0[id]);
       if (e.mode === 'off') continue;
-      if (e.mode === 'sunday' && p.dow !== 'Sun') continue;
       const target = e.hour * 60 + e.minute;
-      const inWindow = minutesNow >= target && minutesNow < target + FIRE_WINDOW_MIN;
-      const catchup = minutesNow >= target + FIRE_WINDOW_MIN && minutesNow < target + CATCHUP_MIN; // бот был мёртв в окне
-      if ((!inWindow && !catchup) || e.lastFire === p.key) continue;
+      const diffMin = (minutesNow - target + 1440) % 1440;
+      const wrappedPrevDay = minutesNow < target && diffMin < CATCHUP_MIN;
+      const fireDayKey = wrappedPrevDay ? mskParts(now - diffMin * 60000).key : p.key;
+      const fireDow = wrappedPrevDay ? mskParts(now - diffMin * 60000).dow : p.dow;
+      if (e.mode === 'sunday' && fireDow !== 'Sun') continue;
+      const inWindow = diffMin >= 0 && diffMin < FIRE_WINDOW_MIN;
+      const catchup = diffMin >= FIRE_WINDOW_MIN && diffMin < CATCHUP_MIN; // бот был мёртв в окне (включая переход через полночь)
+      if ((!inWindow && !catchup) || e.lastFire === fireDayKey) continue;
       try {
-        await sendReminder(id, e.mode, e.c3 === true && p.dow === 'Sun');
+        await sendReminder(id, e.mode, e.c3 === true && fireDow === 'Sun');
         // Пишем ТОЛЬКО эту запись поверх свежего файла и сразу — рестарт не дублирует, чужие правки не затираются.
         const db1 = loadChats();
         if (Object.prototype.hasOwnProperty.call(db1, id)) {
           const cur = normEntry(db1[id]);
-          cur.lastFire = p.key;
+          cur.lastFire = fireDayKey;
           db1[id] = cur;
           saveChats(db1);
         }

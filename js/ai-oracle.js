@@ -197,7 +197,7 @@
     try {
       if (!root || !root.location) return false;
       if (root.navigator && root.navigator.webdriver) return false;
-      return root.location.origin === 'https://serwaksus.github.io' || Boolean(getTgInitData());
+      return root.location.origin === 'https://serwaksus.github.io' || root.location.origin === 'https://tauri.localhost' || Boolean(getTgInitData());
     } catch (e) { return false; }
   }
 

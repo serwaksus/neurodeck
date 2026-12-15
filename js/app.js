@@ -136,7 +136,7 @@ if (rank === 'AA' || rank === 'AAA') return RANK_COLORS.A;
 if (rank === 'SS' || rank === 'SSS') return RANK_COLORS.S;
 return RANK_COLORS[rank] || RANK_COLORS.C;
 }
-function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }
 function ndMedal(art, tone, cls) { return '<span class="nd-medal tone-' + (tone || 'iron') + (cls ? ' ' + cls : '') + '" aria-hidden="true" style="--art:url(../img/gameicons/' + art + '.svg)"></span>'; } // медальон-силуэт (game-icons, CC BY 3.0)
 function ndIcon(name) { return '<svg class="icn" aria-hidden="true"><use href="#i-' + name + '"/></svg>'; } // визуал-план 0.5: иконки UI-хрома — SVG-спрайт, не эмодзи
 const STATE_GUARDS = window.NeuroDeckStateGuards;
@@ -150,11 +150,11 @@ switch(action) {
 case 'switch-view': switchView(el.dataset.view); break;
 case 'open-sync-modal': openSyncModal(); if (window.NDAI && typeof NDAI.syncSettingsUI === 'function') NDAI.syncSettingsUI(); if (window.NDVpsSync && typeof NDVpsSync.renderSection === 'function') NDVpsSync.renderSection(); if (window.NDNative && typeof NDNative.renderReminderSection === 'function') NDNative.renderReminderSection(); break;
 case 'close-sync-modal': closeSyncModal(); break;
-case 'vps-pair': if (window.NDVpsSync) { NDVpsSync.createPairCode().then(function(r) { saveToCloud(); showToast('🔑 Код на 10 мин', r.code, 'save'); }).catch(function(err) { showToast('Ошибка связи', String(err && err.message || err), 'blood'); }); } break;
-case 'vps-copy-code': if (window.NDVpsSync && NDVpsSync.getLastPairCode()) { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(NDVpsSync.getLastPairCode()).catch(function(){}); showToast('📋 Код скопирован', NDVpsSync.getLastPairCode(), 'save'); } break;
-case 'vps-claim': if (window.NDVpsSync) { var _inp = document.getElementById('vpsPairInput'); NDVpsSync.claimPairCode(_inp ? _inp.value : '').then(function() { if (_inp) _inp.value = ''; showToast('✓ Устройства связаны', 'Загружаю общий прогресс...', 'save'); smartCloudSync(); }).catch(function() { showToast('Код не найден', 'Проверь 6 знаков (действует 10 мин)', 'blood'); }); } break;
+case 'vps-pair': if (window.NDVpsSync) { NDVpsSync.createPairCode().then(function(r) { if (FORGED.length > 0) saveToCloud(); showToast('🔑 Код на 10 мин', r.code, 'save'); }).catch(function(err) { showToast('Ошибка связи', String(err && err.message || err), 'blood'); }); } break;
+case 'vps-copy-code': if (window.NDVpsSync && NDVpsSync.getLastPairCode()) { var _vc = NDVpsSync.getLastPairCode(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(_vc).then(function() { showToast('📋 Код скопирован', _vc, 'save'); }).catch(function() { fallbackCopy(_vc, '📋 Код скопирован', _vc); }); else fallbackCopy(_vc, '📋 Код скопирован', _vc); } break;
+case 'vps-claim': if (window.NDVpsSync) { var _inp = document.getElementById('vpsPairInput'); NDVpsSync.claimPairCode(_inp ? _inp.value : '').then(function() { if (_inp) _inp.value = ''; showToast('✓ Устройства связаны', 'Загружаю общий прогресс...', 'save'); syncAfterVpsClaim(); }).catch(function() { showToast('Код не найден', 'Проверь 6 знаков (действует 10 мин)', 'blood'); }); } break;
 case 'vps-unlink': if (window.NDVpsSync) { NDVpsSync.unlink(); showToast('Общий синк отключён', 'Локальный сейв сохранён', 'save'); } break;
-case 'native-rem-save': if (window.NDNative) { var _en = document.getElementById('nativeRemEnabled'), _tm = document.getElementById('nativeRemTime'), _p = (_tm && _tm.value ? _tm.value : '21:00').split(':'); NDNative.syncReminders({ enabled: Boolean(_en && _en.checked), hour: parseInt(_p[0], 10) || 21, min: parseInt(_p[1], 10) || 0 }).then(function() { showToast('🔔 Напоминания сохранены', '', 'save'); }); } break;
+case 'native-rem-save': if (window.NDNative) { var _en = document.getElementById('nativeRemEnabled'), _tm = document.getElementById('nativeRemTime'), _p = (_tm && _tm.value ? _tm.value : '21:00').split(':'), _h = parseInt(_p[0], 10), _m = parseInt(_p[1], 10); NDNative.syncReminders({ enabled: Boolean(_en && _en.checked), hour: Number.isFinite(_h) ? _h : 21, min: Number.isFinite(_m) ? _m : 0 }).then(function() { showToast('🔔 Напоминания сохранены', '', 'save'); }); } break;
 case 'save-cloud': saveToCloud(); break;
 case 'load-cloud': loadFromCloud(); break;
 case 'copy-share-link': copyShareLink(); break;
@@ -647,7 +647,7 @@ function exportMetrics() {
 }
 window.addEventListener('pagehide', function() { if (_ndMetricsFlushTimer) { clearTimeout(_ndMetricsFlushTimer); ndMetricsFlush(); } }); // свайп-килл не теряет хвост метрики
 function completeCard(e, id) {
-e.stopPropagation();
+if (e && e.stopPropagation) e.stopPropagation();
 const card = findCard(id);
 if (!card || card.trad) {
 if (!card) console.warn('Card not found:', id);
@@ -658,9 +658,9 @@ showToast('⚠ Уже выполнено', 'Карточка уже была в�
 sfxError(); haptic('warning');
 return;
 }
-const btn = e.target.closest('[data-action]') || e.target;
-const rect = btn.getBoundingClientRect();
-const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
+const btn = e && e.target && e.target.closest ? (e.target.closest('[data-action]') || e.target) : null;
+const rect = btn && btn.getBoundingClientRect ? btn.getBoundingClientRect() : null;
+const x = rect ? rect.left + rect.width/2 : window.innerWidth/2, y = rect ? rect.top + rect.height/2 : window.innerHeight/3;
 var stDef = STATS[card.stat] || STATS.str;
 burstParticles(x, y, 28, { color: stDef.color, speed: 5, decay: 0.02, size: 3, shape: 'spark', gravity: 0.08 });
 spawnFloatNumber(x, y - 40, '+' + stDef.icon + ' 1', stDef.color);
@@ -972,6 +972,7 @@ if (statEl) {
 statEl.classList.remove('pulse'); void statEl.offsetWidth; statEl.classList.add('pulse');
 }
 updateStatUI(statKey);
+if (typeof ndC3SyncRelics === 'function') ndC3SyncRelics(true);
 }
 }
 function renderStats() {
@@ -1182,8 +1183,8 @@ if (avatarWrap) { avatarWrap.classList.add('levelup-glow'); setTimeout(function(
 renderStats();
 spiritSay('«Уровень ' + HERO.level + '... Бремя стало легче.»');
 showToast('🏆 Уровень ' + HERO.level, '+30 💰 в казну · Следующий: ' + HERO.xpToNext + ' XP');
-if (HERO.level === 5) setTimeout(() => addArtifactToBackpack(ARTIFACTS.crownArchon), 1500);
-if (HERO.level === 10) setTimeout(() => addArtifactToBackpack(ARTIFACTS.capeShadows), 1500);
+if (HERO.level === 5) setTimeout(() => { addArtifactToBackpack(ARTIFACTS.crownArchon); saveGameState(); }, 1500);
+if (HERO.level === 10) setTimeout(() => { addArtifactToBackpack(ARTIFACTS.capeShadows); saveGameState(); }, 1500);
 setTimeout(() => { ov.classList.remove('show'); bn.classList.remove('show'); }, 2500);
 }
 function triggerRankUpEffect(card, oldRank, newRank, x, y) {
@@ -1380,13 +1381,13 @@ axeMoon: { id: 'axeMoon', name: 'Лунная секира', icon: '🪓', rank:
 chestRanger: { id: 'chestRanger', name: 'Доспех следопыта', icon: '🧥', rank: 'C', slot: 'chest', type: 'Нагрудник', category: 'armor', reqLevel: 1, lore: 'В потайном кармане зашита карта леса, которого давно нет.', bonuses: [{ stat: 'agi', value: 2, label: '⚡ Ловкость' }, { stat: 'end', value: 1, label: '🛡 Стойкость' }], special: null },
 swordGlacier: { id: 'swordGlacier', name: 'Сердце ледника', icon: '❄', rank: 'S', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 10, lore: 'Под слоем синего льда видны звёзды над городом, который ещё не построен.', bonuses: [{ stat: 'int', value: 7, label: '🧠 Интеллект' }, { stat: 'wil', value: 4, label: '🧘 Воля' }], special: null },
 chestWyrm: { id: 'chestWyrm', name: 'Чешуя дракона', icon: '🐉', rank: 'S', slot: 'chest', type: 'Нагрудник', category: 'armor', reqLevel: 10, lore: 'На рассвете рубин остывает. По ночам под ним бьётся второе сердце.', bonuses: [{ stat: 'end', value: 6, label: '🛡 Стойкость' }, { stat: 'str', value: 7, label: '⚔ Сила' }], special: null },
-swordDiscipline: { id: 'swordDiscipline', name: 'Меч Дисциплины', icon: '⚔', rank: 'A', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 6, lore: 'Выкован из стали тех обещаний, что ты сдержал.', bonuses: [{ stat: 'str', value: 5, label: '⚔ Сила' }, { stat: 'wil', value: 2, label: '🧘 Воля' }], special: '+10% XP за привычки' },
-shieldWill: { id: 'shieldWill', name: 'Щит Воли', icon: '🛡', rank: 'A', slot: 'shield', type: 'Щит', category: 'armor', reqLevel: 6, lore: 'Тяжесть этого щита — вес твоих решений.', bonuses: [{ stat: 'end', value: 6, label: '🛡 Стойкость' }, { stat: 'wil', value: 3, label: '🧘 Воля' }], special: 'Защита стрика +15%' },
-amuletFocus: { id: 'amuletFocus', name: 'Амулет Фокуса', icon: '💠', rank: 'S', slot: 'amulet', type: 'Амулет', category: 'accessory', reqLevel: 10, lore: 'Кристалл, в котором застыло мгновение полной концентрации.', bonuses: [{ stat: 'int', value: 8, label: '🧠 Интеллект' }, { stat: 'wil', value: 3, label: '🧘 Воля' }], special: '+15% XP за привычки' },
-ringCharisma: { id: 'ringCharisma', name: 'Кольцо Обаяния', icon: '💍', rank: 'B', slot: 'ring1', type: 'Кольцо', category: 'accessory', reqLevel: 3, lore: 'Тёплое на ощупь. Люди оборачиваются, когда ты проходишь.', bonuses: [{ stat: 'cha', value: 5, label: '🎭 Харизма' }], special: 'Шанс крита +5%' },
+swordDiscipline: { id: 'swordDiscipline', name: 'Меч Дисциплины', icon: '⚔', rank: 'A', slot: 'weapon', type: 'Оружие', category: 'weapon', reqLevel: 6, lore: 'Выкован из стали тех обещаний, что ты сдержал.', bonuses: [{ stat: 'str', value: 5, label: '⚔ Сила' }, { stat: 'wil', value: 2, label: '🧘 Воля' }], special: null },
+shieldWill: { id: 'shieldWill', name: 'Щит Воли', icon: '🛡', rank: 'A', slot: 'shield', type: 'Щит', category: 'armor', reqLevel: 6, lore: 'Тяжесть этого щита — вес твоих решений.', bonuses: [{ stat: 'end', value: 6, label: '🛡 Стойкость' }, { stat: 'wil', value: 3, label: '🧘 Воля' }], special: null },
+amuletFocus: { id: 'amuletFocus', name: 'Амулет Фокуса', icon: '💠', rank: 'S', slot: 'amulet', type: 'Амулет', category: 'accessory', reqLevel: 10, lore: 'Кристалл, в котором застыло мгновение полной концентрации.', bonuses: [{ stat: 'int', value: 8, label: '🧠 Интеллект' }, { stat: 'wil', value: 3, label: '🧘 Воля' }], special: null },
+ringCharisma: { id: 'ringCharisma', name: 'Кольцо Обаяния', icon: '💍', rank: 'B', slot: 'ring1', type: 'Кольцо', category: 'accessory', reqLevel: 3, lore: 'Тёплое на ощупь. Люди оборачиваются, когда ты проходишь.', bonuses: [{ stat: 'cha', value: 5, label: '🎭 Харизма' }], special: null },
 bootsWanderer: { id: 'bootsWanderer', name: 'Сапоги Странника', icon: '👢', rank: 'B', slot: 'boots', type: 'Обувь', category: 'armor', reqLevel: 3, lore: 'Сто тысяч шагов впитались в эту кожу.', bonuses: [{ stat: 'agi', value: 5, label: '⚡ Ловкость' }, { stat: 'end', value: 2, label: '🛡 Стойкость' }], special: null },
 crownArchon: { id: 'crownArchon', name: 'Корона Архонта', icon: '👑', rank: 'S', slot: 'head', type: 'Головной убор', category: 'armor', reqLevel: 10, lore: 'Не для слабых. Надевший её уже не сможет вернуться.', bonuses: [{ stat: 'str', value: 3, label: '⚔ Сила' }, { stat: 'end', value: 3, label: '🛡 Стойкость' }, { stat: 'int', value: 3, label: '🧠 Интеллект' }, { stat: 'cha', value: 3, label: '🎭 Харизма' }, { stat: 'wil', value: 3, label: '🧘 Воля' }, { stat: 'agi', value: 3, label: '⚡ Ловкость' }], special: 'Все атрибуты +3' },
-capeShadows: { id: 'capeShadows', name: 'Плащ Теней', icon: '🧣', rank: 'A', slot: 'cape', type: 'Плащ', category: 'armor', reqLevel: 6, lore: 'Соткан из тех ночей, когда ты не сдался.', bonuses: [{ stat: 'wil', value: 5, label: '🧘 Воля' }, { stat: 'agi', value: 3, label: '⚡ Ловкость' }], special: 'Невидимость от искушений' },
+capeShadows: { id: 'capeShadows', name: 'Плащ Теней', icon: '🧣', rank: 'A', slot: 'cape', type: 'Плащ', category: 'armor', reqLevel: 6, lore: 'Соткан из тех ночей, когда ты не сдался.', bonuses: [{ stat: 'wil', value: 5, label: '🧘 Воля' }, { stat: 'agi', value: 3, label: '⚡ Ловкость' }], special: null },
 chestVirtue: { id: 'chestVirtue', name: 'Кираса Доблести', icon: '🧥', rank: 'A', slot: 'chest', type: 'Нагрудник', category: 'armor', reqLevel: 6, lore: 'Каждая пластина — выигранная битва с собой.', bonuses: [{ stat: 'end', value: 8, label: '🛡 Стойкость' }, { stat: 'str', value: 3, label: '⚔ Сила' }], special: null },
 ringInsight: { id: 'ringInsight', name: 'Кольцо Прозрения', icon: '💎', rank: 'A', slot: 'ring2', type: 'Кольцо', category: 'accessory', reqLevel: 6, lore: 'В его грани отражаются мысли, что ты не успел забыть.', bonuses: [{ stat: 'int', value: 5, label: '🧠 Интеллект' }, { stat: 'cha', value: 2, label: '🎭 Харизма' }], special: null },
 };
@@ -1590,8 +1591,8 @@ function hideTextTooltip() { if (tooltipEl) tooltipEl.classList.remove('show'); 
 // CPU drops close to idle. The dust canvas / mist layer are also hidden via
 // CSS :root.perf-eco rule, so even passive frames stop drawing.
 window.__ndSetEcoMode = function(isEco) {
-    try { dustRunning = !isEco; if (!isEco) animateDust(); } catch (e) { /* bot restored mid-init */ }
-    try { particlesRunning = !isEco; if (!isEco) animate(); } catch (e) { /* same */ }
+    try { var wasD = dustRunning; dustRunning = !isEco; if (!isEco && !wasD) animateDust(); } catch (e) { /* bot restored mid-init */ }
+    try { var wasP = particlesRunning; particlesRunning = !isEco; if (!isEco && !wasP) animate(); } catch (e) { /* same */ }
     try { var dc = document.getElementById('dustCanvas'); if (dc) dc.style.visibility = isEco ? 'hidden' : ''; } catch (e) {} // QA2-L6: прямой вызов мимо perf.js — прячем канву вручную
 };
 // The fitting room is deliberately transient. Saves, combat and portraits
@@ -1627,8 +1628,12 @@ function armCycle(slot) {
     var c = armChoice(), list = armOptions(slot);
     if (NDArmory.isRing(slot)) {
         var other = INVENTORY.equipped[slot === 'ring1' ? 'ring2' : 'ring1'];
-        var gem = Object.values(ARTIFACTS).find(function(it) { return NDArmory.isRing(it.slot) && (!other || other.id !== it.id); });
-        if (gem) armChoose(armOwned(gem.id) || gem,slot);
+        var rings = Object.values(ARTIFACTS).filter(function(it) { return NDArmory.isRing(it.slot) && (!other || other.id !== it.id); });
+        if (!rings.length) return;
+        var curR = c && c.slot === slot ? c.item : INVENTORY.equipped[slot];
+        var ri = curR ? rings.findIndex(function(it) { return it.id === curR.id; }) : -1;
+        var gem = rings[(ri + 1) % rings.length];
+        armChoose(armOwned(gem.id) || gem, slot);
         return;
     }
     if (!list.length) return;
@@ -1652,7 +1657,7 @@ function armDeltas(c) {
 function armKingdomDelta(c) {
     var M = window.NeuroDeckC3Model, D = window.NeuroDeckC3Data;
     if (c.worn || !M || !D || !ndC3On()) return '';
-    function calc(eq) { return M.calcRelicBonuses(eq, HERO.bosses, HERO.totem && HERO.totem.id, HERO.stats); }
+    function calc(eq) { return M.calcRelicBonuses(eq, HERO.bosses, HERO.totem && HERO.totem.id, STATS); }
     var now = calc(INVENTORY.equipped), next = calc(NDArmory.preview(INVENTORY.equipped,c.item,c.slot));
     var fields = { atk:'Сила армий', attr:'Снижение потерь', def:'Оборона', income:'Доход',
         hire:'Скидка на найм', build:'Скидка на стройку', shadow:'Ослабление теней', loot:'Добыча', tactic:'Тактики' };
@@ -1959,7 +1964,7 @@ if (ndC3On() && window.NDC3 && typeof NDC3.relicBonuses === 'function') {
         var setHtml = (Array.isArray(rb.sets) && rb.sets.length && window.NeuroDeckC3Data && NeuroDeckC3Data.RELIC_SETS)
             ? '<div class="c3-setrow">' + rb.sets.map(function(sid) { var s = NeuroDeckC3Data.RELIC_SETS[sid]; return s ? '<span class="c3-setpill" title="' + esc(s.desc) + '">' + s.icon + ' ' + esc(s.name) + '</span>' : ''; }).join('') + '</div>' : '';
         html += '<div class="total-bonus-c3">' +
-            '<div class="total-bonus-c3-head">🗺 В Королевстве <span>' + (rb.activeCount ? (rb.eqCount + ' рел. · ' + rb.bossCount + ' троф. · 0 ОД') : '0 ОД') + '</span></div>' +
+            '<div class="total-bonus-c3-head">🗺 В Королевстве <span>' + (rb.activeCount ? (rb.eqCount + ' рел. · ' + rb.bossCount + ' троф.' + (rb.totemCount ? ' · ' + rb.totemCount + ' тотем' : '') + ' · 0 ОД') : '0 ОД') + '</span></div>' +
             (parts.length ? '<div class="total-bonus-c3-list">' + parts.map(function(p) { return '<span class="total-bonus-c3-pill">' + p + '</span>'; }).join('') + '</div>'
                 : '<div class="total-bonus-c3-empty">Надень реликвию или победи Поверенного Тьмы — бонусы работают в Королевстве.</div>') +
             setHtml + '</div>';
@@ -2626,7 +2631,14 @@ function checkDailyGoldGoal() { // #71: однократный бонус за �
     var tk = getMSKDayKey();
     var _df = dayFlags();
     if (_df.goal) return;
-    try { if (localStorage.getItem('nd_dailgoaldone_' + tk)) return; localStorage.setItem('nd_dailgoaldone_' + tk, '1'); } catch (e) {}
+    try {
+        if (localStorage.getItem('nd_dailgoaldone_' + tk)) return;
+        for (var _di = localStorage.length - 1; _di >= 0; _di--) {
+            var _dk = localStorage.key(_di);
+            if (_dk && _dk.indexOf('nd_dailgoaldone_') === 0 && _dk !== 'nd_dailgoaldone_' + tk) localStorage.removeItem(_dk);
+        }
+        localStorage.setItem('nd_dailgoaldone_' + tk, '1');
+    } catch (e) {}
     _df.goal = true;
     var _gb = ndGoldNow();
     ndGold(10); // напрямую: goldGain зациклил бы проверку
@@ -4312,7 +4324,7 @@ update() { this.x += this.vx; this.y += this.vy; this.vx += (Math.random() - 0.5
 draw(ctx) { ctx.save(); ctx.globalAlpha = this.alpha; ctx.fillStyle = this.color; ctx.shadowBlur = 6; ctx.shadowColor = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
 }
 for (var i = 0; i < 60; i++) dustParticles.push(new Dust());
-var dustRunning = true;
+var dustRunning = !ecoOn();
 var _dustTs = 0;
 function animateDust(ts) {
 if (!dustRunning) return;
@@ -4323,7 +4335,7 @@ dustCtx.clearRect(0, 0, dustCanvas.width, dustCanvas.height);
 dustCanvas.style.opacity = 0.6;
 dustParticles.forEach(d => { d.update(); d.draw(dustCtx); });
 }
-animateDust();
+if (dustRunning) animateDust();
 const canvas = document.getElementById('particles');
 const ctx = canvas.getContext('2d');
 let particles = [];
@@ -4347,20 +4359,18 @@ ctx.closePath(); ctx.fill();
 ctx.restore();
 }
 }
-var particlesRunning = true;
+var particlesRunning = !ecoOn();
 function burstParticles(x, y, count, o) { o = o || {}; var MAX_PARTICLES = 500; if (particles.length + count > MAX_PARTICLES) { particles.splice(0, particles.length + count - MAX_PARTICLES); } for (var i = 0; i < count; i++) { var a = (i / count) * Math.PI * 2; var sp = (o.speed !== undefined ? o.speed : 6) * (0.5 + Math.random() * 0.5); particles.push(new Particle(x, y, Object.assign({}, o, { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp }))); } }
-var _partTs = 0;
-function animate(ts) { if (!particlesRunning) return; requestAnimationFrame(animate); if (ts && ts - _partTs < 33) return; _partTs = ts || 0; ctx.clearRect(0, 0, canvas.width, canvas.height); particles = particles.filter(p => p.life > 0); particles.forEach(p => { p.update(); p.draw(ctx); }); } // QA2-M1: ~30fps троттлинг
-animate();
+var _partTs = 0, _hadPart = false;
+function animate(ts) { if (!particlesRunning) return; requestAnimationFrame(animate); if (ts && ts - _partTs < 33) return; _partTs = ts || 0; if (!particles.length) { if (_hadPart) { ctx.clearRect(0, 0, canvas.width, canvas.height); _hadPart = false; } return; } _hadPart = true; ctx.clearRect(0, 0, canvas.width, canvas.height); particles = particles.filter(p => p.life > 0); particles.forEach(p => { p.update(); p.draw(ctx); }); } // QA2-M1: ~30fps троттлинг
+if (particlesRunning) animate();
 document.addEventListener('visibilitychange', function() {
 if (document.hidden) {
 dustRunning = false;
 particlesRunning = false;
-} else {
-dustRunning = true;
-particlesRunning = true;
-animateDust();
-animate();
+} else if (!ecoOn()) {
+if (!dustRunning) { dustRunning = true; animateDust(); }
+if (!particlesRunning) { particlesRunning = true; animate(); }
 }
 });
 const shakeWrap = document.getElementById('shakeWrap');
@@ -4513,12 +4523,21 @@ hirePool = { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 };
 dailyQuests = null; throne = 0; lastDayReset = null; lastWeekReset = getThisMondayKey();
 xpHistory = []; bloodOath = null;
 season = STATE_GUARDS.sanitizeSeason({ num: 1, start: getMSKDayKey() }, getMSKDayKey());
-try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('neurodeck_ever_saved'); localStorage.removeItem('neurodeck_onboarding_done'); localStorage.removeItem('neurodeck_starter_done'); localStorage.removeItem('nd_c3_lastwk'); localStorage.removeItem('nd_c3_backup_v6'); localStorage.removeItem('nd_cloud_base'); } catch(e) {}
+var wasVpsLinked = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.isLinked === 'function' && NDVpsSync.isLinked();
+try {
+if (wasVpsLinked) NDVpsSync.unlink();
+for (var _wi = localStorage.length - 1; _wi >= 0; _wi--) {
+var _wk = localStorage.key(_wi);
+if (_wk && (_wk.indexOf('neurodeck_') === 0 || _wk.indexOf('nd_') === 0)) localStorage.removeItem(_wk);
+}
+} catch(e) {}
 window.__ndC3Raw = undefined; window.__ndC3Early = null;
 if (window.NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
 // location.reload() → свежая загрузка: saveGameState здесь НЕ вызывать,
 // иначе ever_saved=1 воскресает и старт-колода не вернётся (QA-lead O-10)
+if (!wasVpsLinked) {
 try { var csR = getCloudStorage(); if (csR) csR.removeItem(CLOUD_META_KEY, function(){}); } catch(e) {}
+}
 if (typeof clearIDBSave === 'function') { clearIDBSave(function() { location.reload(); }); return; } // R2 M3: IDB-копия не должна воскресить стёртое
 location.reload();
 });
@@ -4550,13 +4569,14 @@ if (window.NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
 ndC3SyncRelics(false);
 if (window.NDC3 && NDC3.enabled()) NDC3.ensure(); // аудит 2026-12-07 P1: «Новая игра» сбрасывает и Королевство (чистая карта, неделя 0, 40 💰, без старого наследия)
 localStorage.removeItem('neurodeck_onboarding_done');
+var isVpsNg = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.isLinked === 'function' && NDVpsSync.isLinked();
+if (!isVpsNg) {
 try { var csR = getCloudStorage(); if (csR) { csR.removeItem(CLOUD_META_KEY, function(){}); } } catch(e) {}
+}
 saveGameState();
 HERO.xpToNext = getXpToNext(HERO.level);
 renderCards(); renderDashboard(); renderStrongholds(); renderTasks(); updateHeroUI(); renderGoals(); renderBackpack(); renderSlots(); updateTotalBonuses(); renderStats(); updateStrongholdProgress();
-var _ipc = document.getElementById('itemPanelContent'); if (_ipc) _ipc.innerHTML = '<div class="empty-state">Слот пуст.<br>Выбери предмет из рюкзака.</div>';
 spiritSay('«С чистого листа, Владыка. Дорога ждёт.»');
-localStorage.removeItem('neurodeck_onboarding_done');
 showToast('🔄 Новая игра', 'Карточки сохранены. Прогресс сброшен.', 'save');
 });
 }
@@ -4657,6 +4677,8 @@ function initTelegram8(tg) {
                     if (typeof openSyncModal === 'function') {
                         openSyncModal();
                         if (window.NDAI && typeof NDAI.syncSettingsUI === 'function') NDAI.syncSettingsUI();
+                        if (window.NDVpsSync && typeof NDVpsSync.renderSection === 'function') NDVpsSync.renderSection();
+                        if (window.NDNative && typeof NDNative.renderReminderSection === 'function') NDNative.renderReminderSection();
                     }
                 });
             }
@@ -4803,7 +4825,7 @@ if (window.NDAI && typeof NDAI.init === 'function') {
             }
             saveGameState();
             renderCards(); renderDashboard();
-            showToast('⚒ Привычка перекована (ИИ)', '«' + esc(nm) + '» · ' + dur + ' мин · ' + tod, 'crit');
+            showToast('⚒ Привычка перекована (ИИ)', '«' + nm + '» · ' + dur + ' мин · ' + tod, 'crit');
             return true;
         },
         applyCue: function(cardId, cue) {

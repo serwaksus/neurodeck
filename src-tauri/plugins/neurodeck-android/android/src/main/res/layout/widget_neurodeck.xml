@@ -41,7 +41,8 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingVertical="3dp">
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp">
 
         <TextView
             android:id="@+id/nd_label_1"
@@ -58,8 +59,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_btn_bg"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
+            android:minHeight="36dp"
+            android:gravity="center"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp"
             android:text="Готово"
             android:textColor="#D4A574"
             android:textSize="11sp"
@@ -72,7 +77,8 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingVertical="3dp">
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp">
 
         <TextView
             android:id="@+id/nd_label_2"
@@ -89,8 +95,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_btn_bg"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
+            android:minHeight="36dp"
+            android:gravity="center"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp"
             android:text="Готово"
             android:textColor="#D4A574"
             android:textSize="11sp"
@@ -103,7 +113,8 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingVertical="3dp">
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp">
 
         <TextView
             android:id="@+id/nd_label_3"
@@ -120,8 +131,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_btn_bg"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
+            android:minHeight="36dp"
+            android:gravity="center"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp"
             android:text="Готово"
             android:textColor="#D4A574"
             android:textSize="11sp"

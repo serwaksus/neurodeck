@@ -17,6 +17,7 @@ const VERSION = 1;
 const MAX_BODY_BYTES = 24 * 1024;
 const SYNC_MAX_BODY = 256 * 1024;
 const SYNC_MAX_PAYLOAD_BYTES = 240 * 1024;
+const SYNC_MAX_VAULTS = 64;
 const SYNC_PAIR_TTL_MS = 10 * 60 * 1000;
 const SYNC_PAIR_MAX_CODES = 64;
 const SYNC_PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -442,7 +443,9 @@ function socks5Connect(socksUrl, targetHost, targetPort, timeoutMs) {
                 clearTimeout(timer);
                 sock.removeListener('data', onData);
                 sock.removeListener('error', fail);
-                if (chunk.length < 4 || chunk[1] !== 0x00) return reject(new Error('socks_connect_fail'));
+                if (chunk.length < 4 || chunk[1] !== 0x00) { sock.destroy(); return reject(new Error('socks_connect_fail')); }
+                const atyp = chunk[3];
+                if (atyp !== 0x01 && atyp !== 0x03 && atyp !== 0x04) { sock.destroy(); return reject(new Error('socks_bad_atyp')); }
                 sock.pause();
                 resolve(sock);
             }
@@ -608,15 +611,51 @@ function createHandler(userCfg) {
     const beaconStore = new Map();
     const beaconRate = new Map();
     const syncMemStore = new Map();
+    const syncIssuedTokens = new Set();
     const syncPairCodes = new Map();
     const syncPairRate = new Map();
     const syncClaimRate = new Map();
+    const syncVaultRate = new Map();
     const nowMs = () => (typeof cfg.nowFn === 'function' ? cfg.nowFn() : Date.now());
     function syncTokenHash(tok) {
         return crypto.createHash('sha256').update(String(tok)).digest('hex');
     }
     function syncFilePath(hash) {
         return cfg.syncDir ? path.join(cfg.syncDir, hash + '.json') : '';
+    }
+    function rememberSyncToken(hash) {
+        if (!hash) return;
+        if (syncIssuedTokens.has(hash)) syncIssuedTokens.delete(hash);
+        syncIssuedTokens.add(hash);
+        while (syncIssuedTokens.size > SYNC_MAX_VAULTS * 4) {
+            const oldest = syncIssuedTokens.values().next().value;
+            if (oldest === undefined) break;
+            syncIssuedTokens.delete(oldest);
+        }
+    }
+    function isKnownSyncToken(tok) {
+        if (!SYNC_TOKEN_RE.test(tok)) return false;
+        const h = syncTokenHash(tok);
+        if (syncIssuedTokens.has(h) || syncMemStore.has(h)) return true;
+        const fp = syncFilePath(h);
+        if (fp && fs.existsSync(fp)) {
+            rememberSyncToken(h);
+            return true;
+        }
+        return false;
+    }
+    function evictSyncMem() {
+        while (syncMemStore.size > SYNC_MAX_VAULTS) {
+            const oldest = syncMemStore.keys().next().value;
+            if (oldest === undefined) break;
+            syncMemStore.delete(oldest);
+        }
+    }
+    function countSyncDiskVaults() {
+        if (!cfg.syncDir) return 0;
+        try {
+            return fs.readdirSync(cfg.syncDir).filter((f) => f.endsWith('.json')).length;
+        } catch (e) { return 0; }
     }
     function readSyncVault(tok) {
         const h = syncTokenHash(tok);
@@ -627,7 +666,9 @@ function createHandler(userCfg) {
             const raw = fs.readFileSync(fp, 'utf8');
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === 'object' && typeof parsed.meta === 'string' && Array.isArray(parsed.chunks)) {
+                rememberSyncToken(h);
                 syncMemStore.set(h, parsed);
+                evictSyncMem();
                 return parsed;
             }
         } catch (e) {}
@@ -635,8 +676,17 @@ function createHandler(userCfg) {
     }
     function writeSyncVault(tok, rec) {
         const h = syncTokenHash(tok);
-        syncMemStore.set(h, rec);
         const fp = syncFilePath(h);
+        const isExisting = syncMemStore.has(h) || (fp && fs.existsSync(fp));
+        if (!isExisting && Math.max(syncMemStore.size, countSyncDiskVaults()) >= SYNC_MAX_VAULTS) {
+            const err = new Error('sync_vault_limit');
+            err.status = 507;
+            throw err;
+        }
+        rememberSyncToken(h);
+        if (syncMemStore.has(h)) syncMemStore.delete(h);
+        syncMemStore.set(h, rec);
+        evictSyncMem();
         if (!fp) return;
         fs.mkdirSync(cfg.syncDir, { recursive: true });
         const tmp = fp + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
@@ -653,6 +703,11 @@ function createHandler(userCfg) {
     function takeWindowRate(map, key, limit, windowMs, now) {
         if (!key) return true;
         const win = Math.floor(now / windowMs);
+        if (map.size > 512) {
+            for (const [k, v] of map.entries()) {
+                if (!v || v.w !== win) map.delete(k);
+            }
+        }
         const cur = map.get(key);
         if (!cur || cur.w !== win) {
             map.set(key, { w: win, n: 1 });
@@ -713,6 +768,11 @@ function createHandler(userCfg) {
     }
     function takeBeaconRate(userId, now) {
         const hourKey = Math.floor(now / 3600000);
+        if (beaconRate.size > 512) {
+            for (const [k, v] of beaconRate.entries()) {
+                if (!v || v.h !== hourKey) beaconRate.delete(k);
+            }
+        }
         const prev = beaconRate.get(userId);
         if (!prev || prev.h !== hourKey) {
             beaconRate.set(userId, { h: hourKey, n: 1 });
@@ -896,11 +956,12 @@ function createHandler(userCfg) {
                 return sendJson(res, 429, { ok: false, error: 'rate_limit' });
             }
             const hdrTok = String(req.headers['x-nd-sync-token'] || '').trim();
-            const hasValidTok = SYNC_TOKEN_RE.test(hdrTok);
+            const hasValidTok = isKnownSyncToken(hdrTok);
             if (!hasValidTok && !authenticate(req).ok) {
                 return sendJson(res, 401, { ok: false, error: 'unauthorized' });
             }
             const syncToken = hasValidTok ? hdrTok : crypto.randomBytes(32).toString('hex');
+            rememberSyncToken(syncTokenHash(syncToken));
             prunePairCodes(now);
             let code = genPairCode();
             for (let i = 0; i < 8 && syncPairCodes.has(code); i++) code = genPairCode();
@@ -934,9 +995,17 @@ function createHandler(userCfg) {
         }
 
         if (urlPath === '/v1/sync' && (req.method === 'GET' || req.method === 'PUT' || req.method === 'DELETE')) {
+            const now = nowMs();
+            const ip = clientIp(req);
+            if (!takeWindowRate(syncVaultRate, ip, 120, 60 * 1000, now)) {
+                return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+            }
             const tok = String(req.headers['x-nd-sync-token'] || '').trim();
             if (!SYNC_TOKEN_RE.test(tok)) {
                 return sendJson(res, 401, { ok: false, error: 'invalid_sync_token' });
+            }
+            if (!isKnownSyncToken(tok)) {
+                return sendJson(res, 401, { ok: false, error: 'unknown_sync_token' });
             }
             if (req.method === 'GET') {
                 const rec = readSyncVault(tok);
@@ -970,7 +1039,7 @@ function createHandler(userCfg) {
             try {
                 writeSyncVault(tok, { meta: sBody.meta, chunks: cleanChunks, updatedAt });
             } catch (e) {
-                return sendJson(res, 500, { ok: false, error: 'sync_write_failed' });
+                return sendJson(res, e && e.status === 507 ? 507 : 500, { ok: false, error: e && e.status === 507 ? 'sync_vault_limit' : 'sync_write_failed' });
             }
             return sendJson(res, 200, { ok: true, updatedAt });
         }

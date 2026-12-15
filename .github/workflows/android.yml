@@ -5,9 +5,15 @@ on:
   push:
     branches: [main, 'feat/android-*']
     paths:
+      - 'index.html'
+      - 'manifest.json'
+      - 'js/**'
+      - 'css/**'
+      - 'config/**'
+      - 'assets/**'
+      - 'img/**'
+      - 'fonts/**'
       - 'src-tauri/**'
-      - 'js/native-bridge.js'
-      - 'js/vps-sync.js'
       - 'tools/build-site.cjs'
       - 'package.json'
       - '.github/workflows/android.yml'
@@ -92,7 +98,11 @@ jobs:
             KS_PASS="$ANDROID_KEYSTORE_PASS"
             KEY_ALIAS="${ANDROID_KEY_ALIAS:-neurodeck}"
             KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+          elif [ "${GITHUB_REF}" = "refs/heads/main" ] || [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "::error::ANDROID_KEYSTORE_B64 secret is required for main/tag release APKs (ephemeral keys break in-place updates)"
+            exit 1
           else
+            echo "::warning::ANDROID_KEYSTORE_B64 not set — signing dev branch APK with ephemeral key (cannot update in-place)"
             KS_PASS="neurodeck-personal-dev"
             KEY_ALIAS="neurodeck"
             KEY_PASS="$KS_PASS"

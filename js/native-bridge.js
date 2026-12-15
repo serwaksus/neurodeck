@@ -32,6 +32,19 @@
         return str.length > max ? (str.slice(0, max - 1) + '…') : str;
     }
 
+    function countCapturedLairs(c3State) {
+        if (!c3State || typeof c3State !== 'object') return 0;
+        if (typeof c3State.own === 'string') {
+            if (root && root.NeuroDeckC3Model && typeof root.NeuroDeckC3Model.lairsLeft === 'function') {
+                return Math.max(0, Math.min(5, 5 - root.NeuroDeckC3Model.lairsLeft(c3State)));
+            }
+            var idx = [7, 15, 23, 31, 32], cnt = 0;
+            for (var li = 0; li < idx.length; li++) if (c3State.own.charAt(idx[li]) === '1') cnt++;
+            return cnt;
+        }
+        return Array.isArray(c3State.nodes) ? c3State.nodes.filter(function(n) { return n && n.t === 'lair' && n.o === 0; }).length : 0;
+    }
+
     function buildWidgetPayload(cards, hero, c3State, dayKey, getDayKeyFn, sched) {
         var list = Array.isArray(cards) ? cards : [];
         var planned = [];
@@ -54,7 +67,7 @@
         var kingdom = '';
         if (c3State && typeof c3State === 'object') {
             var wk = Math.min((Number(c3State.wk) || 0) + 1, 12);
-            var lairs = Array.isArray(c3State.nodes) ? c3State.nodes.filter(function(n) { return n && n.t === 'lair' && n.o === 0; }).length : 0;
+            var lairs = countCapturedLairs(c3State);
             kingdom = 'Нед. ' + wk + '/12 · Логова ' + lairs + '/5';
         }
         return {
@@ -86,7 +99,14 @@
         syncTimer = setTimeout(function() {
             syncTimer = null;
             syncWidgetNow();
+            syncReminders();
         }, 300);
+    }
+
+    function onC3Ready() {
+        if (!isTauri() || !hooks) return;
+        syncWidgetNow();
+        syncReminders();
     }
 
     function consumeWidgetActions() {
@@ -103,14 +123,21 @@
                 if (!card) return;
                 var already = card.lastCompletedAt && hooks.getDayKey && hooks.getDayKey(card.lastCompletedAt) === today;
                 if (already) return;
-                hooks.completeCard(id);
-                applied++;
+                try {
+                    hooks.completeCard(id);
+                    applied++;
+                } catch (err) {
+                    if (typeof console !== 'undefined' && console.warn) console.warn('[native-bridge] completeCard failed:', err);
+                }
             });
             if (applied > 0 && hooks.toast) {
                 hooks.toast('✓ Засчитано с виджета', 'Выполнено дел: ' + applied, 'save');
             }
             return applied;
-        }).catch(function() { return 0; });
+        }).catch(function(err) {
+            if (typeof console !== 'undefined' && console.warn) console.warn('[native-bridge] consumeWidgetActions:', err);
+            return 0;
+        });
     }
 
     function getReminderConfig() {
@@ -162,6 +189,14 @@
         return true;
     }
 
+    function clickCloseOrBackdrop(el, sel) {
+        if (!el) return false;
+        var btn = sel ? el.querySelector(sel) : null;
+        if (btn) { btn.click(); return true; }
+        el.click();
+        return true;
+    }
+
     function handleBack() {
         if (typeof document === 'undefined') return false;
         var confirmEl = document.getElementById('confirmOverlay');
@@ -171,6 +206,22 @@
             else confirmEl.classList.remove('show');
             return true;
         }
+        var promptEl = document.getElementById('c3PromptSheet');
+        if (promptEl) return clickCloseOrBackdrop(promptEl, '[data-pr="cancel"]');
+        var twEl = document.getElementById('c3TwBattle');
+        if (twEl) return clickCloseOrBackdrop(twEl, '[data-tw="x"], [data-tw="close"]');
+        var batEl = document.getElementById('c3Battle');
+        if (batEl) return clickCloseOrBackdrop(batEl, '[data-c3="battle-close"]');
+        var fsEl = document.getElementById('c3FocusSiege');
+        if (fsEl) return clickCloseOrBackdrop(fsEl, '[data-c3="fs-close"]');
+        var dos = document.getElementById('c3Dossier');
+        if (dos) return clickCloseOrBackdrop(dos, '[data-dos="close"]');
+        var townEl = document.getElementById('c3Town');
+        if (townEl) return clickCloseOrBackdrop(townEl, '[data-c3="town-close"]');
+        var chronEl = document.getElementById('c3Chronicle');
+        if (chronEl) return clickCloseOrBackdrop(chronEl, '[data-c3="chron-close"]');
+        var aiModal = document.querySelector('.ndai-modal.is-open');
+        if (aiModal) return clickCloseOrBackdrop(aiModal, '[data-ndai="forge-close"], [data-evo="close"], .ndai-close');
         var openModal = document.querySelector('.modal-overlay.show');
         if (openModal) {
             var closeBtn = openModal.querySelector('.modal-close');
@@ -178,8 +229,6 @@
             else openModal.classList.remove('show');
             return true;
         }
-        var dos = document.getElementById('c3Dossier');
-        if (dos && dos.parentNode) { dos.remove(); return true; }
         var view = document.body && document.body.dataset ? document.body.dataset.view : 'deck';
         if (view && view !== 'deck' && hooks && typeof hooks.switchView === 'function') {
             hooks.switchView('deck');
@@ -208,21 +257,25 @@
         if (timeEl) timeEl.value = String(cfg.hour).padStart(2, '0') + ':' + String(cfg.min).padStart(2, '0');
     }
 
-    function init(userHooks) {
-        hooks = userHooks || null;
-        if (!isTauri()) return;
-        renderReminderSection();
+    function resumeSync() {
         consumeWidgetActions().then(function() {
             syncWidgetNow();
             syncReminders();
         });
+    }
+
+    function init(userHooks) {
+        hooks = userHooks || null;
+        if (!isTauri()) return;
+        renderReminderSection();
+        resumeSync();
         if (typeof root.addEventListener === 'function') {
             root.addEventListener('nd-android-back', function() { handleBack(); });
-            root.addEventListener('focus', function() { consumeWidgetActions(); });
+            root.addEventListener('focus', resumeSync);
         }
         if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
             document.addEventListener('visibilitychange', function() {
-                if (!document.hidden) consumeWidgetActions();
+                if (!document.hidden) resumeSync();
             });
         }
     }
@@ -233,6 +286,7 @@
         buildWidgetPayload: buildWidgetPayload,
         syncWidget: syncWidget,
         syncWidgetNow: syncWidgetNow,
+        onC3Ready: onC3Ready,
         consumeWidgetActions: consumeWidgetActions,
         getReminderConfig: getReminderConfig,
         saveReminderConfig: saveReminderConfig,

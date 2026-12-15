@@ -10,6 +10,10 @@ import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 class NeuroDeckWidgetProvider : AppWidgetProvider() {
 
@@ -45,6 +49,12 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
         private val LABEL_IDS = intArrayOf(R.id.nd_label_1, R.id.nd_label_2, R.id.nd_label_3)
         private val BTN_IDS = intArrayOf(R.id.nd_btn_1, R.id.nd_btn_2, R.id.nd_btn_3)
 
+        fun mskToday(): String {
+            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            fmt.timeZone = TimeZone.getTimeZone("Europe/Moscow")
+            return fmt.format(Date())
+        }
+
         fun refreshAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, NeuroDeckWidgetProvider::class.java))
@@ -59,8 +69,16 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
             val stateRaw = prefs.getString(KEY_STATE, null) ?: return
             try {
                 val state = JSONObject(stateRaw)
-                val day = state.optString("day", "")
+                val today = mskToday()
+                val storedDay = state.optString("day", "")
                 val items = state.optJSONArray("items") ?: JSONArray()
+                if (storedDay.isNotEmpty() && storedDay != today) {
+                    state.put("day", today)
+                    state.put("done", 0)
+                    for (i in 0 until items.length()) {
+                        items.optJSONObject(i)?.put("done", false)
+                    }
+                }
                 var changed = false
                 for (i in 0 until items.length()) {
                     val item = items.optJSONObject(i) ?: continue
@@ -78,7 +96,7 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                     }
                     val act = JSONObject()
                     act.put("id", habitId)
-                    act.put("day", day)
+                    act.put("day", today)
                     pending.put(act)
                     prefs.edit()
                         .putString(KEY_STATE, state.toString())
@@ -120,8 +138,10 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
 
             try {
                 val state = JSONObject(raw)
+                val today = mskToday()
+                val staleDay = state.optString("day", "").let { it.isNotEmpty() && it != today }
                 val streak = state.optInt("streak", 0)
-                val done = state.optInt("done", 0)
+                val done = if (staleDay) 0 else state.optInt("done", 0)
                 val total = state.optInt("total", 0)
                 val kingdom = state.optString("kingdom", "")
                 val items = state.optJSONArray("items") ?: JSONArray()
@@ -138,7 +158,7 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                         val id = item.optLong("id", 0L)
                         val icon = item.optString("icon", "⚔")
                         val name = item.optString("name", "")
-                        val isDone = item.optBoolean("done", false)
+                        val isDone = if (staleDay) false else item.optBoolean("done", false)
 
                         views.setViewVisibility(ROW_IDS[i], View.VISIBLE)
                         views.setTextViewText(
@@ -154,7 +174,7 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                         }
                         val donePi = PendingIntent.getBroadcast(
                             context,
-                            (1000 + i * 31 + (id % 997)).toInt(),
+                            1000 + i,
                             doneIntent,
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                         )

@@ -710,7 +710,7 @@
     openConvoy: openConvoy,
     openGhost: openGhost,
     close: close,
-    syncFullscreen: function() { if (bt && el && el.classList.contains('is-open')) render(); },
+    syncFullscreen: function() { if (bt && el) render(); },
     isOpen: function() { return !!el; },
     getBattle: function() { return bt; }
   };

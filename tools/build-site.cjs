@@ -39,7 +39,7 @@ function transformTauriHtml(html) {
   // Strip synchronous Telegram SDK for 0ms offline cold boot on Android
   out = out.replace(/<script\b[^>]*telegram-web-app\.js[^>]*><\/script>\s*/i, '');
   // Strip inline SW registration script (bundled local assets don't use Service Worker)
-  out = out.replace(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>\s*/i, '');
+  out = out.replace(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>\s*/gi, '');
   // Mark document as Tauri build without inline JS
   out = out.replace(/<html\b/i, '<html data-nd-platform="tauri"');
   return out;
@@ -63,6 +63,7 @@ function build(outDir, opts) {
     if (fs.existsSync(idxPath)) {
       fs.writeFileSync(idxPath, transformTauriHtml(fs.readFileSync(idxPath, 'utf8')), 'utf8');
     }
+    fs.rmSync(path.join(targetDir, 'sw.js'), { force: true });
   }
 
   const jsFiles = walkFiles(path.join(targetDir, 'js'), ['.js']);

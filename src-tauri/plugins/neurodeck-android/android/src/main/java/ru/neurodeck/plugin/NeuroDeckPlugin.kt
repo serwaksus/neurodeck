@@ -88,18 +88,35 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
         root.put("done", args.done)
         root.put("total", args.total)
         root.put("kingdom", args.kingdom)
+        val prefs = activity.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        // Preserve any unconsumed 1-tap widget completions for the same day
+        val pendingIds = HashSet<Long>()
+        try {
+            val pendArr = JSONArray(prefs.getString(NeuroDeckWidgetProvider.KEY_PENDING, "[]") ?: "[]")
+            for (i in 0 until pendArr.length()) {
+                val it = pendArr.optJSONObject(i) ?: continue
+                val pDay = it.optString("day", "")
+                if (pDay.isEmpty() || pDay == args.day) {
+                    pendingIds.add(it.optLong("id", 0L))
+                }
+            }
+        } catch (_: Exception) {
+        }
+        var extraDone = 0
         val arr = JSONArray()
         for (item in args.items.take(3)) {
+            val isDone = item.done || pendingIds.contains(item.id)
+            if (!item.done && isDone) extraDone++
             val obj = JSONObject()
             obj.put("id", item.id)
             obj.put("name", item.name)
             obj.put("icon", item.icon)
-            obj.put("done", item.done)
+            obj.put("done", isDone)
             arr.put(obj)
         }
+        root.put("done", args.done + extraDone)
         root.put("items", arr)
 
-        val prefs = activity.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(NeuroDeckWidgetProvider.KEY_STATE, root.toString()).apply()
         NeuroDeckWidgetProvider.refreshAll(activity)
         invoke.resolve(JSObject())
@@ -136,7 +153,9 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
                 activity,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
+            val remPrefs = activity.getSharedPreferences(NeuroDeckReminderReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+            if (!granted && !remPrefs.getBoolean("asked_notif_perm", false)) {
+                remPrefs.edit().putBoolean("asked_notif_perm", true).apply()
                 ActivityCompat.requestPermissions(
                     activity,
                     arrayOf(Manifest.permission.POST_NOTIFICATIONS),

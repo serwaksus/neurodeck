@@ -10,6 +10,8 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import java.util.Calendar
+import java.util.TimeZone
+import org.json.JSONObject
 
 class NeuroDeckReminderReceiver : BroadcastReceiver() {
 
@@ -17,10 +19,24 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_ENABLED, false)) return
 
-        val title = prefs.getString(KEY_TITLE, "⚔ NeuroDeck") ?: "⚔ NeuroDeck"
-        val body = prefs.getString(KEY_BODY, "Отметь привычки дня") ?: "Отметь привычки дня"
+        var title = prefs.getString(KEY_TITLE, "⚔ NeuroDeck") ?: "⚔ NeuroDeck"
+        var body = prefs.getString(KEY_BODY, "Отметь привычки дня") ?: "Отметь привычки дня"
         val hour = prefs.getInt(KEY_HOUR, 21)
         val min = prefs.getInt(KEY_MIN, 0)
+
+        // If widget state is from a previous day, don't repeat yesterday's stale task count
+        try {
+            val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+            val wRaw = wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
+            if (!wRaw.isNullOrBlank()) {
+                val wDay = JSONObject(wRaw).optString("day", "")
+                if (wDay.isNotEmpty() && wDay != NeuroDeckWidgetProvider.mskToday()) {
+                    title = "⚔ NeuroDeck · Новый день Королевства"
+                    body = "Отметь привычки дня, чтобы усилить Королевство"
+                }
+            }
+        } catch (_: Exception) {
+        }
 
         showNotification(context, title, body)
         scheduleNext(context, hour, min)
@@ -74,7 +90,7 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
 
         private fun scheduleNext(context: Context, hour: Int, min: Int) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            val cal = Calendar.getInstance().apply {
+            val cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow")).apply {
                 set(Calendar.HOUR_OF_DAY, hour)
                 set(Calendar.MINUTE, min)
                 set(Calendar.SECOND, 0)
@@ -117,9 +133,8 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                 )
             } else null
 
-            val iconId = context.applicationInfo.icon
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(iconId)
+                .setSmallIcon(R.drawable.ic_stat_neurodeck)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
