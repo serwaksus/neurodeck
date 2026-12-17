@@ -62,8 +62,30 @@
         if (card.spk && (card.spk.d === dayKey || (card.spk.n === 2 && card.spk.p === dayKey))) return true;
         if (hist && typeof hist === 'object') {
             var cid = String(card.id);
-            if (hist[dayKey] && hist[dayKey][cid] === 'spark') return true;
-            if (hist[cid] && hist[cid][dayKey] === 'spark') return true;
+            if (hist[dayKey] && Object.prototype.hasOwnProperty.call(hist[dayKey], cid) && hist[dayKey][cid] === 'spark') return true;
+            if (hist[cid] && Object.prototype.hasOwnProperty.call(hist[cid], dayKey) && hist[cid][dayKey] === 'spark') return true;
+        }
+        return false;
+    }
+
+    function isCardDoneOnDay(card, dayKey, getDayKeyFn, hist) {
+        if (!card || !dayKey) return false;
+        if (card.lastCompletedAt) {
+            var dk = typeof getDayKeyFn === 'function' ? getDayKeyFn(card.lastCompletedAt) : mskDayKey(card.lastCompletedAt);
+            if (dk === dayKey) return true;
+        }
+        if (hist && typeof hist === 'object') {
+            var cid = String(card.id);
+            var dm = hist[dayKey];
+            if (dm && typeof dm === 'object' && Object.prototype.hasOwnProperty.call(dm, cid)) {
+                var v = dm[cid];
+                if (v === true || v === 1 || v === 'done') return true;
+            }
+            var cm = hist[cid];
+            if (cm && typeof cm === 'object' && Object.prototype.hasOwnProperty.call(cm, dayKey)) {
+                var lv = cm[dayKey];
+                if (lv === true || lv === 1 || lv === 'done') return true;
+            }
         }
         return false;
     }
@@ -94,13 +116,13 @@
         var curSlot = slot || getTimeSlot();
         var doneIds = Object.create(null);
         (Array.isArray(allCardsRef) ? allCardsRef : list).forEach(function(c) {
-            if (c && c.id != null && c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey) {
+            if (c && c.id != null && isCardDoneOnDay(c, dayKey, getDayKeyFn, hist)) {
                 doneIds[String(c.id)] = true;
             }
         });
         var score = function(c) {
             if (!c) return 99;
-            var done = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
+            var done = isCardDoneOnDay(c, dayKey, getDayKeyFn, hist);
             if (done) return 50;
             if (isCardSparkedOnDay(c, dayKey, hist) || (dayKey && c.lastFailDay === dayKey)) return 40;
             if (c.afterCardId != null && doneIds[String(c.afterCardId)]) return 0;
@@ -122,7 +144,7 @@
         var pending = cards.filter(function(c) {
             if (!c || c.trad || c.id === completedCard.id) return false;
             if (sched && typeof sched.isPlannedToday === 'function' && !sched.isPlannedToday(c, dayKey, hist)) return false;
-            var done = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
+            var done = isCardDoneOnDay(c, dayKey, getDayKeyFn, hist);
             if (done) return false;
             if (isCardSparkedOnDay(c, dayKey, hist)) return false;
             if (dayKey && c.lastFailDay === dayKey) return false;
@@ -612,15 +634,15 @@
         var now = Number(nowMs) || Date.now();
         var slot = getTimeSlot(now);
         var hist = (hero && hero.cardHistory) || {};
-        var active = (Array.isArray(cards) ? cards : []).filter(function(c) {
-            if (!c || c.trad) return false;
+        var allNonTrad = (Array.isArray(cards) ? cards : []).filter(function(c) { return c && !c.trad; });
+        var active = allNonTrad.filter(function(c) {
             if (sched && typeof sched.isPlannedToday === 'function' && !sched.isPlannedToday(c, dayKey, hist)) return false;
             return true;
         });
         var doneCount = 0, sparkCount = 0;
         var pending = [];
         active.forEach(function(c) {
-            var isDone = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
+            var isDone = isCardDoneOnDay(c, dayKey, getDayKeyFn, hist);
             var isSpark = isCardSparkedOnDay(c, dayKey, hist);
             var isFail = Boolean(dayKey && c.lastFailDay === dayKey);
             if (isDone) {
@@ -632,10 +654,10 @@
                 pending.push(c);
             }
         });
-        var sortedPending = sortCardsForNow(pending, slot, dayKey, getDayKeyFn, active, hist);
+        var sortedPending = sortCardsForNow(pending, slot, dayKey, getDayKeyFn, allNonTrad, hist);
         var doneSet = Object.create(null);
-        active.forEach(function(c) {
-            if (c && c.id != null && c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey) {
+        allNonTrad.forEach(function(c) {
+            if (c && c.id != null && isCardDoneOnDay(c, dayKey, getDayKeyFn, hist)) {
                 doneSet[String(c.id)] = true;
             }
         });
@@ -688,8 +710,9 @@
         var safeEsc = typeof escFn === 'function' ? escFn : escHtml;
         var list = Array.isArray(cards) ? cards : [];
         var history = (hero && hero.cardHistory && typeof hero.cardHistory === 'object') ? hero.cardHistory : {};
-        var keys = Object.keys(history).filter(function(k) { return DAY_KEY_RE.test(k); }).sort().slice(-30);
         var now = Number(nowMs) || Date.now();
+        var todayKey = mskDayKey(now);
+        var keys = Object.keys(history).filter(function(k) { return DAY_KEY_RE.test(k) && k <= todayKey; }).sort().slice(-30);
         var pm = buildPatternMatrix(list, hero, now, sched);
         var hasMatrix = Boolean(pm && pm.daysTracked >= 3 && pm.totalEntries > 0);
         if (!hasMatrix && keys.length < 7) return '';
@@ -1029,9 +1052,7 @@
         cards.filter(function(c) { return c && !c.trad; }).forEach(function(card) {
             html += '<tr><td class="hm-name">' + esc(String(card.name || '').substring(0, 12)) + '</td>';
             keys.forEach(function(k) {
-                var dayData = history[k];
-                var rawVal = dayData && dayData[card.id];
-                var done = rawVal === true || rawVal === 1 || rawVal === 'done';
+                var done = isCardDoneOnDay(card, k, null, history);
                 var spk = !done && isCardSparkedOnDay(card, k, history);
                 html += '<td class="hm-cell' + (done ? ' is-done' : '') + '">' + (done ? '✓' : (spk ? '⚡' : '')) + '</td>';
             });
@@ -1042,6 +1063,8 @@
     }
 
     function buildXpAreaChartHtml(days, maxXp) {
+        if (!Array.isArray(days) || !days.length) return '';
+        var safeMax = (Number.isFinite(Number(maxXp)) && Number(maxXp) > 0) ? Number(maxXp) : 1;
         var W = 340, H = 170, padB = 22, padT = 18, n = days.length;
         var innerH = H - padB - padT;
         var bw = W / n;
@@ -1051,11 +1074,12 @@
             grid += '<line class="st-gridline" x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy + '"/>';
         }
         var bars = days.map(function(d, i) {
-            var h = Math.max(2, (d.xp / maxXp) * innerH);
+            var xpVal = Math.max(0, Number(d && d.xp) || 0);
+            var h = Math.max(2, Math.min(innerH, (xpVal / safeMax) * innerH));
             var x = i * bw + bw * 0.18, w = bw * 0.64, y = padT + innerH - h;
-            var dayLabel = d.date !== '—' ? d.date.slice(8) : '—';
-            return '<rect class="st-bar" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3"><title>' + (d.date !== '—' ? d.date : '') + ': ' + d.xp + ' XP</title></rect>' +
-            (d.xp > 0 ? '<text class="st-bar-val" x="' + (i * bw + bw / 2) + '" y="' + (y - 4) + '" text-anchor="middle">' + d.xp + '</text>' : '') +
+            var dayLabel = d && d.date && d.date !== '—' ? String(d.date).slice(8) : '—';
+            return '<rect class="st-bar" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3"><title>' + (d && d.date && d.date !== '—' ? d.date : '') + ': ' + xpVal + ' XP</title></rect>' +
+            (xpVal > 0 ? '<text class="st-bar-val" x="' + (i * bw + bw / 2) + '" y="' + (y - 4) + '" text-anchor="middle">' + xpVal + '</text>' : '') +
             '<text class="st-bar-label" x="' + (i * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + dayLabel + '</text>';
         }).join('');
         return '<svg class="st-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="XP за 7 дней">' +
@@ -1091,6 +1115,7 @@
         getTimeSlot: getTimeSlot,
         cardTimeSlot: cardTimeSlot,
         isCardSparkedOnDay: isCardSparkedOnDay,
+        isCardDoneOnDay: isCardDoneOnDay,
         canSpark: canSpark,
         recordSpark: recordSpark,
         wouldCreateChainCycle: wouldCreateChainCycle,

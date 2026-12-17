@@ -218,6 +218,7 @@
         if (!/^\d{1,9}$/.test(ik) && !DAY_KEY_RE.test(ik)) continue;
         var v = inner[ik];
         if (v === true || v === false) { cleanInner[ik] = v; hasAny = true; }
+        else if (v === 1) { cleanInner[ik] = true; hasAny = true; }
         else if (typeof v === 'string' && validStatuses[v]) { cleanInner[ik] = v; hasAny = true; }
       }
       if (hasAny) out[k] = cleanInner;
@@ -624,7 +625,7 @@
       last = null;
     } else {
       var clean = {};
-      Object.keys(last).slice(0, 16).forEach(function(k) {
+      Object.keys(last).filter(isSafeObjKey).slice(0, 16).forEach(function(k) {
         var v = last[k];
         if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') clean[k] = v;
       });
@@ -762,7 +763,7 @@
     }
     // 3.6 Total War (Т3–Т4): ленивые поля st (стойки), bs (осады), ed (указы), dp (дипломатия недели)
     if (Array.isArray(src.st)) {
-      var ST_OK = { normal: 1, camp: 1, ambush: 1, raid: 1 };
+      var ST_OK = Object.assign(Object.create(null), { normal: 1, camp: 1, ambush: 1, raid: 1 });
       var stArr = [0, 1, 2, 3].map(function(i) { var v = src.st[i]; return (typeof v === 'string' && ST_OK[v]) ? v : 'normal'; });
       if (stArr.some(function(v) { return v !== 'normal'; })) out.st = stArr;
     }
@@ -780,7 +781,7 @@
       if (bsN > 0) out.bs = bsOut;
     }
     if (Array.isArray(src.ed)) {
-      var ED_OK = { tax: 1, levy: 1, guard: 1 };
+      var ED_OK = Object.assign(Object.create(null), { tax: 1, levy: 1, guard: 1 });
       var edArr = [0, 1, 2, 3].map(function(i) { var v = src.ed[i]; return (typeof v === 'string' && ED_OK[v]) ? v : null; });
       if (edArr.some(Boolean)) out.ed = edArr;
     }
@@ -826,10 +827,10 @@
     }
     // 3.7 Grand Campaign Total War (Т10–Т13): ленивые поля tr (черты), tc (счётчики черт), sc (разведка недели), trd (торговые пути), mc (лагерь наёмников)
     if (Array.isArray(src.tr)) {
-      var TR_OK = { siege_master: 1, flanker: 1, frugal: 1, oathkeeper: 1, unbroken: 1, guardian: 1 };
+      var TR_OK = Object.assign(Object.create(null), { siege_master: 1, flanker: 1, frugal: 1, oathkeeper: 1, unbroken: 1, guardian: 1 });
       var trAny = false;
       var trOut = [0, 1, 2, 3].map(function(i) {
-        var arrH = Array.isArray(src.tr[i]) ? src.tr[i] : [], seenT = {}, resH = [];
+        var arrH = Array.isArray(src.tr[i]) ? src.tr[i] : [], seenT = Object.create(null), resH = [];
         arrH.forEach(function(t) { if (typeof t === 'string' && TR_OK[t] && !seenT[t] && resH.length < 3) { seenT[t] = 1; resH.push(t); trAny = true; } });
         return resH;
       });
@@ -856,8 +857,8 @@
       if (scOut.length) out.sc = scOut;
     }
     if (Array.isArray(src.trd)) {
-      var TRD_OK = { '0-1': 1, '1-2': 1, '2-3': 1, '3-0': 1 };
-      var seenTrd = {}, trdOut = [];
+      var TRD_OK = Object.assign(Object.create(null), { '0-1': 1, '1-2': 1, '2-3': 1, '3-0': 1 });
+      var seenTrd = Object.create(null), trdOut = [];
       src.trd.forEach(function(id) { if (typeof id === 'string' && TRD_OK[id] && !seenTrd[id]) { seenTrd[id] = 1; trdOut.push(id); } });
       if (trdOut.length) out.trd = trdOut;
     }
@@ -894,7 +895,7 @@
       if (tgAny) out.tg = tgOut;
     }
     if (Array.isArray(src.ws)) {
-      var WS_OK = { bolts: 1, counter: 1, aegis: 1, train: 1 };
+      var WS_OK = Object.assign(Object.create(null), { bolts: 1, counter: 1, aegis: 1, train: 1 });
       var wsOut = [[], [], [], []], wsAny = false;
       for (var wi = 0; wi < 4; wi++) {
         var wsrc = Array.isArray(src.ws[wi]) ? src.ws[wi] : [];
@@ -906,10 +907,10 @@
     }
     // 3.10: Ранения (wn), Шрамы (sc2), Ветки (sp), Немезиды (nem), Кризисы (crs/crsd), Присяга полка (po), Залпы Помодоро (pb), Кровавый контракт (kcon) — строго ленивые
     if (Array.isArray(src.wn)) {
-      var WN_OK = { concuss: 1, shaken: 1, lame: 1 }, wnOut = [null, null, null, null], wnAny = false;
+      var WN_OK = Object.assign(Object.create(null), { concuss: 1, shaken: 1, lame: 1 }), wnOut = [null, null, null, null], wnAny = false;
       for (var wni = 0; wni < 4; wni++) {
         var wObj = src.wn[wni];
-        if (wObj && typeof wObj === 'object' && WN_OK[wObj.id]) {
+        if (wObj && typeof wObj === 'object' && typeof wObj.id === 'string' && WN_OK[wObj.id]) {
           var wd = int(wObj.d, 1, 5, 1), wneed = int(wObj.need, 1, 3, 2);
           wnOut[wni] = { id: wObj.id, d: wd, need: wneed }; wnAny = true;
         }
@@ -917,7 +918,7 @@
       if (wnAny) out.wn = wnOut;
     }
     if (Array.isArray(src.sc2)) {
-      var SC_OK = { fearless: 1, bane: 1 }, sc2Out = [null, null, null, null], sc2Any = false;
+      var SC_OK = Object.assign(Object.create(null), { fearless: 1, bane: 1 }), sc2Out = [null, null, null, null], sc2Any = false;
       for (var sci = 0; sci < 4; sci++) if (typeof src.sc2[sci] === 'string' && SC_OK[src.sc2[sci]]) { sc2Out[sci] = src.sc2[sci]; sc2Any = true; }
       if (sc2Any) out.sc2 = sc2Out;
     }
@@ -927,21 +928,21 @@
       if (spAny) out.sp = spOut;
     }
     if (src.nem && typeof src.nem === 'object' && !Array.isArray(src.nem)) {
-      var MUT_OK = { iron: 1, dread: 1, reaver: 1 }, nemOut = {}, nemCnt = 0;
+      var MUT_OK = Object.assign(Object.create(null), { iron: 1, dread: 1, reaver: 1 }), nemOut = {}, nemCnt = 0;
       Object.keys(src.nem).forEach(function(nk) {
         if (nemCnt >= 4 || !/^\d{1,2}$/.test(nk)) return;
         var nid = parseInt(nk, 10), nv = src.nem[nk];
         if (!(nid >= 0 && nid < N) || !nv || typeof nv !== 'object') return;
         var nf = int(nv.f, 0, 3, -1);
-        if (nf < 0 || !MUT_OK[nv.mut]) return;
+        if (nf < 0 || typeof nv.mut !== 'string' || !MUT_OK[nv.mut]) return;
         nemOut[String(nid)] = { f: nf, mut: nv.mut, lvl: int(nv.lvl, 1, 3, 1), gold: int(nv.gold, 15, 150, 35) };
         nemCnt++;
       });
       if (nemCnt > 0) out.nem = nemOut;
     }
     if (src.crs && typeof src.crs === 'object' && !Array.isArray(src.crs)) {
-      var CRS_OK = { black_winter: 1, shadow_tide: 1, famine_year: 1 };
-      if (CRS_OK[src.crs.id]) {
+      var CRS_OK = Object.assign(Object.create(null), { black_winter: 1, shadow_tide: 1, famine_year: 1 });
+      if (typeof src.crs.id === 'string' && CRS_OK[src.crs.id]) {
         var cl = int(src.crs.left, 1, 3, 1);
         out.crs = { id: src.crs.id, left: cl };
       }
@@ -949,8 +950,8 @@
     if (src.crsd) out.crsd = 1;
     if (src.po && typeof src.po === 'object' && !Array.isArray(src.po)) {
       var poh = int(src.po.h, 0, 3, -1), pot = src.po.tier, pocid = int(src.po.cid, 1, 1e9, 0);
-      var PO_TIERS = { t1: 1, t2: 1, t3: 1, t4: 1, t5: 1, t6: 1, t7: 1 };
-      if (poh >= 0 && PO_TIERS[pot] && pocid > 0) {
+      var PO_TIERS = Object.assign(Object.create(null), { t1: 1, t2: 1, t3: 1, t4: 1, t5: 1, t6: 1, t7: 1 });
+      if (poh >= 0 && typeof pot === 'string' && PO_TIERS[pot] && pocid > 0) {
         out.po = { h: poh, tier: pot, cid: pocid, cname: safeString(src.po.cname, 'Дело', 42), miss: int(src.po.miss, 0, 3, 0) };
         if (typeof src.po.okDay === 'string' && DAY_KEY_RE.test(src.po.okDay)) out.po.okDay = src.po.okDay;
       }
@@ -966,7 +967,7 @@
       }
     }
     // 3.12: ленивые поля Биом карты (Карты 2+) и счётчик поверженных Немезид
-    var BIO_OK = { frost_march: 1, shattered: 1, iron_bastion: 1 };
+    var BIO_OK = Object.assign(Object.create(null), { frost_march: 1, shattered: 1, iron_bastion: 1 });
     if (out.mp >= 2 && typeof src.bio === 'string' && BIO_OK[src.bio]) out.bio = src.bio;
     var nemk = int(src.nemk, 0, 999, 0);
     if (nemk > 0) out.nemk = nemk;
@@ -1067,8 +1068,8 @@
       if (uh >= 0 && ul > 0) out.ult = { h: uh, left: ul };
     }
     // 3.16 Волна 2: Сделки с Пороками (brg/brgd/brgp), Последний приказ (brk/co/ugt), Чёрные обозы (bcv), Пограничный Пакт (bp)
-    var BRG_OK = { sloth: 1, distract: 1, gloom: 1, estrange: 1 };
-    if (src.brg && typeof src.brg === 'object' && !Array.isArray(src.brg) && BRG_OK[src.brg.id]) {
+    var BRG_OK = Object.assign(Object.create(null), { sloth: 1, distract: 1, gloom: 1, estrange: 1 });
+    if (src.brg && typeof src.brg === 'object' && !Array.isArray(src.brg) && typeof src.brg.id === 'string' && BRG_OK[src.brg.id]) {
       var bLeft = int(src.brg.left, 1, 7, 0);
       if (bLeft > 0) {
         out.brg = { id: src.brg.id, left: bLeft };
@@ -1079,7 +1080,7 @@
     if (src.brgp) out.brgp = 1;
     var brk = int(src.brk, 0, N - 1, -1);
     if (src.brk !== undefined && src.brk !== null && brk >= 0) out.brk = brk;
-    var CO_OK = { hold: 1, burn: 1, underground: 1 };
+    var CO_OK = Object.assign(Object.create(null), { hold: 1, burn: 1, underground: 1 });
     if (Array.isArray(src.co) && src.co.length === 4) {
       var coOut = src.co.map(function(v) { return (typeof v === 'string' && CO_OK[v]) ? v : null; });
       if (coOut.some(Boolean)) out.co = coOut;
@@ -1191,7 +1192,7 @@
       if (recO.m1 || recO.b1) out.rec = recO;
     }
     // 3.21: Перки героев (hp), эволюция ульт (ue), полевые реликвии (eq, bag), свитки школ (sc), дневная логистика (hpd) — строго ленивые
-    var PERK_OK = { log: 1, med: 1, arc: 1, sgm: 1, ldr: 1, flk: 1, sup: 1, vgr: 1 };
+    var PERK_OK = Object.assign(Object.create(null), { log: 1, med: 1, arc: 1, sgm: 1, ldr: 1, flk: 1, sup: 1, vgr: 1 });
     if (Array.isArray(src.hp) && src.hp.length === 4) {
       var hpAny = false;
       var hpOut = [0, 1, 2, 3].map(function(i) {
@@ -1216,7 +1217,7 @@
       });
       if (ueOut.some(Boolean)) out.ue = ueOut;
     }
-    var RELIC_SLOT = { std: 0, axe: 0, bow: 0, aeg: 0, scep: 0, fang: 0, orb: 1, seal: 1, horn: 1, chal: 1, lens: 1, bell: 1 };
+    var RELIC_SLOT = Object.assign(Object.create(null), { std: 0, axe: 0, bow: 0, aeg: 0, scep: 0, fang: 0, orb: 1, seal: 1, horn: 1, chal: 1, lens: 1, bell: 1 });
     var usedRelics = Object.create(null);
     if (Array.isArray(src.eq) && src.eq.length === 4) {
       var eqAny = false;
