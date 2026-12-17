@@ -183,24 +183,27 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(ret)
     }
 
+    private fun ensureNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            activity,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        val remPrefs = activity.getSharedPreferences(NeuroDeckReminderReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+        if (!granted && !remPrefs.getBoolean("asked_notif_perm", false)) {
+            remPrefs.edit().putBoolean("asked_notif_perm", true).apply()
+            ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                9101
+            )
+        }
+    }
+
     @Command
     fun scheduleReminders(invoke: Invoke) {
         val args = invoke.parseArgs(ReminderConfigArg::class.java)
-        if (args.enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                activity,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            val remPrefs = activity.getSharedPreferences(NeuroDeckReminderReceiver.PREFS_NAME, Context.MODE_PRIVATE)
-            if (!granted && !remPrefs.getBoolean("asked_notif_perm", false)) {
-                remPrefs.edit().putBoolean("asked_notif_perm", true).apply()
-                ActivityCompat.requestPermissions(
-                    activity,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    9101
-                )
-            }
-        }
+        if (args.enabled) ensureNotificationPermissionOnce()
         NeuroDeckReminderReceiver.saveAndSchedule(
             activity,
             args.enabled,
@@ -244,6 +247,7 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun startFocusTimer(invoke: Invoke) {
         val args = invoke.parseArgs(FocusTimerArg::class.java)
+        ensureNotificationPermissionOnce()
         try {
             val intent = Intent(activity, NeuroDeckFocusService::class.java).apply {
                 action = NeuroDeckFocusService.ACTION_START

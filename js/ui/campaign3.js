@@ -1727,7 +1727,7 @@
     chronEl.innerHTML = chronicleHtml(s);
     var b = chronEl.querySelector('button');
     if (b) { try { b.focus({ preventScroll: true }); } catch (e) { b.focus(); } }
-    var box = chronEl.querySelector('.c3-sheet-box'); if (box) box.scrollTop = 0;
+    var box = chronEl.querySelector('.c3-sheet-card'); if (box) box.scrollTop = 0;
   }
 
   var dosEl = null, dosHero = 0, dosTab = 'hero';

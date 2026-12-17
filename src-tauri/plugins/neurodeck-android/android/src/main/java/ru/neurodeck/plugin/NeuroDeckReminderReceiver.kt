@@ -58,7 +58,9 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                     val total = wObj.optInt("total", 0)
                     val done = wObj.optInt("done", 0)
                     val kingdom = wObj.optString("kingdom", "")
-                    if (total > 0) {
+                    if (total == 0) {
+                        hasRemaining = false
+                    } else if (total > 0) {
                         val left = if (wObj.has("pending")) {
                             wObj.optInt("pending", (total - done).coerceAtLeast(0)).coerceAtLeast(0)
                         } else {

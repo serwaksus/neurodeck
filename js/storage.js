@@ -1096,10 +1096,10 @@ var isVpsLinked = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsS
 if (!isVpsLinked) {
     try { if (typeof cs.getItem === 'function') cs.getItem(CLOUD_META_KEY, function(e, s) { if (!e && s) { try { prevMeta = JSON.parse(s); } catch(_) {} } }); } catch(e) {}
 }
+var finished = false;
 var chunks = [];
 for (var i = 0; i < json.length; i += CLOUD_MAX_CHUNK) { chunks.push(json.slice(i, i + CLOUD_MAX_CHUNK));
         { if (chunks.length >= 200) { finished = true; ndClosingGuard(false); if (el) el.textContent = '⚠ Слишком много данных'; showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); return; } } }
-var finished = false;
 setTimeout(function() {
 if (!finished) {
 finished = true; ndClosingGuard(false);
@@ -1333,6 +1333,7 @@ const reader = new FileReader();
 reader.onload = function(e) {
 try {
 var data = JSON.parse(e.target.result);
+if (!data || typeof data !== 'object' || Array.isArray(data) || (!data.hero && !Array.isArray(data.forged))) throw new Error('invalid');
 dungeonConfirm('📥 Импортировать из файла?', 'Текущие данные будут перезаписаны.').then(function(ok) {
 if (!ok) return;
 ndSnapshotBeforeImport();
@@ -1377,7 +1378,15 @@ STATS[k].value = Math.max(0, Math.min(STATS[k].max || 100, STATS[k].value || 0))
 STATS[k].attributePoints = Math.max(0, STATS[k].attributePoints || 0);
 });
 }
-if (data.forged) FORGED = Array.isArray(data.forged) ? data.forged.map(function(c, i) { return STATE_GUARDS.sanitizeCard(c, i + 1); }) : [];
+if (data.forged) {
+    FORGED = Array.isArray(data.forged) ? data.forged.map(function(c, i) { return STATE_GUARDS.sanitizeCard(c, i + 1); }) : [];
+    var _validChainIds = Object.create(null);
+    FORGED.forEach(function(c) { if (c && !c.trad && c.id != null) _validChainIds[String(c.id)] = true; });
+    FORGED.forEach(function(c) {
+        if (!c || c.afterCardId == null) return;
+        if (c.trad || !_validChainIds[String(c.afterCardId)] || Number(c.afterCardId) === Number(c.id)) delete c.afterCardId;
+    });
+}
 if (data.goals) GOALS = Array.isArray(data.goals) ? data.goals.map(function(g, i) { return STATE_GUARDS.sanitizeGoal(g, i + 1); }) : [];
 if (data.inventory) {
 var cleanInventory = STATE_GUARDS.sanitizeInventory(data.inventory, ARTIFACTS, INVENTORY.maxSlots);
@@ -1402,6 +1411,10 @@ if (Array.isArray(data.xpHistory)) xpHistory = STATE_GUARDS.sanitizeXpHistory(da
 if (data.bloodOath !== undefined) {
 bloodOath = STATE_GUARDS.sanitizeBloodOath(data.bloodOath);
 }
+if (typeof bloodOath !== 'undefined' && bloodOath && bloodOath.status === 'active' && typeof FORGED !== 'undefined' && Array.isArray(FORGED)) {
+var _boCard = FORGED.find(function(c) { return c && c.id === bloodOath.cardId; });
+if (!_boCard || _boCard.trad) bloodOath = null;
+}
 // QA3-M2: только строго датированные строки; мусор → null (= «сброс»: дневной/
 // недельный цикл сам выставит свежий ключ при следующем тике, app.js:2820)
 var RESET_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1414,6 +1427,7 @@ if (data.army && typeof data.army === 'object') army = STATE_GUARDS.sanitizeArmy
 if (data.siege) siege = STATE_GUARDS.sanitizeSiege(data.siege);
 if (data.c3 !== undefined) { window.__ndC3Raw = undefined; if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.load === 'function') NDC3.load(data.c3); else window.__ndC3Raw = data.c3; } // кампания 3.0: необязательный ключ, схема v14 не меняется; модули грузятся лениво — до их загрузки сейв ждёт в window.__ndC3Raw
 if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.syncRelics === 'function') NDC3.syncRelics(false); // Ф3: пересчитать пассивы реликвий и трофеев после загрузки сейва
+if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.setTraditions === 'function' && typeof ndTraditionsBySphere === 'function') NDC3.setTraditions(ndTraditionsBySphere());
 if (data.hirePool) hirePool = STATE_GUARDS.sanitizeHirePool(data.hirePool);
     if (typeof dailyQuests !== 'undefined' && data.dailyQuests && typeof data.dailyQuests === 'object') {
         var _dq = STATE_GUARDS.sanitizeDailyQuests(data.dailyQuests, (typeof DQ_POOL !== 'undefined') ? DQ_POOL : null); // P0: квесты по каталогу, не как есть

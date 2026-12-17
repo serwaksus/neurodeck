@@ -1343,7 +1343,7 @@
           [0, 2].forEach(function(ef) { activeOn(bt.pRegs, ef).forEach(function(r) { applyMoraleHit(r, Math.round(12 * chalHalf), false, events, phLog, pNoRout); }); });
           events.push({ flank: 0, kind: 'boss', side: 'e', text: '🗡 Разлад!' });
         } else if (bab.id === 'lair') {
-          bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, 18, false, events, phLog, pNoRout); });
+          bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, Math.round(18 * chalHalf), false, events, phLog, pNoRout); });
           activeOn(bt.pRegs, 1).forEach(function(r) { var bd = Math.max(2, Math.round(r.hp * 0.12)); r.hp = Math.max(0, r.hp - bd); });
           events.push({ flank: 1, kind: 'boss', side: 'e', text: '👑 Воля Бездны!' });
         }
@@ -1436,7 +1436,7 @@
       phLog.push('📯 Боевой клич полководца поднял дух всей армии (+25 морали)!');
     }
     // Хранители Терна (guard): +12 морали союзникам на соседних флангах; Архонт (titan): −15 морали врагам напротив
-    function applyAuras(myRegs, oppRegs) {
+    function applyAuras(myRegs, oppRegs, oppNoRout) {
       myRegs.forEach(function(r) {
         if (r.hp <= 0 || r.routed) return;
         if (r.role === 'guard') {
@@ -1445,12 +1445,14 @@
           });
         }
         if (r.role === 'titan') {
-          activeOn(oppRegs, r.flank).forEach(function(foe) { foe.morale = clamp(foe.morale - 15, 0, 100); });
+          activeOn(oppRegs, r.flank).forEach(function(foe) {
+            applyMoraleHit(foe, 15, false, events, phLog, oppNoRout);
+          });
         }
       });
     }
-    applyAuras(bt.pRegs, bt.eRegs);
-    applyAuras(bt.eRegs, bt.pRegs);
+    applyAuras(bt.pRegs, bt.eRegs, false);
+    applyAuras(bt.eRegs, bt.pRegs, pNoRout);
 
     // 2. Модификаторы приказа игрока
     var pAtk = [1, 1, 1], pDef = [1, 1, 1], pMorHit = [1, 1, 1], pMorSelf = 0;
