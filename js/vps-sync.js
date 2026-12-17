@@ -12,7 +12,7 @@
     var META_KEY = 'nd_meta';
     var TOKEN_RE = /^[a-f0-9]{64}$/;
 
-    var cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
+    var cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
     var staged = Object.create(null);
     var keyCache = Object.create(null);
     var lastPairCode = '';
@@ -127,14 +127,14 @@
         var t = String(tok || '').trim();
         if (!TOKEN_RE.test(t)) return false;
         lsSet(TOKEN_KEY, t);
-        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
+        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
         staged = Object.create(null);
         keyCache = Object.create(null);
         return true;
     }
     function unlink() {
         lsDel(TOKEN_KEY);
-        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
+        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
         staged = Object.create(null);
         keyCache = Object.create(null);
         lastPairCode = '';
@@ -265,7 +265,7 @@
             if (key === META_KEY) {
                 doFetch('/v1/sync', { method: 'DELETE', headers: { 'X-ND-Sync-Token': tok } })
                     .then(function() {
-                        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
+                        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
                         staged = Object.create(null);
                         if (cb) cb(null, true);
                     })
@@ -323,9 +323,11 @@
         if (!tok) return Promise.resolve(null);
         return doFetch('/v1/sync/info', { method: 'GET', headers: { 'X-ND-Sync-Token': tok }, timeoutMs: 8000 })
             .then(function(info) {
-                if (info && info.hasSave) {
+                if (info && (info.exists || info.hasSave)) {
                     if (Number(info.updatedAt) > cache.updatedAt) cache.updatedAt = Number(info.updatedAt);
                     if (typeof info.encrypted === 'boolean') cache.encrypted = info.encrypted;
+                    var b = Number(info.bytes || info.sizeBytes) || 0;
+                    if (b > 0) cache.bytes = b;
                     renderSection();
                 }
                 return info;
@@ -340,9 +342,10 @@
         var unlinkBtn = document.getElementById('vpsUnlinkBtn');
         if (!st) return;
         if (isLinked()) {
+            var sizeTag = cache.bytes > 0 ? (' · ' + (cache.bytes >= 1024 ? ((cache.bytes / 1024).toFixed(1) + ' КБ') : (cache.bytes + ' Б'))) : '';
             var suffix = cache.updatedAt ? (' · синк ' + new Date(cache.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })) : '';
             var encTag = (cache.encrypted || hasWebCrypto()) ? ' · 🔒 E2EE' : '';
-            st.textContent = '✓ Подключён общий сейв (Android ↔ Telegram)' + encTag + suffix;
+            st.textContent = '✓ Подключён общий сейв (Android ↔ Telegram)' + encTag + sizeTag + suffix;
         } else {
             st.textContent = 'Не подключён — получи код в Telegram и введи его на Android (или наоборот).';
         }

@@ -192,7 +192,7 @@ case 'close-boss-reward': if (typeof closeBossRewardModal === 'function') closeB
 case 'totem-choose': requestTotem(el.dataset.id); break;
 case 'treasury-info': showTreasuryBreakdown(); break;
 case 'pomodoro-toggle': togglePomodoro(parseInt(el.dataset.id)); break;
-case 'pomodoro-stop': (function(pid) { delete pomodoroState().active[pid]; if (window.NDC3 && NDC3.act && NDC3.act.abortFocusSiegeIfCard) NDC3.act.abortFocusSiegeIfCard(parseInt(pid, 10)); saveGameState(); renderDashboard(); })(el.dataset.id); break;
+case 'pomodoro-stop': stopPomodoro(el.dataset.id); break;
 case 'km-chronicle-open': showChronicle(); break;
 case 'km-chronicle-close': closeChronicle(); break;
 case 'accept-starter-deck': acceptStarterDeck(); break;
@@ -1127,8 +1127,12 @@ function breakTradition(id) {
 var MASTERY_MIN = 5; // Ф0.3
 function failCard(e, id) {
 const card = findCard(id);
-if (!card || card.trad || (card.spk && card.spk.d === getMSKDayKey()) ||
-    (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey())) return;
+var _failTk = getMSKDayKey();
+var _failSpk = (window.NDSmart && typeof NDSmart.isCardSparkedOnDay === 'function')
+    ? NDSmart.isCardSparkedOnDay(card, _failTk, HERO.cardHistory)
+    : Boolean(card && card.spk && card.spk.d === _failTk);
+if (!card || card.trad || _failSpk ||
+    (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === _failTk)) return;
 if (card.lastFailDay === getMSKDayKey()) {
 showToast('Карта уже отмечена пропущенной сегодня', '', 'save');
 return;
@@ -2393,6 +2397,7 @@ filtered.forEach(goal => {
 });
 updateHeroSummary();
 }
+var _goalCompleteTimers = Object.create(null);
 function toggleGoalStep(id, stepIdx) {
     var goal = GOALS.find(function(g) { return g.id === id; });
     if (!goal || goal.completed || goal.failed) return;
@@ -2403,6 +2408,7 @@ function toggleGoalStep(id, stepIdx) {
     var step = goal.steps[stepIdx];
     if (!step) return;
     if (step.done) {
+        if (_goalCompleteTimers[id]) { clearTimeout(_goalCompleteTimers[id]); delete _goalCompleteTimers[id]; }
         step.done = false;
         goal.currentStep = goal.steps.filter(function(s) { return s.done; }).length;
         var partialXp = Math.round(goal.xp / (goal.totalSteps * 2));
@@ -2421,12 +2427,16 @@ function toggleGoalStep(id, stepIdx) {
     sfxEquip(); haptic('light');
     renderGoals();
     showToast('✓ Шаг выполнен', goal.name + ': ' + goal.currentStep + '/' + goal.totalSteps);
-    if (goal.currentStep >= goal.totalSteps) setTimeout(function() { completeGoal(id); }, 500);
+    if (goal.currentStep >= goal.totalSteps) {
+        if (_goalCompleteTimers[id]) clearTimeout(_goalCompleteTimers[id]);
+        _goalCompleteTimers[id] = setTimeout(function() { delete _goalCompleteTimers[id]; completeGoal(id); }, 500);
+    }
     saveGameState();
 }
 function completeGoal(id) {
 const goal = GOALS.find(g => g.id === id);
 if (!goal || goal.completed || goal.failed) return;
+if (Array.isArray(goal.steps) && goal.steps.length > 0 && goal.steps.some(function(s) { return !s.done; })) return;
 goal.completed = true; goal.currentStep = goal.totalSteps;
 if (typeof addChronicle === 'function') addChronicle('📜', 'Обет сдержан: «' + goal.name + '»'); // G2: обеты сезона
 sfxGoalComplete(); haptic('success');
@@ -3717,14 +3727,48 @@ function activePomodoro() {
     if (dirty) saveSoon();
     return latest;
 }
+function hasActiveC3FocusSiege() {
+    try {
+        var s = window.NDC3 && typeof NDC3.getState === 'function' ? NDC3.getState() : null;
+        return Boolean(s && s.fs && Number(s.fs.end) > Date.now());
+    } catch (e) { return false; }
+}
+function syncNativePomodoroTimer() {
+    if (typeof NDNative === 'undefined' || !NDNative || !NDNative.isTauri || !NDNative.isTauri()) return;
+    if (hasActiveC3FocusSiege()) return;
+    var act = activePomodoro();
+    if (act && typeof NDNative.startFocusTimer === 'function') {
+        NDNative.startFocusTimer({ label: act.name, target: 'Помодоро 25:00', durationSecs: POMODORO_SECS, startedAtMs: act.end - POMODORO_SECS * 1000 });
+    } else if (typeof NDNative.stopFocusTimer === 'function') {
+        NDNative.stopFocusTimer();
+    }
+}
+function stopPomodoro(pid) {
+    var numId = parseInt(pid, 10);
+    delete pomodoroState().active[pid];
+    if (window.NDC3 && NDC3.act && NDC3.act.abortFocusSiegeIfCard) NDC3.act.abortFocusSiegeIfCard(numId);
+    syncNativePomodoroTimer();
+    saveGameState();
+    renderCards();
+    renderDashboard();
+}
 function togglePomodoro(id) { // #65: клик = старт/перезапуск/отмена; награда +5 XP кап 1/карта/день
     var card = findCard(id);
     if (!card) return;
     var st = pomodoroState(), dk = id + '_' + getMSKDayKey();
-    if (st.active[id]) { delete st.active[id]; saveGameState(); showToast('⏱ Помодоро отменён', '«' + esc(card.name) + '»', 'blood'); renderCards(); renderDashboard(); return; }
-    if (st.done[dk]) { showToast('🍅 Уже был', 'Фокус за «' + esc(card.name) + '» сегодня получен', 'blood'); return; }
+    if (st.active[id]) {
+        delete st.active[id];
+        if (window.NDC3 && NDC3.act && NDC3.act.abortFocusSiegeIfCard) NDC3.act.abortFocusSiegeIfCard(id);
+        syncNativePomodoroTimer();
+        saveGameState();
+        showToast('⏱ Помодоро отменён', '«' + card.name + '»', 'blood');
+        renderCards(); renderDashboard();
+        return;
+    }
+    if (st.done[dk]) { showToast('🍅 Уже был', 'Фокус за «' + card.name + '» сегодня получен', 'blood'); return; }
     st.active[id] = Date.now() + POMODORO_SECS * 1000;
-    showToast('⏱ Помодоро пошёл', '«' + esc(card.name) + '» — 25 минут фокуса', 'save');
+    syncNativePomodoroTimer();
+    showToast('⏱ Помодоро пошёл', '«' + card.name + '» — 25 минут фокуса', 'save');
     haptic('light');
     saveGameState();
     renderCards(); renderDashboard();
@@ -3744,10 +3788,10 @@ function sweepExpiredPomodoros() { // награда за досидевший �
         addXpReward(5);
         var _pC3 = (window.NDC3 && typeof NDC3.onPomodoro === 'function') ? NDC3.onPomodoro(card.stat) : null;
         var _pExtra = (_pC3 && _pC3.ok) ? (' · +1 ' + _pC3.resIcon + ', +2 XP герою' + (_pC3.barrage ? ', 🎯 +1 залп' : '')) : '';
-        showToast('🍅 Фокус завершён: +5 XP' + _pExtra, '«' + esc(card.name) + '» — 25 минут выдержаны', 'crit');
+        showToast('🍅 Фокус завершён: +5 XP' + _pExtra, '«' + card.name + '» — 25 минут выдержаны', 'crit');
         haptic('success');
     });
-    if (dirty) saveGameState();
+    if (dirty) { syncNativePomodoroTimer(); saveGameState(); }
     renderDashboard();
 }
 function migratePomodoroFlags() { // Ф0.5: одноразовый перенос nd_pomodoro_* из localStorage в сейв; старые ключи удаляем в любой ветке
@@ -5144,6 +5188,15 @@ if (window.NDAI && typeof NDAI.init === 'function') {
             renderCards();
             return true;
         }
+    });
+}
+if (typeof navigator !== 'undefined' && navigator.serviceWorker && !navigator.webdriver) {
+    var _ndHadSwCtrl = Boolean(navigator.serviceWorker.controller);
+    var _ndSwNotified = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function() {
+        if (!_ndHadSwCtrl || _ndSwNotified) return;
+        _ndSwNotified = true;
+        showToast('✨ Доступно обновление', 'Новая версия NeuroDeck готова', 'save', { label: '🔄 Обновить', fn: function() { location.reload(); } });
     });
 }
 if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.init === 'function') {

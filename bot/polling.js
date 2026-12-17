@@ -391,8 +391,15 @@ async function handleMessage(msg) {
   } else if (text === '/today') {
     let beacon = null;
     try { beacon = await fetchBeacon(chatId); } catch (e) { beacon = null; }
-    if (beacon && beacon.fresh && Array.isArray(beacon.lines) && beacon.lines.length > 0) {
+    const m = beacon && beacon.meta && typeof beacon.meta === 'object' ? beacon.meta : null;
+    const metaParts = [];
+    if (m && typeof m.plannedToday === 'number' && m.plannedToday > 0) metaParts.push('📋 Сегодня: ' + (Number(m.doneToday) || 0) + '/' + m.plannedToday);
+    if (m && Number(m.streak) > 0) metaParts.push('🔥 ' + m.streak + ' дн.');
+    if (m && typeof m.ap === 'number') metaParts.push('👣 ' + m.ap + ' ОД');
+    const metaLine = metaParts.length > 0 ? metaParts.join(' · ') : '';
+    if (beacon && beacon.fresh && ((Array.isArray(beacon.lines) && beacon.lines.length > 0) || metaLine)) {
       const cleanLines = cleanBeaconLines(beacon.lines, 3);
+      if (metaLine) cleanLines.push(metaLine);
       const out = cleanLines.length > 0
         ? ('🗺 NeuroDeck · Сводка дня\n' + cleanLines.join('\n'))
         : '🗺 NeuroDeck · Сводка дня\nОткрой приложение, чтобы отметить дела и сделать ход в Королевстве.';
