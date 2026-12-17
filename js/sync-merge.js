@@ -171,7 +171,7 @@
                 if (rTs >= lTs && rClone.afterCardId != null) afterFromNewer[String(rClone.id)] = true;
                 mergedCards.push(rClone);
                 addedCards++;
-                if (rc.lastCompletedAt && mskDayKey(rc.lastCompletedAt) === todayKey) extraRemoteDayDone.push(rc);
+                if (!rc.trad && rc.lastCompletedAt && mskDayKey(rc.lastCompletedAt) === todayKey) extraRemoteDayDone.push(rc);
                 return;
             }
             if (!rc) {
@@ -179,7 +179,7 @@
                 if (lTs > rTs && lClone.afterCardId != null) afterFromNewer[String(lClone.id)] = true;
                 mergedCards.push(lClone);
                 addedCards++;
-                if (lc.lastCompletedAt && mskDayKey(lc.lastCompletedAt) === todayKey) extraLocalDayDone.push(lc);
+                if (!lc.trad && lc.lastCompletedAt && mskDayKey(lc.lastCompletedAt) === todayKey) extraLocalDayDone.push(lc);
                 return;
             }
             if (lc.name && rc.name && lc.name !== rc.name) nameConflicts++;
@@ -187,8 +187,9 @@
             var lDone = Number(lc.lastCompletedAt) || 0;
             var rDone = Number(rc.lastCompletedAt) || 0;
             if (lDone !== rDone) mergedCompletions++;
-            if (lDone > rDone && mskDayKey(lDone) === todayKey && mskDayKey(rDone) !== todayKey) extraLocalDayDone.push(lc);
-            if (rDone > lDone && mskDayKey(rDone) === todayKey && mskDayKey(lDone) !== todayKey) extraRemoteDayDone.push(rc);
+            var isTradAny = Boolean(lc.trad || rc.trad);
+            if (!isTradAny && lDone > rDone && mskDayKey(lDone) === todayKey && mskDayKey(rDone) !== todayKey) extraLocalDayDone.push(lc);
+            if (!isTradAny && rDone > lDone && mskDayKey(rDone) === todayKey && mskDayKey(lDone) !== todayKey) extraRemoteDayDone.push(rc);
 
             baseC.lastCompletedAt = Math.max(lDone, rDone) || null;
             baseC.xp = Math.max(Number(lc.xp) || 0, Number(rc.xp) || 0);
@@ -196,19 +197,34 @@
             baseC.daysActive = Math.max(Number(lc.daysActive) || 0, Number(rc.daysActive) || 0);
             baseC.bestStreak = Math.max(Number(lc.bestStreak) || 0, Number(rc.bestStreak) || 0);
             baseC.streak = Math.max(Number(lc.streak) || 0, Number(rc.streak) || 0);
+            var lPres = Math.max(0, Math.floor(Number(lc.prestige) || 0));
+            var rPres = Math.max(0, Math.floor(Number(rc.prestige) || 0));
             var lRank = rankIdx(lc.rank), rRank = rankIdx(rc.rank);
-            if (lRank > rRank) {
-                baseC.rank = lc.rank;
+            if (lPres > rPres) {
+                baseC.prestige = lPres;
+                baseC.rank = lc.rank || 'C';
                 if (typeof lc.mastery === 'number') baseC.mastery = lc.mastery;
                 if (typeof lc.masteryThreshold === 'number') baseC.masteryThreshold = lc.masteryThreshold;
-            } else if (rRank > lRank) {
-                baseC.rank = rc.rank;
+            } else if (rPres > lPres) {
+                baseC.prestige = rPres;
+                baseC.rank = rc.rank || 'C';
                 if (typeof rc.mastery === 'number') baseC.mastery = rc.mastery;
                 if (typeof rc.masteryThreshold === 'number') baseC.masteryThreshold = rc.masteryThreshold;
             } else {
-                baseC.rank = lc.rank || rc.rank || 'C';
-                if (typeof lc.mastery === 'number' || typeof rc.mastery === 'number') {
-                    baseC.mastery = Math.max(Number(lc.mastery) || 0, Number(rc.mastery) || 0);
+                if (lPres > 0) baseC.prestige = lPres;
+                if (lRank > rRank) {
+                    baseC.rank = lc.rank;
+                    if (typeof lc.mastery === 'number') baseC.mastery = lc.mastery;
+                    if (typeof lc.masteryThreshold === 'number') baseC.masteryThreshold = lc.masteryThreshold;
+                } else if (rRank > lRank) {
+                    baseC.rank = rc.rank;
+                    if (typeof rc.mastery === 'number') baseC.mastery = rc.mastery;
+                    if (typeof rc.masteryThreshold === 'number') baseC.masteryThreshold = rc.masteryThreshold;
+                } else {
+                    baseC.rank = lc.rank || rc.rank || 'C';
+                    if (typeof lc.mastery === 'number' || typeof rc.mastery === 'number') {
+                        baseC.mastery = Math.max(Number(lc.mastery) || 0, Number(rc.mastery) || 0);
+                    }
                 }
             }
             if (!baseC.firstCompletedAt) baseC.firstCompletedAt = lc.firstCompletedAt || rc.firstCompletedAt || null;
@@ -217,6 +233,7 @@
             if (!baseC.spark) baseC.spark = lc.spark || rc.spark || '';
             if (!baseC.evolutionPath) baseC.evolutionPath = lc.evolutionPath || rc.evolutionPath || null;
             if (!baseC.trad && (lc.trad || rc.trad)) baseC.trad = clone(lc.trad || rc.trad);
+            if (baseC.trad && baseC.afterCardId != null) delete baseC.afterCardId;
             // Merge real card.spk ({ w, n, d, p }) — preserve both distinct spark days in same week & migrate older-week dates to guardDays
             var extraGuardFromSpk = [];
             if (lc.spk || rc.spk) {
@@ -303,11 +320,13 @@
             return { ok: false, reason: 'card_name_conflict' };
         }
 
-        // Drop dangling afterCardId links referencing removed cards, then break any cross-device cycles
+        // Drop dangling/tradition afterCardId links, then break any cross-device cycles
         var mergedCardById = Object.create(null);
         mergedCards.forEach(function(c) { if (c && c.id != null) mergedCardById[String(c.id)] = c; });
         mergedCards.forEach(function(c) {
-            if (c && c.afterCardId != null && (!mergedCardById[String(c.afterCardId)] || Number(c.afterCardId) === Number(c.id))) {
+            if (!c || c.afterCardId == null) return;
+            var targetC = mergedCardById[String(c.afterCardId)];
+            if (c.trad || !targetC || targetC.trad || Number(c.afterCardId) === Number(c.id)) {
                 delete c.afterCardId;
             }
         });
@@ -448,6 +467,9 @@
         if (lWr || rWr) mh.lastWeeklyReport = lWr >= rWr ? lWr : rWr;
         if (lAct && rAct && lAct === rAct) {
             mh.dailyCompletions = Math.max(Number(lh.dailyCompletions) || 0, Number(rh.dailyCompletions) || 0);
+            if (lh.comboDayXp || rh.comboDayXp) {
+                mh.comboDayXp = Math.max(Number(lh.comboDayXp) || 0, Number(rh.comboDayXp) || 0) || null;
+            }
             if (lh.dayStatCounts || rh.dayStatCounts) {
                 var dsc = {};
                 var ldc = lh.dayStatCounts || {}, rdc = rh.dayStatCounts || {};
@@ -460,9 +482,11 @@
             }
         } else if (lAct > rAct) {
             mh.dailyCompletions = Number(lh.dailyCompletions) || 0;
+            if (lh.comboDayXp !== undefined) mh.comboDayXp = lh.comboDayXp;
             if (lh.dayStatCounts && typeof lh.dayStatCounts === 'object') mh.dayStatCounts = clone(lh.dayStatCounts);
         } else if (rAct > lAct) {
             mh.dailyCompletions = Number(rh.dailyCompletions) || 0;
+            if (rh.comboDayXp !== undefined) mh.comboDayXp = rh.comboDayXp;
             if (rh.dayStatCounts && typeof rh.dayStatCounts === 'object') mh.dayStatCounts = clone(rh.dayStatCounts);
         }
         if (lh.dailyUniqueStats || rh.dailyUniqueStats) {
@@ -719,9 +743,10 @@
                 (Array.isArray(pickedSrc.forged) ? pickedSrc.forged : []).forEach(function(c) { if (c && c.id != null) pickedCardMap[String(c.id)] = c; });
                 extraCardsForC3 = [];
                 (Array.isArray(otherSrc.forged) ? otherSrc.forged : []).forEach(function(oc) {
-                    if (!oc || oc.id == null) return;
+                    if (!oc || oc.id == null || oc.trad) return;
                     var cid = String(oc.id);
                     var pc = pickedCardMap[cid];
+                    if (pc && pc.trad) return;
                     var otherDoneOnC3Day = (oc.lastCompletedAt && mskDayKey(oc.lastCompletedAt) === c3Day) || otherHistDay[cid] === true || otherHistDay[cid] === 'done';
                     var pickedDoneOnC3Day = (pc && pc.lastCompletedAt && mskDayKey(pc.lastCompletedAt) === c3Day) || pickedHistDay[cid] === true || pickedHistDay[cid] === 'done';
                     if (otherDoneOnC3Day && !pickedDoneOnC3Day) extraCardsForC3.push(oc);
@@ -730,16 +755,19 @@
             if (merged.c3 && Array.isArray(merged.c3.ap) && extraCardsForC3.length > 0 && c3Day && c3DayDiffMs <= 86400000) {
                 var statToSphere = { str: 0, agi: 0, end: 0, int: 1, wil: 2, cha: 3 };
                 extraCardsForC3.forEach(function(card) {
+                    if (!card || card.trad) return;
                     var hi = statToSphere[card.stat];
                     if (hi >= 0 && hi < 4) {
-                        var dayCapOk = !Array.isArray(merged.c3.apDay) || (Number(merged.c3.apDay[hi]) || 0) < 6;
+                        var apTarget = (merged.c3.cap && merged.c3.cap.h === hi && typeof merged.c3.cap.to === 'number' && merged.c3.cap.to >= 0 && merged.c3.cap.to < 4)
+                            ? merged.c3.cap.to : hi;
+                        var dayCapOk = !Array.isArray(merged.c3.apDay) || (Number(merged.c3.apDay[apTarget]) || 0) < 6;
                         if (dayCapOk) {
-                            merged.c3.ap[hi] = Math.min(6, (Number(merged.c3.ap[hi]) || 0) + 1);
+                            merged.c3.ap[apTarget] = Math.min(6, (Number(merged.c3.ap[apTarget]) || 0) + 1);
                             if (Array.isArray(merged.c3.apDay)) {
-                                merged.c3.apDay[hi] = Math.min(6, (Number(merged.c3.apDay[hi]) || 0) + 1);
+                                merged.c3.apDay[apTarget] = Math.min(6, (Number(merged.c3.apDay[apTarget]) || 0) + 1);
                             }
                             if (Array.isArray(merged.c3.apWeek)) {
-                                merged.c3.apWeek[hi] = (Number(merged.c3.apWeek[hi]) || 0) + 1;
+                                merged.c3.apWeek[apTarget] = (Number(merged.c3.apWeek[apTarget]) || 0) + 1;
                             }
                         }
                         if (Array.isArray(merged.c3.dc)) {
@@ -811,6 +839,26 @@
             merged.xpHistory = Object.keys(xpByDay).sort().slice(-366).map(function(d) {
                 return { date: d, xp: xpByDay[d] };
             });
+        }
+
+        // 11. Merge bloodOath cleanly (same week+cardId -> max streak / later day; clear if card removed or crowned Tradition)
+        var lbo = local.bloodOath && typeof local.bloodOath === 'object' ? local.bloodOath : null;
+        var rbo = remote.bloodOath && typeof remote.bloodOath === 'object' ? remote.bloodOath : null;
+        if (lbo && rbo && lbo.assignedMonday && lbo.assignedMonday === rbo.assignedMonday && Number(lbo.cardId) === Number(rbo.cardId)) {
+            if (lbo.status === 'active' && rbo.status === 'active') {
+                var mbo = clone(rTs >= lTs ? rbo : lbo);
+                mbo.streak = Math.max(Number(lbo.streak) || 0, Number(rbo.streak) || 0);
+                var ld = typeof lbo.lastCompletedDay === 'string' ? lbo.lastCompletedDay : '';
+                var rd = typeof rbo.lastCompletedDay === 'string' ? rbo.lastCompletedDay : '';
+                if (ld || rd) mbo.lastCompletedDay = ld >= rd ? ld : rd;
+                merged.bloodOath = mbo;
+            } else if (lbo.status === 'completed' || rbo.status === 'completed') {
+                merged.bloodOath = clone(lbo.status === 'completed' ? lbo : rbo);
+            }
+        }
+        if (merged.bloodOath && typeof merged.bloodOath === 'object' && merged.bloodOath.cardId != null) {
+            var boCard = mergedCardById[String(merged.bloodOath.cardId)];
+            if (!boCard || boCard.trad) merged.bloodOath = null;
         }
 
         merged.savedAt = Math.max(lTs, rTs, Date.now());

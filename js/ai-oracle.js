@@ -411,7 +411,7 @@
     var cardNameById = Object.create(null);
     cards.forEach(function(c) { if (c && c.id != null) cardNameById[String(c.id)] = String(c.name || '').slice(0, 40); });
     var heroHist = hero && hero.cardHistory && typeof hero.cardHistory === 'object' ? hero.cardHistory : null;
-    var cardList = cards.slice(0, 12).map(function(c) {
+    var cardList = cards.filter(function(c) { return c && !c.trad; }).slice(0, 12).map(function(c) {
       var sparked = Boolean(
         (root && root.NDSmart && typeof root.NDSmart.isCardSparkedOnDay === 'function')
           ? root.NDSmart.isCardSparkedOnDay(c, today, heroHist)
@@ -600,7 +600,7 @@
     var M = root && root.NeuroDeckC3Model;
     var cards = readCards();
     var today = readDayKey();
-    var weakCards = cards.filter(function(c) { return (c.streak || 0) === 0 || !isCardDoneToday(c, today); })
+    var weakCards = cards.filter(function(c) { return c && !c.trad && ((c.streak || 0) === 0 || !isCardDoneToday(c, today)); })
       .slice(0, 4).map(function(c) { return c.name; });
     var flP = [0, 0, 0], flE = [0, 0, 0];
     (bt.pRegs || []).forEach(function(r) { if (r.hp > 0 && !r.routed) flP[r.flank] += r.hp; });
@@ -780,7 +780,7 @@
     var cards = readCards();
     var card = null;
     for (var i = 0; i < cards.length; i++) if (String(cards[i].id) === String(cardId)) { card = cards[i]; break; }
-    if (!card) return false;
+    if (!card || card.trad) return false;
     ensureForgeModal();
     forgeState = {
       card: card,
@@ -805,7 +805,7 @@
       if (!o || o.day !== day || !Array.isArray(o.items)) return [];
       var cards = readCards(), byId = {};
       cards.forEach(function(c) { byId[String(c.id)] = c; });
-      return o.items.filter(function(it) { return it && byId[String(it.id)]; });
+      return o.items.filter(function(it) { return it && byId[String(it.id)] && !byId[String(it.id)].trad; });
     } catch (e) { return []; }
   }
   function saveRankupQueue(items) {
@@ -1141,7 +1141,7 @@
     var hasSt = M && M.heroSupply ? [0, 1, 2, 3].some(function(h) { return M.heroSupply(s, h) === 0; }) : false;
     var nemMeta = (nemNode >= 0 && M && M.nemesisAt) ? M.nemesisAt(s, nemNode) : null;
     var nemBaseNm = (nemMeta && nemMeta.name) || (nemObj && (nemObj.name || (D && D.NEMESIS_NAMES && D.NEMESIS_NAMES[nemObj.f]))) || '';
-    return { sh: sh, worstF: worstF, viceName: (worstF >= 0 && D) ? D.FACTIONS[worstF].name : 'Порок', nemNode: nemNode, nemObj: nemObj, nemName: nemObj ? ((nemBaseNm || 'Капитан Порока') + ' (ур.' + (nemObj.lvl || 1) + ')') : '', mir: mir, mirText: mir ? (mir.sphere + (mir.weekday ? ' · ' + mir.weekday : ' · Домино')) : '', attrition: Boolean(hasW || hasSt || (s.deb || 0) > 0) };
+    return { sh: sh, worstF: worstF, viceName: (worstF >= 0 && D && D.FACTIONS && D.FACTIONS[worstF]) ? D.FACTIONS[worstF].name : 'Порок', nemNode: nemNode, nemObj: nemObj, nemName: nemObj ? ((nemBaseNm || 'Капитан Порока') + ' (ур.' + (nemObj.lvl || 1) + ')') : '', mir: mir, mirText: mir ? (mir.sphere + (mir.weekday ? ' · ' + mir.weekday : ' · Домино')) : '', attrition: Boolean(hasW || hasSt || (s.deb || 0) > 0) };
   }
   function pickWeeklyStorylet(s, dm, ctx) {
     var wkKey = (s.mp || 1) + ':' + (s.wk || 0);
@@ -1248,13 +1248,14 @@
         lbl = (ciM.h === 2 ? '🕯 Путь выдержки' : '🕯 Путь Подвижника') + ': переждать плен (' + ciM.left + ' дн.)';
         if (!(c && c.choiceNotes && c.choiceNotes[ch.id])) stake = '0 ОД и 0 ресурсов · ' + capNm + ' вырвется сам (+0.5 тени) · 🕯+1';
         fact = 'На совете о плене ты решил беречь армии и дождаться побега ' + capGen + '.';
-      } else if ((ch.id === 'act1_vow' || ch.id === 'wk_truce') && s.fac && (s.lz.on || s.fac.some(function(f) { return f.truce; }) || (ch.id === 'act1_vow' && s.fac[1] && s.fac[1].dead))) {
+      } else if ((ch.id === 'act1_vow' || ch.id === 'wk_truce') && s.fac && ((s.lz && s.lz.on) || s.fac.some(function(f) { return f.truce; }) || (ch.id === 'act1_vow' && s.fac[1] && s.fac[1].dead))) {
         dis = true; stake = (ch.id === 'act1_vow' && s.fac[1] && s.fac[1].dead) ? 'Рассеянность уже разбита' : 'Перемирие уже активно / лазарет';
       } else if ((ch.id === 'act2_sabotage' || ch.id === 'wk_sabotage') && M && M.diploCost) {
         var tf = (ch.id === 'wk_sabotage' && ctx.nemObj && canDip(ctx.nemObj.f)) ? ctx.nemObj.f : (ch.id === 'wk_sabotage' && ctx.worstF >= 0 && canDip(ctx.worstF) ? ctx.worstF : firstSabotageTarget(s, M));
         var cs = M.diploCost(s, 'sabotage');
         dis = tf < 0 || s.res.g < cs.g || s.res['in'] < cs['in'];
-        stake = tf < 0 ? 'Дипломатия занята' : (dis ? ('Нужно ' + cs.g + '💰 ' + cs['in'] + '🤝') : ('Саботаж «' + D.FACTIONS[tf].name + '» (' + cs.g + '💰 ' + cs['in'] + '🤝)'));
+        var tfNm = (tf >= 0 && D && D.FACTIONS && D.FACTIONS[tf]) ? D.FACTIONS[tf].name : 'Порока';
+        stake = tf < 0 ? 'Дипломатия занята' : (dis ? ('Нужно ' + cs.g + '💰 ' + cs['in'] + '🤝') : ('Саботаж «' + tfNm + '» (' + cs.g + '💰 ' + cs['in'] + '🤝)'));
       } else if (ch.id === 'wk_provoke' && M && M.diploCost) {
         var cp = M.diploCost(s, 'provoke'), dpW = ctx.worstF >= 0 && !canDip(ctx.worstF);
         dis = ctx.worstF < 0 || Boolean(dpW) || s.res.g < cp.g;
@@ -1293,10 +1294,10 @@
     return {
       sceneId: sc.id, act: sc.act, actLabel: sc.actLabel, map: s.mp || 1, biome: bio ? bio.name : '', wk: (s.wk || 0) + 1, day: s.day || readDayKey(),
       gold: s.res ? s.res.g : 0, lairsLeft: M && M.lairsLeft ? M.lairsLeft(s) : 5,
-      captiveHero: ci ? ci.h : null, captiveNode: ci && D ? D.NODES[ci.node].name : '', captiveLeft: ci ? ci.left : 0, escort: ci ? ci.escort : 0,
+      captiveHero: ci ? ci.h : null, captiveNode: (ci && D && D.NODES && D.NODES[ci.node]) ? D.NODES[ci.node].name : '', captiveLeft: ci ? ci.left : 0, escort: ci ? ci.escort : 0,
       sageFate: dm.sageFate || '', rulerStance: dmTopStance(dm), heroTrust: modelTrust(s, dm), storyFacts: dmMemorySummary(5),
       legalChoiceIds: sc.choices.map(function(x) { return x.id; }),
-      cards: readCards().slice(0, 6).map(function(x) { return x.name + '(' + x.stat + ')'; })
+      cards: readCards().filter(function(x) { return x && !x.trad; }).slice(0, 6).map(function(x) { return x.name + '(' + x.stat + ')'; })
     };
   }
   function requestDmScene(s, force) {
@@ -1641,9 +1642,14 @@
           });
           var doneToday = 0;
           planned.forEach(function(c) {
-            var dk = c.lastCompletedAt ? new Date(Number(c.lastCompletedAt) + 3 * 3600000).toISOString().slice(0, 10) : '';
-            var sparked = Boolean(c.spk && (c.spk.d === todayKey || (c.spk.n === 2 && c.spk.p === todayKey)));
-            if (dk === todayKey || sparked) doneToday++;
+            var hVal = histObj[todayKey] ? histObj[todayKey][c.id] : null;
+            var doneH = isCardDoneToday(c, todayKey) || hVal === true || hVal === 'done';
+            var sparked = Boolean(
+              (root && root.NDSmart && typeof root.NDSmart.isCardSparkedOnDay === 'function')
+                ? root.NDSmart.isCardSparkedOnDay(c, todayKey, histObj)
+                : (hVal === 'spark' || (c.spk && (c.spk.d === todayKey || (c.spk.n === 2 && c.spk.p === todayKey))))
+            );
+            if (doneH || sparked) doneToday++;
           });
           meta.doneToday = Math.max(0, Math.min(99, doneToday));
           meta.plannedToday = Math.max(0, Math.min(99, planned.length));

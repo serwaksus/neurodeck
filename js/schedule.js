@@ -159,6 +159,7 @@
 
     // Входит ли карточка в активный план на todayKey (верхняя группа колоды, знаменатель «Сегодня»)
     function isPlannedToday(card, todayKey, cardHistory) {
+        if (!card || card.trad) return false;
         var s = normalize(card);
         if (s.type === 'daily') return true;
         if (s.type === 'days') return s.days.indexOf(isoWeekday(todayKey)) !== -1;
@@ -168,7 +169,7 @@
 
     // Обязательна ли карточка именно сегодня (невыполнение сломает расписание / недельный план)
     function isUrgentToday(card, todayKey, cardHistory) {
-        if (!card || isDoneOnDay(card, todayKey, cardHistory)) return false;
+        if (!card || card.trad || isDoneOnDay(card, todayKey, cardHistory)) return false;
         var s = normalize(card);
         if (s.type === 'daily') return true;
         if (s.type === 'days') return s.days.indexOf(isoWeekday(todayKey)) !== -1;

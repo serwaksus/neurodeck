@@ -368,7 +368,7 @@
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         return invoke('get_native_info').then(function(info) {
             var liveCur = (info && typeof info.version === 'string' && info.version) ? info.version : null;
-            var cur = liveCur || '3.31.0';
+            var cur = liveCur || '3.32.0';
             if (!force) {
                 try {
                     var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');

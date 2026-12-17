@@ -165,11 +165,12 @@ class NeuroDeckFocusService : Service() {
             launch.putExtra(NeuroDeckPlugin.EXTRA_SHORTCUT, if (pomo) "deck" else "strongholds")
             PendingIntent.getActivity(this, 4503, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         } else null
+        val mins = (durationSecs / 60).coerceAtLeast(1)
         val doneNotif = NotificationCompat.Builder(this, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_stat_neurodeck)
             .setContentTitle(if (pomo) "🍅 Помодоро завершён!" else "⚡ Боевой прорыв Фокус-осады!")
             .setContentText(
-                if (pomo) "«$label» — 25 минут фокуса выдержаны (+5 XP)"
+                if (pomo) "«$label» — $mins мин фокуса выдержаны (+5 XP)"
                 else "«$target» ослаблен — открой NeuroDeck и закрепи победу"
             )
             .setAutoCancel(true)

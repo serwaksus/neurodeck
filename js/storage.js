@@ -820,11 +820,19 @@ var found = [];
 var bestData = null;
 var bestTs = 0;
 var bestCount = 0;
+var bestHasCards = false;
 function consider(data, ts, label) {
-    var count = (data.forged && data.forged.length) || (data.goals && data.goals.length) || 0;
+    if (!data || typeof data !== 'object') return;
+    var cardCount = Array.isArray(data.forged) ? data.forged.length : 0;
+    var goalCount = Array.isArray(data.goals) ? data.goals.length : 0;
+    var count = cardCount || goalCount;
     if (count <= 0) return;
     found.push(label);
-    if (ts > bestTs || !bestData) { bestTs = ts; bestData = data; bestCount = count; }
+    var hasCards = cardCount > 0;
+    var better = !bestData
+        || (hasCards && !bestHasCards)
+        || (hasCards === bestHasCards && ts > bestTs);
+    if (better) { bestTs = ts; bestData = data; bestCount = count; bestHasCards = hasCards; }
 }
 var keys = ['neurodeck_full_save', 'neurodeck_backup', 'neurodeck_cards_backup', 'neurodeck_goals'];
 keys.forEach(function(key) {
@@ -844,34 +852,37 @@ consider(idbData, idbResult.ts || 0, 'IndexedDB: ' + idbCount + ' карточе
 }
 }
 var cs = getCloudStorage();
-if (!cs) { finishDeepRecovery(found, bestData, bestCount); return; }
+if (!cs) { finishDeepRecovery(found, bestData, bestCount, bestHasCards); return; }
 cs.getItem(CLOUD_META_KEY, function(err, metaStr) {
-if (err || !metaStr) { finishDeepRecovery(found, bestData, bestCount); return; }
+if (err || !metaStr) { finishDeepRecovery(found, bestData, bestCount, bestHasCards); return; }
 var meta;
-try { meta = JSON.parse(metaStr); } catch(e) { finishDeepRecovery(found, bestData, bestCount); return; }
+try { meta = JSON.parse(metaStr); } catch(e) { finishDeepRecovery(found, bestData, bestCount, bestHasCards); return; }
 loadCloudChunks(meta, function(chunkErr, data) {
 if (!chunkErr && data) {
 consider(data, (meta && meta.t) || 0, 'Облако: ' + ((data.forged && data.forged.length) || 0) + ' карточек (от ' + new Date(meta.t).toLocaleString('ru') + ')');
 }
-                finishDeepRecovery(found, bestData, bestCount);
+                finishDeepRecovery(found, bestData, bestCount, bestHasCards);
         }, 15000);
         });
 });
 }
-function finishDeepRecovery(found, bestData, bestCount) {
+function finishDeepRecovery(found, bestData, bestCount, hasCards) {
 if (bestData && bestCount > 0) {
+var isCards = hasCards !== undefined ? Boolean(hasCards) : Boolean(bestData.forged && bestData.forged.length);
+var whatLbl = isCards ? 'карточками' : 'целями';
+var whatAcc = isCards ? 'карточек' : 'целей';
 var list = found.length > 0 ? found.join('<br>') : '';
 dungeonConfirm('♻ Глубокое восстановление',
-'Найдено данных с карточками: <b style="color:var(--gold-bright)">' + bestCount + '</b><br>' +
+'Найдено данных с ' + whatLbl + ': <b style="color:var(--gold-bright)">' + bestCount + '</b><br>' +
 (list ? '<div style="font-size:10px;color:var(--text-dim);margin-top:6px;">' + list + '</div>' : '') +
-'<br><span style="color:var(--gold-bright)">Восстановить ' + bestCount + ' карточек?</span>'
+'<br><span style="color:var(--gold-bright)">Восстановить ' + bestCount + ' ' + whatAcc + '?</span>'
 ).then(function(ok) {
 if (ok) {
 ndSnapshotBeforeImport();
 applySyncData(bestData);
 saveGameState();
 if (typeof checkCapturedRecovery === 'function') checkCapturedRecovery(); // #49: recovery-экран твердынь
-showToast('♻ Восстановлено!', bestCount + ' карточек возвращены');
+showToast('♻ Восстановлено!', bestCount + ' ' + whatAcc + ' возвращены');
 spiritSay('«То, что было потеряно — найдено.»');
 screenShake(6, 400);
 }
@@ -1257,9 +1268,11 @@ ta.style.position = 'fixed';
 ta.style.left = '-9999px';
 document.body.appendChild(ta);
 ta.select();
-document.execCommand('copy');
+var copied = false;
+try { copied = document.execCommand('copy') !== false; } catch (e) { copied = false; }
 ta.remove();
-showToast(title || '📋 Ссылка скопирована', sub !== undefined ? sub : 'Отправь себе в «Избранное» в Telegram');
+if (copied) showToast(title || '📋 Ссылка скопирована', sub !== undefined ? sub : 'Отправь себе в «Избранное» в Telegram');
+else showToast('⚠ Не удалось скопировать', 'Скопируй текст вручную или сохрани файл', 'blood');
 }
 function shareLinkNative() {
 var link = generateShareLink();
@@ -1307,7 +1320,7 @@ const blob = new Blob([json], { type: 'application/json' });
 const url = URL.createObjectURL(blob);
 const a = document.createElement('a');
 a.href = url;
-a.download = 'neurodeck-backup-' + new Date().toISOString().split('T')[0] + '.ndsync';
+a.download = 'neurodeck-backup-' + mskDayKey() + '.ndsync';
 a.click();
 URL.revokeObjectURL(url);
 showToast('💾 Файл сохранён', 'Резервная копия загружена');
