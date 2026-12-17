@@ -31,7 +31,7 @@ class NeuroDeckFocusService : Service() {
     private val tickRunnable = object : Runnable {
         override fun run() {
             if (!running) return
-            val elapsed = (((System.currentTimeMillis() - startedAtMs) / 1000L).toInt()).coerceAtLeast(0)
+            val elapsed = ((System.currentTimeMillis() - startedAtMs) / 1000L).coerceIn(0L, durationSecs.toLong()).toInt()
             val left = (durationSecs - elapsed).coerceAtLeast(0)
             val pct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
             if (pct >= 60 && lastMilestone < 2) {
@@ -73,7 +73,7 @@ class NeuroDeckFocusService : Service() {
         durationSecs = intent.getIntExtra(EXTRA_DURATION, 1500).coerceIn(60, 7200)
         val rawStart = intent.getLongExtra(EXTRA_STARTED_AT, 0L)
         startedAtMs = if (rawStart > 0L) rawStart else System.currentTimeMillis()
-        val elapsed = (((System.currentTimeMillis() - startedAtMs) / 1000L).toInt()).coerceIn(0, durationSecs)
+        val elapsed = ((System.currentTimeMillis() - startedAtMs) / 1000L).coerceIn(0L, durationSecs.toLong()).toInt()
         val initPct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
         lastMilestone = when {
             initPct >= 60 -> 2

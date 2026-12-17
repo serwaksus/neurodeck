@@ -373,7 +373,7 @@ test('3.25 VPS E2EE & Native Bridge: deriveKey recovers from transient failure, 
     assert.ok(!fsKt.includes('START_STICKY'), 'FocusService must not use START_STICKY');
     assert.ok(fsKt.includes('START_NOT_STICKY') && fsKt.includes('intent == null') && fsKt.includes('SecurityException'));
     const plKt = read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckPlugin.kt');
-    assert.ok(plKt.includes('activity.stopService(intent)') && plKt.includes('coerceAtMost(args.total)') && plKt.includes('resolveActivity'));
+    assert.ok(plKt.includes('activity.stopService(intent)') && (plKt.includes('coerceAtMost(args.total)') || plKt.includes('coerceIn(0, args.total.coerceAtLeast(0))')) && plKt.includes('resolveActivity'));
 });
 
 test('3.25 SOCKS5 RFC 1928 multi-chunk parser (1-byte fragmented replies + pipelined trailing payload) in both server.cjs and bot/polling.js', async () => {

@@ -386,7 +386,14 @@
   function isCardDoneToday(c, today) {
     if (!c) return false;
     if (c.lastCompletedDate === today) return true;
-    return Boolean(c.lastCompletedAt && dayKeyOfMs(c.lastCompletedAt) === today);
+    if (c.lastCompletedAt && dayKeyOfMs(c.lastCompletedAt) === today) return true;
+    var hero = readHero();
+    var hDay = hero && hero.cardHistory && hero.cardHistory[today];
+    if (hDay && typeof hDay === 'object') {
+      var v = hDay[c.id];
+      if (v === true || v === 1 || v === 'done') return true;
+    }
+    return false;
   }
   function dayAddKey(day, delta) {
     var t = Date.parse(String(day || '') + 'T00:00:00Z');

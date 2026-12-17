@@ -172,7 +172,7 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                 }
                 if (changed) {
                     val nextDone = state.optInt("done", 0) + 1
-                    state.put("done", if (total > 0) nextDone.coerceAtMost(total) else nextDone)
+                    state.put("done", nextDone.coerceIn(0, total.coerceAtLeast(0)))
                     if (state.has("pending")) {
                         state.put("pending", (state.optInt("pending", 0) - 1).coerceAtLeast(0))
                     }

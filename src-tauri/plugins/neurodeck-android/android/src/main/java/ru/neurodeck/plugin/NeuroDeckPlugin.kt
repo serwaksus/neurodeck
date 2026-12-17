@@ -148,7 +148,7 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
             arr.put(obj)
         }
         val mergedDone = args.done + extraDone
-        root.put("done", if (args.total > 0) mergedDone.coerceAtMost(args.total) else mergedDone)
+        root.put("done", mergedDone.coerceIn(0, args.total.coerceAtLeast(0)))
         val rawPending = args.pending
         if (rawPending != null && rawPending >= 0) {
             root.put("pending", (rawPending - extraDone).coerceAtLeast(0))
