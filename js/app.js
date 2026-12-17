@@ -380,6 +380,7 @@ function comboApplyEffect(c, finalXp) {
     if (c.id === 'fortress') { var bx = Math.round((finalXp || 15) * 0.6); HERO.xp += bx; HERO.totalXp += bx; recordXpEvent(bx); } // ponytail: обе карты дня как one-shot +30%+30% по факту закрытия пары
     else if (c.id === 'blades' || c.id === 'axis' || c.id === 'triumvirate' || c.id === 'dawn') {
         if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.onCombo === 'function') NDC3.onCombo(c.id);
+        else if (typeof ndC3Pend === 'function') ndC3Pend('onCombo', c.id);
     }
     else if (c.id === 'focus') HERO.streakShields = Math.min(100, (HERO.streakShields || 0) + 1);
     else if (c.id === 'harmony') { HERO.xp += 15; HERO.totalXp += 15; recordXpEvent(15); }
@@ -797,6 +798,7 @@ openEditCardDirect(card.id);
 }, { passive: true });
 el.addEventListener('touchmove', function() { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } });
 el.addEventListener('touchend', function() { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } });
+el.addEventListener('touchcancel', function() { el.style.transform = ''; if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } });
 grid.appendChild(el);
 }
 renderCards();
@@ -1103,6 +1105,10 @@ function crownTradition(e, id) {
     var tk = getMSKDayKey();
     if (!card || !ndCanCrownTradition(card, tk)) return false;
     card.trad = { s: tk };
+    if (HERO.pomodoro && HERO.pomodoro.active && HERO.pomodoro.active[id]) {
+        delete HERO.pomodoro.active[id];
+        syncNativePomodoroTimer();
+    }
     // Карточка уходит из активной колоды. Не оставляем недоступную цель Тризны или полка.
     ndC3Pend('onCardDelete', id);
     saveGameState();
@@ -1627,9 +1633,6 @@ if (_afterEl && _afterRow && !_afterRow.hidden) {
 }
 if (newSched) card.schedule = newSched; else delete card.schedule;
 if (ndSched()) ndSched().syncWeeklyFromHistory(card, getMSKDayKey(), HERO.cardHistory);
-if (card.meta !== oldMeta || newStat !== oldStat) {
-card.firstCompletedAt = Date.now();
-}
 var evoApplied = false;
 if (pendingEvolutionPath && !card.evolutionPath) {
 card.evolutionPath = pendingEvolutionPath;
@@ -2451,7 +2454,7 @@ screenShake(10, 500);
 const goalXp = Math.round(goal.xp / 2);
 addXpReward(goalXp);
 goldGain(goal.gold || 0, 'goal');
-var _gc = (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.onGoalComplete === 'function') ? NDC3.onGoalComplete(goal.stat, goal.type) : null; // Ф6: Цель → ресурс сферы и ослабление логова (0 ОД)
+var _gc = (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.onGoalComplete === 'function') ? NDC3.onGoalComplete(goal.stat, goal.type) : (ndC3Pend('onGoalComplete', { stat: goal.stat, type: goal.type }), null); // Ф6: Цель → ресурс сферы и ослабление логова (0 ОД)
 if (goal.stat && STATS[goal.stat]) {
 STATS[goal.stat].attributePoints = (STATS[goal.stat].attributePoints || 0) + goal.statBonus;
 checkAttributePoolGrowth(goal.stat);
@@ -2468,6 +2471,7 @@ const goal = GOALS.find(g => g.id === id);
 if (!goal) return;
 dungeonConfirm('✕ Удалить цель?', '«' + esc(goal.name) + '» — прогресс потерян.').then(function(ok) {
 if (!ok) return;
+if (_goalCompleteTimers[id]) { clearTimeout(_goalCompleteTimers[id]); delete _goalCompleteTimers[id]; }
 GOALS = GOALS.filter(g => g.id !== id);
 saveGoals(); renderGoals();
 showToast('✕ Удалено', goal.name, 'blood');
@@ -3022,7 +3026,7 @@ function updateStrongholdProgress() { applyKingdomAtmosphere(capturedCount()); }
 function renderStrongholds() { if (typeof renderCampaign3 === 'function') renderCampaign3(); }
 let lastDayReset = null;
 var lastWeekReset = getThisMondayKey();
-function pluralDays(n) { return n === 1 ? 'день' : (n < 5 ? 'дня' : 'дней'); }
+function pluralDays(n) { return pluralRu(Math.abs(Math.round(Number(n) || 0)), 'день', 'дня', 'дней'); }
 function pluralRu(n, one, few, many) { var m10 = n % 10, m100 = n % 100; if (m10 === 1 && m100 !== 11) return one; if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few; return many; } // QA5-M5
 function daysBetween(keyA, keyB) { return Math.round((new Date(keyB) - new Date(keyA)) / 86400000); }
 
@@ -3114,7 +3118,7 @@ dqProgress('quest');
 haptic('success');
 burstParticles(window.innerWidth / 2, window.innerHeight / 2, 80, { color: choice === 'gold' ? '#fbbf24' : '#c084fc', speed: 11, decay: 0.009, size: 4, shape: 'star', gravity: 0.1 });
 t.status = 'chest_open';
-renderDashboard(); updateHeroUI(); saveGameState();
+renderTasks(); renderDashboard(); updateHeroUI(); saveGameState();
 }
 function deleteTask(id) {
 var t = findTask(id);
@@ -3131,8 +3135,7 @@ var newGhosts = 0, ghostSph = { body: 0, mind: 0, spirit: 0, ties: 0 };
 var ghostFree = !!(holidayBonus() && holidayBonus().ghostsFree); // #8: Хэллоуин — призраки праздникуют (C3: событие ghostfree удалено)
 TASKS.forEach(function(t) {
 var tier = TASK_TIERS[t.tier] || TASK_TIERS.normal;
-var dlDay = t.deadline ? getMSKDayKey(t.deadline) : yesterdayKey;
-if (t.status === 'active' && dlDay <= yesterdayKey) {
+if (t.status === 'active' && t.deadline && getMSKDayKey(t.deadline) <= yesterdayKey) {
 t.status = 'ghost'; t.ghostSince = Date.now(); newGhosts++; changed = true;
 ghostSph[(t.sphere && ghostSph[t.sphere] !== undefined) ? t.sphere : 'mind']++; // кампания 3.0: просрочка идёт фракции сферы задачи
 } else if (t.status === 'done' && t.doneAt) {
@@ -3476,9 +3479,16 @@ function checkBloodOathDaily() {
 function failBloodOath(reason) {
     if (!bloodOath) return;
     var card = findCard(bloodOath.cardId);
+    var cardId = bloodOath.cardId;
     var cardName = bloodOath.cardName;
     if (card) {
-        FORGED = FORGED.filter(function(c) { return c.id !== bloodOath.cardId; });
+        FORGED = FORGED.filter(function(c) { return c.id !== cardId; });
+        FORGED.forEach(function(c) { if (c && Number(c.afterCardId) === Number(cardId)) delete c.afterCardId; });
+        if (HERO.pomodoro && HERO.pomodoro.active && HERO.pomodoro.active[cardId]) {
+            delete HERO.pomodoro.active[cardId];
+            syncNativePomodoroTimer();
+        }
+        ndC3Pend('onCardDelete', cardId);
     }
     bloodOath.status = 'failed';
     spawnBloodRain(40);
@@ -3499,7 +3509,7 @@ function completeBloodOath() {
     var reward = BLOOD_OATH_BONUS_XP * ((RANK_PROGRESSION.indexOf(card && card.rank) + 1) || 1);
     bloodOath.status = 'completed';
     addXpReward(reward);
-    var _c3o = (window.NDC3 && typeof NDC3.onBloodOathComplete === 'function') ? NDC3.onBloodOathComplete(card && card.stat) : null;
+    var _c3o = (window.NDC3 && typeof NDC3.onBloodOathComplete === 'function') ? NDC3.onBloodOathComplete(card && card.stat) : (ndC3Pend('onBloodOathComplete', card && card.stat), null);
     var _oExtra = (_c3o && _c3o.ok) ? (' · +' + _c3o.res + ' ' + _c3o.resIcon + (_c3o.cleared > 0 ? ' · тени сняты' : '') + (_c3o.drop > 0 ? ' · логово −' + _c3o.drop : '')) : '';
     sfxBossDefeated(); haptic('success');
     burstParticles(window.innerWidth / 2, window.innerHeight / 2, 150, { color: '#fbbf24', speed: 12, decay: 0.008, size: 4, shape: 'star', gravity: 0.08, life: 1.3 });
@@ -3548,7 +3558,7 @@ function showReturnScreen() {
     var lossLine = failedGoals > 0 ? '<div class="ret-loss">Просрочено целей: ' + failedGoals + '</div>' : '';
     var html = '<div class="ret-body">' +
         ndArtImg('scene-comeback', 'return-scene-img') +
-        '<div class="ret-title">📅 Пауза ' + gapDays + ' ' + (gapDays === 1 ? 'день' : gapDays < 5 ? 'дня' : 'дней') + '</div>' +
+        '<div class="ret-title">📅 Пауза ' + gapDays + ' ' + pluralDays(gapDays) + '</div>' +
         comebackBox +
         '<div>📊 <b>Положение:</b> ' + phaseLabel + '</div>' +
         '<div>📖 <b>Сегодня:</b> ' + doneToday + '/' + plannedToday.length + ' карточек · за неделю: ' + completionRate + '</div>' +
@@ -3703,12 +3713,12 @@ function sweepExpiredPomodoros() { // награда за досидевший �
         if (st.done[dk]) return;
         st.done[dk] = tk;
         addXpReward(5);
-        var _pC3 = (window.NDC3 && typeof NDC3.onPomodoro === 'function') ? NDC3.onPomodoro(card.stat) : null;
+        var _pC3 = (window.NDC3 && typeof NDC3.onPomodoro === 'function') ? NDC3.onPomodoro(card.stat) : (ndC3Pend('onPomodoro', card.stat), null);
         var _pExtra = (_pC3 && _pC3.ok) ? (' · +1 ' + _pC3.resIcon + ', +2 XP герою' + (_pC3.barrage ? ', 🎯 +1 залп' : '')) : '';
         showToast('🍅 Фокус завершён: +5 XP' + _pExtra, '«' + card.name + '» — 25 минут выдержаны', 'crit');
         haptic('success');
     });
-    if (dirty) { syncNativePomodoroTimer(); saveGameState(); }
+    if (dirty) { syncNativePomodoroTimer(); renderCards(); saveGameState(); }
     renderDashboard();
 }
 function migratePomodoroFlags() { // Ф0.5: одноразовый перенос nd_pomodoro_* из localStorage в сейв; старые ключи удаляем в любой ветке
@@ -4166,6 +4176,7 @@ var changed = false;
 GOALS.forEach(function(goal) {
 if (goal.completed || goal.failed || !goal.deadline) return;
         if (now >= goal.deadline) {
+            if (_goalCompleteTimers[goal.id]) { clearTimeout(_goalCompleteTimers[goal.id]); delete _goalCompleteTimers[goal.id]; }
             goal.failed = true;
             changed = true;
             ndGold(-(goal.gold || 0));
@@ -4966,7 +4977,7 @@ if (typeof NDDBus !== 'undefined' && NDDBus && typeof NDDBus.on === 'function') 
         renderCards(); renderStats(); updateHeroUI(); renderGoals();
         renderBackpack(); renderSlots(); updateTotalBonuses();
         renderStrongholds(); updateStrongholdProgress();
-        renderTasks(); renderDashboard();
+        renderTasks(); renderDashboard(); syncNativePomodoroTimer();
     });
 }
 // Визуал-план фаза 1: шапка сжимается при прокрутке контента (строка «Твердыни/сезон/осада» уходит), возвращается у верха.

@@ -271,7 +271,7 @@
             if (s.type === 'daily') return true;
             if (s.type === 'days' && s.days.indexOf(wd) !== -1) return true;
             if (s.type === 'weekly' && closedSun) {
-                if (weekDoneCount(c, closedSun, cardHistory) < effectiveWeeklyTarget(c, closedSun)) return true;
+                if (protectedWeekCount(c, closedSun, cardHistory) < effectiveWeeklyTarget(c, closedSun)) return true;
             }
         }
         return false;
@@ -279,11 +279,14 @@
 
     // Проверка для Клятвы на крови: была ли карточка обязана выполняться в yesterdayKey
     function isRequiredForOath(card, yesterdayKey, cardHistory) {
+        if (!card) return false;
+        if (hasSpark(card, yesterdayKey)) return false;
+        if (Array.isArray(card.guardDays) && card.guardDays.indexOf(yesterdayKey) !== -1) return false;
         var s = normalize(card);
         if (s.type === 'daily') return true;
         if (s.type === 'days') return s.days.indexOf(isoWeekday(yesterdayKey)) !== -1;
         if (isoWeekday(yesterdayKey) !== 7) return false;
-        return weekDoneCount(card, yesterdayKey, cardHistory) < effectiveWeeklyTarget(card, yesterdayKey);
+        return protectedWeekCount(card, yesterdayKey, cardHistory) < effectiveWeeklyTarget(card, yesterdayKey);
     }
 
     function recordCompletion(card, dayKey) {
