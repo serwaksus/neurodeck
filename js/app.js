@@ -4044,7 +4044,7 @@ function showWeeklyReport() {
     var chart = weekDays.map(function(n, i) {
         if (n < 0) return '<div class="digest-col future"><div class="digest-val"></div><div class="digest-bar"></div><div class="digest-day">' + dayNames[i] + '</div></div>';
         var h = Math.round(10 + (n / cap) * 70);
-        return '<div class="digest-col' + (weekKeys[i] === todayKey ? ' today' : '') + '">' +
+        return '<div class="digest-col' + (weekKeys[i] === todayKey ? ' is-today' : '') + '">' +
             '<div class="digest-val">' + (n > 0 ? n : '') + '</div>' +
             '<div class="digest-bar" style="height:' + h + 'px;"></div>' +
             '<div class="digest-day">' + dayNames[i] + '</div>' +

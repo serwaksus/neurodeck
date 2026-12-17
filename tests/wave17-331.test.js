@@ -163,8 +163,8 @@ test('W17.3 showWeeklyReport: честная неделя Пн–Вс без с�
   assert.ok(renderedHtml.includes('>3<span class="dt-sub">/4</span>'), 'Пн(1)+Вт(2)=3/4, без воскресенья прошлой недели: ' + renderedHtml);
   // Ровно 5 будущих дней (Ср..Вс)
   assert.equal((renderedHtml.match(/digest-col future/g) || []).length, 5, 'Ср..Вс должны быть future (5 колонок)');
-  // Подсвечена именно колонка today (Вт), а не Вс
-  assert.ok(renderedHtml.includes('<div class="digest-col today"><div class="digest-val">2</div>'), 'today должен быть на вторнике (val=2)');
+  // Подсвечена именно колонка is-today (Вт), без коллизии с карточкой .today
+  assert.ok(renderedHtml.includes('<div class="digest-col is-today"><div class="digest-val">2</div>'), 'is-today должен быть на вторнике (val=2)');
 });
 
 test('W17.4 c3-runtime, c3-battle-ui, app.js (квесты, свайп, таймеры уведомлений, RU Ctrl+S) и audio/telemetry', () => {
