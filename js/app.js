@@ -1518,7 +1518,7 @@ c.classList.toggle('selected', c.dataset.stat === card.stat);
 const streakMult1 = getStreakBonus(card);
 const streakInfo1 = getStreakBonusLabel(streakMult1);
 const hintEl = document.getElementById('editCardAdaptHint');
-    hintEl.innerHTML = '🔥 Бонус стрика: <b style="color:var(--gold-bright)">' + streakInfo1.label + '</b>. Каждое выполнение по расписанию = +5% XP (макс ×2.0). Пропуск планового дня обнуляет стрик!';
+    hintEl.innerHTML = '🔥 Бонус стрика: <b class="txt-gold">' + streakInfo1.label + '</b>. Каждое выполнение по расписанию = +5% XP (макс ×2.0). Пропуск планового дня обнуляет стрик!';
 const warningEl = document.getElementById('editCardWarning');
 if (streakMult1 > 1.0) {
 warningEl.style.display = 'block';
@@ -1551,7 +1551,7 @@ function openEditCardDirect(cardId) {
 const streakMult = getStreakBonus(card);
 const streakInfo = getStreakBonusLabel(streakMult);
     const hintEl = document.getElementById('editCardAdaptHint');
-    hintEl.innerHTML = '🔥 Бонус стрика: <b style="color:var(--gold-bright)">' + streakInfo.label + '</b>. Каждое выполнение по расписанию = +5% XP (макс ×2.0). Пропуск планового дня обнуляет стрик!';
+    hintEl.innerHTML = '🔥 Бонус стрика: <b class="txt-gold">' + streakInfo.label + '</b>. Каждое выполнение по расписанию = +5% XP (макс ×2.0). Пропуск планового дня обнуляет стрик!';
     const warningEl = document.getElementById('editCardWarning');
     warningEl.style.display = 'none';
     var _evoSec = document.getElementById('editEvolutionSection');
@@ -1806,7 +1806,7 @@ tooltipEl.innerHTML =
 '<div class="tt-name" style="color:' + rc.color + '">' + item.icon + ' ' + item.name + '</div>' +
 '<div class="tt-type">' + item.type + ' · ' + item.rank + '-ранг</div>' +
 item.bonuses.map(b => '<div class="tt-bonus">+' + b.value + ' ' + b.label + '</div>').join('') +
-(item.special ? '<div class="tt-bonus" style="color:#fbbf24">★ ' + item.special + '</div>' : '') +
+(item.special ? '<div class="tt-bonus txt-reward">★ ' + item.special + '</div>' : '') +
 (kDesc ? '<div class="tt-bonus kingdom">🗺 ' + esc(kDesc) + '</div>' : '');
 tooltipEl.classList.add('show'); moveTooltip(e);
 }
@@ -2365,18 +2365,18 @@ filtered.forEach(goal => {
     el.className = 'goal-card ' + goal.type + ' ' + (goal.completed ? 'completed' : goal.failed ? 'failed' : '');
     el.innerHTML =
         '<div class="goal-head"><div class="goal-name">' + esc(goal.name) + '</div><div class="goal-type-badge">' + rewards.label + '</div></div>' +
-        (goal.desc ? '<div style="font-size: 11px; color: var(--text-dim); font-style: italic; margin-bottom: 8px;">' + esc(goal.desc) + '</div>' : '') +
+        (goal.desc ? '<div class="goal-desc-txt">' + esc(goal.desc) + '</div>' : '') +
         '<div class="goal-meta">' +
         (deadlineStr ? '<span>📅 <b>' + deadlineStr + '</b></span>' : '') +
         countdownHtml +
         '<span>✨ <b>+' + goal.xp + ' XP</b></span>' +
-        '<span style="color:var(--gold-bright)">💰 <b>+' + (goal.gold || 0) + '</b></span>' +
+        '<span class="txt-gold">💰 <b>+' + (goal.gold || 0) + '</b></span>' +
         '<span style="color:' + st.color + '">' + st.icon + ' <b>+' + goal.statBonus + ' пул</b></span>' +
         '</div>' +
         stepsHtml +
         '<div class="goal-progress-wrap"><div class="goal-progress-bar"><div class="goal-progress-fill" style="width:' + progressPct + '%"></div></div><div class="goal-progress-label"><b>' + goal.currentStep + '</b>/' + goal.totalSteps + '</div></div>' +
         '<div class="goal-actions">' +
-        (!goal.completed && !goal.failed ? '<button class="goal-btn delete" data-action="delete-goal" data-id="' + goal.id + '">✕</button>' : '<button class="goal-btn" disabled style="opacity: 0.5;">' + (goal.failed ? '💀 Провалена' : '✓ Выполнено') + '</button>') +
+        (!goal.completed && !goal.failed ? '<button class="goal-btn delete" data-action="delete-goal" data-id="' + goal.id + '">✕</button>' : '<button class="goal-btn goal-btn-done" disabled>' + (goal.failed ? '💀 Провалена' : '✓ Выполнено') + '</button>') +
         '</div>';
     list.appendChild(el);
 });
@@ -3023,7 +3023,7 @@ function updateHeroAvatarSprites() {
             mini.classList.remove('has-evo');
             if (mImg) mImg.remove();
             if (mini.id === 'heroAvatarMini' && !mini.querySelector('.icn')) {
-                mini.innerHTML = '<svg class="icn" aria-hidden="true" style="width:18px;height:18px"><use href="#i-hero"/></svg>';
+                mini.innerHTML = '<svg class="icn icn-18" aria-hidden="true"><use href="#i-hero"/></svg>';
             }
         }
     }
@@ -3231,7 +3231,7 @@ var _soon = t.status === 'active' && t.deadline && !overdue && (t.deadline - Dat
 return '<div class="task-card ' + cls + '" style="--tier-color:' + tier.color + '">' +
 '<div class="task-tier">' + tier.icon + '</div>' +
 '<div class="task-body"><div class="task-name">' + esc(t.name) + '</div>' +
-'<div class="task-meta"><svg class="icn" aria-hidden="true"><use href="#i-timer"/></svg> ' + dl + ' · 💰' + tier.gold + ' / ✨' + tier.xp + (overdue ? ' · <b style="color:var(--blood-bright)">просрочена!</b>' : (_soon ? ' · <span class="task-deadline-soon">срок скоро</span>' : '')) + '</div></div>' +
+'<div class="task-meta"><svg class="icn" aria-hidden="true"><use href="#i-timer"/></svg> ' + dl + ' · 💰' + tier.gold + ' / ✨' + tier.xp + (overdue ? ' · <b class="txt-blood">просрочена!</b>' : (_soon ? ' · <span class="task-deadline-soon">срок скоро</span>' : '')) + '</div></div>' +
 '<div class="task-actions">' + actions + '</div>' +
 '</div>';
 }
@@ -3291,14 +3291,14 @@ streakHeatmap +
 achievements +
 '<div class="st-panel">' +
 '<div class="st-panel-title">Карточки по рангам</div>' +
-'<div style="display: flex; flex-wrap: wrap; gap: 8px;">' +
+'<div class="st-rank-row">' +
 RANK_PROGRESSION.map(function(r) {
 var count = FORGED.filter(function(c) { return c.rank === r; }).length;
 if (count === 0) return '';
 var rc = getRankColorInfo(r);
 return '<div class="st-rank-chip" style="--rc-bg:' + rc.bg + '; --rc-border:' + rc.color + '40; --rc-color:' + rc.color + '"><b>' + r + '</b> × ' + count + '</div>';
 }).join('') +
-(FORGED.length === 0 ? '<div style="color: var(--text-dim); font-size: 12px;">Пока нет карточек</div>' : '') +
+(FORGED.length === 0 ? '<div class="st-rank-empty">Пока нет карточек</div>' : '') +
 '</div></div>' +
 renderCardHeatmap() +
 renderSphereRadar() +
@@ -3321,7 +3321,7 @@ function stAreaChart(days, maxXp) { // DS2.0 (волна V2): SVG-столбча
         (d.xp > 0 ? '<text class="st-bar-val" x="' + (i * bw + bw / 2) + '" y="' + (y - 4) + '" text-anchor="middle">' + d.xp + '</text>' : '') +
         '<text class="st-bar-label" x="' + (i * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + dayLabel + '</text>';
     }).join('');
-    return '<svg class="st-chart" viewBox="0 0 ' + W + ' ' + H + '" style="display:block;width:100%;height:auto" role="img" aria-label="XP за 7 дней">' +
+    return '<svg class="st-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="XP за 7 дней">' +
     '<defs><linearGradient id="stBarGrad" x1="0" y1="1" x2="0" y2="0">' +
     '<stop offset="0" stop-color="#8a6d1f"/><stop offset="1" stop-color="#f4c896"/></linearGradient></defs>' +
     grid + bars + '</svg>';
@@ -3895,7 +3895,7 @@ function prestigeCard(id) {
     if (!card || card.rank !== 'SSS') return;
     if ((card.prestige || 0) >= 3) { showToast('Максимум 3 престижа для карты', '', 'blood'); return; }
     dungeonConfirm('⭐ Переродить карточку?',
-        '«' + esc(card.name) + '» вернётся к рангу C, но даст <b style="color:var(--gold-bright)">+5% XP</b> всем карточкам стата ' + STATS[card.stat].icon + ' ' + STATS[card.stat].name + ' навсегда.<br><br>Текущее перерождение: ' + (card.prestige || 0) + '/3'
+        '«' + esc(card.name) + '» вернётся к рангу C, но даст <b class="txt-gold">+5% XP</b> всем карточкам стата ' + STATS[card.stat].icon + ' ' + STATS[card.stat].name + ' навсегда.<br><br>Текущее перерождение: ' + (card.prestige || 0) + '/3'
     ).then(function(ok) {
         if (!ok) return;
         card.prestige = (card.prestige || 0) + 1;
@@ -4137,7 +4137,7 @@ function showWeeklyReport() {
     var cap = Math.max(1, Math.max.apply(null, weekDays.concat([1])));
     var dayNames = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
     var chart = weekDays.map(function(n, i) {
-        if (n < 0) return '<div class="digest-col future"><div class="digest-val"></div><div class="digest-bar" style="height:8px; opacity:0.12;"></div><div class="digest-day">' + dayNames[i] + '</div></div>';
+        if (n < 0) return '<div class="digest-col future"><div class="digest-val"></div><div class="digest-bar"></div><div class="digest-day">' + dayNames[i] + '</div></div>';
         var h = Math.round(10 + (n / cap) * 70);
         return '<div class="digest-col' + (i === weekDays.length - 1 ? ' today' : '') + '">' +
             '<div class="digest-val">' + (n > 0 ? n : '') + '</div>' +
@@ -4157,10 +4157,10 @@ function showWeeklyReport() {
     '<div class="digest-tiles">' +
     '<div class="digest-tile"><div class="dt-num">' + doneCount + '<span class="dt-sub">/' + totalCount + '</span></div><div class="dt-label">карточек · ' + rate + '%</div></div>' +
     '<div class="digest-tile"><div class="dt-num">🔥 ' + bestStreak + '</div><div class="dt-label">лучший стрик</div></div>' +
-    '<div class="digest-tile"><div class="dt-num">🎯 ' + goalsDone + (goalsFailed > 0 ? ' <span style="color:var(--blood-bright);font-size:12px;">(−' + goalsFailed + ')</span>' : '') + '</div><div class="dt-label">цели</div></div>' +
+    '<div class="digest-tile"><div class="dt-num">🎯 ' + goalsDone + (goalsFailed > 0 ? ' <span class="txt-blood dt-fail">(−' + goalsFailed + ')</span>' : '') + '</div><div class="dt-label">цели</div></div>' +
     '<div class="digest-tile"><div class="dt-num">💰 ' + ndGoldNow() + '</div><div class="dt-label">казна · +' + _c3Inc + ' 💰/день</div></div>' +
     '</div>' +
-    '<div class="dt-label" style="text-align:center;">🏰 Королевство: логова ' + _fallen + '/5 · карта ' + ((_c3s && _c3s.mp) || 1) + ' · нед. ' + (((_c3s && _c3s.wk) || 0) + 1) + '</div>' +
+    '<div class="dt-label dt-center">🏰 Королевство: логова ' + _fallen + '/5 · карта ' + ((_c3s && _c3s.mp) || 1) + ' · нед. ' + (((_c3s && _c3s.wk) || 0) + 1) + '</div>' +
     '<div class="digest-kp"><div class="digest-kp-fill" style="width:' + Math.round(_fallen / 5 * 100) + '%;"></div></div>' +
     weeklyDeltaHtml(_wkN) + // #42: дельты vs прошлая неделя
     '<div class="digest-foot">Новая неделя начинается. Используй опыт прошлой.</div>';
@@ -4385,9 +4385,9 @@ function renderPerfStatus() {
     var status = document.getElementById('perfStatus');
     if (!status) return;
     var txt = 'Активно: <b>' + m + '</b>';
-    if (prm) txt += ' · <span style="color:var(--gold)">reduced-motion</span>';
-    if (low) txt += ' · <span style="color:var(--green)">low-effect</span>';
-    if (m === 'effects-off') txt += ' · <span style="color:var(--blood-bright)">анимации отключены</span>';
+    if (prm) txt += ' · <span class="txt-gold-dim">reduced-motion</span>';
+    if (low) txt += ' · <span class="txt-green">low-effect</span>';
+    if (m === 'effects-off') txt += ' · <span class="txt-blood">анимации отключены</span>';
     status.innerHTML = txt;
     var eff = m === 'eco' ? 'low' : (m === 'performance' ? 'auto' : m);
     ['perfAutoBtn','perfLowBtn','perfOffBtn'].forEach(function(id){
@@ -4863,7 +4863,7 @@ location.reload();
 });
 }
 function newGameKeepCards() {
-dungeonConfirm('🔄 Новая игра', 'Сбросить весь прогресс?<br><b>Карточки сохранятся.</b><br><span style="color:var(--blood-bright)">Необратимо.</span>').then(function(ok) {
+dungeonConfirm('🔄 Новая игра', 'Сбросить весь прогресс?<br><b>Карточки сохранятся.</b><br><span class="txt-blood">Необратимо.</span>').then(function(ok) {
 if (!ok) return;
 var freshHero = STATE_GUARDS.sanitizeHero({ name: 'Странник', title: '«Тот, кто только начал путь»', gold: 30 });
 Object.keys(HERO).forEach(function(k) { if (!Object.prototype.hasOwnProperty.call(freshHero, k)) delete HERO[k]; });

@@ -1,9 +1,9 @@
 {
   "hexLiterals": 59,
   "rgbaLiterals": 508,
-  "zIndexLiterals": 32,
+  "zIndexLiterals": 12,
   "importants": 113,
   "fontSizeOffScale": 103,
   "fontSizeBelow11": 8,
-  "inlineStylesInJs": 39
+  "inlineStylesInJs": 20
 }

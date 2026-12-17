@@ -76,7 +76,7 @@ linear-gradient(180deg, var(--bg-deep) 0%, #050507 100%);
 transition: background 1.2s ease;
 }
 .dungeon-bg {
-position: fixed; inset: 0; z-index: 0;
+position: fixed; inset: 0; z-index: var(--z-base);
 /* ФАЗА A: локальная композиция вместо CDN (анти-SPOF): шум + угольное свечение, виньетка в ::after */
 background-image:
 repeating-linear-gradient(45deg, rgba(255,255,255,0.014) 0 2px, transparent 2px 4px),
@@ -95,7 +95,7 @@ radial-gradient(ellipse at 50% 120%, transparent 30%, rgba(0,0,0,0.85) 85%),
 linear-gradient(180deg, rgba(0,0,0,0.5) 0%, transparent 25%, transparent 75%, rgba(0,0,0,0.7) 100%);
 }
 .light-rays {
-position: fixed; inset: 0; z-index: 1;
+position: fixed; inset: 0; z-index: var(--z-lift);
 pointer-events: none;
 opacity: var(--light-rays-opacity);
 transition: opacity 2s;
@@ -116,10 +116,10 @@ radial-gradient(circle at 75% 70%, rgba(255, 130, 50, calc(var(--torch-intensity
 animation: flicker 3s infinite ease-in-out;
 }
 @keyframes flicker { 0%,100%{opacity:1;} 33%{opacity:0.72;} 66%{opacity:0.9;} }
-#particles { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+#particles { position: fixed; inset: 0; z-index: var(--z-fx); pointer-events: none; }
 #dustCanvas { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 2s; }
 .shake-wrap { position: relative; z-index: 5; width: 100%; height: 100%; }
-.app { position: relative; z-index: 10; width: 100%; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); padding: 14px 20px; gap: 10px; } /* P2: minmax(0,1fr) — без этого min-content хедера при шрифте 200% распирает единственную auto-колонку (~451px) и тянет весь .content за край экрана */
+.app { position: relative; z-index: var(--z-raised); width: 100%; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); padding: 14px 20px; gap: 10px; } /* P2: minmax(0,1fr) — без этого min-content хедера при шрифте 200% распирает единственную auto-колонку (~451px) и тянет весь .content за край экрана */
 .header { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; background: var(--surface); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 2px; position: relative; overflow: visible; gap: 10px 12px; flex-wrap: wrap; }
 .header::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); opacity: 0.6; }
 .logo { font-size: 18px; letter-spacing: 3px; color: var(--gold-bright); text-shadow: 0 0 12px rgba(212, 165, 116, 0.4); }
@@ -318,7 +318,7 @@ animation: flicker 3s infinite ease-in-out;
 .float-number { position: fixed; z-index: 310; font-family: var(--font-display); font-size: 20px; font-weight: bold; color: var(--gold-bright); text-shadow: 0 0 12px rgba(251, 191, 36, 0.8), 0 2px 4px rgba(0,0,0,0.8); pointer-events: none; animation: floatUp 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; white-space: nowrap; }
 .float-number.damage { color: var(--blood-bright) !important; text-shadow: 0 0 12px rgba(199, 62, 77, 0.9), 0 2px 4px rgba(0,0,0,0.8) !important; font-size: 24px; }
 @keyframes floatUp { 0%{opacity:0; transform: translate(-50%, 0) scale(0.5);} 20%{opacity:1; transform: translate(-50%, -10px) scale(1.2);} 100%{opacity:0; transform: translate(-50%, -80px) scale(0.8);} }
-.levelup-overlay { position: fixed; inset: 0; z-index: 320; pointer-events: none; background: radial-gradient(circle, rgba(251, 191, 36, 0.3), transparent 60%); opacity: 0; }
+.levelup-overlay { position: fixed; inset: 0; z-index: var(--z-celebrate); pointer-events: none; background: radial-gradient(circle, rgba(251, 191, 36, 0.3), transparent 60%); opacity: 0; }
 .levelup-overlay.show { animation: lvlFlash 1.2s ease-out; }
 @keyframes lvlFlash { 0%{opacity:0;} 20%{opacity:1;} 100%{opacity:0;} }
 .levelup-banner { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.5); z-index: 325; pointer-events: none; text-align: center; opacity: 0; padding: 30px 50px; }
@@ -353,7 +353,7 @@ animation: flicker 3s infinite ease-in-out;
 .paperdoll { position: relative; width: 260px; height: 380px; margin: 0 auto; }
 .paperdoll-silhouette { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 120px; height: 300px; background: linear-gradient(180deg, rgba(60, 40, 25, 0.5), rgba(30, 20, 12, 0.5)); border-radius: 50% 50% 30% 30% / 30% 30% 20% 20%; box-shadow: inset 0 0 20px rgba(0,0,0,0.6); opacity: 0.6; }
 .paperdoll-silhouette::before { content: ''; position: absolute; left: 50%; top: -10px; transform: translateX(-50%); width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(180deg, rgba(60, 40, 25, 0.5), rgba(30, 20, 12, 0.5)); box-shadow: inset 0 0 12px rgba(0,0,0,0.6); }
-.slot { position: absolute; width: 52px; height: 52px; background: rgba(0,0,0,0.6); border: 2px dashed rgba(212, 165, 116, 0.35); border-radius: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.25s; font-size: 20px; color: var(--text-dim); z-index: 2; }
+.slot { position: absolute; width: 52px; height: 52px; background: rgba(0,0,0,0.6); border: 2px dashed rgba(212, 165, 116, 0.35); border-radius: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.25s; font-size: 20px; color: var(--text-dim); z-index: var(--z-lift2); }
 .slot::after { content: attr(data-slot-label); position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); font-size: var(--fs-secondary); letter-spacing: 1.5px; color: var(--text-dim); white-space: nowrap; text-transform: uppercase; opacity: 0; transition: opacity 0.2s; }
 .slot:hover::after { opacity: 1; }
 .slot:hover { border-color: var(--gold); background: rgba(212, 165, 116, 0.1); box-shadow: 0 0 12px rgba(212, 165, 116, 0.3); transform: scale(1.08); }
@@ -436,7 +436,7 @@ animation: flicker 3s infinite ease-in-out;
 .equip-flash { position: absolute; inset: 0; background: radial-gradient(circle, var(--item-glow, rgba(251, 191, 36, 0.6)), transparent 70%); pointer-events: none; opacity: 0; border-radius: 4px; }
 .equip-flash.show { animation: equipFlash 0.7s ease-out; }
 @keyframes equipFlash { 0% { opacity: 0; transform: scale(0.5); } 30% { opacity: 1; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1.4); } }
-.tooltip { position: fixed; z-index: 400; background: rgba(10, 7, 5, 0.98); border: 1px solid var(--gold); padding: 8px 12px; font-size: 11px; color: var(--text); letter-spacing: 1px; pointer-events: none; border-radius: 2px; box-shadow: 0 4px 16px rgba(0,0,0,0.6); max-width: 220px; opacity: 0; transition: opacity 0.15s; }
+.tooltip { position: fixed; z-index: var(--z-modal); background: rgba(10, 7, 5, 0.98); border: 1px solid var(--gold); padding: 8px 12px; font-size: 11px; color: var(--text); letter-spacing: 1px; pointer-events: none; border-radius: 2px; box-shadow: 0 4px 16px rgba(0,0,0,0.6); max-width: 220px; opacity: 0; transition: opacity 0.15s; }
 .tooltip.show { opacity: 1; }
 .tooltip .tt-name { color: var(--gold-bright); font-size: 12px; margin-bottom: 3px; letter-spacing: 1.5px; }
 .tooltip .tt-type { color: var(--text-dim); font-size: var(--fs-secondary); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 5px; }
@@ -444,11 +444,11 @@ animation: flicker 3s infinite ease-in-out;
 .empty-state { padding: 20px; text-align: center; color: var(--text-dim); font-style: italic; font-size: 12px; letter-spacing: 1px; line-height: 1.6; }
 .forge-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 8px 18px; background: linear-gradient(180deg, rgba(212, 165, 116, 0.25), rgba(139, 90, 43, 0.25)); border: 1px solid var(--gold); color: var(--gold-bright); font-family: inherit; font-size: 11px; letter-spacing: 2px; cursor: pointer; border-radius: 2px; text-transform: uppercase; }
 .forge-btn:hover { box-shadow: 0 0 16px rgba(212, 165, 116, 0.4); }
-.modal-overlay { position: fixed; inset: 0; z-index: 400; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 20px; }
+.modal-overlay { position: fixed; inset: 0; z-index: var(--z-modal); background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 20px; }
 .modal-overlay.show { display: flex; animation: modalIn 0.3s ease; }
 @keyframes modalIn { from { opacity: 0; } to { opacity: 1; } }
 .modal { background: linear-gradient(180deg, rgba(30, 25, 20, 0.98), rgba(15, 12, 8, 0.98)); border: 1px solid var(--gold); border-radius: 4px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; position: relative; box-shadow: 0 10px 60px rgba(0,0,0,0.8), 0 0 40px rgba(212, 165, 116, 0.2); }
-.modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: rgba(15, 12, 8, 0.98); z-index: 2; }
+.modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: rgba(15, 12, 8, 0.98); z-index: var(--z-lift2); }
 .modal-header h3 { font-size: 14px; letter-spacing: 4px; color: var(--gold-bright); text-transform: uppercase; }
 .modal-close { position: relative; width: 28px; height: 28px; background: rgba(0,0,0,0.4); border: 1px solid var(--border); color: var(--text-dim); cursor: pointer; border-radius: 2px; font-size: 15px; }
 .modal-close::after { content: ''; position: absolute; inset: -8px; }
@@ -559,7 +559,7 @@ body.tg-fullscreen .app { padding-top: calc(10px + var(--tg-safe-top, 0px)); pad
 .confirm-target .ct-body { display: flex; flex-direction: column; gap: 2px; }
 .confirm-target .ct-body b { font-size: 13px; color: var(--text); }
 .confirm-target .ct-body i { font-style: normal; font-size: 11px; color: var(--text-dim); }
-.onboarding-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.85); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.onboarding-overlay { position: fixed; inset: 0; z-index: var(--z-onboarding); display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.85); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 .onboarding-overlay.show { opacity: 1; pointer-events: all; }
 .onboarding-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px 24px; max-width: 320px; text-align: center; }
 .onboarding-step { font-size: var(--fs-secondary); letter-spacing: 3px; color: var(--text-dim); text-transform: uppercase; margin-bottom: 14px; }
@@ -1034,14 +1034,14 @@ body::before {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: var(--z-base);
   background:
     radial-gradient(ellipse 80% 50% at 20% 30%, rgba(212,165,116,0.03), transparent),
     radial-gradient(ellipse 60% 40% at 80% 70%, rgba(199,62,77,0.02), transparent);
 }
 
 /* ---- У2.3: Золотые искры на фоне ---- */
-.dust-canvas-gold { position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: 0.15; }
+.dust-canvas-gold { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-lift); opacity: 0.15; }
 
 /* ---- У2.4: Переходы вкладок ---- */
 .view { animation: viewFadeSlide 0.3s ease-out; }
@@ -1129,7 +1129,7 @@ body::before {
 .dash-chip { background: rgba(212, 165, 116, 0.08); border: 1px solid var(--border); border-radius: 8px; padding: 2px 8px; font-size: 12px; }
 .dash-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Волна 2 #55: портрет героя поверх аватара (центр #heroAvatar) */
-.hero-path { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 64px; line-height: 1; z-index: 2; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+.hero-path { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 64px; line-height: 1; z-index: var(--z-lift2); pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
 
 /* ================================================================
    ФАЗА A «ТЁМНАЯ СТАЛЬ»: применение дизайн-токенов (панели, шрифт)
@@ -1172,7 +1172,7 @@ body::before {
 .hero-avatar::after {
   content: ''; position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(circle at 32% 26%, rgba(255, 232, 180, 0.22), transparent 55%);
-  pointer-events: none; z-index: 1;
+  pointer-events: none; z-index: var(--z-lift);
 }
 .hero-path { font-size: 76px !important; text-shadow: 0 2px 10px rgba(0,0,0,0.75), 0 0 22px rgba(251, 191, 36, 0.25); }
 /* bottom-nav: активная вкладка — золотая верхняя риска + глоу */
@@ -1224,7 +1224,7 @@ body::before {
 /* Г3 камера-вьюпорт (стадия B) */
 .km-viewport { position: relative; height: min(160vw, 660px); overflow: hidden; }
 .km-viewport svg { width: 100%; height: 100%; touch-action: none; }
-.km-cam-reset { position: absolute; top: 8px; right: 8px; z-index: 2; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--hairline); background: rgba(12, 10, 8, 0.85); color: var(--gold); font-size: 16px; cursor: pointer; }
+.km-cam-reset { position: absolute; top: 8px; right: 8px; z-index: var(--z-lift2); width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--hairline); background: rgba(12, 10, 8, 0.85); color: var(--gold); font-size: 16px; cursor: pointer; }
 .km-cam-reset:active { background: rgba(30, 24, 16, 0.95); }
 .km-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; font-size: 11px; color: var(--text-dim); letter-spacing: 1px; }
 .km-legend span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; background: rgba(12, 10, 8, 0.78); border: 1px solid var(--hairline); border-radius: 8px; }
@@ -1542,7 +1542,7 @@ body.asc-3 { --gold: #a78bfa; --gold-bright: #c4b5fd; --gold-3: #a78bfa; --gold-
 
 /* --- Инвентарь: манекен --- */
 .paperdoll-silhouette { display: none; }
-.mannequin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 130px; height: 325px; opacity: 0.9; z-index: 1; pointer-events: none; }
+.mannequin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 130px; height: 325px; opacity: 0.9; z-index: var(--z-lift); pointer-events: none; }
 
 /* --- Карта: SVG-глifы вместо эмодзи --- */
 .km-emoji use { color: var(--gold); opacity: 0.9; }
@@ -1688,9 +1688,9 @@ body.asc-3 { --gold: #a78bfa; --gold-bright: #c4b5fd; --gold-3: #a78bfa; --gold-
   background: radial-gradient(58% 42% at 40% 26%, rgba(244, 200, 150, 0.065), transparent 72%); }
 .item-panel::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: var(--radius-modal);
   background: radial-gradient(130% 100% at 50% 0%, transparent 52%, rgba(0, 0, 0, 0.30) 100%); }
-.item-panel > * { position: relative; z-index: 1; }
-.paperdoll-wrap > * { position: relative; z-index: 1; }
-.paperdoll-wrap > .mannequin { z-index: 0; }
+.item-panel > * { position: relative; z-index: var(--z-lift); }
+.paperdoll-wrap > * { position: relative; z-index: var(--z-lift); }
+.paperdoll-wrap > .mannequin { z-index: var(--z-base); }
 
 /* --- Манекен: контровой тёплый блик на верхних кромках --- */
 .mannequin .mnp-rim { stroke: rgba(244, 200, 150, 0.5); }
@@ -2093,7 +2093,7 @@ button.dash-stat:hover { border-color: var(--ac-reward); }
    ATMOSPHERE v3 (визуал-план, фаза 4): туман — готовая текстура вместо полноэкранных SVG-фильтров; свет по вкладкам;
    прогрессия «из мрака к свету» по числу захваченных твердынь (без новых данных в сейве).
    ================================================================ */
-.mist-layer { position: fixed; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; opacity: var(--mist-opacity); transition: opacity 1.5s; mix-blend-mode: screen; }
+.mist-layer { position: fixed; inset: 0; z-index: var(--z-lift2); overflow: hidden; pointer-events: none; opacity: var(--mist-opacity); transition: opacity 1.5s; mix-blend-mode: screen; }
 .mist-layer::before, .mist-layer::after { content: ''; position: absolute; top: 0; left: 0; height: 100%; background: url(../img/fog.webp) 0 0 / 768px 768px repeat; }
 .mist-layer::before { width: calc(100% + 768px); opacity: 0.7; }
 .mist-layer::after { width: calc(100% + 1152px); background-size: 1152px 1152px; opacity: 0.45; }
@@ -2610,3 +2610,17 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .df-chip.is-on { border-color:var(--gold); color:var(--gold-bright); background:var(--s3); }
 .card-chain-tag { font-size:var(--t-xs); color:var(--gold); margin-top:2px; opacity:0.9; }
 .task-btn.postpone { color:var(--tx-2); border-color:var(--border); font-size:var(--t-xs); }
+.txt-gold { color:var(--gold-bright); }
+.txt-gold-dim { color:var(--gold); }
+.txt-green { color:var(--green); }
+.txt-blood { color:var(--blood-bright); }
+.txt-reward { color:var(--ac-reward); }
+.goal-desc-txt { font-size:var(--t-xs); color:var(--text-dim); font-style:italic; margin-bottom:var(--sp-2); }
+.goal-btn-done { opacity:0.5; }
+.icn-18 { width:18px; height:18px; }
+.st-rank-row { display:flex; flex-wrap:wrap; gap:var(--sp-2); }
+.st-rank-empty { color:var(--text-dim); font-size:var(--t-xs); }
+.st-chart { display:block; width:100%; height:auto; }
+.digest-col.future .digest-bar { height:8px; opacity:0.12; }
+.dt-fail { font-size:var(--t-xs); }
+.dt-center { text-align:center; }
