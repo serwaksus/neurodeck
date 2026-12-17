@@ -634,7 +634,7 @@ for (var pi = 0; pi < all.length; pi++) {
 renderDeckFilterBar(all, planned, tk);
 if (deckFilter === 'pending') {
     planned = planned.filter(function(c) {
-        var done = Boolean(c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk);
+        var done = ndCardDoneOnDay(c, tk);
         var spk = Boolean(window.NDSmart && NDSmart.isCardSparkedOnDay(c, tk, HERO.cardHistory));
         return !done && !spk && c.lastFailDay !== tk;
     });
@@ -687,7 +687,7 @@ const el = document.createElement('div');
 el.className = 'card rank-' + card.rank;
 el.dataset.sphere = ND_SPHERE_OF_STAT[card.stat] || 'body';
 var todayKey = getMSKDayKey();
-const doneToday = card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey;
+const doneToday = ndCardDoneOnDay(card, todayKey);
 var sparkedToday = (window.NDSmart && typeof NDSmart.isCardSparkedOnDay === 'function')
     ? NDSmart.isCardSparkedOnDay(card, todayKey, HERO.cardHistory)
     : !!(card.spk && (card.spk.d === todayKey || (card.spk.n === 2 && card.spk.p === todayKey)));
@@ -878,6 +878,18 @@ function exportMetrics() {
     URL.revokeObjectURL(url);
 }
 window.addEventListener('pagehide', function() { if (_ndMetricsFlushTimer) { clearTimeout(_ndMetricsFlushTimer); ndMetricsFlush(); } }); // свайп-килл не теряет хвост метрики
+function ndCardDoneOnDay(card, dayKey) {
+if (!card || !dayKey) return false;
+var hist = (typeof HERO !== 'undefined' && HERO && HERO.cardHistory) ? HERO.cardHistory : null;
+if (window.NDSmart && typeof NDSmart.isCardDoneOnDay === 'function') return NDSmart.isCardDoneOnDay(card, dayKey, getMSKDayKey, hist);
+if (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === dayKey) return true;
+var dm = hist && hist[dayKey];
+if (dm && typeof dm === 'object' && Object.prototype.hasOwnProperty.call(dm, String(card.id))) {
+var v = dm[String(card.id)];
+if (v === true || v === 1 || v === 'done') return true;
+}
+return false;
+}
 function completeCard(e, id) {
 if (e && e.stopPropagation) e.stopPropagation();
 const card = findCard(id);
@@ -885,7 +897,7 @@ if (!card || card.trad) {
 if (!card) console.warn('Card not found:', id);
 return;
 }
-if (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey()) {
+if (typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(card, getMSKDayKey()) : (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey())) {
 showToast('⚠ Уже выполнено', 'Карточка уже была выполнена сегодня', 'blood');
 sfxError(); haptic('warning');
 return;
@@ -1008,8 +1020,11 @@ function sparkCard(e, id) {
     if (!card || card.trad) return;
     var todayKey = getMSKDayKey(), sched = ndSched();
     if (card.lastFailDay === todayKey || (sched && !sched.isPlannedToday(card, todayKey, HERO.cardHistory))) return;
-    if (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey) return;
-    if (card.spk && card.spk.d === todayKey) return;
+    if (typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(card, todayKey) : (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey)) return;
+    var alreadySpk = (window.NDSmart && typeof NDSmart.isCardSparkedOnDay === 'function')
+        ? NDSmart.isCardSparkedOnDay(card, todayKey, HERO.cardHistory)
+        : Boolean(card.spk && (card.spk.d === todayKey || (card.spk.n === 2 && card.spk.p === todayKey)));
+    if (alreadySpk) return;
     var monKey = getThisMondayKey();
     var used = ndSparkWeekCount(card, monKey);
     if (used >= 2) {
@@ -1038,7 +1053,7 @@ function ndIsSilentMiss(c, dayKey, opts) {
     if (!c.firstCompletedAt) return false;
     if (c.lastFailDay === dayKey) return false;
     if (c.spk && (c.spk.d === dayKey || c.spk.p === dayKey)) return false;
-    if (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === dayKey) return false;
+    if (typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(c, dayKey) : (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === dayKey)) return false;
     return true;
 }
 function ndSilentMisses(dayKey, opts) { // карточки с историей, к которым в сутки dayKey не было ни выполнения, ни честной отметки (с учётом гибкого расписания Ф2)
@@ -1145,8 +1160,7 @@ var _failTk = getMSKDayKey();
 var _failSpk = (window.NDSmart && typeof NDSmart.isCardSparkedOnDay === 'function')
     ? NDSmart.isCardSparkedOnDay(card, _failTk, HERO.cardHistory)
     : Boolean(card && card.spk && card.spk.d === _failTk);
-if (!card || card.trad || _failSpk ||
-    (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === _failTk)) return;
+if (!card || card.trad || _failSpk || (typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(card, _failTk) : (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === _failTk))) return;
 if (card.lastFailDay === getMSKDayKey()) {
 showToast('Карта уже отмечена пропущенной сегодня', '', 'save');
 return;
@@ -1176,8 +1190,7 @@ showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 
 }
 function undoSkip(id, undo) { // #89: восстановить прогресс/стрик, пошлина −1💰
 var card = findCard(id);
-if (!card || card.lastFailDay !== getMSKDayKey() ||
-    (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey())) return;
+if (!card || card.lastFailDay !== getMSKDayKey() || (typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(card, getMSKDayKey()) : (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey()))) return;
 if (undo.shields > 0) ndGold(-1); // «Королевство»: пошлина из казны
 card.streak = undo.streak;
 card.lastFailDay = null;
@@ -4151,7 +4164,7 @@ if (lastPlayKey !== yesterdayKey && lastPlayKey !== todayKey) c.streak = 0;
 }
 }
 });
-HERO.dayStreak = (HERO.lastActiveDay === yesterdayKey) ? (HERO.dayStreak || 0) + 1 : ((FORGED.length > 0 && !_anyReqYest) ? (HERO.dayStreak || 0) : 0);
+HERO.dayStreak = (HERO.lastActiveDay === todayKey) ? (HERO.dayStreak || 0) : ((HERO.lastActiveDay === yesterdayKey) ? (HERO.dayStreak || 0) + 1 : ((FORGED.length > 0 && !_anyReqYest) ? (HERO.dayStreak || 0) : 0));
 (HERO.streakMilestones = HERO.streakMilestones || {});
 STREAK_MILESTONES.forEach(function(m) {
     if ((HERO.dayStreak || 0) < m.d || HERO.streakMilestones[m.d]) return;
