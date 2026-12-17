@@ -707,7 +707,7 @@ function updateSyncBadge(state) {
     } else if (state === 'offline') {
         badge.textContent = '☁';
         badge.style.color = 'var(--text-dim)';
-        badge.title = 'Облако недоступно (открой в Telegram)';
+        badge.title = 'Облако недоступно (открой в Telegram или подключи общий синк)';
     }
 }
 function loadGameState() {
@@ -1103,6 +1103,7 @@ finished = true; ndClosingGuard(false);
 if (!err) {
 if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet({ id: saveId, t: savedAt });
 clearSurplusChunks(chunks.length, chunkPrefix, prevMeta);
+updateSyncBadge('synced');
 updateCloudStatus();
 ndSyncHaptic();
 showToast('☁ Сохранено в облако', 'Доступно на всех устройствах');

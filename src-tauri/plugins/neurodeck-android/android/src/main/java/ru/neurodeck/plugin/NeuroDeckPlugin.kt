@@ -44,6 +44,7 @@ class WidgetPayloadArg {
     var streak: Int = 0
     var done: Int = 0
     var total: Int = 0
+    var pending: Int? = null
     var kingdom: String = ""
     var items: List<WidgetItemArg> = emptyList()
 }
@@ -148,6 +149,10 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
         }
         val mergedDone = args.done + extraDone
         root.put("done", if (args.total > 0) mergedDone.coerceAtMost(args.total) else mergedDone)
+        val rawPending = args.pending
+        if (rawPending != null && rawPending >= 0) {
+            root.put("pending", (rawPending - extraDone).coerceAtLeast(0))
+        }
         root.put("items", arr)
 
         prefs.edit().putString(NeuroDeckWidgetProvider.KEY_STATE, root.toString()).apply()

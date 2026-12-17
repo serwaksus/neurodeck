@@ -41,7 +41,8 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
         val hour = prefs.getInt(KEY_HOUR, 21)
         val min = prefs.getInt(KEY_MIN, 0)
 
-        // Sync live widget state: avoid stale yesterday counts OR stale "remaining" after 1-tap widget completions
+        var hasRemaining = true
+        // Sync live widget state: avoid stale yesterday counts OR stale "remaining" after 1-tap widget completions / honest skips
         try {
             val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
             val wRaw = wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
@@ -52,16 +53,23 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                 if (wDay.isNotEmpty() && wDay != today) {
                     title = "⚔ NeuroDeck · Новый день Королевства"
                     body = "Отметь привычки дня, чтобы усилить Королевство"
+                    hasRemaining = true
                 } else if (wDay == today) {
                     val total = wObj.optInt("total", 0)
                     val done = wObj.optInt("done", 0)
                     val kingdom = wObj.optString("kingdom", "")
                     if (total > 0) {
-                        val left = (total - done).coerceAtLeast(0)
+                        val left = if (wObj.has("pending")) {
+                            wObj.optInt("pending", (total - done).coerceAtLeast(0)).coerceAtLeast(0)
+                        } else {
+                            (total - done).coerceAtLeast(0)
+                        }
                         if (left == 0) {
+                            hasRemaining = false
                             title = "⚔ NeuroDeck · Все дела закрыты! ✓"
                             body = if (kingdom.isNotBlank()) "$kingdom · Отличный день!" else "Отличный день — проверь ходы героев в Королевстве"
                         } else {
+                            hasRemaining = true
                             title = "⚔ NeuroDeck · Осталось дел: $left"
                             if (kingdom.isNotBlank()) body = "$kingdom · Отметь привычки дня"
                         }
@@ -71,7 +79,7 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
         } catch (_: Exception) {
         }
 
-        showNotification(context, title, body)
+        showNotification(context, title, body, hasRemaining)
         if (!isSnoozeFire) {
             scheduleNext(context, hour, min)
         }
@@ -171,7 +179,7 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
             am.cancel(snoozeAlarmIntent(context))
         }
 
-        private fun showNotification(context: Context, title: String, body: String) {
+        private fun showNotification(context: Context, title: String, body: String, hasRemaining: Boolean) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val ch = NotificationChannel(
@@ -216,7 +224,9 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                             val item = items.optJSONObject(i) ?: continue
                             val isDone = !stale && item.optBoolean("done", false)
                             val id = item.optLong("id", 0L)
-                            val nmItem = item.optString("name", "").take(22)
+                            val rawNm = item.optString("name", "")
+                            val cleanNm = if (stale) rawNm.removePrefix("✕ ").removePrefix("⛓ ") else rawNm
+                            val nmItem = cleanNm.take(22)
                             if (!isDone && id > 0L && nmItem.isNotEmpty()) {
                                 val doneIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {
                                     action = ACTION_COMPLETE_FROM_NOTIF
@@ -237,17 +247,19 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
             } catch (_: Exception) {
             }
 
-            // Quick-Action 2: Snooze +1 hour
-            val snoozeIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {
-                action = ACTION_SNOOZE_1H
+            // Quick-Action 2: Snooze +1 hour (only when habits remain today)
+            if (hasRemaining) {
+                val snoozeIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {
+                    action = ACTION_SNOOZE_1H
+                }
+                val snoozePi = PendingIntent.getBroadcast(
+                    context,
+                    REQ_SNOOZE,
+                    snoozeIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(0, "⏳ +1 ч", snoozePi)
             }
-            val snoozePi = PendingIntent.getBroadcast(
-                context,
-                REQ_SNOOZE,
-                snoozeIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(0, "⏳ +1 ч", snoozePi)
 
             try {
                 nm.notify(REQ_CODE, builder.build())

@@ -2035,12 +2035,14 @@
     };
     document.addEventListener('keydown', function(ev) {
       if (ev.key === 'Escape') {
+        if (ev.defaultPrevented || document.querySelector('#confirmOverlay.show')) return;
         if (promptEl) closePrompt();
         else if (window.NDC3BattleUI && NDC3BattleUI.isOpen()) {
           var xb = document.querySelector('#c3TwBattle [data-tw="x"]');
           if (xb) xb.click(); else NDC3BattleUI.close();
         } else if (battleEl) openBattle(null);
         else if (fsEl) openFocusSiege(false);
+        else if (dosEl) openDossier(false);
         else if (townEl) openTown(null);
         else if (chronEl) chronicle(false);
       }

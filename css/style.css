@@ -53,6 +53,12 @@ html { scroll-behavior: smooth; }
   --white-a04: rgba(255, 255, 255, 0.04); --white-a05: rgba(255, 255, 255, 0.05); --white-a06: rgba(255, 255, 255, 0.06); --white-a08: rgba(255, 255, 255, 0.08); --white-a10: rgba(255, 255, 255, 0.1);
   --blood-a15: rgba(139, 38, 53, 0.15); --blood-a20: rgba(139, 38, 53, 0.2); --blood-a30: rgba(139, 38, 53, 0.3); --blood-a40: rgba(139, 38, 53, 0.4); --blood-a50: rgba(139, 38, 53, 0.5);
   --parch-0: #0e0b08; --parch-1: #1c1510; --parch-2: #2a1810; --mint-hi: #9ae6b4; --brass-dim: #8a6d1f; --blood-drop: #c73e4d; --violet-500: #8b5cf6; --violet-400: #a78bfa; --violet-300: #c4b5fd; --silver-1: #b8bcc4; --silver-2: #d8dce4; --ivory-1: #f6efe2; --white: #fff; --void-1: #050507;
+  --ink-black: #000; --ink-12: #0c0a08; --ink-15: #0f0c08; --gold-sun: #fcd34d; --gold-bar: #d4af37; --warn-amber: #f59e0b; --blood-deep-2: #8b1a35; --steel-mist: #608caa;
+  --avatar-dark: #1a0f08; --avatar-warm: #3a2818; --avatar-abyss: #0a0505; --hollow-border: #555;
+  --prov-olive: #6b8e23; --prov-steel: #4682b4; --prov-saddle: #8b4513; --prov-maroon: #800000;
+  --km-fog: #0d0b12; --km-tower: #1b150d; --km-flag-cap: #4a7ba6; --km-tower-lock: #0b0908; --km-flag-lock: #3a1520;
+  --wi-clear: #d9c98a; --wi-blizzard: #9fd0e8; --wi-drought: #d98a5a; --wi-fog: #9a9a92; --scout-indigo: #6b5fa8;
+  --asc-ash-5: #eef1f5; --asc-blood-4: #e0525f; --asc-blood-5: #f08a94; --asc-star-5: #ddd6fe; --bp-top: #1a1410; --bp-bot: #0d0a08; --mast-wood: #8a6d3b;
   /* движение: длительности и кривые */
   --dur-1: 120ms; --dur-2: 200ms; --dur-3: 320ms; --dur-4: 600ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -86,7 +92,7 @@ transition: background 1.2s ease;
 position: fixed; inset: 0; z-index: var(--z-base);
 /* ФАЗА A: локальная композиция вместо CDN (анти-SPOF): шум + угольное свечение, виньетка в ::after */
 background-image:
-repeating-linear-gradient(45deg, rgba(255,255,255,0.014) 0 2px, transparent 2px 4px),
+repeating-linear-gradient(45deg, color-mix(in srgb, var(--white) 1.4%, transparent) 0 2px, transparent 2px 4px),
 radial-gradient(ellipse 120% 55% at 50% 108%, rgba(64, 32, 12, 0.6), transparent 62%),
 radial-gradient(ellipse 90% 45% at 18% -8%, rgba(28, 16, 40, 0.5), transparent 60%);
 background-size: 4px 4px, cover, cover;
@@ -132,7 +138,7 @@ animation: flicker 3s infinite ease-in-out;
 .logo { font-size: 18px; letter-spacing: 3px; color: var(--gold-bright); text-shadow: 0 0 12px var(--gold-a40); }
 .logo span { color: var(--text-dim); font-size: var(--fs-secondary); letter-spacing: 2px; margin-left: 8px; }
 .hero-mini { display: flex; align-items: center; gap: 10px; }
-.hero-avatar-mini { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, var(--parch-2), #1a0f08); border: 2px solid var(--gold); display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: 0 0 12px var(--gold-a30); position: relative; flex-shrink: 0; }
+.hero-avatar-mini { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, var(--parch-2), var(--avatar-dark)); border: 2px solid var(--gold); display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: 0 0 12px var(--gold-a30); position: relative; flex-shrink: 0; }
 .hero-lvl-badge { position: absolute; bottom: -4px; right: -4px; background: var(--gold-bright); color: var(--bg-deep); font-size: 10px; font-weight: bold; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid var(--bg-deep); }
 .hero-mini-info { display: flex; flex-direction: column; gap: 3px; min-width: 120px; }
 .hero-mini-name { font-size: var(--fs-secondary); letter-spacing: 2px; color: var(--gold-bright); text-transform: uppercase; }
@@ -140,12 +146,12 @@ animation: flicker 3s infinite ease-in-out;
 .hero-mini-xp-bar { flex: 1; height: 4px; background: var(--white-a06); border-radius: 2px; overflow: hidden; min-width: 60px; }
 .hero-mini-xp-fill { height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-bright)); box-shadow: 0 0 6px color-mix(in srgb, var(--gold-bright) 60%, transparent); transition: width 0.6s; }
 .progress-control { display: flex; align-items: center; gap: 8px; font-size: var(--fs-secondary); letter-spacing: 1.5px; color: var(--text-dim); text-transform: uppercase; flex-wrap: wrap; min-width: 0; } /* P2: при системном шрифте 200% строка «Твердыни N/20 + сезон-чип» переносится, а не распирает хедер */
-.progress-track { width: 100%; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
-.progress-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg,var(--brass-dim),#d4af37); transition: width .4s ease; }
+.progress-track { width: 100%; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--white) 8%, transparent); overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg,var(--brass-dim),var(--gold-bar)); transition: width .4s ease; }
 .progress-control .val { color: var(--gold-bright); font-weight: bold; }
 .sh-wrath { margin: 0 0 10px; font-size: var(--fs-secondary); color: var(--blood-bright); }
 .sh-wrath b { color: var(--blood-bright); }
-.siege-alarm { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--blood-bright); border-radius: 8px; background: rgba(199, 62, 77, 0.10); font-size: var(--fs-secondary); color: var(--blood-bright); }
+.siege-alarm { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--blood-bright); border-radius: 8px; background: color-mix(in srgb, var(--blood-drop) 10%, transparent); font-size: var(--fs-secondary); color: var(--blood-bright); }
 .siege-alarm b { color: var(--blood-bright); }
 .tower-card { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--gold); border-radius: 8px; background: var(--gold-a08); font-size: var(--fs-secondary); color: var(--gold); }
 .tower-card b { color: var(--gold-bright); }
@@ -200,10 +206,10 @@ animation: flicker 3s infinite ease-in-out;
 .view-title { font-size: 17px; letter-spacing: 4px; color: var(--gold-bright); margin-bottom: 4px; text-transform: uppercase; }
 .view-subtitle { font-size: 11px; letter-spacing: 2px; color: var(--text-dim); margin-bottom: 18px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 @keyframes aaaGlow { 0%, 100% { box-shadow: 0 0 22px rgba(229, 189, 255, 0.45); } 50% { box-shadow: 0 0 30px rgba(229, 189, 255, 0.7); } }
-@keyframes ssGlow { 0%, 100% { box-shadow: 0 0 24px rgba(245, 158, 11, 0.5); } 50% { box-shadow: 0 0 34px rgba(245, 158, 11, 0.8); } }
+@keyframes ssGlow { 0%, 100% { box-shadow: 0 0 24px color-mix(in srgb, var(--warn-amber) 50%, transparent); } 50% { box-shadow: 0 0 34px color-mix(in srgb, var(--warn-amber) 80%, transparent); } }
 @keyframes sssGlow {
-0%, 100% { box-shadow: 0 0 28px rgba(252, 211, 77, 0.6), inset 0 0 14px rgba(252, 211, 77, 0.2); }
-50% { box-shadow: 0 0 48px rgba(252, 211, 77, 1), inset 0 0 26px rgba(252, 211, 77, 0.4); }
+0%, 100% { box-shadow: 0 0 28px color-mix(in srgb, var(--gold-sun) 60%, transparent), inset 0 0 14px color-mix(in srgb, var(--gold-sun) 20%, transparent); }
+50% { box-shadow: 0 0 48px color-mix(in srgb, var(--gold-sun) 100%, transparent), inset 0 0 26px color-mix(in srgb, var(--gold-sun) 40%, transparent); }
 }
 @keyframes sssShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 .done-today-btn { opacity: 0.4; cursor: not-allowed !important; background: color-mix(in srgb, var(--green) 20%, transparent) !important; color: var(--green) !important; }@keyframes bossBreath { 0%,100%{transform:scale(1);} 50%{transform:scale(1.03);} }@keyframes eyeGlow { 0%,100%{opacity:1;} 50%{opacity:0.7;} }@keyframes bossRage {
@@ -239,8 +245,8 @@ animation: flicker 3s infinite ease-in-out;
 .hero-card { background: linear-gradient(180deg, rgba(40, 30, 20, 0.85), rgba(20, 15, 10, 0.85)); border: 1px solid var(--border-hi); border-radius: 4px; padding: 18px; position: relative; overflow: hidden; }
 .hero-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-bright), transparent); }
 .hero-avatar-wrap { display: flex; flex-direction: column; align-items: center; margin-bottom: 14px; }
-.hero-avatar { width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #3a2818, #0a0505); border: 3px solid var(--gold); box-shadow: 0 0 24px var(--gold-a40); display: flex; align-items: center; justify-content: center; font-size: 58px; position: relative; transition: filter 0.5s; }
-.hero-avatar.hollow { filter: grayscale(100%) brightness(0.6) !important; border-color: #555 !important; }
+.hero-avatar { width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, var(--avatar-warm), var(--avatar-abyss)); border: 3px solid var(--gold); box-shadow: 0 0 24px var(--gold-a40); display: flex; align-items: center; justify-content: center; font-size: 58px; position: relative; transition: filter 0.5s; }
+.hero-avatar.hollow { filter: grayscale(100%) brightness(0.6) !important; border-color: var(--hollow-border) !important; }
 .hero-level-ring { position: absolute; inset: -8px; pointer-events: none; }
 .hero-level-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .hero-level-ring circle { fill: none; stroke-width: 3; }
@@ -257,7 +263,7 @@ animation: flicker 3s infinite ease-in-out;
 .hero-xp-header b { color: var(--gold-bright); font-weight: normal; }
 .hero-xp-bar { height: 7px; background: var(--white-a05); border-radius: 2px; overflow: hidden; position: relative; }
 .hero-xp-fill { height: 100%; background: linear-gradient(90deg, var(--gold-1), var(--gold), var(--gold-bright)); box-shadow: 0 0 10px var(--gold-hi-a50); transition: width 0.8s; position: relative; }
-.hero-xp-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent); animation: xpShine 2s infinite; }
+.hero-xp-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--white) 30%, transparent), transparent); animation: xpShine 2s infinite; }
 @keyframes xpShine { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 .hero-summary { margin-top: 14px; padding: 10px; background: var(--scrim-30); border: 1px solid var(--border); border-radius: 2px; font-size: var(--fs-secondary); color: var(--text-dim); line-height: 1.8; }
 .hero-summary div { display: flex; justify-content: space-between; }
@@ -296,7 +302,7 @@ animation: flicker 3s infinite ease-in-out;
 .goal-filter { padding: 5px 12px; background: var(--scrim-30); border: 1px solid var(--border); color: var(--text-dim); font-family: inherit; font-size: var(--fs-secondary); letter-spacing: 1.5px; text-transform: uppercase; cursor: pointer; border-radius: 2px; }
 .goal-filter.active { background: var(--gold-a15); border-color: var(--gold); color: var(--gold-bright); }
 .goals-list { display: flex; flex-direction: column; gap: 10px; }
-.goal-card { background: linear-gradient(135deg, var(--scrim-30), rgba(0,0,0,0.1)); border: 1px solid var(--border); border-left: 3px solid var(--goal-color, var(--gold)); border-radius: 3px; padding: 12px 14px; transition: all 0.25s; }
+.goal-card { background: linear-gradient(135deg, var(--scrim-30), color-mix(in srgb, var(--ink-black) 10%, transparent)); border: 1px solid var(--border); border-left: 3px solid var(--goal-color, var(--gold)); border-radius: 3px; padding: 12px 14px; transition: all 0.25s; }
 .goal-card:hover { transform: translateX(2px); box-shadow: 0 0 18px var(--goal-glow); }
 .goal-card.short { --goal-color: var(--green); --goal-glow: color-mix(in srgb, var(--green) 35%, transparent); }
 .goal-card.medium { --goal-color: var(--blue); --goal-glow: color-mix(in srgb, var(--blue) 35%, transparent); }
@@ -323,7 +329,7 @@ animation: flicker 3s infinite ease-in-out;
 .goal-card.completed .goal-name { text-decoration: line-through; }
 .goals-empty { padding: 30px 16px; text-align: center; color: var(--text-dim); font-style: italic; font-size: 12px; letter-spacing: 1px; line-height: 1.6; }
 .float-number { position: fixed; z-index: var(--z-float); font-family: var(--font-display); font-size: 20px; font-weight: bold; color: var(--gold-bright); text-shadow: 0 0 12px var(--amber-a80), 0 2px 4px var(--scrim-80); pointer-events: none; animation: floatUp 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; white-space: nowrap; }
-.float-number.damage { color: var(--blood-bright) !important; text-shadow: 0 0 12px rgba(199, 62, 77, 0.9), 0 2px 4px var(--scrim-80) !important; font-size: 24px; }
+.float-number.damage { color: var(--blood-bright) !important; text-shadow: 0 0 12px color-mix(in srgb, var(--blood-drop) 90%, transparent), 0 2px 4px var(--scrim-80) !important; font-size: 24px; }
 @keyframes floatUp { 0%{opacity:0; transform: translate(-50%, 0) scale(0.5);} 20%{opacity:1; transform: translate(-50%, -10px) scale(1.2);} 100%{opacity:0; transform: translate(-50%, -80px) scale(0.8);} }
 .levelup-overlay { position: fixed; inset: 0; z-index: var(--z-celebrate); pointer-events: none; background: radial-gradient(circle, var(--amber-a30), transparent 60%); opacity: 0; }
 .levelup-overlay.show { animation: lvlFlash 1.2s ease-out; }
@@ -454,8 +460,8 @@ animation: flicker 3s infinite ease-in-out;
 .modal-overlay { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--scrim-85); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 20px; }
 .modal-overlay.show { display: flex; animation: modalIn 0.3s ease; }
 @keyframes modalIn { from { opacity: 0; } to { opacity: 1; } }
-.modal { background: linear-gradient(180deg, rgba(30, 25, 20, 0.98), rgba(15, 12, 8, 0.98)); border: 1px solid var(--gold); border-radius: 4px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; position: relative; box-shadow: 0 10px 60px var(--scrim-80), 0 0 40px var(--gold-a20); }
-.modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: rgba(15, 12, 8, 0.98); z-index: var(--z-lift2); }
+.modal { background: linear-gradient(180deg, rgba(30, 25, 20, 0.98), color-mix(in srgb, var(--ink-15) 98%, transparent)); border: 1px solid var(--gold); border-radius: 4px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; position: relative; box-shadow: 0 10px 60px var(--scrim-80), 0 0 40px var(--gold-a20); }
+.modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: color-mix(in srgb, var(--ink-15) 98%, transparent); z-index: var(--z-lift2); }
 .modal-header h3 { font-size: 14px; letter-spacing: 4px; color: var(--gold-bright); text-transform: uppercase; }
 .modal-close { position: relative; width: 28px; height: 28px; background: var(--scrim-40); border: 1px solid var(--border); color: var(--text-dim); cursor: pointer; border-radius: 2px; font-size: 15px; }
 .modal-close::after { content: ''; position: absolute; inset: -8px; }
@@ -472,7 +478,7 @@ animation: flicker 3s infinite ease-in-out;
 .stat-chip { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; background: var(--scrim-30); border: 1px solid var(--border); border-radius: 2px; cursor: pointer; font-size: 11px; letter-spacing: 1px; transition: all 0.2s; margin: 2px; }
 .stat-chip:hover { border-color: var(--gold); }
 .stat-chip.selected { border-color: var(--gold-bright); background: var(--gold-a15); color: var(--gold-bright); }
-.modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; position: sticky; bottom: 0; background: rgba(15, 12, 8, 0.98); }
+.modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; position: sticky; bottom: 0; background: color-mix(in srgb, var(--ink-15) 98%, transparent); }
 .demo-btn { padding: 8px 14px; background: var(--scrim-30); border: 1px solid var(--border); color: var(--text); font-family: inherit; font-size: var(--fs-secondary); letter-spacing: 2px; cursor: pointer; border-radius: 2px; text-transform: uppercase; }
 .demo-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
 .demo-btn.primary { background: linear-gradient(180deg, var(--gold-a25), color-mix(in srgb, var(--gold-1) 25%, transparent)); border-color: var(--gold); color: var(--gold-bright); }
@@ -523,7 +529,7 @@ animation: flicker 3s infinite ease-in-out;
 .sync-header-btn span#syncBadge { display: inline-flex; }
 .hero-mini-info { min-width: 90px; }
 .stats-grid { grid-template-columns: 1fr; }
-.bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(10, 10, 15, 0.95); backdrop-filter: blur(16px); border-top: 1px solid var(--border); z-index: var(--z-bnav); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); padding-left: calc(4px + env(safe-area-inset-left)); padding-right: calc(4px + env(safe-area-inset-right)); justify-content: space-around; } /* P2: боковые safe-area-инсеты — кнопки не прячутся за чёлкой в landscape */
+.bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: color-mix(in srgb, var(--bg-deep) 95%, transparent); backdrop-filter: blur(16px); border-top: 1px solid var(--border); z-index: var(--z-bnav); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); padding-left: calc(4px + env(safe-area-inset-left)); padding-right: calc(4px + env(safe-area-inset-right)); justify-content: space-around; } /* P2: боковые safe-area-инсеты — кнопки не прячутся за чёлкой в landscape */
 .bottom-nav .bnav-btn { flex: 1; padding: 8px 4px; background: none; border: none; color: var(--text-dim); font-family: inherit; font-size: var(--fs-secondary); letter-spacing: 1px; text-transform: uppercase; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .bottom-nav .bnav-btn .bnav-icon { font-size: 18px; }
 .bottom-nav .bnav-btn.active { color: var(--gold-bright); }
@@ -555,7 +561,7 @@ body.tg-fullscreen .app { padding-top: calc(10px + var(--tg-safe-top, 0px)); pad
 .confirm-actions { display: flex; gap: 10px; justify-content: center; }
 /* Campaign 2.0 C2: выбор цели штурма из фронтирных (развилка >1 цели) в confirm-оверлее */
 .confirm-target-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.confirm-target { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: rgba(12, 10, 8, 0.78); border: 1px solid var(--hairline); border-radius: 10px; color: var(--text); cursor: pointer; text-align: left; }
+.confirm-target { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: color-mix(in srgb, var(--ink-12) 78%, transparent); border: 1px solid var(--hairline); border-radius: 10px; color: var(--text); cursor: pointer; text-align: left; }
 .confirm-target:active { background: rgba(30, 24, 16, 0.95); }
 .confirm-target:hover:not(.locked) { border-color: var(--gold-bright); } /* P9: доступные цели отзываются на hover (тултип ветки — в title) */
 .confirm-target.locked { opacity: 0.55; cursor: not-allowed; } /* P9: цель за фронтом — недоступна, причина в строке */
@@ -596,8 +602,8 @@ body.tg-fullscreen .app { padding-top: calc(10px + var(--tg-safe-top, 0px)); pad
 .goal-card.failed { animation: goalCrack 0.4s ease-in-out 3; border-color: var(--blood-bright) !important; opacity: 0.6; }
 .goal-countdown { font-size: var(--fs-secondary); font-weight: bold; padding: 2px 6px; border-radius: 3px; display: inline-block; }
 .goal-countdown.safe { color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
-.goal-countdown.warning { color: #f59e0b; background: rgba(245,158,11,0.1); }
-.goal-countdown.critical { color: var(--blood-bright); background: rgba(199,62,77,0.1); animation: goalCrack 1s ease-in-out infinite; }
+.goal-countdown.warning { color: var(--warn-amber); background: color-mix(in srgb, var(--warn-amber) 10%, transparent); }
+.goal-countdown.critical { color: var(--blood-bright); background: color-mix(in srgb, var(--blood-drop) 10%, transparent); animation: goalCrack 1s ease-in-out infinite; }
 .goal-steps { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
 .goal-step { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--scrim-25); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; transition: all 0.2s; user-select: none; }
 .goal-step:active { transform: scale(0.98); }
@@ -607,10 +613,10 @@ body.tg-fullscreen .app { padding-top: calc(10px + var(--tg-safe-top, 0px)); pad
 .goal-step.done .goal-step-check { border-color: var(--green); background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
 .goal-step-text { font-size: 12px; color: var(--text-bright); flex: 1; }
 @keyframes bloodOathPulse {
-    0%, 100% { box-shadow: 0 0 20px rgba(199,62,77,0.6), 0 0 40px rgba(199,62,77,0.3); }
-    50% { box-shadow: 0 0 30px rgba(199,62,77,0.9), 0 0 60px rgba(199,62,77,0.5); }
+    0%, 100% { box-shadow: 0 0 20px color-mix(in srgb, var(--blood-drop) 60%, transparent), 0 0 40px color-mix(in srgb, var(--blood-drop) 30%, transparent); }
+    50% { box-shadow: 0 0 30px color-mix(in srgb, var(--blood-drop) 90%, transparent), 0 0 60px color-mix(in srgb, var(--blood-drop) 50%, transparent); }
 }
-.dashboard-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; border-bottom: 1px dashed rgba(255,255,255,0.03); }
+.dashboard-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; border-bottom: 1px dashed color-mix(in srgb, var(--white) 3%, transparent); }
 .dashboard-row:last-child { border-bottom: none; }
 #starterDeckList { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
 .starter-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--scrim-40); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; transition: all 0.15s ease; }
@@ -829,21 +835,21 @@ textarea:focus-visible {
 .siege-prep .sh-scout { margin-top: 0; margin-bottom: 8px; }
 .siege-prep .km-stance-row { margin-bottom: 8px; }
 .siege-prep .assault-breakdown:last-child { margin-bottom: 8px; }
-.sh-prep-cancel { border-color: rgba(199,62,77,0.55); }
+.sh-prep-cancel { border-color: color-mix(in srgb, var(--blood-drop) 55%, transparent); }
 .sh-prep-cancel .km-stance-name { color: var(--blood-bright); }
 /* P22: анимация подготовки осады — вспышка панели при выборе подхода/отмене/покупке ресурса.
    Класс .sh-prep-flash добавляет siegePrepAnimate() только при ndMotionOk() (правило 19);
    box-shadow не двигает лэйаут → нет дрейфа visual-базлайнов и ждёт-петель Playwright. */
 .siege-prep.sh-prep-flash { animation: ndPrepPulse 0.6s ease; }
 @keyframes ndPrepPulse { 0%, 100% { box-shadow: none; } 35% { box-shadow: 0 0 16px var(--gold-a35), inset 0 0 10px var(--gold-a12); } }
-.assault-risk { margin: 6px 0 2px; padding: 5px 8px; border: 1px solid rgba(199,62,77,0.55); border-left: 3px solid var(--blood-bright); border-radius: 6px; background: rgba(199,62,77,0.1); color: var(--blood-bright); font-weight: 600; }
+.assault-risk { margin: 6px 0 2px; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--blood-drop) 55%, transparent); border-left: 3px solid var(--blood-bright); border-radius: 6px; background: color-mix(in srgb, var(--blood-drop) 10%, transparent); color: var(--blood-bright); font-weight: 600; }
 @media (max-width: 420px) { .sh-build-grid { grid-template-columns: 1fr; } }
 :root.perf-eco .sh-tile, :root.perf-eco .sh-tile .sh-buy { box-shadow: none; }
 :root.perf-eco .sh-tile-break, :root.perf-eco .assault-breakdown, :root.perf-eco .siege-prep, :root.perf-eco .assault-risk { border: none; background: none; padding: 0; }
 @media (prefers-reduced-motion: reduce) { .sh-tile, .sh-tile .sh-buy, .sh-tile-break, .assault-breakdown, .siege-prep, .assault-risk { transition: none !important; animation: none !important; } }
 .sh-stage.worn { color: var(--yellow); background: var(--amber-a10); border: 1px solid var(--amber-a40); }
-.sh-stage.ruin { color: var(--blood-bright); background: rgba(199,62,77,0.1); border: 1px solid rgba(199,62,77,0.45); }
-.sh-stage.lock { border: 1px solid var(--border); color: var(--text-dim); background: rgba(255,255,255,0.03); }
+.sh-stage.ruin { color: var(--blood-bright); background: color-mix(in srgb, var(--blood-drop) 10%, transparent); border: 1px solid color-mix(in srgb, var(--blood-drop) 45%, transparent); }
+.sh-stage.lock { border: 1px solid var(--border); color: var(--text-dim); background: color-mix(in srgb, var(--white) 3%, transparent); }
 .sh-siege-wrath { font-size: 12px; color: var(--blood-bright); margin-bottom: 12px; }
 .sh-siege-row { font-size: 12.5px; line-height: 1.6; padding: 9px 12px; border-radius: 3px; margin-bottom: 6px; background: var(--scrim-30); border-left: 3px solid var(--border-hi); }
 .sh-siege-row.held { border-left-color: var(--green); }
@@ -1020,7 +1026,7 @@ h1, h2, h3, .view-title, .modal-header h3,
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.15) 50%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--white) 15%, transparent) 50%, transparent 100%);
   animation: shimmer 2.5s infinite;
 }
 @keyframes shimmer {
@@ -1044,7 +1050,7 @@ body::before {
   z-index: var(--z-base);
   background:
     radial-gradient(ellipse 80% 50% at 20% 30%, color-mix(in srgb, var(--gold) 3%, transparent), transparent),
-    radial-gradient(ellipse 60% 40% at 80% 70%, rgba(199,62,77,0.02), transparent);
+    radial-gradient(ellipse 60% 40% at 80% 70%, color-mix(in srgb, var(--blood-drop) 2%, transparent), transparent);
 }
 
 /* ---- У2.3: Золотые искры на фоне ---- */
@@ -1086,14 +1092,14 @@ body::before {
 .kb-bar-fill { height: 100%; background: var(--gold-grad); border-radius: 4px; transition: width 1s ease; }
 
 /* Провинции — цветовое кодирование */
-.sh-prov:nth-child(1) { border-top: 2px solid #6b8e23; }
-.sh-prov:nth-child(2) { border-top: 2px solid #4682b4; }
-.sh-prov:nth-child(3) { border-top: 2px solid #8b4513; }
-.sh-prov:nth-child(4) { border-top: 2px solid #800000; }
-@keyframes shFrontPulse { 0%,100% { box-shadow: 0 0 8px rgba(199,62,77,0.2); } 50% { box-shadow: 0 0 20px rgba(199,62,77,0.5); } }
+.sh-prov:nth-child(1) { border-top: 2px solid var(--prov-olive); }
+.sh-prov:nth-child(2) { border-top: 2px solid var(--prov-steel); }
+.sh-prov:nth-child(3) { border-top: 2px solid var(--prov-saddle); }
+.sh-prov:nth-child(4) { border-top: 2px solid var(--prov-maroon); }
+@keyframes shFrontPulse { 0%,100% { box-shadow: 0 0 8px color-mix(in srgb, var(--blood-drop) 20%, transparent); } 50% { box-shadow: 0 0 20px color-mix(in srgb, var(--blood-drop) 50%, transparent); } }
 
 /* Квесты — крупнее и заметнее */
-.sh-quest-board { border: 1px solid var(--gold-a30); background: linear-gradient(180deg, rgba(30,20,10,0.6), rgba(10,10,15,0.8)); }
+.sh-quest-board { border: 1px solid var(--gold-a30); background: linear-gradient(180deg, rgba(30,20,10,0.6), color-mix(in srgb, var(--bg-deep) 80%, transparent)); }
 .sh-quest { font-size: 13px !important; padding: 8px 10px !important; min-height: 44px; display: flex; align-items: center; }
 
 /* Панель твердыни — глубина */
@@ -1160,7 +1166,7 @@ body::before {
 /* прогресс-бары: внутренняя тень + глоу-точка на краю заполнения (без анимации — гейт не нужен) */
 .sh-season-fill, .goal-progress-fill, .kb-bar-fill {
   position: relative;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), inset 0 -1px 2px var(--scrim-35);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 25%, transparent), inset 0 -1px 2px var(--scrim-35);
 }
 .sh-season-fill::after, .goal-progress-fill::after, .kb-bar-fill::after {
   content: ''; position: absolute; right: 1px; top: 50%; transform: translateY(-50%);
@@ -1170,7 +1176,7 @@ body::before {
 }
 /* чипы: единое стекло (blur 8px — как в тостах) */
 .dash-chip {
-  background: rgba(12, 10, 8, 0.78);
+  background: color-mix(in srgb, var(--ink-12) 78%, transparent);
   border: 1px solid var(--hairline);
 }
 :root.perf-eco .dash-chip { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
@@ -1181,7 +1187,7 @@ body::before {
   background: radial-gradient(circle at 32% 26%, rgba(255, 232, 180, 0.22), transparent 55%);
   pointer-events: none; z-index: var(--z-lift);
 }
-.hero-path { font-size: 76px !important; text-shadow: 0 2px 10px rgba(0,0,0,0.75), 0 0 22px var(--amber-a25); }
+.hero-path { font-size: 76px !important; text-shadow: 0 2px 10px color-mix(in srgb, var(--ink-black) 75%, transparent), 0 0 22px var(--amber-a25); }
 /* bottom-nav: активная вкладка — золотая верхняя риска + глоу */
 .bottom-nav .bnav-btn { position: relative; }
 .bottom-nav .bnav-btn.active::before {
@@ -1194,9 +1200,9 @@ body::before {
    ФАЗА D «ТЁМНАЯ СТАЛЬ»: модалки / тосты
    ================================================================ */
 /* стекло: blur 12px + затемнение .92 + hairline-рамка */
-.modal-overlay { background: rgba(0, 0, 0, 0.92) !important; backdrop-filter: blur(12px) !important; -webkit-backdrop-filter: blur(12px) !important; }
+.modal-overlay { background: color-mix(in srgb, var(--ink-black) 92%, transparent) !important; backdrop-filter: blur(12px) !important; -webkit-backdrop-filter: blur(12px) !important; }
 .modal {
-  background: linear-gradient(180deg, rgba(30, 25, 20, 0.92), rgba(15, 12, 8, 0.92)) !important;
+  background: linear-gradient(180deg, rgba(30, 25, 20, 0.92), color-mix(in srgb, var(--ink-15) 92%, transparent)) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--hairline) !important;
@@ -1210,7 +1216,7 @@ body::before {
   opacity: 0.75;
 }
 /* левая ранговая риск-полоска по типу (цвет ставит JS: data-ttype) */
-.toast[data-ttype="blood"] { box-shadow: 0 4px 24px var(--scrim-50), -3px 0 14px -4px rgba(199, 62, 77, 0.65); }
+.toast[data-ttype="blood"] { box-shadow: 0 4px 24px var(--scrim-50), -3px 0 14px -4px color-mix(in srgb, var(--blood-drop) 65%, transparent); }
 .toast[data-ttype="crit"], .toast[data-ttype="save"] { box-shadow: 0 4px 24px var(--scrim-50), -3px 0 14px -4px var(--amber-a60); }
 /* бевел + press основных кнопок; focus-visible золотое кольцо — уже в v46, сохранено */
 .demo-btn, .forge-btn, .goals-add { box-shadow: inset 0 1px 0 var(--white-a08), 0 1px 3px var(--scrim-40); }
@@ -1231,17 +1237,17 @@ body::before {
 /* Г3 камера-вьюпорт (стадия B) */
 .km-viewport { position: relative; height: min(160vw, 660px); overflow: hidden; }
 .km-viewport svg { width: 100%; height: 100%; touch-action: none; }
-.km-cam-reset { position: absolute; top: 8px; right: 8px; z-index: var(--z-lift2); width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--hairline); background: rgba(12, 10, 8, 0.85); color: var(--gold); font-size: 16px; cursor: pointer; }
+.km-cam-reset { position: absolute; top: 8px; right: 8px; z-index: var(--z-lift2); width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--hairline); background: color-mix(in srgb, var(--ink-12) 85%, transparent); color: var(--gold); font-size: 16px; cursor: pointer; }
 .km-cam-reset:active { background: rgba(30, 24, 16, 0.95); }
 .km-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; font-size: 11px; color: var(--text-dim); letter-spacing: 1px; }
-.km-legend span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; background: rgba(12, 10, 8, 0.78); border: 1px solid var(--hairline); border-radius: 8px; }
+.km-legend span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; background: color-mix(in srgb, var(--ink-12) 78%, transparent); border: 1px solid var(--hairline); border-radius: 8px; }
 .km-lg { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.km-lg-cap { background: rgba(70, 130, 180, 0.6); box-shadow: 0 0 6px rgba(70, 130, 180, 0.6); }
-.km-lg-front { background: repeating-linear-gradient(45deg, rgba(70, 130, 180, 0.6) 0 3px, rgba(139, 26, 53, 0.6) 3px 6px); box-shadow: 0 0 8px var(--amber-a50); }
-.km-lg-siege { background: var(--blood-3); box-shadow: 0 0 8px rgba(199, 62, 77, 0.8); }
-.km-lg-lock { background: rgba(139, 26, 53, 0.45); border: 1px solid var(--border); }
+.km-lg-cap { background: color-mix(in srgb, var(--prov-steel) 60%, transparent); box-shadow: 0 0 6px color-mix(in srgb, var(--prov-steel) 60%, transparent); }
+.km-lg-front { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--prov-steel) 60%, transparent) 0 3px, color-mix(in srgb, var(--blood-deep-2) 60%, transparent) 3px 6px); box-shadow: 0 0 8px var(--amber-a50); }
+.km-lg-siege { background: var(--blood-3); box-shadow: 0 0 8px color-mix(in srgb, var(--blood-drop) 80%, transparent); }
+.km-lg-lock { background: color-mix(in srgb, var(--blood-deep-2) 45%, transparent); border: 1px solid var(--border); }
 /* Campaign 2.0 C2: типы веток развилок на карте (рёбра графа next[]) */
-.km-lg-war { background: rgba(199, 62, 77, 0.75); box-shadow: 0 0 6px rgba(199, 62, 77, 0.6); }
+.km-lg-war { background: color-mix(in srgb, var(--blood-drop) 75%, transparent); box-shadow: 0 0 6px color-mix(in srgb, var(--blood-drop) 60%, transparent); }
 .km-lg-safe { background: color-mix(in srgb, var(--green) 70%, transparent); box-shadow: 0 0 6px color-mix(in srgb, var(--green) 55%, transparent); }
 .km-lg-trade { background: color-mix(in srgb, var(--yellow) 75%, transparent); box-shadow: 0 0 6px var(--amber-a60); }
 /* картуш и зоны */
@@ -1250,7 +1256,7 @@ body::before {
 .km-corner path { fill: none; stroke: color-mix(in srgb, var(--gold) 55%, transparent); stroke-width: 2; }
 .km-zone { fill: color-mix(in srgb, var(--gold) 60%, transparent); font-size: 20px; letter-spacing: 5px; font-family: var(--font-display); }
 /* Г3: море/река/декор */
-.km-sea { fill: rgba(20, 42, 62, 0.4); stroke: rgba(96, 140, 170, 0.3); stroke-width: 1.5; }
+.km-sea { fill: rgba(20, 42, 62, 0.4); stroke: color-mix(in srgb, var(--steel-mist) 30%, transparent); stroke-width: 1.5; }
 .km-wave { fill: none; stroke: rgba(150, 190, 220, 0.22); stroke-width: 2.5; stroke-linecap: round; }
 /* Г3.5: биомная подложка + рельеф (стиль souls-like: no flat colors) */
 .km-biome { stroke: var(--gold-a20); stroke-width: 2; }
@@ -1262,8 +1268,8 @@ body::before {
 .km-dune path { fill: none; stroke: rgba(210, 180, 120, 0.3); stroke-width: 2.5; }
 .km-coastwave { fill: none; stroke: rgba(140, 170, 190, 0.3); stroke-width: 2.5; }
 /* Г3.5: воды */
-.km-river { fill: none; stroke: rgba(96, 140, 170, 0.5); stroke-width: 8; stroke-linecap: round; }
-.km-pond { fill: rgba(96, 140, 170, 0.35); stroke: rgba(150, 190, 220, 0.25); stroke-width: 1.5; }
+.km-river { fill: none; stroke: color-mix(in srgb, var(--steel-mist) 50%, transparent); stroke-width: 8; stroke-linecap: round; }
+.km-pond { fill: color-mix(in srgb, var(--steel-mist) 35%, transparent); stroke: rgba(150, 190, 220, 0.25); stroke-width: 1.5; }
 .km-river.km-estuary { stroke-width: 14; }
 .km-bridge line { stroke: rgba(146, 120, 74, 0.9); stroke-width: 4; stroke-linecap: round; }
 .km-deco { stroke: rgba(180, 150, 100, 0.34); stroke-width: 2.5; fill: none; }
@@ -1276,11 +1282,11 @@ body::before {
 .km-road-glow { fill: none; stroke: color-mix(in srgb, var(--yellow) 16%, transparent); stroke-width: 9; stroke-linecap: round; }
 .km-connector { fill: none; stroke: rgba(190, 170, 130, 0.32); stroke-width: 2.25; stroke-dasharray: 1 7; stroke-linecap: round; }
 /* Campaign 2.0 C2: ребро развилки красится типом ветки ЦЕЛИ (owned ниже — захваченный маршрут перекрашивает в золото) */
-.km-connector.km-branch-war { stroke: rgba(199, 62, 77, 0.8); stroke-width: 2.75; }
+.km-connector.km-branch-war { stroke: color-mix(in srgb, var(--blood-drop) 80%, transparent); stroke-width: 2.75; }
 .km-connector.km-branch-safe { stroke: color-mix(in srgb, var(--green) 75%, transparent); stroke-width: 2.75; }
 .km-connector.km-branch-trade { stroke: var(--amber-a80); stroke-width: 2.75; }
 .km-branch-glyph { font-size: 13px; pointer-events: none; }
-.km-branch-glyph.km-branch-war { fill: rgba(199, 62, 77, 0.95); }
+.km-branch-glyph.km-branch-war { fill: color-mix(in srgb, var(--blood-drop) 95%, transparent); }
 .km-branch-glyph.km-branch-safe { fill: color-mix(in srgb, var(--green) 90%, transparent); }
 .km-branch-glyph.km-branch-trade { fill: color-mix(in srgb, var(--yellow) 95%, transparent); }
 .km-connector.owned { stroke: url(#kmRoad); stroke-width: 3.5; stroke-dasharray: 10 6; animation: kmMarch 1.6s linear infinite; }
@@ -1295,28 +1301,28 @@ body::before {
 .km-compass-n { fill: color-mix(in srgb, var(--gold) 65%, transparent); font-size: 9px; font-family: var(--font-display); }
 :root.perf-eco .km-connector.owned { animation: none !important; }
 /* Г3: полит-заливки территорий (сталь captured / штриховка front / кровь+fog locked) */
-.km-terr.km-captured { fill: rgba(70, 130, 180, 0.30); stroke: none; }
-.km-terr.km-captured:hover { fill: rgba(70, 130, 180, 0.45); }
+.km-terr.km-captured { fill: color-mix(in srgb, var(--prov-steel) 30%, transparent); stroke: none; }
+.km-terr.km-captured:hover { fill: color-mix(in srgb, var(--prov-steel) 45%, transparent); }
 .km-terr.km-front { fill: url(#kmHatch); stroke: none; }
 .km-terr.km-siege { fill: url(#kmHatch); stroke: none; }
-.km-terr.km-locked { fill: rgba(139, 26, 53, 0.22); stroke: none; }
-.km-fog { fill: #0d0b12; stroke: none; pointer-events: none; }
+.km-terr.km-locked { fill: color-mix(in srgb, var(--blood-deep-2) 22%, transparent); stroke: none; }
+.km-fog { fill: var(--km-fog); stroke: none; pointer-events: none; }
 .km-prov-out { fill: none; stroke: color-mix(in srgb, var(--gold) 75%, transparent); stroke-width: 2.5; pointer-events: none; }
 /* городки: hit-полигон + башня с флагом владельца */
 .km-hit { fill: transparent; stroke: none; }
 .km-node { cursor: pointer; }
-.km-tower { fill: #1b150d; stroke: var(--gold-a50); stroke-width: 1.5; }
+.km-tower { fill: var(--km-tower); stroke: var(--gold-a50); stroke-width: 1.5; }
 .km-pole { stroke: rgba(146, 120, 74, 0.9); stroke-width: 1.5; }
 .km-flag { fill: var(--blood-2); stroke: var(--scrim-50); stroke-width: 0.75; }
-.km-node.km-captured .km-flag { fill: #4a7ba6; }
+.km-node.km-captured .km-flag { fill: var(--km-flag-cap); }
 .km-node.km-captured .km-tower { stroke: var(--gold-3); }
 .km-node .km-ring { fill: none; stroke: color-mix(in srgb, var(--gold) 45%, transparent); stroke-width: 3; pointer-events: none; }
 .km-node.km-captured .km-ring { stroke: var(--gold-3); stroke-width: 4; stroke-opacity: 0.9; }
 .km-node.km-captured:hover .km-ring { stroke: var(--gold-4); stroke-opacity: 1; }
 .km-node.km-front .km-ring { stroke: var(--gold-4); stroke-width: 4; stroke-opacity: 0.9; animation: kmPulse 2s ease-in-out infinite; }
 .km-node.km-siege .km-ring { stroke: var(--blood-3); stroke-width: 4; stroke-opacity: 1; animation: kmPulse 1.2s ease-in-out infinite; }
-.km-node.km-locked .km-tower { fill: #0b0908; stroke: var(--border); }
-.km-node.km-locked .km-flag { fill: #3a1520; }
+.km-node.km-locked .km-tower { fill: var(--km-tower-lock); stroke: var(--border); }
+.km-node.km-locked .km-flag { fill: var(--km-flag-lock); }
 .km-node.km-locked .km-ring { stroke: var(--border); }
 .km-node.km-locked:hover .km-ring { stroke: var(--border-hi); }
 .km-lockglyph { font-size: 26px; opacity: 0.85; pointer-events: none; }
@@ -1339,7 +1345,7 @@ body::before {
 .km-edict-block { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
 .km-edict-warn { font-size: 12px; color: var(--blood-bright); margin: 4px 0 8px; }
 .km-edict-row { display: flex; flex-direction: column; gap: 6px; }
-.km-edict { display: flex; align-items: center; gap: 10px; background: rgba(12, 10, 8, 0.6); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: var(--text); text-align: left; }
+.km-edict { display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--ink-12) 60%, transparent); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: var(--text); text-align: left; }
 .km-edict.active { border-color: var(--gold); background: var(--gold-a12); }
 .km-edict-ico { font-size: 20px; }
 .km-edict-body { flex: 1; display: flex; flex-direction: column; }
@@ -1357,7 +1363,7 @@ body::before {
 /* Г5-Т: технологии провинций */
 .km-tech-note { font-size: 12px; color: var(--text-dim); margin: 0 0 10px; }
 .km-tech-row { display: flex; flex-direction: column; gap: 6px; }
-.km-tech { display: flex; align-items: center; gap: 10px; background: rgba(12, 10, 8, 0.6); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: var(--text); text-align: left; }
+.km-tech { display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--ink-12) 60%, transparent); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: var(--text); text-align: left; }
 .km-tech.owned { border-color: var(--gold); background: var(--gold-a12); }
 .km-tech.can { border-color: color-mix(in srgb, var(--green) 50%, transparent); }
 .km-tech.locked { opacity: 0.45; }
@@ -1370,7 +1376,7 @@ body::before {
 /* Г5-Т3: SVG-дерево технологий */
 .km-tree-svg { width: 100%; height: auto; margin: 0 0 12px; }
 .km-tree-col { font-size: 26px; text-anchor: middle; fill: var(--gold-bright); }
-.km-tree-node circle { fill: rgba(12, 10, 8, 0.85); stroke: var(--border); stroke-width: 2; }
+.km-tree-node circle { fill: color-mix(in srgb, var(--ink-12) 85%, transparent); stroke: var(--border); stroke-width: 2; }
 .km-tree-node.can circle { stroke: color-mix(in srgb, var(--green) 70%, transparent); }
 .km-tree-node.owned circle { stroke: var(--gold); fill: var(--gold-a15); }
 .km-tree-node.locked circle { opacity: 0.4; }
@@ -1422,13 +1428,13 @@ body::before {
 @keyframes ndRevealFade { from { opacity: 0; } to { opacity: 1; } }
 /* Г2-2 «Глазами ворона»: погода */
 .km-weather { font-size: 26px; }
-.km-wi-clear { fill: #d9c98a; }
-.km-wi-blizzard { fill: #9fd0e8; }
-.km-wi-drought { fill: #d98a5a; }
-.km-wi-fog { fill: #9a9a92; }
+.km-wi-clear { fill: var(--wi-clear); }
+.km-wi-blizzard { fill: var(--wi-blizzard); }
+.km-wi-drought { fill: var(--wi-drought); }
+.km-wi-fog { fill: var(--wi-fog); }
 /* Г2-3: лазутчик */
 .sh-scout-btn { flex-shrink: 0; margin-left: 6px; background: rgba(60, 50, 90, 0.25); border: 1px solid var(--border); color: var(--text-dim); border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
-.sh-scout { border: 1px solid var(--border); border-left: 3px solid #6b5fa8; border-radius: 8px; background: rgba(60, 50, 90, 0.12); padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+.sh-scout { border: 1px solid var(--border); border-left: 3px solid var(--scout-indigo); border-radius: 8px; background: rgba(60, 50, 90, 0.12); padding: 8px 10px; font-size: 13px; margin-top: 8px; }
 /* Г2-2/Г2-3 конец */
 
 /* Г2-2 Глазами ворона: погода + лазутчик */
@@ -1448,9 +1454,9 @@ body::before {
 /* Г2-4 конец */
 
 /* ===================== Г2-5: палитра Вознесения (body asc-1/2/3 по N%3) ===================== */
-body.asc-1 { --gold: var(--silver-1); --gold-bright: var(--silver-2); --gold-3: var(--silver-1); --gold-4: var(--silver-2); --gold-5: #eef1f5; --atmosphere-sat: -40; } /* круг 1 «Пепел»: серебристо-пепельный акцент */
-body.asc-2 { --gold: var(--blood-2); --gold-bright: var(--blood-3); --gold-3: var(--blood-drop); --gold-4: #e0525f; --gold-5: #f08a94; --atmosphere-hue: -20; --atmosphere-sat: 10; } /* круг 2 «Кровь» */
-body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold-3: var(--violet-400); --gold-4: var(--violet-300); --gold-5: #ddd6fe; --atmosphere-hue: 40; --atmosphere-sat: 15; } /* круг 3 «Звёзды» */
+body.asc-1 { --gold: var(--silver-1); --gold-bright: var(--silver-2); --gold-3: var(--silver-1); --gold-4: var(--silver-2); --gold-5: var(--asc-ash-5); --atmosphere-sat: -40; } /* круг 1 «Пепел»: серебристо-пепельный акцент */
+body.asc-2 { --gold: var(--blood-2); --gold-bright: var(--blood-3); --gold-3: var(--blood-drop); --gold-4: var(--asc-blood-4); --gold-5: var(--asc-blood-5); --atmosphere-hue: -20; --atmosphere-sat: 10; } /* круг 2 «Кровь» */
+body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold-3: var(--violet-400); --gold-4: var(--violet-300); --gold-5: var(--asc-star-5); --atmosphere-hue: 40; --atmosphere-sat: 15; } /* круг 3 «Звёзды» */
 .ascend-btn { width: 100%; margin-top: 8px; padding: 10px; font-size: 15px; font-weight: bold; color: var(--bg-deep); background: linear-gradient(135deg, var(--gold-3), var(--gold-4)); border: 1px solid var(--gold-bright); border-radius: var(--radius-2); cursor: pointer; }
 /* Г2-5 конец */
 
@@ -1472,9 +1478,9 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 .gold-chip b { font-variant-numeric: tabular-nums; }
 .gold-chip.gain { animation: goldGain 0.7s ease; }
 @keyframes goldGain { 0% { box-shadow: 0 0 0 transparent; } 30% { box-shadow: 0 0 14px var(--gold-hi-a50); border-color: var(--gold-bright); } 100% { box-shadow: 0 0 0 transparent; } }
-.siege-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; background: rgba(199, 62, 77, 0.12); border: 1px solid var(--blood-bright); border-radius: var(--radius-btn); color: var(--blood-bright); font-size: var(--fs-secondary); cursor: pointer; white-space: nowrap; animation: siegePillPulse 2s ease-in-out infinite; }
+.siege-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; background: color-mix(in srgb, var(--blood-drop) 12%, transparent); border: 1px solid var(--blood-bright); border-radius: var(--radius-btn); color: var(--blood-bright); font-size: var(--fs-secondary); cursor: pointer; white-space: nowrap; animation: siegePillPulse 2s ease-in-out infinite; }
 .siege-pill .icn { width: 15px; height: 15px; }
-@keyframes siegePillPulse { 0%, 100% { box-shadow: 0 0 0 transparent; } 50% { box-shadow: 0 0 12px rgba(199, 62, 77, 0.45); } }
+@keyframes siegePillPulse { 0%, 100% { box-shadow: 0 0 0 transparent; } 50% { box-shadow: 0 0 12px color-mix(in srgb, var(--blood-drop) 45%, transparent); } }
 
 /* --- Пресс-состояния: единый отклик на тап --- */
 .demo-btn:active, .action-btn:active, .tab:active, .bnav-btn:active, .stat-chip:active, .sh-tile:active { transform: scale(0.97); transition: transform 0.08s ease; }
@@ -1510,26 +1516,26 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 .champion-breathe { animation: champBreath 4.2s ease-in-out infinite; transform-origin: 50% 80%; }
 @keyframes champBreath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.015); } }
 @media (prefers-reduced-motion: reduce) { .champion-breathe { animation: none; } }
-.hero-path { font-size: 11px !important; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; background: rgba(10, 10, 15, 0.78); border: 1px solid var(--hairline); border-radius: 12px; letter-spacing: 1px; top: auto !important; bottom: 6px !important; transform: translateX(-50%) !important; }
+.hero-path { font-size: 11px !important; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; background: color-mix(in srgb, var(--bg-deep) 78%, transparent); border: 1px solid var(--hairline); border-radius: 12px; letter-spacing: 1px; top: auto !important; bottom: 6px !important; transform: translateX(-50%) !important; }
 .hero-path .icn { width: 13px; height: 13px; color: var(--gold-bright); }
 
 /* --- Квесты: карточки задач --- */
-.task-card { border-left: 3px solid var(--tier-color, var(--gold)); border-radius: 6px; padding: 12px 12px 12px 14px; background: linear-gradient(135deg, var(--scrim-35), rgba(0,0,0,0.18)); transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
+.task-card { border-left: 3px solid var(--tier-color, var(--gold)); border-radius: 6px; padding: 12px 12px 12px 14px; background: linear-gradient(135deg, var(--scrim-35), color-mix(in srgb, var(--ink-black) 18%, transparent)); transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
 .task-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-card); }
 .task-card .task-tier { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--tier-color, var(--gold)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tier-color, var(--gold)) 45%, transparent); font-size: 16px; }
 .task-card.done { border-color: var(--gold); box-shadow: inset 0 0 18px var(--gold-a08), 0 0 10px var(--gold-a10); }
-.task-card.ghost { border-left-color: var(--text-dim); opacity: 0.75; background: linear-gradient(135deg, rgba(30,30,40,0.4), rgba(10,10,15,0.3)); box-shadow: inset 0 0 24px var(--scrim-50); }
+.task-card.ghost { border-left-color: var(--text-dim); opacity: 0.75; background: linear-gradient(135deg, rgba(30,30,40,0.4), color-mix(in srgb, var(--bg-deep) 30%, transparent)); box-shadow: inset 0 0 24px var(--scrim-50); }
 .task-card .task-btn .icn { width: 15px; height: 15px; }
 .task-meta .icn { width: 12px; height: 12px; opacity: 0.8; }
 .task-deadline-soon { color: var(--gold-bright); font-weight: bold; }
 
 /* --- Статистика: KPI-плитки, SVG-график, медали --- */
 .st-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
-.st-kpi { background: linear-gradient(160deg, rgba(0,0,0,0.42), rgba(0,0,0,0.22)); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 14px; text-align: center; position: relative; overflow: hidden; }
+.st-kpi { background: linear-gradient(160deg, color-mix(in srgb, var(--ink-black) 42%, transparent), color-mix(in srgb, var(--ink-black) 22%, transparent)); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 14px; text-align: center; position: relative; overflow: hidden; }
 .st-kpi::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--hairline), transparent); }
 .st-kpi-label { font-size: 11px; letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; }
 .st-kpi-val { font-size: 24px; font-weight: bold; color: var(--gold-bright); margin-top: 6px; font-variant-numeric: tabular-nums; }
-.st-panel { background: linear-gradient(160deg, rgba(0,0,0,0.42), rgba(0,0,0,0.22)); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px; margin-bottom: 20px; }
+.st-panel { background: linear-gradient(160deg, color-mix(in srgb, var(--ink-black) 42%, transparent), color-mix(in srgb, var(--ink-black) 22%, transparent)); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px; margin-bottom: 20px; }
 .st-panel-title { font-size: 11px; letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; margin-bottom: 12px; }
 .st-chart .st-bar { fill: url(#stBarGrad); }
 .st-chart .st-bar-label { font-size: 10px; fill: var(--text-dim); }
@@ -1638,7 +1644,7 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 .slot-rank-badge { border: 1px solid var(--scrim-55); border-radius: 3px; font-size: 8px; padding: 0 3px; line-height: 12px; box-shadow: 0 1px 3px var(--scrim-60); }
 
 /* --- Манекен-стойка: доспех, постамент, тёплый свет --- */
-.mannequin { width: 148px; height: 340px; filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.65)); }
+.mannequin { width: 148px; height: 340px; filter: drop-shadow(0 10px 16px color-mix(in srgb, var(--ink-black) 65%, transparent)); }
 :root.perf-eco .mannequin { filter: none; }
 
 /* --- Карточка реликвии (превью предмета) --- */
@@ -1652,7 +1658,7 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 .item-preview-rank { border: 1px solid var(--scrim-50); border-radius: 4px; font-size: 10px; padding: 1px 5px; box-shadow: 0 2px 6px var(--scrim-55); }
 .item-name { font-family: var(--font-display) !important; letter-spacing: 1.2px; font-size: 15px !important; text-shadow: 0 0 12px var(--item-glow, transparent); }
 .item-lore { font-family: var(--font-body) !important; font-style: italic; color: var(--text-dim) !important; border-left: 2px solid var(--hairline) !important; padding-left: 10px !important; line-height: 1.55; }
-.item-bonuses { border: 1px solid var(--border); border-radius: var(--radius-card); background: rgba(0, 0, 0, 0.28); padding: 10px 12px !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold-bright) 6%, transparent); }
+.item-bonuses { border: 1px solid var(--border); border-radius: var(--radius-card); background: color-mix(in srgb, var(--ink-black) 28%, transparent); padding: 10px 12px !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold-bright) 6%, transparent); }
 .item-bonuses-title { letter-spacing: 2px; text-transform: uppercase; font-size: 11px !important; color: var(--gold) !important; margin-bottom: 6px; }
 .item-bonus { border-bottom: 1px dashed color-mix(in srgb, var(--gold) 14%, transparent); }
 .item-bonus:last-child { border-bottom: none; }
@@ -1662,13 +1668,13 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 .item-btn:not(.danger):hover { box-shadow: 0 0 14px var(--gold-a30); }
 
 /* --- Рюкзак: ячейки-оправы --- */
-.bp-cell { border-radius: 8px; background: linear-gradient(165deg, #1a1410, #0d0a08);
+.bp-cell { border-radius: 8px; background: linear-gradient(165deg, var(--bp-top), var(--bp-bot));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 22%, transparent), inset 0 5px 10px var(--scrim-50), 0 2px 6px var(--scrim-50);
   transition: transform 0.15s ease, box-shadow 0.22s ease; }
 .bp-cell:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--gold-hi-a50), inset 0 5px 10px var(--scrim-50), 0 5px 12px var(--scrim-55), 0 0 10px var(--gold-a12); }
 
 /* --- Сводная полоса бонусов --- */
-.total-bonuses { border: 1px solid var(--border); border-radius: var(--radius-card); background: linear-gradient(170deg, rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0.18)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold-bright) 5%, transparent); }
+.total-bonuses { border: 1px solid var(--border); border-radius: var(--radius-card); background: linear-gradient(170deg, color-mix(in srgb, var(--ink-black) 34%, transparent), color-mix(in srgb, var(--ink-black) 18%, transparent)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold-bright) 5%, transparent); }
 
 /* --- Титул вкладки: «Реликвии Героя» с гербом --- */
 .inv-title-orn { display: flex; align-items: center; gap: 8px; }
@@ -1743,7 +1749,7 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 @keyframes kmShipSail { from { transform: translateX(-26px); } to { transform: translateX(26px); } }
 @keyframes kmShipBob { 0%, 100% { transform: translateY(0) rotate(-1.4deg); } 50% { transform: translateY(-2.5px) rotate(1.4deg); } }
 .km-ship-hull { fill: var(--parch-1); stroke: color-mix(in srgb, var(--gold) 55%, transparent); stroke-width: 1; }
-.km-ship-mast { stroke: #8a6d3b; stroke-width: 1.4; }
+.km-ship-mast { stroke: var(--mast-wood); stroke-width: 1.4; }
 .km-ship-sail { fill: rgba(236, 210, 140, 0.88); }
 .km-ship-sail.km-s2 { fill: rgba(236, 210, 140, 0.55); }
 .km-ship-wake { stroke: rgba(210, 230, 255, 0.35); stroke-width: 1.2; }
@@ -2631,3 +2637,9 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .digest-col.future .digest-bar { height:8px; opacity:0.12; }
 .dt-fail { font-size:var(--t-xs); }
 .dt-center { text-align:center; }
+
+/* Wave 9 (3.27.0): shareable day digest copy button & clickable APK update link */
+.ritual-actions { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+.ins-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+.ins-copy-btn { font-size: var(--t-xs); padding: var(--sp-1) var(--sp-2); }
+.native-upd-link { color: var(--gold-bright); font-weight: 700; text-decoration: underline; margin-left: var(--sp-1); }
