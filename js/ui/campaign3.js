@@ -1591,12 +1591,14 @@
         var rb = ev.target.closest('[data-c3="forge-repair"]');
         if (rb && window.NDAI && typeof NDAI.openForgeModal === 'function') {
           var fi = parseInt(rb.dataset.f, 10), nid = parseInt(rb.dataset.n, 10), spF = SPH[fi];
-          var fCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === spF; });
+          var facNm = (D.FACTIONS[fi] && D.FACTIONS[fi].name) || '';
+          var allCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return c && !c.trad; });
+          var fCards = allCards.filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === spF; });
           fCards.sort(function(a, b) { return (a.streak || 0) - (b.streak || 0); });
-          var tgtC = fCards[0];
+          var tgtC = fCards[0] || allCards[0] || null;
           if (!tgtC) { showToast('Кузня', 'В этой сфере нет карточек для правки', 'save'); return; }
           openBattle(null);
-          NDAI.openForgeModal(tgtC.id, { mode: 'repair', battleCtx: 'Поражение у «' + ((D.NODES[nid] && D.NODES[nid].name) || '') + '» против «' + D.FACTIONS[fi].name + '»' });
+          NDAI.openForgeModal(tgtC.id, { mode: 'repair', battleCtx: 'Поражение у «' + ((D.NODES[nid] && D.NODES[nid].name) || '') + '» против «' + facNm + '»' });
           return;
         }
         if (ev.target === battleEl || ev.target.closest('[data-c3="battle-close"]')) openBattle(null);
@@ -2079,17 +2081,17 @@
       }
     }
     var kc = M.bloodContract ? M.bloodContract(s) : null;
-    if (kc && !kc.fail && kc.done < (D.C.BLOOD_CONTRACT_DAYS || 3)) {
+    if (kc && !kc.fail && kc.done < (D.C.BLOOD_CONTRACT_DAYS || 3) && D.FACTIONS[kc.f]) {
       items.push('<li><span>🩸 Контракт «' + e(D.FACTIONS[kc.f].name) + '»: <b>' + kc.done + '/' + (D.C.BLOOD_CONTRACT_DAYS || 3) + ' дн.</b></span></li>');
     }
     var po = M.regimentOath ? M.regimentOath(s) : null;
     if (po && po.miss > 0) {
       items.push('<li><span>💔 Срыв присяги «' + e(po.cname) + '» (−20 духа)</span></li>');
     }
-    if (s.amb && !s.amb.brk) {
+    if (s.amb && !s.amb.brk && D.FACTIONS[s.amb.f]) {
       var wdnB = D.WD_NAMES || ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
       items.push('<li><span>🪞 Засада «' + e(D.FACTIONS[s.amb.f].name) + '» (' + wdnB[s.amb.wd] + '): закрой дело → −2 тени, +35💰</span></li>');
-    } else if (s.dom && !s.dom.ok) {
+    } else if (s.dom && !s.dom.ok && D.FACTIONS[s.dom.f]) {
       items.push('<li><span>🛡 Домино «' + e(D.FACTIONS[s.dom.f].name) + '»: удержи строй сегодня → −1 тень, +15💰</span></li>');
     }
     var cueCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return c.cue && D.SPHERE_OF_STAT[c.stat] === SPH[selH]; });
@@ -2133,12 +2135,12 @@
   function mirrorHtml(s) {
     if (!s || s.done) return '';
     var wdn = D.WD_NAMES || ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-    if (s.amb) {
+    if (s.amb && D.FACTIONS[s.amb.f]) {
       var fName = D.FACTIONS[s.amb.f].name, spName = D.SPHERE_NAME[SPH[s.amb.f]];
       if (s.amb.brk) return '<div class="c3-mirrorbar is-won" role="status">🪞 <b>Слом Проклятия (' + wdn[s.amb.wd] + ')!</b> Засада «' + e(fName) + '» разбита: −2 тени, +35 💰, +2 XP полкам!</div>';
       return '<div class="c3-mirrorbar" role="alert">🪞 <b>Засада «' + e(fName) + '» (' + wdn[s.amb.wd] + ' — твой слабый день):</b> закрой дело «' + e(spName) + '» → Контрзасада (−2 тени, +35 💰, +2 XP). Повторный срыв ×1,5!</div>';
     }
-    if (s.dom) {
+    if (s.dom && D.FACTIONS[s.dom.f]) {
       var dName = D.FACTIONS[s.dom.f].name, dSp = D.SPHERE_NAME[SPH[s.dom.f]];
       if (s.dom.ok) return '<div class="c3-mirrorbar is-won" role="status">🛡 <b>Линия удержана!</b> Охота на домино «' + e(dName) + '» сорвана (−1 тень, +15 💰).</div>';
       return '<div class="c3-mirrorbar" role="status">🩸 <b>Охота на домино («' + e(dName) + '»):</b> после вчерашнего срыва удержи «' + e(dSp) + '» сегодня → −1 тень, +15 💰!</div>';
@@ -2544,8 +2546,12 @@
     }
     if (cid === 'cap_wait') return { ok: true };
     if (cid === 'act2_press') {
-      var best = 0, bp = -1;
-      for (var i = 0; i < 4; i++) { var p = M.armyPower(s, i); if (p > bp) { bp = p; best = i; } }
+      var best = -1, bp = -1;
+      for (var i = 0; i < 4; i++) {
+        if (M.isHeroCaptive && M.isHeroCaptive(s, i)) continue;
+        var p = M.armyPower(s, i); if (p > bp) { bp = p; best = i; }
+      }
+      if (best < 0) return { ok: false };
       selH = best; selN = null; return { ok: true };
     }
     if (cid === 'act2_econ' || cid === 'wk_supply') { if (M.townOwned(s, selH)) { if (cid === 'wk_supply') modalTownTab = 'armory'; openTown(selH); } return { ok: true }; }
@@ -2576,6 +2582,12 @@
     if (cid === 'wk_mirror_focus') {
       var am = M.activeMirror ? M.activeMirror(s) : {};
       var mf = (am.amb && !am.amb.brk) ? am.amb.f : ((am.dom && !am.dom.ok) ? am.dom.f : selH);
+      if (M.isHeroCaptive && M.isHeroCaptive(s, mf)) {
+        var freeH = -1;
+        for (var fi = 0; fi < 4; fi++) if (!M.isHeroCaptive(s, fi)) { freeH = fi; break; }
+        if (freeH < 0) return { ok: false };
+        mf = freeH;
+      }
       var host = D.NODES.filter(function(nd) { return visible(s, nd.id) && M.isHostile(s, nd.id); });
       var tgt = host.filter(function(nd) { return nd.sphere === SPH[mf]; })[0] || host[0];
       var cards = typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : [];

@@ -644,7 +644,7 @@ if (deckFilter === 'pending') {
     offday = offday.filter(function(c) { return cardSphereKey(c) === deckFilter; });
 }
 if (deckSortByNow && window.NDSmart && typeof NDSmart.sortCardsForNow === 'function') {
-    planned = NDSmart.sortCardsForNow(planned, null, tk, getMSKDayKey, all);
+    planned = NDSmart.sortCardsForNow(planned, null, tk, getMSKDayKey, all, HERO.cardHistory);
 }
 if (planned.length === 0 && offday.length === 0 && deckFilter !== 'all') {
     grid.innerHTML = '<div class="empty-state"><div>Все привычки этой группы на сегодня закрыты ✓</div><button type="button" class="demo-btn" data-action="set-deck-filter" data-filter="all">Показать все</button></div>';
@@ -3329,43 +3329,10 @@ renderSphereRadar() +
 renderInsights();
 }
 function stAreaChart(days, maxXp) { // DS2.0 (волна V2): SVG-столбчатый график XP с сеткой и рамкой
-    var W = 340, H = 170, padB = 22, padT = 18, n = days.length;
-    var innerH = H - padB - padT;
-    var bw = W / n;
-    var grid = '';
-    for (var gi = 1; gi <= 3; gi++) {
-        var gy = padT + innerH - (innerH * gi / 3);
-        grid += '<line class="st-gridline" x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy + '"/>';
-    }
-    var bars = days.map(function(d, i) {
-        var h = Math.max(2, (d.xp / maxXp) * innerH);
-        var x = i * bw + bw * 0.18, w = bw * 0.64, y = padT + innerH - h;
-        var dayLabel = d.date !== '—' ? d.date.slice(8) : '—';
-        return '<rect class="st-bar" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3"><title>' + (d.date !== '—' ? d.date : '') + ': ' + d.xp + ' XP</title></rect>' +
-        (d.xp > 0 ? '<text class="st-bar-val" x="' + (i * bw + bw / 2) + '" y="' + (y - 4) + '" text-anchor="middle">' + d.xp + '</text>' : '') +
-        '<text class="st-bar-label" x="' + (i * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + dayLabel + '</text>';
-    }).join('');
-    return '<svg class="st-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="XP за 7 дней">' +
-    '<defs><linearGradient id="stBarGrad" x1="0" y1="1" x2="0" y2="0">' +
-    '<stop offset="0" stop-color="#8a6d1f"/><stop offset="1" stop-color="#f4c896"/></linearGradient></defs>' +
-    grid + bars + '</svg>';
+    return (window.NDSmart && typeof NDSmart.buildXpAreaChartHtml === 'function') ? NDSmart.buildXpAreaChartHtml(days, maxXp) : '';
 }
 function buildStreakHeatmap() {
-var days = [];
-for (var i = 55; i >= 0; i--) {
-var key = getMSKDayKey(Date.now() - i * 86400000);
-var xpDay = xpHistory.find(function(h) { return h.date === key; });
-var count = xpDay ? xpDay.xp : 0;
-var lvl = count === 0 ? 0 : count < 20 ? 1 : count < 50 ? 2 : count < 100 ? 3 : 4;
-days.push('<div class="hm-cell l' + lvl + '" title="' + key + ': ' + count + ' XP"></div>');
-}
-var html = '<div class="hm-grid">';
-days.forEach(function(d) { html += d; });
-html += '</div>';
-html += '<div class="hm-legend"><span>Меньше</span>';
-[0, 1, 2, 3, 4].forEach(function(l) { html += '<i class="hm-cell l' + l + '"></i>'; });
-html += '<span>Больше</span></div>';
-return html;
+    return (window.NDSmart && typeof NDSmart.buildStreakHeatmapHtml === 'function') ? NDSmart.buildStreakHeatmapHtml(xpHistory, getMSKDayKey, Date.now()) : '';
 }
 function buildAchievements() {
     if (!window.NDSmart || typeof NDSmart.buildAchievementsHtml !== 'function') return '';
@@ -3655,7 +3622,7 @@ function activePomodoro() {
         var end = st.active[id];
         if (!Number.isFinite(end)) { delete st.active[id]; dirty = true; return; }
         var card = findCard(parseInt(id, 10));
-        if (!card) { delete st.active[id]; dirty = true; return; } // карточка удалена — таймер мусор
+        if (!card || card.trad) { delete st.active[id]; dirty = true; return; } // карточка удалена или стала Традицией — таймер мусор
         if (end <= now) { hasExpired = true; return; } // истёкший таймер НЕ удаляем здесь — награду выдаст sweepExpiredPomodoros
         if (!latest || end > latest.end) latest = { id: card.id, name: card.name, end: end };
     });
@@ -3693,7 +3660,7 @@ function stopPomodoro(pid) {
 }
 function togglePomodoro(id) { // #65: клик = старт/перезапуск/отмена; награда +5 XP кап 1/карта/день
     var card = findCard(id);
-    if (!card) return;
+    if (!card || card.trad) return;
     var st = pomodoroState(), dk = id + '_' + getMSKDayKey();
     if (st.active[id]) {
         delete st.active[id];
@@ -3720,7 +3687,7 @@ function sweepExpiredPomodoros() { // награда за досидевший �
         if (!Number.isFinite(end) || end > Date.now()) return;
         delete st.active[id]; dirty = true;
         var card = findCard(parseInt(id, 10));
-        if (!card) return;
+        if (!card || card.trad) return;
         var dk = id + '_' + tk;
         if (st.done[dk]) return;
         st.done[dk] = tk;
@@ -3875,7 +3842,7 @@ function renderTodayPriority() {
         var st = STATS[c.stat] || STATS.str;
         var masteryLeft = Math.ceil(Math.max(0, (c.masteryThreshold || 7) - (c.mastery || 0)) / (c.evolutionPath === 'depth' ? 1.5 : 1));
         var reward = c.rank === 'SSS' ? 'Высший ранг' : (masteryLeft <= 1 ? 'Ещё одно дело до повышения' : 'До ранг-апа: ' + masteryLeft);
-        var frozen = c.spk && c.spk.d === getMSKDayKey();
+        var frozen = !!(c.spk && (c.spk.d === getMSKDayKey() || (c.spk.n === 2 && c.spk.p === getMSKDayKey())));
         var atRisk = !frozen && (c.streak || 0) > 0 && (typeof NeuroDeckSchedule !== 'object' ||
             !NeuroDeckSchedule || NeuroDeckSchedule.isUrgentToday(c, getMSKDayKey(), _ch));
         var rank = String(c.rank || 'C');
@@ -3922,12 +3889,13 @@ function getComboMultiplier() {
 
 function prestigeCard(id) {
     var card = findCard(id);
-    if (!card || card.rank !== 'SSS') return;
+    if (!card || card.trad || card.rank !== 'SSS') return;
     if ((card.prestige || 0) >= 3) { showToast('Максимум 3 престижа для карты', '', 'blood'); return; }
+    var pst = STATS[card.stat] || STATS.str;
     dungeonConfirm('⭐ Переродить карточку?',
-        '«' + esc(card.name) + '» вернётся к рангу C, но даст <b class="txt-gold">+5% XP</b> всем карточкам стата ' + STATS[card.stat].icon + ' ' + STATS[card.stat].name + ' навсегда.<br><br>Текущее перерождение: ' + (card.prestige || 0) + '/3'
+        '«' + esc(card.name) + '» вернётся к рангу C, но даст <b class="txt-gold">+5% XP</b> всем карточкам стата ' + pst.icon + ' ' + pst.name + ' навсегда.<br><br>Текущее перерождение: ' + (card.prestige || 0) + '/3'
     ).then(function(ok) {
-        if (!ok) return;
+        if (!ok || card.trad || card.rank !== 'SSS' || (card.prestige || 0) >= 3) return;
         card.prestige = (card.prestige || 0) + 1;
         card.rank = 'C';
         card.mastery = 0;
@@ -3937,7 +3905,7 @@ function prestigeCard(id) {
         sfxBossDefeated(); haptic('heavy');
         burstParticles(window.innerWidth / 2, window.innerHeight / 2, 120, { color: '#fbbf24', speed: 12, decay: 0.008, size: 4, shape: 'star', gravity: 0.1, life: 1.5 });
         screenShake(10, 500);
-        showToast('⭐ ПЕРЕРОЖДЕНИЕ!', card.name + ' возродилась! (⭐'.repeat(card.prestige) + ')', 'crit');
+        showToast('⭐ ПЕРЕРОЖДЕНИЕ!', card.name + ' возродилась! (' + '⭐'.repeat(card.prestige) + ')', 'crit');
         spiritSay('«Пепел стал золотом. Эта карточка — вечна.»');
         renderCards(); renderStats();
         saveGameState();
@@ -4789,6 +4757,8 @@ Object.keys(STATS).forEach(function(k) { STATS[k].value = 3; STATS[k].attributeP
 FORGED = []; forgedIdCounter = 100;
 TASKS = []; taskIdCounter = 1;
 GOALS = []; goalIdCounter = 1;
+Object.keys(_goalCompleteTimers).forEach(function(k) { clearTimeout(_goalCompleteTimers[k]); delete _goalCompleteTimers[k]; });
+clearNotifTimers();
 strongholds = null; ensureStrongholdState();
 army = { units: { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 }, week: 0 };
 siege = { week: 1, lastResult: null, assaultDay: null, wkSkips: 0, wkTaskFails: 0, retriedThisWeek: false, rams: 0, ladders: 0, approach: 'assault' }; // C4: осадный склад обнуляется; P11: подход — норма «Штурм» (схема v14)
@@ -4828,6 +4798,8 @@ siege = { week: 1, lastResult: null, assaultDay: null, wkSkips: 0, wkTaskFails: 
 hirePool = { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0 };
 TASKS = []; taskIdCounter = 1;
 GOALS = []; goalIdCounter = 1;
+Object.keys(_goalCompleteTimers).forEach(function(k) { clearTimeout(_goalCompleteTimers[k]); delete _goalCompleteTimers[k]; });
+clearNotifTimers();
 INVENTORY.backpack = [];
 INVENTORY.loadouts = [null,null];
 Object.keys(INVENTORY.equipped).forEach(function(sl) { INVENTORY.equipped[sl] = null; });
@@ -4840,6 +4812,7 @@ window.__ndC3Raw = undefined; window.__ndC3Early = null;
 try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('neurodeck_goals'); localStorage.removeItem('nd_c3_lastwk'); localStorage.removeItem('nd_cloud_base'); } catch(e) {}
 if (window.NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
 if (window.NDAI && typeof NDAI.resetDm === 'function') NDAI.resetDm();
+syncNativePomodoroTimer();
 ndC3SyncRelics(false);
 if (window.NDC3 && NDC3.enabled()) NDC3.ensure(); // аудит 2026-12-07 P1: «Новая игра» сбрасывает и Королевство (чистая карта, неделя 0, 40 💰, без старого наследия)
 localStorage.removeItem('neurodeck_onboarding_done');

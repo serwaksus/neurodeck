@@ -89,7 +89,7 @@
         return steps >= 32;
     }
 
-    function sortCardsForNow(cards, slot, dayKey, getDayKeyFn, allCardsRef) {
+    function sortCardsForNow(cards, slot, dayKey, getDayKeyFn, allCardsRef, hist) {
         var list = Array.isArray(cards) ? cards.slice() : [];
         var curSlot = slot || getTimeSlot();
         var doneIds = Object.create(null);
@@ -102,7 +102,7 @@
             if (!c) return 99;
             var done = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
             if (done) return 50;
-            if (isCardSparkedOnDay(c, dayKey) || (dayKey && c.lastFailDay === dayKey)) return 40;
+            if (isCardSparkedOnDay(c, dayKey, hist) || (dayKey && c.lastFailDay === dayKey)) return 40;
             if (c.afterCardId != null && doneIds[String(c.afterCardId)]) return 0;
             var cs = cardTimeSlot(c);
             if (cs === curSlot) return 1;
@@ -183,7 +183,8 @@
                     dateKeyedDays[ok] = ts;
                 }
                 Object.keys(val).forEach(function(cid) {
-                    if (val[cid]) cardHasAnyActivity[cid] = true;
+                    var sv = val[cid];
+                    if (sv === true || sv === 1 || sv === 'done' || sv === 'spark') cardHasAnyActivity[cid] = true;
                 });
             } else {
                 // Legacy / inverted schema: hist[cardId][dayKey]
@@ -628,7 +629,7 @@
                 pending.push(c);
             }
         });
-        var sortedPending = sortCardsForNow(pending, slot, dayKey, getDayKeyFn, active);
+        var sortedPending = sortCardsForNow(pending, slot, dayKey, getDayKeyFn, active, hist);
         var doneSet = Object.create(null);
         active.forEach(function(c) {
             if (c && c.id != null && c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey) {
@@ -698,7 +699,8 @@
                 if (!card.firstCompletedAt && !card.lastCompletedAt && !(card.totalCompletions > 0)) return;
                 var done = 0;
                 keys.forEach(function(k) {
-                    if (history[k] && history[k][card.id]) done++;
+                    var v = history[k] && history[k][card.id];
+                    if (v === true || v === 1 || v === 'done') done++;
                 });
                 var expected = sched ? Math.max(1, sched.expectedInDays(card, keys)) : keys.length;
                 var rate = Math.min(1, done / expected);
@@ -717,7 +719,7 @@
             var dayData = history[k];
             if (dayData && typeof dayData === 'object') {
                 dayCounts[dow]++;
-                dayRates[dow] += Object.values(dayData).filter(function(v) { return v; }).length;
+                dayRates[dow] += Object.values(dayData).filter(function(v) { return v === true || v === 1 || v === 'done'; }).length;
             }
         });
         var bestDay = -1, bestDayRate = 0, worstDay = -1, worstDayRate = 999;
@@ -1025,13 +1027,58 @@
             html += '<tr><td class="hm-name">' + esc(String(card.name || '').substring(0, 12)) + '</td>';
             keys.forEach(function(k) {
                 var dayData = history[k];
-                var done = Boolean(dayData && dayData[card.id]);
+                var rawVal = dayData && dayData[card.id];
+                var done = rawVal === true || rawVal === 1 || rawVal === 'done';
                 var spk = !done && isCardSparkedOnDay(card, k, history);
                 html += '<td class="hm-cell' + (done ? ' is-done' : '') + '">' + (done ? '✓' : (spk ? '⚡' : '')) + '</td>';
             });
             html += '</tr>';
         });
         html += '</table></div></div>';
+        return html;
+    }
+
+    function buildXpAreaChartHtml(days, maxXp) {
+        var W = 340, H = 170, padB = 22, padT = 18, n = days.length;
+        var innerH = H - padB - padT;
+        var bw = W / n;
+        var grid = '';
+        for (var gi = 1; gi <= 3; gi++) {
+            var gy = padT + innerH - (innerH * gi / 3);
+            grid += '<line class="st-gridline" x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy + '"/>';
+        }
+        var bars = days.map(function(d, i) {
+            var h = Math.max(2, (d.xp / maxXp) * innerH);
+            var x = i * bw + bw * 0.18, w = bw * 0.64, y = padT + innerH - h;
+            var dayLabel = d.date !== '—' ? d.date.slice(8) : '—';
+            return '<rect class="st-bar" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3"><title>' + (d.date !== '—' ? d.date : '') + ': ' + d.xp + ' XP</title></rect>' +
+            (d.xp > 0 ? '<text class="st-bar-val" x="' + (i * bw + bw / 2) + '" y="' + (y - 4) + '" text-anchor="middle">' + d.xp + '</text>' : '') +
+            '<text class="st-bar-label" x="' + (i * bw + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + dayLabel + '</text>';
+        }).join('');
+        return '<svg class="st-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="XP за 7 дней">' +
+        '<defs><linearGradient id="stBarGrad" x1="0" y1="1" x2="0" y2="0">' +
+        '<stop offset="0" stop-color="#8a6d1f"/><stop offset="1" stop-color="#f4c896"/></linearGradient></defs>' +
+        grid + bars + '</svg>';
+    }
+
+    function buildStreakHeatmapHtml(xpHistory, getDayKeyFn, nowMs) {
+        var list = Array.isArray(xpHistory) ? xpHistory : [];
+        var baseNow = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+        var keyFn = typeof getDayKeyFn === 'function' ? getDayKeyFn : mskDayKey;
+        var days = [];
+        for (var i = 55; i >= 0; i--) {
+            var key = keyFn(baseNow - i * 86400000);
+            var xpDay = list.find(function(h) { return h && h.date === key; });
+            var count = xpDay ? xpDay.xp : 0;
+            var lvl = count === 0 ? 0 : count < 20 ? 1 : count < 50 ? 2 : count < 100 ? 3 : 4;
+            days.push('<div class="hm-cell l' + lvl + '" title="' + key + ': ' + count + ' XP"></div>');
+        }
+        var html = '<div class="hm-grid">';
+        days.forEach(function(d) { html += d; });
+        html += '</div>';
+        html += '<div class="hm-legend"><span>Меньше</span>';
+        [0, 1, 2, 3, 4].forEach(function(l) { html += '<i class="hm-cell l' + l + '"></i>'; });
+        html += '<span>Больше</span></div>';
         return html;
     }
 
@@ -1056,6 +1103,8 @@
         championSvg: championSvg,
         buildAchievementsHtml: buildAchievementsHtml,
         buildCardHeatmapHtml: buildCardHeatmapHtml,
+        buildXpAreaChartHtml: buildXpAreaChartHtml,
+        buildStreakHeatmapHtml: buildStreakHeatmapHtml,
         formatDayDigestText: formatDayDigestText,
         resolveHotkey: resolveHotkey,
         parseVoiceTask: parseVoiceTask,
