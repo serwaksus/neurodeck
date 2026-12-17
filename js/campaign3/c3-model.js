@@ -3445,6 +3445,8 @@
         var po = regimentOath(s);
         if (!po || po.cid !== cardId) return null;
         var before = Object.assign({}, po), army = s.heroes[po.h].army, oldXp = unitXp(s, po.h, po.tier), oldCount = army[po.tier];
+        var oldNrRef = namedRegimentOf(s, po.h, po.tier);
+        var oldNr = oldNrRef ? Object.assign({}, oldNrRef) : null;
         po.miss = Math.min(3, (po.miss || 0) + 1);
         var uName = D.UNITS[po.tier].name, deserted = false;
         if (po.miss >= 2) {
@@ -3467,6 +3469,10 @@
                 army[po.tier] !== count || unitXp(s, po.h, po.tier) !== xp || (after && !after.miss)) return false;
             s.po = before; army[po.tier] = oldCount;
             setUnitXp(s, po.h, po.tier, oldXp);
+            if (oldNr && !namedRegimentOf(s, po.h, po.tier)) {
+                if (!Array.isArray(s.nr)) s.nr = [];
+                s.nr.push(Object.assign({}, oldNr));
+            }
             s.log.pop();
             return true;
         } };
@@ -4692,8 +4698,11 @@
         if (dh >= 0) {
             var vPow = Math.max(12, Math.round(facPower(s, fc0.f) * 0.85));
             var isWall = isWallDefenseTarget(s, fc0.node), ti = D.TOWNS.indexOf(fc0.node);
+            var hnD = s.heroes[dh].node, fromD = planFrom(s, fc0.f, fc0.node);
+            var heroPresentD = (hnD === fc0.node || ADJ[hnD].indexOf(fc0.node) >= 0 || (fromD >= 0 && ADJ[hnD].indexOf(fromD) >= 0));
+            var hasGarD = (ti >= 0 && s.own.charAt(fc0.node) === '1' && townGarrisonPower(s, ti) > 0);
             var defBoost = isWall ? 1.30 : (heroStance(s, dh) === 'camp' ? 1.25 : 1.15);
-            var pPow = Math.round((armyPower(s, dh) + (ti >= 0 ? townGarrisonPower(s, ti) : 0)) * defBoost);
+            var pPow = Math.round(((heroPresentD ? armyPower(s, dh) : 0) + (hasGarD ? townGarrisonPower(s, ti) : 0)) * defBoost);
             defense.intercept = {
                 hero: dh, heroName: D.HERO_NAME[SPHERES[dh]], apCost: C.DEFEND_AP_COST,
                 hasAp: s.ap[dh] >= C.DEFEND_AP_COST, pPower: pPow, vPower: vPow, win: pPow > vPow, wallDefense: isWall
@@ -4707,6 +4716,7 @@
             if (!townOwned(s, tIdx)) continue;
             var bestPw = 0, bestG = 0;
             D.UNIT_KEYS.forEach(function(k) {
+                if (k !== 't1' && !(s.towns[tIdx].dw && s.towns[tIdx].dw[k])) return;
                 var poolN = (s.towns[tIdx].pool && s.towns[tIdx].pool[k]) || 0;
                 if (poolN <= 0) return;
                 for (var q = poolN; q >= 1; q--) {
@@ -4987,7 +4997,7 @@
             if (sp.tier !== 2 || id === 'blind') return true;
             var si = SPHERES.indexOf(sp.school);
             if (si < 0) return true;
-            var hallOk = s && s.towns && s.towns[si] && (s.towns[si].hall || 0) >= 1;
+            var hallOk = s && townOwned(s, si) && s.towns && s.towns[si] && (s.towns[si].hall || 0) >= 1;
             var lvlOk = s && s.heroes && s.heroes[si] && (s.heroes[si].lvl || 1) >= 2;
             var scrOk = !!(s && ((s.scr || 0) & (1 << si)));
             return !!(hallOk || lvlOk || scrOk);
@@ -5022,18 +5032,20 @@
         }
         var tr = triznaInfo(s);
         if (tr) {
-            return { kind: 'trizna', title: 'Тризна ветерана', text: 'Выполни дело сферы «' + D.SPHERE_NAME[SPHERES[tr.h]] + '» (' + tr.left + ' дн.), чтобы вернуть полк.', action: 'go-deck' };
+            var trTarget = tr.cid > 0 ? 'связанное дело' : ('дело сферы «' + D.SPHERE_NAME[SPHERES[tr.h]] + '»');
+            return { kind: 'trizna', title: 'Тризна ветерана', text: 'Выполни ' + trTarget + ' (' + tr.left + ' дн.), чтобы вернуть полк.', action: 'go-deck' };
         }
         if (citadelReady(s) && NODES[LAIR]) {
             return { kind: 'citadel', title: 'Штурм Цитадели открыт', text: '4/5 логов пали — подведи героев к Цитадели и заверши Карту ' + (s.mp || 1) + '.', action: 'select-node', node: LAIR };
         }
         for (var h = 0; h < 4; h++) {
-            if (!s.heroes[h] || (s.ap[h] || 0) < 2 || isHeroCaptive(s, h) || heroStance(s, h) === 'camp') continue;
+            if (!s.heroes[h] || (s.ap[h] || 0) < 1 || isHeroCaptive(s, h) || heroStance(s, h) === 'camp') continue;
             var adj = ADJ[s.heroes[h].node] || [];
             for (var ai = 0; ai < adj.length; ai++) {
                 var nid = adj[ai];
                 if (!isHostile(s, nid)) continue;
-                var fc = forecast(s, h, nid, 'rush');
+                if ((s.ap[h] || 0) < nodeCost(s, nid, h)) continue;
+                var fc = forecast(s, h, nid, null);
                 if (fc && fc.win) {
                     return { kind: 'attack', title: 'Выгодный удар', text: D.HERO_NAME[SPHERES[h]] + ' (' + s.ap[h] + ' ОД) может взять «' + NODES[nid].name + '».', action: 'select-node', hero: h, node: nid };
                 }
@@ -5056,7 +5068,15 @@
                 if (isHeroCaptive(s, th)) continue;
                 var tw = townAt(s, th);
                 if (tw >= 0) {
-                    return { kind: 'hire', title: 'Усиль армию', text: 'В казне ' + s.res.g + ' 💰 — зайди в город и найми полки для ' + D.HERO_NAME[SPHERES[th]] + '.', action: 'open-town', hero: th, town: tw };
+                    var townObj = s.towns[tw];
+                    var canHireAny = D.UNIT_KEYS.some(function(k) {
+                        if (k !== 't1' && !(townObj.dw && townObj.dw[k])) return false;
+                        if (!((townObj.pool && townObj.pool[k]) > 0)) return false;
+                        return canPay(s, hireGold(s, k, 1, tw), resNeed(D.UNITS[k], 1, tw)) === null;
+                    });
+                    if (canHireAny) {
+                        return { kind: 'hire', title: 'Усиль армию', text: 'В казне ' + s.res.g + ' 💰 — зайди в город и найми полки для ' + D.HERO_NAME[SPHERES[th]] + '.', action: 'open-town', hero: th, town: tw };
+                    }
                 }
             }
         }
