@@ -330,13 +330,18 @@ try {
 var remoteGen = 0;
 try { remoteGen = parseInt(localStorage.getItem(GEN_KEY), 10) || 0; } catch(e) {}
 if (remoteGen > stateGen && typeof applySyncData === 'function') {
+var adoptedFuture = false;
 try {
 var theirs = JSON.parse(localStorage.getItem('neurodeck_full_save') || 'null');
 if (theirs && typeof theirs.v === 'number') {
-applySyncData(theirs, true);
+if (applySyncData(theirs, true) === false) {
+adoptedFuture = true;
+} else {
 showToast('🔄 Синхронизировано между вкладками', 'Принято состояние из другой вкладки', 'save');
 }
+}
 } catch(e) {}
+if (adoptedFuture) return;
 stateGen = remoteGen;
 }
 stateGen++; // живой LWW-гвард: поколение растёт при каждом сохранении (T1-H2)
@@ -406,6 +411,10 @@ function autoCloudSave(json, force, bypassConflictCheck) {
     var savedAt = 0;
     try { savedAt = JSON.parse(json).savedAt || 0; } catch(e) {}
     cs.getItem(CLOUD_META_KEY, function(err, metaStr) {
+        if (err && (!force || !bypassConflictCheck)) {
+            updateSyncBadge('offline');
+            return;
+        }
         var prevMeta = null;
         if (!err && metaStr) {
             try { prevMeta = JSON.parse(metaStr); } catch(e) {}
