@@ -57,8 +57,8 @@
           var history = typeof HERO !== 'undefined' && HERO ? HERO.cardHistory : {};
           return (typeof FORGED !== 'undefined' && Array.isArray(FORGED) ? FORGED : []).filter(function(c) { return c && !c.trad; }).map(function(c) {
             var sparked = (w.NDSmart && typeof w.NDSmart.isCardSparkedOnDay === 'function')
-              ? w.NDSmart.isCardSparkedOnDay(c, today)
-              : Boolean(c.spk && c.spk.d === today);
+              ? w.NDSmart.isCardSparkedOnDay(c, today, history)
+              : Boolean(c.spk && (c.spk.d === today || (c.spk.n === 2 && c.spk.p === today)));
             var pending = c.lastFailDay !== today && !sparked && !(c.lastCompletedAt && w.getMSKDayKey(c.lastCompletedAt) === today);
             return { id: c.id, name: c.name, stat: c.stat, rank: c.rank, cue: c.cue || '', streak: c.streak || 0,
               totalCompletions: c.totalCompletions || 0,
@@ -972,7 +972,8 @@
           var r = M.abortFocusSiege(state);
           if (r && r.ok) {
             syncNativeFocusTimer(state);
-            env.save(); env.render(); env.toast('💢 Бегство с осады', 'Полк дрогнул: +' + r.shadow + ' тени «' + D.FACTIONS[r.faction].name + '»', 'blood');
+            var facNm = (D.FACTIONS[r.faction] && D.FACTIONS[r.faction].name) || 'Пороков';
+            env.save(); env.render(); env.toast('💢 Бегство с осады', 'Полк дрогнул: +' + r.shadow + ' тени «' + facNm + '»', 'blood');
           }
           return r;
         },

@@ -688,7 +688,9 @@ el.className = 'card rank-' + card.rank;
 el.dataset.sphere = ND_SPHERE_OF_STAT[card.stat] || 'body';
 var todayKey = getMSKDayKey();
 const doneToday = card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey;
-var sparkedToday = !!(card.spk && card.spk.d === todayKey);
+var sparkedToday = (window.NDSmart && typeof NDSmart.isCardSparkedOnDay === 'function')
+    ? NDSmart.isCardSparkedOnDay(card, todayKey, HERO.cardHistory)
+    : !!(card.spk && (card.spk.d === todayKey || (card.spk.n === 2 && card.spk.p === todayKey)));
 var spkUsed = ndSparkWeekCount(card, getThisMondayKey());
 var spkDis = spkUsed >= 2;
 var S = ndSched();
@@ -1094,7 +1096,7 @@ function ndCanCrownTradition(card, todayKey) {
     var exp28 = S ? S.expectedInDays(card, keys) : 28;
     if (exp28 <= 0) return false;
     var hist = HERO.cardHistory || {};
-    var done = keys.filter(function(k) { return hist[k] && hist[k][card.id]; });
+    var done = keys.filter(function(k) { var v = hist[k] && hist[k][card.id]; return v === true || v === 'done'; });
     // Внеплановые дела дают обычный опыт, но не закрывают пропуски других недель.
     var done28 = S ? S.expectedInDays(card, done) : done.length;
     return (done28 / exp28) >= 0.8;
@@ -1105,6 +1107,8 @@ function crownTradition(e, id) {
     var tk = getMSKDayKey();
     if (!card || !ndCanCrownTradition(card, tk)) return false;
     card.trad = { s: tk };
+    delete card.afterCardId;
+    FORGED.forEach(function(c) { if (c && Number(c.afterCardId) === Number(id)) delete c.afterCardId; });
     if (HERO.pomodoro && HERO.pomodoro.active && HERO.pomodoro.active[id]) {
         delete HERO.pomodoro.active[id];
         syncNativePomodoroTimer();
@@ -1197,6 +1201,7 @@ if (HERO.pomodoro && HERO.pomodoro.active && HERO.pomodoro.active[id]) {
 }
 if (FORGED.length === 0) { try { localStorage.removeItem('neurodeck_cards_backup'); } catch(e) {} if (typeof clearIDBSave === 'function') clearIDBSave(); } // hard-delete последней карточки мимо бэкапа (T1-M1)
 ndC3Pend('onCardDelete', id);
+if (card.trad && window.NDC3 && typeof NDC3.setTraditions === 'function') NDC3.setTraditions(ndTraditionsBySphere());
 renderCards(); renderDashboard();
 showToast('🗑 Удалено', card.name, 'blood');
 saveGameState();
@@ -1603,7 +1608,8 @@ if (!name) { showToast('⚠ Ошибка', 'Название: добавь бу�
 const selectedStatChip = document.querySelector('#editStatChips .stat-chip.selected');
 const newStat = selectedStatChip ? selectedStatChip.dataset.stat : card.stat;
 const newTime = document.getElementById('editCardTime').value;
-const newDuration = parseInt(document.getElementById('editCardDuration').value) || 15;
+const _rawEditDur = parseInt(document.getElementById('editCardDuration').value, 10);
+const newDuration = Number.isFinite(_rawEditDur) ? Math.max(0, Math.min(240, _rawEditDur)) : 15;
 var _wantMastery = parseInt(document.getElementById('editCardMastery').value) || 7;
 // Ф0.3: порог ранг-апа — не ниже MASTERY_MIN и правится только вверх: иначе «2 выполнения до ранга» превращают ранги (и допуск к артефактам) в бесплатные
 const newMastery = Math.max(MASTERY_MIN, card.masteryThreshold || 0, _wantMastery);
@@ -1625,7 +1631,8 @@ var _afterEl = document.getElementById('editCardAfter');
 var _afterRow = document.getElementById('editCardAfterRow');
 if (_afterEl && _afterRow && !_afterRow.hidden) {
     var _aId = parseInt(_afterEl.value, 10);
-    if (Number.isFinite(_aId) && _aId > 0 && _aId !== card.id && findCard(_aId) && !(window.NDSmart && NDSmart.wouldCreateChainCycle && NDSmart.wouldCreateChainCycle(FORGED, card.id, _aId))) {
+    var _afterCard = Number.isFinite(_aId) && _aId > 0 ? findCard(_aId) : null;
+    if (_afterCard && !_afterCard.trad && _aId !== card.id && !(window.NDSmart && NDSmart.wouldCreateChainCycle && NDSmart.wouldCreateChainCycle(FORGED, card.id, _aId))) {
         card.afterCardId = _aId;
     } else {
         delete card.afterCardId;
@@ -2302,7 +2309,7 @@ function createGoal() {
         deadline = new Date(deadlineDate + 'T' + deadlineTime + ':00');
         if (deadline < new Date()) { showToast('⚠ Ошибка', 'Дедлайн не может быть в прошлом', 'blood'); return; }
     }
-    const totalSteps = parseInt(document.getElementById('goalSteps').value) || 3;
+    const totalSteps = Math.max(1, Math.min(50, parseInt(document.getElementById('goalSteps').value, 10) || 3));
     var steps = [];
     document.querySelectorAll('#goalStepInputs input[data-step]').forEach(function(inp) {
         var txt = inp.value.trim();
@@ -2500,7 +2507,8 @@ if (!name) { showToast('⚠ Ошибка', 'Название: добавь бу�
 var sched = readSchedulePicker('forge');
 if (sched === false) return;
 const time = document.getElementById('forgeTime').value;
-const duration = parseInt(document.getElementById('forgeDuration').value) || 15;
+const _rawForgeDur = parseInt(document.getElementById('forgeDuration').value, 10);
+const duration = Number.isFinite(_rawForgeDur) ? Math.max(0, Math.min(240, _rawForgeDur)) : 15;
 const rank = 'C';
 const masteryThreshold = Math.max(MASTERY_MIN, parseInt(document.getElementById('forgeMastery').value) || 5);
 const st = STATS[selectedStat];
@@ -2587,7 +2595,7 @@ function acceptStarterDeck() {
     if (added > 0) {
         renderCards();
         saveGameState();
-        showToast('🎴 Колода создана', added + ' ' + (added === 1 ? 'карточка добавлена' : (added < 5 ? 'карточки добавлены' : 'карточек добавлены')) + '. Добро пожаловать в подземелье.');
+        showToast('🎴 Колода создана', added + ' ' + pluralRu(added, 'карточка добавлена', 'карточки добавлены', 'карточек добавлено') + '. Добро пожаловать в подземелье.');
         spiritSay('«Первые испытания выкованы. Время показать, на что ты способен.»');
         sfxForge();
         burstParticles(window.innerWidth / 2, window.innerHeight / 2, 60, { color: '#d4a574', speed: 8, decay: 0.01, size: 3, shape: 'spark', gravity: 0.08 });
@@ -2648,13 +2656,16 @@ var VIEW_ORDER = ['deck', 'quests', 'strongholds', 'hero', 'inv', 'stats'];
 var currentViewIndex = 0;
 var swipeStartX = 0, swipeStartY = 0, swiping = false;
 document.querySelector('.content').addEventListener('touchstart', function(e) {
+if (document.querySelector('#confirmOverlay.show, .modal-overlay.show, .c3-sheet, .ndai-modal.is-open')) { swiping = false; return; }
 swipeStartX = e.touches[0].clientX;
 swipeStartY = e.touches[0].clientY;
 swiping = true;
 }, { passive: true });
+document.querySelector('.content').addEventListener('touchcancel', function() { swiping = false; }, { passive: true });
 document.querySelector('.content').addEventListener('touchend', function(e) {
 if (!swiping) return;
 swiping = false;
+if (document.querySelector('#confirmOverlay.show, .modal-overlay.show, .c3-sheet, .ndai-modal.is-open')) return;
 var dx = e.changedTouches[0].clientX - swipeStartX;
 var dy = e.changedTouches[0].clientY - swipeStartY;
 if (Math.abs(dy) > Math.abs(dx)) return;
@@ -2776,7 +2787,7 @@ function bossProgressTick(st) { // aggregating хук: вызывается из
     HERO.bosses.closedCount = (HERO.bosses.closedDay === tk ? (HERO.bosses.closedCount || 0) : 0) + 1;
     HERO.bosses.closedDay = tk;
     if (HERO.bosses.phase >= 3) {
-        HERO.bosses.defeated.push(b.num);
+        if (HERO.bosses.defeated.indexOf(b.num) < 0) HERO.bosses.defeated.push(b.num);
         HERO.bosses.activeNum = null;
         HERO.bosses.phase = 0;
         HERO.bosses.pendingReward = b.num; // C5: награда выбирается в модалке итогов (артефакт/венец/снятие руины)
@@ -2941,7 +2952,7 @@ if (_p < _q.goal) { showToast('📋 Ещё не выполнено', 'Прогр
 dailyQuests.done[qid] = true;
 bossProgressTick(); // Г2-1: quests-фазы боссов
 var _got = ndGoldCredit(reward, 'quest');
-var _dqRes = (window.NDC3 && typeof NDC3.onDailyQuest === 'function') ? NDC3.onDailyQuest(_cat.res || 1) : null;
+var _dqRes = (window.NDC3 && typeof NDC3.onDailyQuest === 'function') ? NDC3.onDailyQuest(_cat.res || 1) : (ndC3Pend('onDailyQuest', _cat.res || 1), null);
 var _dqExtra = (_dqRes && _dqRes.ok) ? (' · +' + _dqRes.res + ' ' + _dqRes.resIcon + ' ' + _dqRes.resName) : '';
 showToast('📋 Квест выполнен!', ((ndC3On() && _got < reward) ? '+' + _got + ' из ' + reward + ' 💰 (предел дня)' : '+' + reward + ' 💰') + _dqExtra, 'save');
 sfxGoalComplete(); haptic('success');
@@ -3398,8 +3409,7 @@ function checkBloodOath() {
 }
 
 function getThisMondayKey() {
-    var now = new Date();
-    var msk = new Date(now.getTime() + 3 * 3600000);
+    var msk = new Date(Date.now() + MSK_OFFSET_MS);
     var day = msk.getUTCDay();
     var diff = day === 0 ? 6 : day - 1;
     msk.setUTCDate(msk.getUTCDate() - diff);
@@ -3462,7 +3472,8 @@ function checkBloodOathDaily() {
     if (!cardDoneToday) {
         // Аудит 2026-10-02: сверка идёт со ВЧЕРАШНИМ днём (lastDayReset уже = сегодня к моменту вызова из checkDailyReset)
         var yesterdayKey = getMSKDayKey(Date.now() - 86400000);
-        if (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && card.schedule &&
+        if (bloodOath.assignedMonday && yesterdayKey < bloodOath.assignedMonday) return;
+        if (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule &&
             !NeuroDeckSchedule.isRequiredForOath(card, yesterdayKey, (typeof HERO !== 'undefined' && HERO && HERO.cardHistory) || null)) {
             return;
         }
@@ -3518,7 +3529,8 @@ function completeBloodOath() {
     showToast('🩸⚠️ КЛЯТВА ВЫПОЛНЕНА!', '+' + reward + ' XP' + _oExtra + '! «' + cardName + '» — ты выстоял!', 'crit');
     spiritSay('«Кровь высохла на клинке. Ты прошёл испытание. ' + cardName + ' — теперь это часть твоей сути.»');
     bloodOath = null;
-     saveGameState();
+    renderCards();
+    saveGameState();
 }
 
 function showReturnScreen() {
@@ -4005,13 +4017,14 @@ function showWeeklyReport() {
     if (HERO.lastWeeklyReport === weekKey) return;
     HERO.lastWeeklyReport = weekKey;
     var todayKey = getMSKDayKey();
-    var weekStart = new Date(weekKey + 'T00:00:00+03:00');
+    var weekStart = new Date(weekKey + 'T00:00:00Z');
     var doneCount = 0, totalCount = 0;
-    var weekDays = [], elapsedKeys = [];
+    var weekDays = [], weekKeys = [], elapsedKeys = [];
     for (var i = 0; i < 7; i++) {
         var d = new Date(weekStart);
         d.setUTCDate(d.getUTCDate() + i);
         var k = d.getUTCFullYear() + '-' + String(d.getUTCMonth()+1).padStart(2,'0') + '-' + String(d.getUTCDate()).padStart(2,'0');
+        weekKeys.push(k);
         if (k > todayKey) { weekDays.push(-1); continue; } // будущие дни недели — призрачные колонки (V-8)
         elapsedKeys.push(k);
         var dayData = HERO.cardHistory && HERO.cardHistory[k];
@@ -4031,7 +4044,7 @@ function showWeeklyReport() {
     var chart = weekDays.map(function(n, i) {
         if (n < 0) return '<div class="digest-col future"><div class="digest-val"></div><div class="digest-bar"></div><div class="digest-day">' + dayNames[i] + '</div></div>';
         var h = Math.round(10 + (n / cap) * 70);
-        return '<div class="digest-col' + (i === weekDays.length - 1 ? ' today' : '') + '">' +
+        return '<div class="digest-col' + (weekKeys[i] === todayKey ? ' today' : '') + '">' +
             '<div class="digest-val">' + (n > 0 ? n : '') + '</div>' +
             '<div class="digest-bar" style="height:' + h + 'px;"></div>' +
             '<div class="digest-day">' + dayNames[i] + '</div>' +
@@ -4217,6 +4230,7 @@ if (Notification.permission === 'granted') {
 notifEnabled = !notifEnabled;
 localStorage.setItem('neurodeck_notif', notifEnabled ? '1' : '0');
 updateNotifBtn();
+if (notifEnabled) scheduleNotifs(); else clearNotifTimers();
 showToast(notifEnabled ? '🔔 Уведомления включены' : '🔕 Уведомления выключены', '');
 } else if (Notification.permission === 'denied') {
 showToast('⚠ Заблокировано', 'Разрешите уведомления в настройках браузера', 'blood');
@@ -4239,36 +4253,47 @@ btn.textContent = notifEnabled ? '🔔 Уведомления: ВКЛ' : '🔕 �
 btn.style.borderColor = notifEnabled ? '#34d399' : 'var(--border)';
 }
 }
+var _notifTimers = [];
+function clearNotifTimers() {
+while (_notifTimers.length) clearTimeout(_notifTimers.pop());
+}
 function scheduleNotifs() {
+clearNotifTimers();
 if (!notifEnabled || Notification.permission !== 'granted') return;
-setTimeout(function() {
+_notifTimers.push(setTimeout(function() {
+if (!notifEnabled) return;
 var now = new Date();
 var mskNow = new Date(now.getTime() + MSK_OFFSET_MS);
 var h = mskNow.getUTCHours(), m = mskNow.getUTCMinutes();
 var diff = ((22 - h) * 60 - m) * 60;
 if (diff > 0 && diff <= 7200) {
-setTimeout(function() {
+_notifTimers.push(setTimeout(function() {
+if (!notifEnabled) return;
+var tk = getMSKDayKey();
+var S = ndSched();
 var uncompleted = FORGED.filter(function(c) {
-if (c.trad) return false;
-if (!c.lastCompletedAt) return true;
-return getMSKDayKey(c.lastCompletedAt) !== getMSKDayKey();
+if (!c || c.trad || c.lastFailDay === tk) return false;
+if (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk) return false;
+if (S && !S.isPlannedToday(c, tk, HERO.cardHistory)) return false;
+if (window.NDSmart && typeof NDSmart.isCardSparkedOnDay === 'function' && NDSmart.isCardSparkedOnDay(c, tk, HERO.cardHistory)) return false;
+return true;
 });
 if (uncompleted.length > 0) {
-new Notification('NeuroDeck ⚔', { body: 'Осталось ' + uncompleted.length + ' карточек! ' + ndT('Доход твердынь капает каждый день.', 'ntf'), icon: '🗡', tag: 'nd-warn' });
+new Notification('NeuroDeck ⚔', { body: 'Осталось ' + uncompleted.length + ' ' + pluralRu(uncompleted.length, 'карточка', 'карточки', 'карточек') + '! ' + ndT('Доход твердынь капает каждый день.', 'ntf'), icon: '🗡', tag: 'nd-warn' });
 }
-}, diff * 1000);
+}, diff * 1000));
 }
 GOALS.forEach(function(goal) {
 if (goal.completed || goal.failed || !goal.deadline) return;
 var remaining = goal.deadline - Date.now();
 if (remaining > 0 && remaining < 86400000) {
-setTimeout(function() {
+_notifTimers.push(setTimeout(function() {
 if (!notifEnabled) return;
 new Notification('NeuroDeck 🎯', { body: '«' + goal.name + '» — скоро истечёт дедлайн!', icon: '🎯', tag: 'nd-goal-' + goal.id });
-}, Math.max(0, remaining - 1800000));
+}, Math.max(0, remaining - 1800000)));
 }
 });
-}, 5000);
+}, 5000));
 }
 function renderPerfStatus() {
     if (!window.NeuroDeckPerf) return;
@@ -4497,7 +4522,7 @@ document.addEventListener('keydown', function(e) {
     window.addEventListener('resize', check);
 })();
 document.addEventListener('keydown', (e) => {
-if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyS' || e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы')) {
 e.preventDefault();
 openSyncModal();
 }
@@ -4926,7 +4951,7 @@ function initTelegram8(tg) {
                     if (typeof openSyncModal === 'function') {
                         openSyncModal();
                         if (window.NDAI && typeof NDAI.syncSettingsUI === 'function') NDAI.syncSettingsUI();
-                        if (window.NDVpsSync && typeof NDVpsSync.renderSection === 'function') NDVpsSync.renderSection();
+                        if (window.NDVpsSync && typeof NDVpsSync.renderSection === 'function') { NDVpsSync.renderSection(); if (typeof NDVpsSync.fetchSyncInfo === 'function') NDVpsSync.fetchSyncInfo(); }
                         if (window.NDNative && typeof NDNative.renderReminderSection === 'function') NDNative.renderReminderSection();
                     }
                 });

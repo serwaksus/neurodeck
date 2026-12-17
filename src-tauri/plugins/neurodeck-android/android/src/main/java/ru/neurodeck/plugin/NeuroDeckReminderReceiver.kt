@@ -225,7 +225,7 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                             val isDone = !stale && item.optBoolean("done", false)
                             val id = item.optLong("id", 0L)
                             val rawNm = item.optString("name", "")
-                            val cleanNm = if (stale) rawNm.removePrefix("✕ ").removePrefix("⛓ ") else rawNm
+                            val cleanNm = if (stale) NeuroDeckWidgetProvider.stripTransientPrefix(rawNm) else rawNm
                             val nmItem = cleanNm.take(22)
                             if (!isDone && id > 0L && nmItem.isNotEmpty()) {
                                 val doneIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {

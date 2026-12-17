@@ -147,6 +147,7 @@
             gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
             osc.connect(gain);
             gain.connect(catNode(ctx, cat));
+            osc.onended = function() { try { osc.disconnect(); gain.disconnect(); } catch (e2) {} };
             osc.start(ctx.currentTime);
             osc.stop(ctx.currentTime + duration);
         } catch (e) {}

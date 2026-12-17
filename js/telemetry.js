@@ -45,7 +45,7 @@
             var rawCnt = lsGet(LS_COUNTER_KEY);
             if (rawCnt) {
                 var cnt = JSON.parse(rawCnt);
-                if (cnt && typeof cnt === 'object') counters = cnt;
+                if (cnt && typeof cnt === 'object' && !Array.isArray(cnt)) counters = cnt;
             }
         } catch (e) { counters = {}; }
     }
