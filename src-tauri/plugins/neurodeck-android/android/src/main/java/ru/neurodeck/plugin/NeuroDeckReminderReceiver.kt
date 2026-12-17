@@ -213,40 +213,42 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                 .setAutoCancel(true)
             if (contentPi != null) builder.setContentIntent(contentPi)
 
-            // Quick-Action 1: Complete top unfinished habit directly from notification shade
-            try {
-                val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
-                val wRaw = wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
-                if (!wRaw.isNullOrBlank()) {
-                    val st = JSONObject(wRaw)
-                    val items = st.optJSONArray("items")
-                    val stale = st.optString("day", "").let { it.isNotEmpty() && it != NeuroDeckWidgetProvider.mskToday() }
-                    if (items != null) {
-                        for (i in 0 until items.length()) {
-                            val item = items.optJSONObject(i) ?: continue
-                            val isDone = !stale && item.optBoolean("done", false)
-                            val id = item.optLong("id", 0L)
-                            val rawNm = item.optString("name", "")
-                            val cleanNm = if (stale) NeuroDeckWidgetProvider.stripTransientPrefix(rawNm) else rawNm
-                            val nmItem = cleanNm.take(22)
-                            if (!isDone && id > 0L && nmItem.isNotEmpty()) {
-                                val doneIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {
-                                    action = ACTION_COMPLETE_FROM_NOTIF
-                                    putExtra(NeuroDeckWidgetProvider.EXTRA_HABIT_ID, id)
+            // Quick-Action 1: Complete top unfinished habit directly from notification shade (only when habits remain)
+            if (hasRemaining) {
+                try {
+                    val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+                    val wRaw = wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
+                    if (!wRaw.isNullOrBlank()) {
+                        val st = JSONObject(wRaw)
+                        val items = st.optJSONArray("items")
+                        val stale = st.optString("day", "").let { it.isNotEmpty() && it != NeuroDeckWidgetProvider.mskToday() }
+                        if (items != null) {
+                            for (i in 0 until items.length()) {
+                                val item = items.optJSONObject(i) ?: continue
+                                val isDone = !stale && item.optBoolean("done", false)
+                                val id = item.optLong("id", 0L)
+                                val rawNm = item.optString("name", "")
+                                val cleanNm = if (stale) NeuroDeckWidgetProvider.stripTransientPrefix(rawNm) else rawNm
+                                val nmItem = cleanNm.take(22)
+                                if (!isDone && id > 0L && nmItem.isNotEmpty()) {
+                                    val doneIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {
+                                        action = ACTION_COMPLETE_FROM_NOTIF
+                                        putExtra(NeuroDeckWidgetProvider.EXTRA_HABIT_ID, id)
+                                    }
+                                    val donePi = PendingIntent.getBroadcast(
+                                        context,
+                                        REQ_COMPLETE,
+                                        doneIntent,
+                                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                                    )
+                                    builder.addAction(0, "✓ $nmItem", donePi)
+                                    break
                                 }
-                                val donePi = PendingIntent.getBroadcast(
-                                    context,
-                                    REQ_COMPLETE,
-                                    doneIntent,
-                                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                                )
-                                builder.addAction(0, "✓ $nmItem", donePi)
-                                break
                             }
                         }
                     }
+                } catch (_: Exception) {
                 }
-            } catch (_: Exception) {
             }
 
             // Quick-Action 2: Snooze +1 hour (only when habits remain today)

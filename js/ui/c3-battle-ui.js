@@ -532,7 +532,7 @@
     if (act === 'maneuver' && bt.phase === 2 && pickedReg) {
       var mfl = parseInt(b.dataset.f, 10);
       var mRes = B.maneuverFlank(bt, pickedReg, mfl);
-      if (mRes && mRes.ok) { pickedReg = null; tapHaptic('medium'); sfx('move'); render(); }
+      if (mRes && mRes.ok) { confirmExit = false; pickedReg = null; tapHaptic('medium'); sfx('move'); render(); }
       return;
     }
     if (act === 'to-res' && bt.phase === 0 && pickedReg) {
@@ -546,7 +546,7 @@
     if (act === 'deploy-res' && bt.phase === 2) {
       var dfl = parseInt(b.dataset.f, 10);
       var dRes = B.deployReserve(bt, dfl);
-      if (dRes && dRes.ok) { pickedReg = null; triggerClash(); tapHaptic('heavy'); sfx('horn'); render(); }
+      if (dRes && dRes.ok) { confirmExit = false; pickedReg = null; triggerClash(); tapHaptic('heavy'); sfx('horn'); render(); }
       return;
     }
     if (act === 'supply' && bt.phase === 0) {
@@ -568,6 +568,7 @@
     if (act === 'ability' && bt.phase >= 1 && bt.phase <= 3 && !bt.abilityUsed) {
       var abRes = B.useAbility(bt);
       if (!abRes || !abRes.ok) return;
+      confirmExit = false;
       triggerClash();
       if (abRes.done) finishAndCommit();
       else { sfx('rally'); tapHaptic('heavy'); }
@@ -585,6 +586,7 @@
     if (act === 'spell' && bt.phase >= 1 && bt.phase <= 3 && bt.spellPhase !== bt.phase && B.castBattleSpell) {
       var spRes = B.castBattleSpell(bt, b.dataset.sp);
       if (!spRes || !spRes.ok) return;
+      confirmExit = false;
       triggerClash();
       if (spRes.done) finishAndCommit();
       else { sfx('rally'); tapHaptic('heavy'); }
@@ -630,6 +632,7 @@
       var impact = B.pressImpact(bt, ord);
       var step = B.stepPhase(bt, ord, B.volleyTarget(bt));
       if (!step || !step.ok) return;
+      confirmExit = false;
       if (impact) {
         bt.pressImpact = impact;
         bt.log.push(impactText(impact));
@@ -672,7 +675,13 @@
     render();
     if (window.NDAI && typeof NDAI.requestCommanderPlan === 'function') {
       var curBt = bt;
-      NDAI.requestCommanderPlan(curBt, function() { if (bt === curBt && el) render(); });
+      NDAI.requestCommanderPlan(curBt, function() {
+        if (bt !== curBt || !el || bt.phase >= 4) return;
+        var card0 = el.querySelector('.c3tw-card'), top0 = card0 ? card0.scrollTop : 0;
+        render();
+        var card1 = el && el.querySelector('.c3tw-card');
+        if (card1) card1.scrollTop = top0;
+      });
     }
     return true;
   }
@@ -689,7 +698,13 @@
     render();
     if (window.NDAI && typeof NDAI.requestCommanderPlan === 'function') {
       var curDef = bt;
-      NDAI.requestCommanderPlan(curDef, function() { if (bt === curDef && el) render(); });
+      NDAI.requestCommanderPlan(curDef, function() {
+        if (bt !== curDef || !el || bt.phase >= 4) return;
+        var card0 = el.querySelector('.c3tw-card'), top0 = card0 ? card0.scrollTop : 0;
+        render();
+        var card1 = el && el.querySelector('.c3tw-card');
+        if (card1) card1.scrollTop = top0;
+      });
     }
     return true;
   }
