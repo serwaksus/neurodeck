@@ -1089,7 +1089,7 @@
     if (src.bcv && typeof src.bcv === 'object' && !Array.isArray(src.bcv)) {
       var bf = int(src.bcv.f, 0, 3, -1);
       var brt = (Array.isArray(src.bcv.rt) ? src.bcv.rt : []).slice(0, 4).map(function(v) { return int(v, 0, N - 1, -1); }).filter(function(v) { return v >= 0; });
-      if (bf >= 0 && brt.length) out.bcv = { f: bf, rt: brt, st: int(src.bcv.st, 0, brt.length - 1, 0), left: int(src.bcv.left, 1, 3, 1) };
+      if (bf >= 0 && brt.length && !out.done && !(out.fac[bf] && out.fac[bf].dead)) out.bcv = { f: bf, rt: brt, st: int(src.bcv.st, 0, brt.length - 1, 0), left: int(src.bcv.left, 1, 3, 1) };
     }
     if (src.bp && typeof src.bp === 'object' && !Array.isArray(src.bp)) {
       var bpp = int(src.bp.p, 0, 3, -1);
@@ -1097,11 +1097,14 @@
     }
     // 3.17 Волна 3: Именные полки (nr), Стена Павших (wf), Тризна (trzn), Тень Поверенного (ec), Железный Обет (im/imfail)
     if (Array.isArray(src.nr)) {
-      var nrOut = [];
+      var nrOut = [], nrSeen = Object.create(null);
       src.nr.slice(0, 4).forEach(function(r) {
         if (!r || typeof r !== 'object' || !/^t[1-7]$/.test(String(r.tier || ''))) return;
         var nh = int(r.h, 0, 3, -1), nm = safeString(r.name, '', 24);
         if (nh < 0 || !nm) return;
+        var nk = nh + ':' + r.tier;
+        if (nrSeen[nk]) return;
+        nrSeen[nk] = true;
         var it = { h: nh, tier: r.tier, name: nm, motto: safeString(r.motto, '', 24), b: int(r.b, 0, 999, 0) };
         if (r.cid > 0) it.cid = int(r.cid, 1, 1e9, 0);
         nrOut.push(it);

@@ -229,8 +229,8 @@
             }
             if (!baseC.firstCompletedAt) baseC.firstCompletedAt = lc.firstCompletedAt || rc.firstCompletedAt || null;
             else if (lc.firstCompletedAt && rc.firstCompletedAt) baseC.firstCompletedAt = Math.min(lc.firstCompletedAt, rc.firstCompletedAt);
-            if (!baseC.cue) baseC.cue = lc.cue || rc.cue || '';
-            if (!baseC.spark) baseC.spark = lc.spark || rc.spark || '';
+            if (!baseC.cue && (lc.cue || rc.cue)) baseC.cue = lc.cue || rc.cue;
+            if (!baseC.spark && (lc.spark || rc.spark)) baseC.spark = lc.spark || rc.spark;
             if (!baseC.evolutionPath) baseC.evolutionPath = lc.evolutionPath || rc.evolutionPath || null;
             if (!baseC.trad && (lc.trad || rc.trad)) baseC.trad = clone(lc.trad || rc.trad);
             if (baseC.trad && baseC.afterCardId != null) delete baseC.afterCardId;

@@ -7,7 +7,7 @@
 (function () {
     'use strict';
     var MAX_LISTENERS_PER_EVENT = 24; // утечка подписок должна быть видна, а не молча копиться
-    var listeners = {};
+    var listeners = Object.create(null);
     var bus = {
         on: function (evt, fn) {
             if (typeof evt !== 'string' || !evt || typeof fn !== 'function') return function () {};

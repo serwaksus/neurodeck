@@ -34,7 +34,7 @@ jobs:
       - name: Install JS deps & build _site-tauri
         run: npm ci && npm run build:tauri
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
