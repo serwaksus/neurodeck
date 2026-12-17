@@ -711,7 +711,7 @@ function createHandler(userCfg) {
     function countSyncDiskVaults() {
         if (!cfg.syncDir) return 0;
         try {
-            return fs.readdirSync(cfg.syncDir).filter((f) => f.endsWith('.json')).length;
+            return fs.readdirSync(cfg.syncDir).filter((f) => /^[a-f0-9]{64}\.json$/.test(f)).length;
         } catch (e) { return 0; }
     }
     function readSyncVault(tok) {
@@ -745,10 +745,15 @@ function createHandler(userCfg) {
         syncMemStore.set(h, rec);
         evictSyncMem();
         if (!fp) return;
-        fs.mkdirSync(cfg.syncDir, { recursive: true });
+        fs.mkdirSync(cfg.syncDir, { recursive: true, mode: 0o700 });
         const tmp = fp + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
-        fs.writeFileSync(tmp, JSON.stringify(rec), { encoding: 'utf8', mode: 0o600 });
-        fs.renameSync(tmp, fp);
+        try {
+            fs.writeFileSync(tmp, JSON.stringify(rec), { encoding: 'utf8', mode: 0o600 });
+            fs.renameSync(tmp, fp);
+        } catch (e) {
+            try { fs.unlinkSync(tmp); } catch (_) {}
+            throw e;
+        }
     }
     function deleteSyncVault(tok) {
         const h = syncTokenHash(tok);
@@ -906,27 +911,32 @@ function createHandler(userCfg) {
     function readBody(req, maxBytes) {
         const limit = maxBytes || MAX_BODY_BYTES;
         return new Promise((resolve, reject) => {
+            let settled = false;
+            const done = (err, val) => {
+                if (settled) return;
+                settled = true;
+                if (err) reject(err); else resolve(val);
+            };
             const cl = parseInt(req.headers['content-length'] || '0', 10);
             if (cl > limit) {
                 req.resume();
-                return reject(Object.assign(new Error('too_large'), { status: 413 }));
+                return done(Object.assign(new Error('too_large'), { status: 413 }));
             }
             const chunks = [];
             let size = 0;
-            let tooLarge = false;
             req.on('data', (c) => {
+                if (settled) return;
                 size += c.length;
                 if (size > limit) {
-                    tooLarge = true;
-                    return;
+                    req.resume();
+                    return done(Object.assign(new Error('too_large'), { status: 413 }));
                 }
                 chunks.push(c);
             });
             req.on('end', () => {
-                if (tooLarge) return reject(Object.assign(new Error('too_large'), { status: 413 }));
-                resolve(Buffer.concat(chunks).toString('utf8'));
+                done(null, Buffer.concat(chunks).toString('utf8'));
             });
-            req.on('error', reject);
+            req.on('error', (err) => done(err));
         });
     }
 
@@ -1172,7 +1182,7 @@ function createHandler(userCfg) {
                 auth: auth.method,
                 tgUserId: auth.tgUserId,
                 models: { smart: cfg.smartModel, fast: cfg.fastModel },
-                remainingDay: limiter.remainingDay()
+                remainingDay: limiter.remainingDay(nowMs())
             });
         }
 
@@ -1181,7 +1191,7 @@ function createHandler(userCfg) {
             return sendJson(res, 400, { error: 'invalid_role' });
         }
 
-        const rl = limiter.take(auth.method === 'native' || auth.method === 'telegram-native' ? clientIp(req) : '');
+        const rl = limiter.take(auth.method === 'native' || auth.method === 'telegram-native' ? clientIp(req) : '', nowMs());
         if (!rl.ok) {
             return sendJson(res, 429, { error: rl.reason, remainingDay: rl.remainingDay });
         }

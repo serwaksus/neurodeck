@@ -176,15 +176,26 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                     if (state.has("pending")) {
                         state.put("pending", (state.optInt("pending", 0) - 1).coerceAtLeast(0))
                     }
-                    val pending = try {
+                    val pendingRaw = try {
                         JSONArray(prefs.getString(KEY_PENDING, "[]") ?: "[]")
                     } catch (_: Exception) {
                         JSONArray()
                     }
-                    val act = JSONObject()
-                    act.put("id", habitId)
-                    act.put("day", today)
-                    pending.put(act)
+                    val pending = JSONArray()
+                    var alreadyQueued = false
+                    for (j in 0 until pendingRaw.length()) {
+                        val prev = pendingRaw.optJSONObject(j) ?: continue
+                        val pDay = prev.optString("day", "")
+                        if (pDay.isNotEmpty() && pDay != today) continue
+                        if (prev.optLong("id", 0L) == habitId) alreadyQueued = true
+                        pending.put(prev)
+                    }
+                    if (!alreadyQueued) {
+                        val act = JSONObject()
+                        act.put("id", habitId)
+                        act.put("day", today)
+                        pending.put(act)
+                    }
                     prefs.edit()
                         .putString(KEY_STATE, state.toString())
                         .putString(KEY_PENDING, pending.toString())
