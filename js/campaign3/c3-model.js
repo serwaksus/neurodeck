@@ -1716,6 +1716,7 @@
     }
     function lazaretEnd(s) { if (!s.lz.on) return { ok: false, reason: 'off' }; s.lz.on = 0; return { ok: true }; }
     function declareTruce(s, f) {
+        if (!s || s.done) return { ok: false, reason: 'done' };
         if (!(f >= 0 && f < 4)) return { ok: false, reason: 'arg' };
         if (s.fac[f].dead) return { ok: false, reason: 'dead' };
         if (s.lz.on) return { ok: false, reason: 'lazaret' };
@@ -1723,7 +1724,7 @@
         s.fac[f].truce = 1; pushLog(s, 'Обет перемирия с «' + FAC[f].name + '»: неделя без срывов в сфере «' + D.SPHERE_NAME[FAC[f].sphere] + '»');
         return { ok: true };
     }
-    function revokeTruce(s, f) { if (!(f >= 0 && f < 4)) return { ok: false, reason: 'arg' }; if (!s.fac[f].truce) return { ok: false, reason: 'none' }; s.fac[f].truce = 0; return { ok: true }; }
+    function revokeTruce(s, f) { if (!s || s.done) return { ok: false, reason: 'done' }; if (!(f >= 0 && f < 4)) return { ok: false, reason: 'arg' }; if (!s.fac[f].truce) return { ok: false, reason: 'none' }; s.fac[f].truce = 0; return { ok: true }; }
 
     var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
     function msOfDay(day) { return Date.parse(day + 'T00:00:00Z'); }
@@ -3249,14 +3250,14 @@
     }
     function canCraftSupply(s, h, spId) {
         if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
-        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var sp = D.WAR_SUPPLIES && D.WAR_SUPPLIES[spId];
         if (!sp) return { ok: false, reason: 'id' };
-        if (!isNodeSupplied(s, s.heroes[h].node)) return { ok: false, reason: 'supply' };
-        if (heroSupplies(s, h).length >= (C.SUPPLY_CARRY_MAX || 2)) return { ok: false, reason: 'full' };
         var supGold = hasPerk(s, h, 'sup') ? Math.round(sp.gold * 0.70) : sp.gold;
-        if (s.res.g < supGold) return { ok: false, reason: 'gold' };
-        if ((s.res[sp.res] || 0) < sp.rCost) return { ok: false, reason: 'res' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive', sp: sp, goldCost: supGold };
+        if (!isNodeSupplied(s, s.heroes[h].node)) return { ok: false, reason: 'supply', sp: sp, goldCost: supGold };
+        if (heroSupplies(s, h).length >= (C.SUPPLY_CARRY_MAX || 2)) return { ok: false, reason: 'full', sp: sp, goldCost: supGold };
+        if (s.res.g < supGold) return { ok: false, reason: 'gold', sp: sp, goldCost: supGold };
+        if ((s.res[sp.res] || 0) < sp.rCost) return { ok: false, reason: 'res', sp: sp, goldCost: supGold };
         return { ok: true, sp: sp, goldCost: supGold };
     }
     function craftSupply(s, h, spId) {

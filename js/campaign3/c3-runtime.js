@@ -439,7 +439,7 @@
           if (rp.length) extra += '<div class="c3-chron-line"><b>🏅 Личные рекорды:</b> ' + rp.join(' · ') + '</div>';
         }
         var aiChron = (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.chronicleHtml === 'function') ? window.NDAI.chronicleHtml() : '';
-        var wkNum = (state.wk || 0) + 1;
+        var wkNum = state.victory ? state.victory.wk : ((state.wk || 0) + 1);
         var wkTxt = wkNum <= D.C.SEASON_WEEKS ? (wkNum + '/' + D.C.SEASON_WEEKS) : (wkNum + ' · после Срока');
         return '<div class="st-panel c3-chron-panel">' +
           '<div class="st-panel-title">⚔ Военная Летопись Королевства</div>' +

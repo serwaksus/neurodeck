@@ -551,10 +551,11 @@
   function heroStanceHtml(s, h) {
     if (!D.HERO_STANCES || !M.heroStance) return '';
     var cur = M.heroStance(s, h), node = s.heroes[h].node, isTown = D.NODES[node].type === 'town', hasFoe = M.adjEnemyFac(s, node) >= 0;
+    var isCap = Boolean(M.isHeroCaptive && M.isHeroCaptive(s, h));
     var btns = (D.HERO_STANCE_KEYS || []).map(function(id) {
       var st = D.HERO_STANCES[id], on = cur === id;
-      var dis = (id === 'ambush' && isTown) || (id === 'raid' && !hasFoe);
-      var why = id === 'ambush' ? 'Засада недоступна в городе' : (id === 'raid' ? 'Встань рядом с владением живой фракции' : '');
+      var dis = Boolean(s.done || isCap || (id === 'ambush' && isTown) || (id === 'raid' && !hasFoe));
+      var why = s.done ? 'Карта завершена' : (isCap ? 'Герой в плену' : (id === 'ambush' ? 'Засада недоступна в городе' : (id === 'raid' ? 'Встань рядом с владением живой фракции' : '')));
       return '<button type="button" class="c3-stbtn' + (on ? ' is-on' : '') + '" data-c3="hero-st" data-st="' + id + '"' + (dis ? ' disabled title="' + e(why) + '"' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '">' +
         '<span>' + st.icon + ' <b>' + e(st.name) + '</b></span><span class="c3-stsub">' + e(st.plus) + '</span></button>';
     }).join('');
@@ -592,13 +593,15 @@
     var btns = (D.EDICT_KEYS || []).map(function(id) {
       var ed = D.EDICTS[id], on = cur === id;
       var riftLock = (regIdx === 2 && id === 'guard' && !on && M.heroTrust && M.heroTrust(s, 2) <= -2);
-      return '<button type="button" class="c3-stbtn' + (on ? ' is-on' : '') + '" data-c3="edict" data-r="' + regIdx + '" data-ed="' + (on ? 'none' : id) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (riftLock ? ' disabled title="Раскол Подвижника (≤ −2): указ «Осадное положение» заблокирован"' : '') + '>' +
+      var disEd = Boolean(s.done || riftLock);
+      var whyEd = s.done ? 'Карта завершена' : 'Раскол Подвижника (≤ −2): указ «Осадное положение» заблокирован';
+      return '<button type="button" class="c3-stbtn' + (on ? ' is-on' : '') + '" data-c3="edict" data-r="' + regIdx + '" data-ed="' + (on ? 'none' : id) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (disEd ? ' disabled title="' + e(whyEd) + '"' : '') + '>' +
         '<span>' + ed.icon + ' <b>' + e(ed.name) + '</b></span><span class="c3-stsub">' + e(riftLock ? 'Заблокировано Расколом Подвижника' : (ed.plus + ' · ' + ed.minus)) + '</span></button>';
     }).join('');
     return '<div class="c3-twbox"><div class="c3-twbox-h"><span>📜 Указ провинции (0 ОД)</span><span class="c3-bmuted">' + (cur ? 'активен — нажми снова, чтобы снять' : 'выбери 1 из 3') + '</span></div><div class="c3-edgrid" role="group" aria-label="Указ провинции">' + btns + '</div></div>';
   }
   function garrisonOrderHtml(s, t) {
-    if (!M.garrisonOrder || !D.GARRISON_ORDERS || s.sg[t] !== 1) return '';
+    if (!M.garrisonOrder || !D.GARRISON_ORDERS || s.done || s.sg[t] !== 1) return '';
     var cur = M.garrisonOrder(s, t);
     var btns = (D.GARRISON_ORDER_KEYS || ['hold', 'burn', 'underground']).map(function(id) {
       var gm = D.GARRISON_ORDERS[id], on = cur === id;
@@ -623,8 +626,9 @@
   }
   function ghostSealBoxHtml(s) {
     if (!M.encodeGhostSeal || s.done) return '';
+    var selCap = Boolean(M.isHeroCaptive && M.isHeroCaptive(s, selH));
     return '<div class="c3-twbox"><div class="c3-twbox-h"><span>👤 Печать Призрака (офлайн PvP · 0 ОД)</span><span class="c3-bmuted">0 потерь</span></div>' +
-      '<div class="c3-acts"><button type="button" class="c3-mini" data-c3="ghost-copy">📋 Моя Печать</button><button type="button" class="c3-mini" data-c3="ghost-paste">⚔ Дуэль по коду</button></div></div>';
+      '<div class="c3-acts"><button type="button" class="c3-mini" data-c3="ghost-copy">📋 Моя Печать</button><button type="button" class="c3-mini" data-c3="ghost-paste"' + (selCap ? ' disabled title="Выбранный герой в плену"' : '') + '>⚔ Дуэль по коду</button></div></div>';
   }
   function bargainStripHtml(s) {
     if (!s || s.done || !D.BARGAINS || !s.brg || !D.BARGAINS[s.brg.id]) return '';
@@ -849,15 +853,21 @@
     var army = (here && s.heroes[h]) ? (s.heroes[h].army || {}) : {};
     var totalH = 0;
     D.UNIT_KEYS.forEach(function(k) { totalH += (army[k] || 0); });
+    var isCapG = Boolean(M.isHeroCaptive && M.isHeroCaptive(s, h));
     var rows = [];
     D.UNIT_KEYS.forEach(function(k) {
       var hc = army[k] || 0, gc = gar[k] || 0;
       if (hc <= 0 && gc <= 0) return;
-      var u = D.UNITS[k], canIn = here && !s.done && hc > 0 && totalH > 1, canOut = here && !s.done && gc > 0;
+      var u = D.UNITS[k];
+      var isOathLast = Boolean(s.po && s.po.h === h && s.po.tier === k && hc <= 1);
+      var canIn = here && !s.done && !isCapG && hc > 0 && totalH > 1 && !isOathLast;
+      var canOut = here && !s.done && !isCapG && gc > 0;
+      var inTitle = isCapG ? 'Герой в плену' : (isOathLast ? 'Последний отряд присягнувшего полка нельзя сдать в гарнизон' : 'Оставить 1 в гарнизоне (−50% жалования)');
+      var outTitle = isCapG ? 'Герой в плену' : 'Забрать 1 в армию героя';
       rows.push('<div class="c3-garrow"><span>' + unitIcon(k) + ' <b>' + e(u.name) + '</b> · отряд ' + hc + ' / гарнизон ' + gc + '</span>' +
         (here ? '<span>' +
-          '<button type="button" class="c3-mini" data-c3="gar-in" data-t="' + t + '" data-tier="' + k + '"' + (canIn ? '' : ' disabled') + ' title="Оставить 1 в гарнизоне (−50% жалования)">→ Гарн.</button> ' +
-          '<button type="button" class="c3-mini" data-c3="gar-out" data-t="' + t + '" data-tier="' + k + '"' + (canOut ? '' : ' disabled') + ' title="Забрать 1 в армию героя">← Взять</button>' +
+          '<button type="button" class="c3-mini" data-c3="gar-in" data-t="' + t + '" data-tier="' + k + '"' + (canIn ? '' : ' disabled') + ' title="' + e(inTitle) + '">→ Гарн.</button> ' +
+          '<button type="button" class="c3-mini" data-c3="gar-out" data-t="' + t + '" data-tier="' + k + '"' + (canOut ? '' : ' disabled') + ' title="' + e(outTitle) + '">← Взять</button>' +
         '</span>' : '') + '</div>');
     });
     var defAdd = Math.round(gp * (D.C.GARRISON_DEF_MULT || 0.6));
@@ -892,7 +902,7 @@
     return '<div class="c3-crisisbar">' + cm.icon + ' <b>Кризис карты: «' + e(cm.name) + '»</b> (осталось ' + s.crs.left + ' нед.) — ' + e(cm.desc) + '</div>';
   }
   function specPickerHtml(s, h) {
-    if (!M.heroSpec || M.heroSpec(s, h) || !(s.heroes[h].sk >= 1 || s.heroes[h].lvl >= 2) || !D.HERO_SPECS) return '';
+    if (!M.heroSpec || s.done || M.heroSpec(s, h) || !(s.heroes[h].sk >= 1 || s.heroes[h].lvl >= 2) || !D.HERO_SPECS) return '';
     var pair = D.HERO_SPECS[SPH[h]];
     if (!pair) return '';
     return '<div class="c3-specbox"><div class="c3-twbox-h"><span>🎓 Выбор пути полководца (0 ОД)</span><span class="c3-bmuted">на всю карту</span></div>' +
@@ -903,10 +913,11 @@
   }
   function regimentOathHtml(s, h, here) {
     if (!here || !M.regimentOath || !M.unitVet) return '';
+    var isCapO = Boolean(M.isHeroCaptive && M.isHeroCaptive(s, h));
     var nrList = M.namedRegiments ? M.namedRegiments(s, h) : [];
     var nrHtml = nrList.length ? ('<div class="c3-dline">🏅 Именные: ' + nrList.map(function(r) { return '<b>«' + e(r.name) + '»</b> (' + e(D.UNITS[r.tier].name) + ', ' + (r.b || 0) + ' боёв)'; }).join(' · ') + '</div>') : '';
     var nameBtn = '';
-    if (here && M.nameRegiment && (M.namedRegiments ? M.namedRegiments(s).length : 0) < 4) {
+    if (here && !s.done && M.nameRegiment && (M.namedRegiments ? M.namedRegiments(s).length : 0) < 4) {
       for (var ni = D.UNIT_KEYS.length - 1; ni >= 0; ni--) {
         var nk = D.UNIT_KEYS[ni];
         if ((s.heroes[h].army[nk] || 0) > 0 && M.unitVet(s, h, nk).rank >= 1 && !(M.namedRegimentOf && M.namedRegimentOf(s, h, nk))) {
@@ -917,10 +928,11 @@
     }
     var po = M.regimentOath(s);
     if (po) {
-      return '<div class="c3-oathbox"><div class="c3-twbox-h"><span>⚔ Присяга полка (0 ОД)</span><button type="button" class="c3-mini" data-c3="clear-oath">Снять</button></div>' +
+      return '<div class="c3-oathbox"><div class="c3-twbox-h"><span>⚔ Присяга полка (0 ОД)</span>' + (s.done ? '' : '<button type="button" class="c3-mini" data-c3="clear-oath">Снять</button>') + '</div>' +
         '<div class="c3-dline">' + unitIcon(po.tier) + ' <b>' + e(D.UNITS[po.tier].name) + '</b> ↔ «<b>' + e(po.cname) + '</b>» · ' +
         (po.miss > 0 ? '<span class="c3-bad">срыв (' + po.miss + '): −20 духа до выполнения!</span>' : '<span class="c3-ok">+10% силы, −50% жалования</span>') + '</div>' + nrHtml + nameBtn + '</div>';
     }
+    if (s.done) return nrHtml ? ('<div class="c3-oathbox">' + nrHtml + '</div>') : '';
     var vetTier = null;
     for (var i = D.UNIT_KEYS.length - 1; i >= 0; i--) {
       var tk = D.UNIT_KEYS[i];
@@ -930,7 +942,7 @@
     var cards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).slice(0, 4);
     if (!cards.length) return (nrHtml || nameBtn) ? ('<div class="c3-oathbox">' + nrHtml + nameBtn + '</div>') : '';
     var btns = cards.map(function(c) {
-      return '<button type="button" class="c3-mini" data-c3="swear-oath" data-tier="' + vetTier + '" data-cid="' + c.id + '" data-cname="' + e(c.name) + '">⚔ «' + e(c.name.slice(0, 18)) + '»</button>';
+      return '<button type="button" class="c3-mini" data-c3="swear-oath" data-tier="' + vetTier + '" data-cid="' + c.id + '" data-cname="' + e(c.name) + '"' + (isCapO ? ' disabled title="Герой в плену"' : '') + '>⚔ «' + e(c.name.slice(0, 18)) + '»</button>';
     }).join('');
     return '<div class="c3-oathbox"><div class="c3-twbox-h"><span>⚔ Присяга полка ' + e(D.UNITS[vetTier].name) + ' ★ (0 ОД)</span><span class="c3-bmuted">+10% силы, −50% жалования</span></div>' +
       '<div class="c3-supgrid">' + btns + '</div>' + nrHtml + nameBtn + '</div>';
@@ -941,9 +953,16 @@
     var max = D.C.SUPPLY_CARRY_MAX || 2;
     var btns = (D.WAR_SUPPLY_KEYS || []).map(function(id) {
       var sp = D.WAR_SUPPLIES[id], chk = M.canCraftSupply(s, h, id);
-      var why = chk.ok ? sp.desc : (chk.reason === 'full' ? 'Герой уже несёт ' + max + '/' + max : (chk.reason === 'gold' ? 'Нужно ' + sp.gold + ' 💰' : 'Нужно ' + sp.rCost + ' ' + D.RES_ICON[sp.res]));
+      var gc = (chk && chk.goldCost !== undefined) ? chk.goldCost : sp.gold;
+      var why = chk.ok ? sp.desc
+        : (chk.reason === 'full' ? ('Герой уже несёт ' + max + '/' + max)
+        : (chk.reason === 'supply' ? 'Нужна линия снабжения'
+        : (chk.reason === 'captive' ? 'Герой в плену'
+        : (chk.reason === 'gold' ? ('Нужно ' + gc + ' 💰')
+        : (chk.reason === 'res' ? ('Нужно ' + sp.rCost + ' ' + D.RES_ICON[sp.res])
+        : (s.done ? 'Карта завершена' : sp.desc))))));
       return '<button type="button" class="c3-mini" data-c3="craft-sup" data-sp="' + id + '"' + (chk.ok ? '' : ' disabled') + ' title="' + e(why) + '">' +
-        sp.icon + ' <b>' + e(sp.short || sp.name) + '</b> (' + sp.gold + '💰 ' + sp.rCost + D.RES_ICON[sp.res] + ')</button>';
+        sp.icon + ' <b>' + e(sp.short || sp.name) + '</b> (' + gc + '💰 ' + sp.rCost + D.RES_ICON[sp.res] + ')</button>';
     }).join('');
     var carriedTxt = carried.length ? carried.map(function(id) { var x = D.WAR_SUPPLIES[id]; return x ? (x.icon + ' ' + x.name) : ''; }).join(', ') : 'пусто';
     return '<div class="c3-supcraft"><div class="c3-twbox-h"><span>🎒 Полевые припасы (0 ОД · ' + carried.length + '/' + max + ')</span><span class="c3-bmuted">' + e(carriedTxt) + '</span></div>' +
@@ -1294,7 +1313,7 @@
       var name = '<span class="c3-fname">' + e(F.name) + ' <i>' + e(D.SPHERE_NAME[F.sphere]) + '</i></span>';
       if (fs.dead) return '<li class="c3-vcard is-dead">' + face + '<div class="c3-vbody">' + name + '<div class="c3-fstat"><span class="c3-ok">разбита</span> — оплот взят</div></div></li>';
       var fc = FCS[f];
-      var can = !s.lz.on && (!anyTruce || fs.truce);
+      var can = !s.done && !s.lz.on && (!anyTruce || fs.truce);
       var tbtn = '<button type="button" class="c3-mini" data-c3="truce" data-f="' + f + '" data-on="' + (fs.truce ? 0 : 1) + '"' + (can ? '' : ' disabled') + ' title="Обет: неделя без срывов в сфере «' + e(D.SPHERE_NAME[F.sphere]) + '». Соблюдёшь — фракция отступит, нарушишь — ударит сильнее.">' + (fs.truce ? '🕊 Обет дан ✕' : '🕊 Перемирие') + '</button>';
       var stat = '<div class="c3-fstat">сила сейчас <b>' + fc.power + '</b> · тени недели ' + tn(fc.T) + ' · узлов ' + nodes + '</div>';
       var oath = fs.truce ? '<div class="c3-dline c3-oath">🕊 Обет: соблюдёшь — отступит, нарушишь — ударит вдвое сильнее (×2).</div>' : '';
@@ -1768,7 +1787,7 @@
             return '<div class="c3-dos-item"><b>' + (pm ? pm.icon + ' ' + e(pm.name) : e(pk)) + '</b><span>' + e(pm ? pm.desc : '') + '</span></div>';
           }).join('') + '</div>'
         : '<div class="c3-bmuted">Навыки открываются на ур. 2, 4 и 6.</div>';
-      var perkOfferHtml = offer.length
+      var perkOfferHtml = (!s.done && offer.length)
         ? '<div class="c3-dos-pick"><div class="c3-twbox-h"><span>★ Выбери навык (0 ОД)</span>' +
           (offer.length >= 3 ? '<span class="c3-ok">✦ Озарение от дел</span>' : '<span class="c3-bmuted">дело сферы → 3-й выбор</span>') +
           '</div><div class="c3-choices">' + offer.map(function(pk) {
@@ -1782,7 +1801,7 @@
       if (curSpec && specPair && specPair[curSpec]) {
         var sm = specPair[curSpec];
         specHtml = '<div class="c3-dos-item"><b>🎓 Путь: ' + sm.icon + ' ' + e(sm.name) + '</b><span>' + e(sm.desc) + '</span></div>';
-      } else if (specPair && (hero.sk >= 1 || hero.lvl >= 2)) {
+      } else if (!s.done && specPair && (hero.sk >= 1 || hero.lvl >= 2)) {
         specHtml = '<div class="c3-dos-pick"><div class="c3-twbox-h"><span>🎓 Выбор пути полководца (0 ОД)</span><span class="c3-bmuted">на карту</span></div><div class="c3-choices">' +
           '<button type="button" data-dos="choose-spec" data-br="a"><b>' + specPair.a.icon + ' ' + e(specPair.a.name) + '</b>' + e(specPair.a.desc) + '</button>' +
           '<button type="button" data-dos="choose-spec" data-br="b"><b>' + specPair.b.icon + ' ' + e(specPair.b.name) + '</b>' + e(specPair.b.desc) + '</button></div></div>';
@@ -1796,7 +1815,7 @@
       if (curUlt && ultPair && ultPair[curUlt]) {
         var um = ultPair[curUlt];
         ultHtml = '<div class="c3-dos-item"><b>⚡ Умение: ' + um.icon + ' ' + e(um.name) + '</b><span>' + e(um.desc) + '</span></div>';
-      } else if (ultPair && hero.lvl >= 4) {
+      } else if (!s.done && ultPair && hero.lvl >= 4) {
         ultHtml = '<div class="c3-dos-pick"><div class="c3-twbox-h"><span>⚡ Эволюция умения (ур. 4+, 0 ОД)</span><span class="c3-bmuted">вместо базового</span></div><div class="c3-choices">' +
           '<button type="button" data-dos="ult-evo" data-br="a"><b>' + ultPair.a.icon + ' ' + e(ultPair.a.name) + '</b>' + e(ultPair.a.desc) + '</button>' +
           '<button type="button" data-dos="ult-evo" data-br="b"><b>' + ultPair.b.icon + ' ' + e(ultPair.b.name) + '</b>' + e(ultPair.b.desc) + '</button></div></div>';
@@ -1808,30 +1827,38 @@
         '<div class="c3-dos-sec">Боевое умение</div>' + ultHtml;
     } else if (dosTab === 'arsenal') {
       var rf = M.heroFieldRelics ? M.heroFieldRelics(s, h) : { slots: [null, null], sets: [], awakened: false };
+      var isCapA = Boolean(M.isHeroCaptive && M.isHeroCaptive(s, h));
+      var bag = Array.isArray(s.bag) ? s.bag : [];
+      var bagFull = bag.length >= 8;
       var awakeTxt = rf.awakened ? '<span class="c3-ok">✦ Пробуждено делом сферы</span>' : '<span class="c3-bmuted">Закрой дело сферы «' + e(D.SPHERE_NAME[sp]) + '» для пробуждения ✦</span>';
       var slotHtml = [0, 1].map(function(sl) {
         var rid = rf.slots[sl], rm = rid && D.FIELD_RELICS && D.FIELD_RELICS[rid];
         var slLbl = sl === 0 ? '⚔ Оружие / Знамя' : '💍 Талисман';
         if (!rm) return '<div class="c3-dos-slot"><div class="c3-bmuted">' + slLbl + ' — пусто</div></div>';
+        var unDis = Boolean(s.done || isCapA || bagFull);
+        var unWhy = s.done ? 'Карта завершена' : (isCapA ? 'Герой в плену' : (bagFull ? 'Обоз полон (8/8)' : ''));
         var xfers = [0, 1, 2, 3].filter(function(oh) { return oh !== h; }).map(function(oh) {
-          return '<button type="button" class="c3-mini" data-dos="transfer" data-sl="' + sl + '" data-to="' + oh + '">→ ' + e(D.HERO_NAME[SPH[oh]]) + '</button>';
+          var ohCap = Boolean(M.isHeroCaptive && M.isHeroCaptive(s, oh));
+          var xDis = Boolean(s.done || isCapA || ohCap);
+          var xWhy = s.done ? 'Карта завершена' : ((isCapA || ohCap) ? 'Герой в плену' : '');
+          return '<button type="button" class="c3-mini" data-dos="transfer" data-sl="' + sl + '" data-to="' + oh + '"' + (xDis ? ' disabled title="' + e(xWhy) + '"' : '') + '>→ ' + e(D.HERO_NAME[SPH[oh]]) + '</button>';
         }).join('');
         return '<div class="c3-dos-slot is-filled"><b>' + rm.icon + ' ' + e(rm.name) + '</b>' +
           '<div>' + e(rm.base) + '</div>' +
           '<div class="' + (rf.awakened ? 'c3-ok' : 'c3-bmuted') + '">✦ ' + e(rm.awake) + '</div>' +
-          '<div class="c3-dos-acts"><button type="button" class="c3-mini" data-dos="unequip" data-sl="' + sl + '">Снять</button>' + xfers + '</div></div>';
+          '<div class="c3-dos-acts"><button type="button" class="c3-mini" data-dos="unequip" data-sl="' + sl + '"' + (unDis ? ' disabled title="' + e(unWhy) + '"' : '') + '>Снять</button>' + xfers + '</div></div>';
       }).join('');
       var setsHtml = rf.sets.length ? rf.sets.map(function(sid) {
         var st = D.FIELD_RELIC_SETS && D.FIELD_RELIC_SETS[sid];
         return st ? '<div class="c3-dos-item is-set"><b>' + st.icon + ' ' + e(st.name) + '</b><span>' + e(st.desc) + '</span></div>' : '';
       }).join('') : '';
-      var bag = Array.isArray(s.bag) ? s.bag : [];
+      var eqDis = Boolean(s.done || isCapA), eqWhy = s.done ? 'Карта завершена' : 'Герой в плену';
       var bagHtml = bag.length
         ? '<div class="c3-dos-list">' + bag.map(function(rid) {
             var rm = D.FIELD_RELICS && D.FIELD_RELICS[rid];
             if (!rm) return '';
             return '<div class="c3-dos-item"><b>' + rm.icon + ' ' + e(rm.name) + '</b><span>' + e(rm.base) + ' · ✦ ' + e(rm.awake) + '</span>' +
-              '<button type="button" class="c3-mini" data-dos="equip" data-rid="' + rid + '">Надеть (' + (rm.slot === 0 ? '⚔' : '💍') + ')</button></div>';
+              '<button type="button" class="c3-mini" data-dos="equip" data-rid="' + rid + '"' + (eqDis ? ' disabled title="' + e(eqWhy) + '"' : '') + '>Надеть (' + (rm.slot === 0 ? '⚔' : '💍') + ')</button></div>';
           }).join('') + '</div>'
         : '<div class="c3-bmuted">Обоз пуст — трофеи падают с Тайников, Оплотов и Немезид.</div>';
       var liv = (M.getRelics && M.getRelics().living) || {};
@@ -2216,12 +2243,13 @@
     if (!gp) return '';
     var paceTxt = gp.diff > 0 ? ('<span class="c3-ok">опережаешь на +' + gp.diff + '</span>') : (gp.diff < 0 ? ('<span class="c3-bad">отстаёшь на ' + Math.abs(gp.diff) + '</span>') : 'идёте вровень');
     var selCap = Boolean(M.isHeroCaptive && M.isHeroCaptive(s, selH));
+    var duelDis = Boolean(s.done || selCap), duelWhy = s.done ? 'Карта завершена' : 'Герой в плену';
     var actBtn = gp.beaten
       ? '<span class="c3-ok">👑 Превзошёл себя ✓</span>'
-      : '<button type="button" class="c3-mini" data-c3="ghost-duel"' + (selCap ? ' disabled title="Герой в плену"' : '') + '>⚔ Дуэль Чести (0 ОД)</button>';
+      : '<button type="button" class="c3-mini" data-c3="ghost-duel"' + (duelDis ? ' disabled title="' + e(duelWhy) + '"' : '') + '>⚔ Дуэль Чести (0 ОД)</button>';
     return '<div class="c3-ghostbar" role="region" aria-label="Призрак Прошлого Себя">' +
       '<span>👤 <b>Призрак Карты ' + gp.mp + '</b> (сила ' + gp.pow + '): темп ' + gp.cur + ' vs ' + gp.ghost + ' · ' + paceTxt + '</span>' +
-      '<span class="c3-fsbar-acts">' + actBtn + ' <button type="button" class="c3-mini" data-c3="ghost-copy" title="Скопировать код Печати Призрака">📋</button><button type="button" class="c3-mini" data-c3="ghost-paste" title="Дуэль по Печати друга">⚔ Код</button></span></div>';
+      '<span class="c3-fsbar-acts">' + actBtn + ' <button type="button" class="c3-mini" data-c3="ghost-copy" title="Скопировать код Печати Призрака">📋</button><button type="button" class="c3-mini" data-c3="ghost-paste"' + (duelDis ? ' disabled title="' + e(duelWhy) + '"' : ' title="Дуэль по Печати друга"') + '>⚔ Код</button></span></div>';
   }
   function triznaStripHtml(s) {
     var tz = M.triznaInfo ? M.triznaInfo(s) : null;
