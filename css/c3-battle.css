@@ -167,7 +167,7 @@ button.c3tw-fhead.is-target { border-color: var(--gold-bright); background: colo
 .c3-upk.is-debt { border-color: var(--ac-threat); color: var(--blood-bright); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); }
 .c3-debtbar { margin: var(--sp-1) 0; padding: 6px var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--ac-threat) 16%, var(--s2)); border: 1px solid var(--ac-threat); font-size: var(--t-xs); color: var(--tx-1); }
 /* 3.9: Тактический резерв, переброска, линии снабжения, гарнизоны и полевые припасы */
-.c3tw-resbox { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1); margin-bottom: 5px; padding: 5px var(--sp-2); border-radius: var(--r-sm); border: 1px dashed var(--hairline-strong); background: var(--s2); font-size: var(--t-xs); color: var(--tx-1); }
+.c3tw-resbox { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1); margin-bottom: 5px; padding: 5px var(--sp-2); border-radius: var(--r-sm); border: 1px dashed var(--hairline-strong, var(--hairline)); background: var(--s2); font-size: var(--t-xs); color: var(--tx-1); }
 .c3tw-resbox.is-filled { border-style: solid; border-color: var(--gold); }
 .c3tw-resbox.is-ready { border-style: solid; border-color: var(--ac-success); background: color-mix(in srgb, var(--ac-success) 14%, var(--s2)); }
 .c3tw-resacts { display: flex; gap: 4px; width: 100%; }

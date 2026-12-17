@@ -57,10 +57,13 @@ function loadChats() {
 // Перед заменой текущий (заведомо валидный) файл остаётся как .bak.
 function saveChats(db) {
   try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
     const tmp = CHATS_FILE + '.tmp-' + process.pid;
     fs.writeFileSync(tmp, JSON.stringify(db), { encoding: 'utf8', mode: 0o600 });
-    try { fs.copyFileSync(CHATS_FILE, CHATS_FILE + '.bak'); } catch (e) {}
+    try {
+      fs.copyFileSync(CHATS_FILE, CHATS_FILE + '.bak');
+      fs.chmodSync(CHATS_FILE + '.bak', 0o600);
+    } catch (e) {}
     fs.renameSync(tmp, CHATS_FILE);
   } catch (e) { console.error('[bot] saveChats:', e.message); }
 }
@@ -166,20 +169,28 @@ let api = async function (method, body) {
   const timeoutMs = method === 'getUpdates' ? 70000 : 15000;
   const sock = await socks5Connect(API_HOST, 443, timeoutMs);
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (err, val) => {
+      if (settled) return;
+      settled = true;
+      sock.destroy();
+      if (err) reject(err); else resolve(val);
+    };
     const req = https.request({
       host: API_HOST, path: '/bot' + TOKEN + '/' + method, method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
       createConnection: () => tls.connect({ servername: API_HOST, socket: sock })
     }, (res) => {
-      let data = '';
-      res.on('data', (d) => { data += d; });
+      const chunks = [];
+      res.on('data', (d) => { chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)); });
+      res.on('error', (e) => done(e));
       res.on('end', () => {
-        sock.destroy();
-        try { const json = JSON.parse(data); if (json.ok) resolve(json.result); else reject(new Error(method + ': ' + (json.description || res.statusCode))); }
-        catch (e) { reject(new Error(method + ': плохой ответ ' + res.statusCode)); }
+        const data = Buffer.concat(chunks).toString('utf8');
+        try { const json = JSON.parse(data); if (json.ok) done(null, json.result); else done(new Error(method + ': ' + (json.description || res.statusCode))); }
+        catch (e) { done(new Error(method + ': плохой ответ ' + res.statusCode)); }
       });
     });
-    req.on('error', (e) => { sock.destroy(); reject(e); });
+    req.on('error', (e) => done(e));
     // Без таймаута «молчащий» прокси вешает pollLoop навсегда, а systemd видит живой процесс.
     req.setTimeout(timeoutMs, () => req.destroy(new Error(method + ': http timeout')));
     req.end(payload);
@@ -223,10 +234,17 @@ let fetchBeacon = async function (chatId) {
     try {
       const req = mod.get(target, { headers, timeout: 1500 }, (res) => {
         if (res.statusCode !== 200) { res.resume(); return finish(null); }
-        let raw = '';
-        res.on('data', (c) => { raw += c; if (raw.length > 2048) req.destroy(); });
+        const chunks = [];
+        let bytes = 0;
+        res.on('data', (c) => {
+          const b = Buffer.isBuffer(c) ? c : Buffer.from(c);
+          bytes += b.length;
+          if (bytes > 4096) { req.destroy(); return finish(null); }
+          chunks.push(b);
+        });
+        res.on('error', () => finish(null));
         res.on('end', () => {
-          try { finish(JSON.parse(raw)); } catch (e) { finish(null); }
+          try { finish(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { finish(null); }
         });
       });
       req.on('timeout', () => { req.destroy(); finish(null); });
@@ -354,7 +372,19 @@ async function handleMessage(msg) {
     const db = loadChats();
     const cur = normEntry(db[chatId]);
     const arg = text.slice(6).trim();
-    if (arg === 'daily' || arg === 'sunday' || arg === 'off') {
+    const parts = arg ? arg.split(/\s+/) : [];
+    const comboMode = parts.length === 2 && (parts[0] === 'daily' || parts[0] === 'sunday') ? parts[0] : null;
+    const comboTime = comboMode ? parseHHMM(parts[1]) : null;
+    if (comboMode && comboTime) {
+      cur.mode = comboMode;
+      cur.hour = comboTime.h;
+      cur.minute = comboTime.m;
+      cur.lastFire = '';
+      db[chatId] = cur;
+      saveChats(db);
+      const modeLbl = cur.mode === 'sunday' ? 'по воскресеньям' : 'каждый день';
+      await api('sendMessage', { chat_id: chatId, text: '🔔 Напоминание: ' + modeLbl + ' в ' + hhmm(cur) + ' МСК.', reply_markup: kb });
+    } else if (arg === 'daily' || arg === 'sunday' || arg === 'off') {
       cur.mode = arg;
       cur.lastFire = ''; // смена режима — разрешаем немедленное подтверждение доставки по новому режиму
       db[chatId] = cur;
