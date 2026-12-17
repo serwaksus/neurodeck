@@ -1517,6 +1517,8 @@
     function obeliskAt(s, h) { var id = s.heroes[h].node; return NODES[id].type === 'obelisk' ? SPHERES.indexOf(NODES[id].sphere) : -1; }
     function obeliskLeft(s, k) { return Math.max(0, D.OBELISK.NEED - (s.dc[k] - s.obb[k])); }
     function obeliskActivate(s, h) {
+        if (!s || s.done) return { ok: false, reason: 'done' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var k = obeliskAt(s, h);
         if (k < 0) return { ok: false, reason: 'away' };
         if (s.ob[k] === 2) return { ok: false, reason: 'claimed' };
@@ -1536,6 +1538,8 @@
         s.seen = seen;
     }
     function obeliskClaim(s, h) {
+        if (!s || s.done) return { ok: false, reason: 'done' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var k = obeliskAt(s, h);
         if (k < 0) return { ok: false, reason: 'away' };
         if (s.ob[k] !== 1) return { ok: false, reason: s.ob[k] === 2 ? 'claimed' : 'idle' };
@@ -2392,7 +2396,7 @@
         if (!s || s.done) return;
         var raidedFac = {};
         for (var h = 0; h < 4; h++) {
-            if (heroStance(s, h) !== 'raid') continue;
+            if (isHeroCaptive(s, h) || heroStance(s, h) !== 'raid') continue;
             var nb = adjEnemyFac(s, s.heroes[h].node);
             if (nb < 0) {
                 if (Array.isArray(s.st)) { s.st[h] = 'normal'; if (s.st.every(function(v) { return v === 'normal'; })) delete s.st; }
@@ -2412,7 +2416,7 @@
             var sWeak = (currentSeason(s).id === 'winter' ? 0.12 : C.SIEGE_DAILY_WEAK) + (activeBiome(s) === 'frost_march' ? 0.03 : 0) + (_rb.siegeBonus || 0);
             Object.keys(s.bs).forEach(function(k) {
                 var id = parseInt(k, 10), sg = s.bs[k];
-                if (!sg || !(sg.h >= 0 && sg.h < 4) || !isHostile(s, id) || ADJ[s.heroes[sg.h].node].indexOf(id) < 0) {
+                if (!sg || !(sg.h >= 0 && sg.h < 4) || isHeroCaptive(s, sg.h) || !isHostile(s, id) || ADJ[s.heroes[sg.h].node].indexOf(id) < 0) {
                     delete s.bs[k];
                     return;
                 }
@@ -2616,6 +2620,7 @@
     function drillArmy(s, h) {
         if (!s || s.done) return { ok: false, reason: 'done' };
         if (!(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         if (townAt(s, h) < 0) return { ok: false, reason: 'away' };
         if (drilledToday(s, h)) return { ok: false, reason: 'day' };
         var hasUnits = D.UNIT_KEYS.some(function(k) { return (s.heroes[h].army[k] || 0) > 0; });
@@ -2786,6 +2791,7 @@
     function hireMerc(s, h) {
         if (!s || s.done) return { ok: false, reason: 'done' };
         if (!(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         if (!s.mc) return { ok: false, reason: 'none' };
         var node = s.heroes[h].node;
         var m = mercAt(s, node);
@@ -3081,6 +3087,7 @@
     }
     function resupplyHero(s, h) {
         if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var max = C.SUPPLY_MAX || 3;
         if (heroSupply(s, h) >= max) return { ok: false, reason: 'full' };
         var node = s.heroes[h].node;
@@ -3105,6 +3112,7 @@
     }
     function transferGarrison(s, h, ti, dir, tier, qty) {
         if (!s || s.done || !(h >= 0 && h < 4) || !(ti >= 0 && ti < 4)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         if (s.heroes[h].node !== D.TOWNS[ti] || !townOwned(s, ti)) return { ok: false, reason: 'town' };
         if (!D.UNITS[tier]) return { ok: false, reason: 'tier' };
         qty = Math.max(1, Math.floor(Number(qty) || 1));
@@ -3117,6 +3125,7 @@
             if (maxMove <= 0) return { ok: false, reason: 'last' };
             var mv = Math.min(qty, maxMove);
             army[tier] = have - mv;
+            if (army[tier] <= 0) setUnitXp(s, h, tier, 0);
             if (!Array.isArray(s.tg)) s.tg = [null, null, null, null];
             if (!s.tg[ti]) s.tg[ti] = {};
             s.tg[ti][tier] = (s.tg[ti][tier] || 0) + mv;
@@ -3141,6 +3150,7 @@
     }
     function canCraftSupply(s, h, spId) {
         if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var sp = D.WAR_SUPPLIES && D.WAR_SUPPLIES[spId];
         if (!sp) return { ok: false, reason: 'id' };
         if (!isNodeSupplied(s, s.heroes[h].node)) return { ok: false, reason: 'supply' };
@@ -3208,6 +3218,7 @@
     }
     function healWound(s, h) {
         if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         if (!heroWound(s, h)) return { ok: false, reason: 'none' };
         if (townAt(s, h) < 0) return { ok: false, reason: 'town' };
         var cost = C.WOUND_HEAL_GOLD || 40;
@@ -3664,6 +3675,7 @@
         var m = (s && Number(s.cb)) ? (Number(s.cb) & 31) : 0, sd = 0, sl = [], occ = {}, ha = [];
         for (var i = 0; i < 4; i++) if (m & (1 << i)) { sd++; sl.push(i); }
         if (s && Array.isArray(s.heroes)) for (var hi = 0; hi < 4; hi++) {
+            if (isHeroCaptive(s, hi)) continue;
             var nd = s.heroes[hi] && s.heroes[hi].node, sec = CIT_APP.indexOf(nd);
             if (sec >= 0) { occ[sec] = 1; ha.push({ h: hi, sector: sec, node: nd, sealed: !!(m & (1 << sec)) }); }
         }
@@ -3709,6 +3721,7 @@
     function sealCitadelApproach(s, h) {
         if (!citadelReady(s)) return { ok: false, reason: 'locked' };
         if (!(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var info = citadelPrepInfo(s), sec = CIT_APP.indexOf(s.heroes[h].node);
         if (info.sealed >= CIT_SMAX) return { ok: false, reason: 'max' };
         if (sec < 0) return { ok: false, reason: 'pos' };
@@ -3725,6 +3738,7 @@
     function citadelBlast(s, h) {
         if (!citadelReady(s)) return { ok: false, reason: 'locked' };
         if (!(h >= 0 && h < 4)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var info = citadelPrepInfo(s);
         if (info.blasted) return { ok: false, reason: 'already' };
         if (!siegeAt(s, LAIR)) return { ok: false, reason: 'nosiege' };
@@ -4593,7 +4607,7 @@
             if (bestPw > 0) { march.hirePower = bestPw; march.hireGold = bestG; march.townIdx = tIdx; break; }
         }
         var hMarch = fc0.f, bestTgt = -1, bestDist = Infinity;
-        NODES.forEach(function(cand) {
+        if (!isHeroCaptive(s, hMarch)) NODES.forEach(function(cand) {
             if (cand.sphere !== SPHERES[hMarch] || !isHostile(s, cand.id)) return;
             var spM = shortestPath(s.heroes[hMarch].node, cand.id, s, hMarch);
             if (spM && spM.cost < bestDist) { bestDist = spM.cost; bestTgt = cand.id; }
@@ -4790,6 +4804,7 @@
     }
     function unequipFieldRelic(s, h, slot) {
         if (!s || s.done || !(h >= 0 && h < 4) || (slot !== 0 && slot !== 1)) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         if (!Array.isArray(s.eq) || !s.eq[h] || !s.eq[h][slot]) return { ok: false, reason: 'empty' };
         if (Array.isArray(s.bag) && s.bag.length >= 8) return { ok: false, reason: 'full' };
         var id = s.eq[h][slot];
@@ -4921,6 +4936,7 @@
         }
         if (s.res && s.res.g >= 40) {
             for (var th = 0; th < 4; th++) {
+                if (isHeroCaptive(s, th)) continue;
                 var tw = townAt(s, th);
                 if (tw >= 0) {
                     return { kind: 'hire', title: 'Усиль армию', text: 'В казне ' + s.res.g + ' 💰 — зайди в город и найми полки для ' + D.HERO_NAME[SPHERES[th]] + '.', action: 'open-town', hero: th, town: tw };

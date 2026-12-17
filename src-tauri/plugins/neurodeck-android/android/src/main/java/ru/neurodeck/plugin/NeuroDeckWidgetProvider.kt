@@ -30,6 +30,11 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
         scheduleMidnightRefresh(context)
     }
 
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        cancelMidnightRefresh(context)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
@@ -104,12 +109,30 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
         }
 
-        private fun stripTransientPrefix(name: String): String {
-            return when {
-                name.startsWith("✕ ") -> name.removePrefix("✕ ")
-                name.startsWith("⛓ ") -> name.removePrefix("⛓ ")
-                else -> name
+        fun cancelMidnightRefresh(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, NeuroDeckWidgetProvider::class.java).apply {
+                action = ACTION_MIDNIGHT_REFRESH
             }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                REQ_MIDNIGHT,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.cancel(pi)
+        }
+
+        private fun stripTransientPrefix(name: String): String {
+            var cur = name
+            while (cur.startsWith("✕ ") || cur.startsWith("⛓ ")) {
+                cur = when {
+                    cur.startsWith("✕ ") -> cur.removePrefix("✕ ")
+                    cur.startsWith("⛓ ") -> cur.removePrefix("⛓ ")
+                    else -> cur
+                }
+            }
+            return cur
         }
 
         private fun markHabitDoneLocally(context: Context, habitId: Long) {

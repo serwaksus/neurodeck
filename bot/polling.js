@@ -59,7 +59,7 @@ function saveChats(db) {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const tmp = CHATS_FILE + '.tmp-' + process.pid;
-    fs.writeFileSync(tmp, JSON.stringify(db));
+    fs.writeFileSync(tmp, JSON.stringify(db), { encoding: 'utf8', mode: 0o600 });
     try { fs.copyFileSync(CHATS_FILE, CHATS_FILE + '.bak'); } catch (e) {}
     fs.renameSync(tmp, CHATS_FILE);
   } catch (e) { console.error('[bot] saveChats:', e.message); }
@@ -194,7 +194,7 @@ function mskParts(ts) {
   }).formatToParts(new Date(ts || Date.now()));
   const g = (t) => parseInt(p.find((x) => x.type === t).value, 10);
   const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Moscow', weekday: 'short' }).format(new Date(ts || Date.now()));
-  return { key: `${g('year')}-${g('month')}-${g('day')}`, hour: g('hour'), minute: g('minute'), dow: wd };
+  return { key: `${g('year')}-${g('month')}-${g('day')}`, hour: g('hour') % 24, minute: g('minute'), dow: wd };
 }
 
 // Геймплей 3.5 Э1: игра одна — «Королевство» (твердыни 2.0 ушли в «Летопись»), тексты напоминаний — про ходы героев и ход пороков в понедельник.

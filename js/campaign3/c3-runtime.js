@@ -204,7 +204,7 @@
         }
         if (early) {
           early.forEach(function(e) {
-            if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp' || e[0] === 'onCardMiss' || e[0] === 'onCardDelete' || e[0] === 'setTraditions') {
+            if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp' || e[0] === 'onCardMiss' || e[0] === 'onCardDelete' || e[0] === 'setTraditions' || e[0] === 'onPomodoro' || e[0] === 'onCombo' || e[0] === 'onGoalComplete' || e[0] === 'onBloodOathComplete' || e[0] === 'onDailyQuest') {
               if (typeof api[e[0]] === 'function') { api[e[0]](e[1]); replayedEarly = true; }
             }
           });
@@ -518,6 +518,7 @@
       },
       onGoalComplete: function(stat, goalType) {
         if (!ensure() || typeof M.applyGoalComplete !== 'function') return null;
+        if (stat && typeof stat === 'object') { goalType = stat.type; stat = stat.stat; }
         var sp = D.SPHERE_OF_STAT[stat] || 'mind';
         var r = M.applyGoalComplete(state, sp, goalType);
         if (r && r.ok) { env.save(); env.render(); }
