@@ -2601,3 +2601,10 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .ins-slot-pill b { color:var(--tx-1); }
 .ins-slot-pill.is-weak { border-color:var(--blood-bright); }
 .ins-slot-pill.is-weak b { color:var(--blood-bright); }
+.deck-filter-bar { display:flex; gap:6px; overflow-x:auto; padding-bottom:var(--sp-2); margin-bottom:var(--sp-2); scrollbar-width:none; }
+.deck-filter-bar[hidden] { display:none; }
+.deck-filter-bar::-webkit-scrollbar { display:none; }
+.df-chip { flex:0 0 auto; min-height:44px; padding:var(--sp-2) var(--sp-3); border:1px solid var(--border); border-radius:var(--r-pill); background:var(--plate); color:var(--tx-2); font-size:var(--t-xs); cursor:pointer; white-space:nowrap; }
+.df-chip.is-on { border-color:var(--gold); color:var(--gold-bright); background:var(--s3); }
+.card-chain-tag { font-size:var(--t-xs); color:var(--gold); margin-top:2px; opacity:0.9; }
+.task-btn.postpone { color:var(--tx-2); border-color:var(--border); font-size:var(--t-xs); }

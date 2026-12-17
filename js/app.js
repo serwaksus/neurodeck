@@ -262,6 +262,8 @@ case 'select-task-sphere': selectedTaskSphere = el.dataset.sphere; _voiceAutoSph
 case 'apply-task-nlp': applyTypedTaskNlp(); break;
 case 'create-task': createTask(); break;
 case 'complete-task': completeTask(parseInt(el.dataset.id)); break;
+case 'postpone-task': postponeTask(parseInt(el.dataset.id)); break;
+case 'set-deck-filter': setDeckFilter(el.dataset.filter || 'all'); break;
 case 'claim-task-gold': claimTaskChest(parseInt(el.dataset.id), 'gold'); break;
 case 'claim-task-xp': claimTaskChest(parseInt(el.dataset.id), 'xp'); break;
 case 'delete-task': deleteTask(parseInt(el.dataset.id)); break;
@@ -428,7 +430,20 @@ function renderTraditionsSection(grid) {
 }
 let deckSortByNow = false;
 try { deckSortByNow = localStorage.getItem('nd_deck_now') === '1'; } catch (e) {}
+let deckFilter = 'all';
 let _stackNextId = null;
+function setDeckFilter(flt) {
+    var allowed = { all: 1, pending: 1, body: 1, mind: 1, spirit: 1, ties: 1 };
+    deckFilter = allowed[flt] ? flt : 'all';
+    renderCards();
+}
+function cardSphereKey(card) {
+    var st = card && card.stat;
+    if (st === 'int') return 'mind';
+    if (st === 'wil') return 'spirit';
+    if (st === 'cha') return 'ties';
+    return 'body';
+}
 function toggleDeckNow() {
     deckSortByNow = !deckSortByNow;
     try { localStorage.setItem('nd_deck_now', deckSortByNow ? '1' : '0'); } catch (e) {}
@@ -443,15 +458,29 @@ function openDayRitual() {
     var tk = getMSKDayKey();
     var c3s = (window.NDC3 && typeof NDC3.getState === 'function') ? NDC3.getState() : null;
     var rit = NDSmart.buildDayRitual(FORGED, HERO, c3s, tk, getMSKDayKey, Date.now(), ndSched());
-    var rec = (c3s && window.NeuroDeckC3Model && typeof NeuroDeckC3Model.recommendedMove === 'function') ? NeuroDeckC3Model.recommendedMove(c3s) : null;
+    var M = window.NeuroDeckC3Model;
+    var rec = (c3s && M && typeof M.recommendedMove === 'function') ? M.recommendedMove(c3s) : null;
+    var activeFs = (c3s && M && typeof M.focusSiege === 'function') ? M.focusSiege(c3s) : null;
+    var fsMins = activeFs ? Math.max(1, Math.ceil(Math.max(0, activeFs.end - Date.now()) / 60000)) : 0;
+    var fsTarget = (activeFs && window.NeuroDeckC3Data && NeuroDeckC3Data.NODES && NeuroDeckC3Data.NODES[activeFs.n]) ? NeuroDeckC3Data.NODES[activeFs.n].name : 'Оплот Порока';
     var rows = '<div class="ritual-summary">' +
         '<div class="ritual-row"><b>Привычки:</b> ' + rit.doneCount + ' / ' + rit.totalPlanned + (rit.sparkCount ? (' · ⚡ Искр: ' + rit.sparkCount) : '') + ' · 🔥 ' + rit.streak + ' дн.</div>' +
+        (rit.nextChainCard ? ('<div class="ritual-row"><b>⛓ По цепочке сейчас:</b> ' + esc(rit.nextChainCard.name) + '</div>') : '') +
         (rit.topPending.length ? ('<div class="ritual-row"><b>Ближайшие (' + esc(rit.slotLabel) + '):</b> ' + rit.topPending.map(function(c) { return esc(c.name); }).join(' · ') + '</div>') : '<div class="ritual-row">Все запланированные привычки закрыты.</div>') +
+        (activeFs ? ('<div class="ritual-row"><b>⏱ Идёт Фокус-осада:</b> ' + esc(fsTarget) + ' (~' + fsMins + ' мин)</div>') : '') +
         (rec ? ('<div class="ritual-row"><b>🎯 Королевство:</b> ' + esc(rec.title) + ' — ' + esc(rec.text) + '</div>') : '') +
         (rit.patterns && rit.patterns.summary ? ('<div class="ritual-dim">📊 ' + esc(rit.patterns.summary) + '</div>') : '') +
         '</div>';
-    dungeonConfirm(rit.headline, rows, rec && rec.action !== 'go-deck' ? '🗺 В Королевство' : '✓ К колоде', 'Закрыть').then(function(ok) {
-        if (ok && rec && rec.action !== 'go-deck') switchView('strongholds');
+    var ctaLabel = activeFs ? '⏱ К Фокус-осаде' : (rec && rec.action !== 'go-deck' ? '🗺 В Королевство' : '✓ К колоде');
+    dungeonConfirm(rit.headline, rows, ctaLabel, 'Закрыть').then(function(ok) {
+        if (!ok) return;
+        if (activeFs || (rec && rec.action !== 'go-deck')) {
+            switchView('strongholds');
+            setTimeout(function() {
+                var btn = document.querySelector(activeFs ? '#c3Root [data-c3="fs-open"]' : '#c3Root [data-c3="rec-move"]');
+                if (btn) btn.click();
+            }, 60);
+        }
     });
 }
 let _voiceAutoSphere = false;
@@ -548,6 +577,33 @@ function voiceFillTask() {
         showToast('🎤 Голосовой ввод недоступен', 'Введи задачу вручную', 'save');
     }
 }
+function renderDeckFilterBar(all, planned, tk) {
+    var bar = document.getElementById('deckFilterBar');
+    if (!bar) return;
+    if (!all || all.length < 6) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        if (deckFilter !== 'all') deckFilter = 'all';
+        return;
+    }
+    var pendCount = planned.filter(function(c) {
+        var done = Boolean(c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk);
+        var spk = Boolean(window.NDSmart && NDSmart.isCardSparkedOnDay(c, tk, HERO.cardHistory));
+        return !done && !spk && c.lastFailDay !== tk;
+    }).length;
+    var tabs = [
+        { k: 'all', l: 'Все (' + all.length + ')' },
+        { k: 'pending', l: 'Осталось (' + pendCount + ')' },
+        { k: 'body', l: '💪 Тело' },
+        { k: 'mind', l: '🧠 Разум' },
+        { k: 'spirit', l: '🕯 Дух' },
+        { k: 'ties', l: '🤝 Связи' }
+    ];
+    bar.innerHTML = tabs.map(function(t) {
+        return '<button type="button" class="df-chip' + (deckFilter === t.k ? ' is-on' : '') + '" data-action="set-deck-filter" data-filter="' + t.k + '">' + t.l + '</button>';
+    }).join('');
+    bar.hidden = false;
+}
 function renderCards() {
 var _nowBtn = document.getElementById('deckSortNowBtn');
 if (_nowBtn) _nowBtn.classList.toggle('is-on', deckSortByNow);
@@ -558,6 +614,7 @@ document.getElementById('deckCount').textContent = all.length;
 _dailyPairIds = {};
 dailyCardPair().forEach(function(c) { _dailyPairIds[c.id] = true; });
 if (all.length === 0) {
+renderDeckFilterBar(all, [], getMSKDayKey());
 grid.innerHTML = '<div class="empty-state empty-deck-state">' + ndArtImg('scene-emptydeck', 'empty-scene-img') + '<div>Пока пусто. Нажми «🔨 Выковать карточку», чтобы создать первую карточку.</div></div>';
 renderGrimoire();
 return;
@@ -568,8 +625,25 @@ for (var pi = 0; pi < all.length; pi++) {
     if (!S || S.isPlannedToday(all[pi], tk, HERO.cardHistory)) planned.push(all[pi]);
     else offday.push(all[pi]);
 }
+renderDeckFilterBar(all, planned, tk);
+if (deckFilter === 'pending') {
+    planned = planned.filter(function(c) {
+        var done = Boolean(c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk);
+        var spk = Boolean(window.NDSmart && NDSmart.isCardSparkedOnDay(c, tk, HERO.cardHistory));
+        return !done && !spk && c.lastFailDay !== tk;
+    });
+    offday = [];
+} else if (deckFilter !== 'all') {
+    planned = planned.filter(function(c) { return cardSphereKey(c) === deckFilter; });
+    offday = offday.filter(function(c) { return cardSphereKey(c) === deckFilter; });
+}
 if (deckSortByNow && window.NDSmart && typeof NDSmart.sortCardsForNow === 'function') {
-    planned = NDSmart.sortCardsForNow(planned, null, tk, getMSKDayKey);
+    planned = NDSmart.sortCardsForNow(planned, null, tk, getMSKDayKey, all);
+}
+if (planned.length === 0 && offday.length === 0 && deckFilter !== 'all') {
+    grid.innerHTML = '<div class="empty-state"><div>Все привычки этой группы на сегодня закрыты ✓</div><button type="button" class="demo-btn" data-action="set-deck-filter" data-filter="all">Показать все</button></div>';
+    renderGrimoire();
+    return;
 }
 var appendDivider = function() {
     var div = document.createElement('div');
@@ -656,6 +730,8 @@ var _nameHtml = (schedBadge || _stackBadge)
 var _completeLabel = isPlanned ? 'Выполнить' : (schedObj.type === 'weekly' ? 'Сверх плана' : 'Вне плана');
 var _warBadge = (window.NDC3 && typeof NDC3.cardWarBadge === 'function') ? NDC3.cardWarBadge(card.id, card.stat) : null;
 var _warBadgeHtml = _warBadge ? '<span class="card-war-tag ' + _warBadge.cls + '" title="' + esc(_warBadge.tip) + '">' + esc(_warBadge.text) + '</span>' : '';
+var _parentChain = (card.afterCardId != null) ? findCard(card.afterCardId) : null;
+var _chainHtml = (_parentChain && !_parentChain.trad) ? '<div class="card-chain-tag">⛓ после «' + esc(_parentChain.name) + '»</div>' : '';
 el.innerHTML =
 dayBadge +
 oathBadge +
@@ -663,6 +739,7 @@ oathBadge +
 '<div class="card-main">' +
   _nameHtml +
   (card.cue ? '<div class="card-cue">⚓ ' + esc(card.cue) + '</div>' : '') +
+  _chainHtml +
   '<div class="card-tags">' +
     '<span class="card-meta">' + esc(card.meta || '') + '</span>' +
     '<span class="card-stat-tag" style="color: ' + st.color + '; border-color: ' + st.color + '40;">' +
@@ -1091,6 +1168,7 @@ bloodOath = null;
 showToast('🩸 Клятва', 'Клятва нарушена — карта уничтожена', 'blood');
 }
 FORGED = FORGED.filter(c => c.id !== id);
+FORGED.forEach(function(c) { if (c && Number(c.afterCardId) === Number(id)) delete c.afterCardId; });
 if (FORGED.length === 0) { try { localStorage.removeItem('neurodeck_cards_backup'); } catch(e) {} if (typeof clearIDBSave === 'function') clearIDBSave(); } // hard-delete последней карточки мимо бэкапа (T1-M1)
 ndC3Pend('onCardDelete', id);
 renderCards(); renderDashboard();
@@ -1401,12 +1479,35 @@ if (card.evolutionPath || card.rank === 'SSS') { sec.style.display = 'none'; ret
 sec.style.display = 'block';
 sec.querySelectorAll('.stat-chip').forEach(function(c) { c.classList.remove('selected'); });
 }
+function populateEditAfterSelect(card) {
+    var row = document.getElementById('editCardAfterRow');
+    var sel = document.getElementById('editCardAfter');
+    if (!row || !sel) return;
+    var active = FORGED.filter(function(c) { return c && !c.trad; });
+    if (active.length < 2) {
+        row.hidden = true;
+        sel.innerHTML = '';
+        return;
+    }
+    var opts = '<option value="">— Без привязки (по времени суток) —</option>';
+    active.forEach(function(other) {
+        if (other.id === card.id) return;
+        if (window.NDSmart && typeof NDSmart.wouldCreateChainCycle === 'function' && NDSmart.wouldCreateChainCycle(active, card.id, other.id)) return;
+        var isSel = Number(card.afterCardId) === Number(other.id);
+        opts += '<option value="' + other.id + '"' + (isSel ? ' selected' : '') + '>' + esc(other.name) + '</option>';
+    });
+    sel.innerHTML = opts;
+    row.hidden = false;
+}
 function openEditCardAfterRankup(cardId) {
 const card = findCard(cardId);
 if (!card) return;
 editingCardId = cardId;
 document.getElementById('editCardTitle').textContent = '⚔ Ранг повышен — эволюция и усложнение';
 document.getElementById('editCardName').value = card.name;
+var _cueRank = document.getElementById('editCardCue');
+if (_cueRank) _cueRank.value = card.cue || '';
+populateEditAfterSelect(card);
 const metaParts = (card.meta || '').split(' · ');
 document.getElementById('editCardTime').value = metaParts[1] || 'утро';
 document.getElementById('editCardDuration').value = parseInt((card.meta || '').match(/\d+/)?.[0]) || 15;
@@ -1434,9 +1535,12 @@ function openEditCardDirect(cardId) {
     const card = findCard(cardId);
     if (!card) return;
     editingCardId = cardId;
+    var _titleEl = document.getElementById('editCardTitle');
+    if (_titleEl) _titleEl.textContent = '✏ Редактировать карточку';
     document.getElementById('editCardName').value = card.name;
     var _cueIn = document.getElementById('editCardCue');
     if (_cueIn) _cueIn.value = card.cue || '';
+    populateEditAfterSelect(card);
     const metaParts = (card.meta || '').split(' · ');
     document.getElementById('editCardTime').value = metaParts[1] || 'утро';
     document.getElementById('editCardDuration').value = parseInt((card.meta || '').match(/\d+/)?.[0]) || 15;
@@ -1490,6 +1594,16 @@ var _cueValEl = document.getElementById('editCardCue');
 if (_cueValEl) {
     var _cleanCue = String(_cueValEl.value || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (_cleanCue) card.cue = _cleanCue; else delete card.cue;
+}
+var _afterEl = document.getElementById('editCardAfter');
+var _afterRow = document.getElementById('editCardAfterRow');
+if (_afterEl && _afterRow && !_afterRow.hidden) {
+    var _aId = parseInt(_afterEl.value, 10);
+    if (Number.isFinite(_aId) && _aId > 0 && _aId !== card.id && findCard(_aId) && !(window.NDSmart && NDSmart.wouldCreateChainCycle && NDSmart.wouldCreateChainCycle(FORGED, card.id, _aId))) {
+        card.afterCardId = _aId;
+    } else {
+        delete card.afterCardId;
+    }
 }
 if (newSched) card.schedule = newSched; else delete card.schedule;
 if (ndSched()) ndSched().syncWeeklyFromHistory(card, getMSKDayKey(), HERO.cardHistory);
@@ -3074,6 +3188,20 @@ showToast('👻 Призраки ночью', '−' + p + ' 💰 (' + ghostNight
 if (changed || newGhosts > 0 || ghostNights > 0) { renderTasks(); renderDashboard(); updateHeroUI(); saveSoon(); }
 return { ghostNights: ghostNights, free: false };
 }
+function postponeTask(id) {
+var t = findTask(id);
+if (!t || t.status !== 'active' || !t.deadline) return;
+var todayKey = getMSKDayKey();
+if (getMSKDayKey(t.deadline) < todayKey) { showToast('⚠ Уже просрочена', 'Просроченную задачу нельзя перенести', 'blood'); return; }
+var maxDl = Date.now() + 30 * 86400000;
+var nextDl = t.deadline + 86400000;
+if (nextDl > maxDl) { showToast('📅 Предел переноса', 'Максимум +30 дней от сегодня', 'save'); return; }
+t.deadline = nextDl;
+renderTasks(); renderDashboard(); saveGameState();
+haptic('light');
+var md = getMSKDate(nextDl);
+showToast('📅 Перенесено +1 день', '«' + t.name + '» → ' + String(md.getUTCDate()).padStart(2, '0') + '.' + String(md.getUTCMonth() + 1).padStart(2, '0'), 'save');
+}
 function taskCard(t) {
 var tier = TASK_TIERS[t.tier] || TASK_TIERS.normal;
 var todayKey = getMSKDayKey();
@@ -3082,7 +3210,9 @@ var dl = t.deadline ? new Date(t.deadline).toLocaleString('ru', { day: 'numeric'
 var cls = t.status === 'ghost' ? 'ghost' : t.status === 'done' ? 'done' : overdue ? 'overdue' : '';
 var actions;
 if (t.status === 'active') {
+var _postponeBtn = (!overdue && t.deadline) ? '<button class="task-btn postpone" data-action="postpone-task" data-id="' + t.id + '" title="Перенести срок на +1 день">+1д</button>' : '';
 actions = '<button class="task-btn primary" data-action="complete-task" data-id="' + t.id + '" title="Выполнено">✓</button>' +
+_postponeBtn +
 '<button class="task-btn del" data-action="delete-task" data-id="' + t.id + '" title="Удалить"><svg class="icn" aria-hidden="true"><use href="#i-trash"/></svg></button>';
 } else if (t.status === 'done') {
 var _gl = ndDeedGoldLeft();

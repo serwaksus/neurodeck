@@ -282,12 +282,27 @@
             if (baseC.lastFailDay && baseC.lastCompletedAt && mskDayKey(baseC.lastCompletedAt) === baseC.lastFailDay) {
                 baseC.lastFailDay = null;
             }
+            // Preserve explicit habit chain link (afterCardId) from newer, falling back to older
+            var otherC = rTs >= lTs ? lc : rc;
+            if (baseC.afterCardId == null && otherC && otherC.afterCardId != null) {
+                var aId = Math.round(Number(otherC.afterCardId));
+                if (Number.isFinite(aId) && aId > 0 && aId !== baseC.id) baseC.afterCardId = aId;
+            }
             mergedCards.push(baseC);
         });
 
         if (!opts.force && nameConflicts > 0) {
             return { ok: false, reason: 'card_name_conflict' };
         }
+
+        // Drop dangling afterCardId links referencing removed cards
+        var mergedCardIds = Object.create(null);
+        mergedCards.forEach(function(c) { if (c && c.id != null) mergedCardIds[String(c.id)] = true; });
+        mergedCards.forEach(function(c) {
+            if (c && c.afterCardId != null && (!mergedCardIds[String(c.afterCardId)] || Number(c.afterCardId) === Number(c.id))) {
+                delete c.afterCardId;
+            }
+        });
 
         merged.forged = mergedCards;
         merged.forgedIdCounter = Math.max(
