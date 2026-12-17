@@ -232,3 +232,40 @@ test('W22.4 smart-habits, vps-sync, armory & UI/version v3.35.0 contracts', asyn
     assert.ok(nativeJs.includes("'3.35.0'"));
     assert.ok(swJs.includes("nd-shell-v229"));
 });
+
+test('W22.5 P0 storage/c3-runtime: applySyncData updates traditions silently with zero re-entrant saveGameState ping-pong', () => {
+    let saves = 0;
+    let renders = 0;
+    const rt = R.create({
+        getFlag: () => true,
+        dayKey: () => '2026-12-17',
+        sanitize: (x) => x,
+        save: () => { saves++; },
+        render: () => { renders++; },
+        toast: () => {}
+    });
+    // Silent call before hydrate must not auto-hydrate or trigger save/render
+    rt.setTraditions([1, 0, 0, 0], true);
+    assert.equal(rt.getState(), null);
+    assert.equal(saves, 0);
+    assert.equal(renders, 0);
+
+    // Silent call after state is loaded updates state.tdn without save/render
+    const st = rt.ensure();
+    saves = 0; renders = 0;
+    rt.setTraditions([2, 1, 0, 0], true);
+    assert.deepEqual(st.tdn, [2, 1, 0, 0]);
+    assert.equal(saves, 0, 'silent setTraditions must never call env.save()');
+    assert.equal(renders, 0, 'silent setTraditions must never call env.render()');
+
+    // Non-silent call still saves & renders normally
+    rt.setTraditions([1, 0, 0, 0]);
+    assert.deepEqual(st.tdn, [1, 0, 0, 0]);
+    assert.equal(saves, 1);
+    assert.equal(renders, 1);
+
+    // storage.js passes silent=true and guards saveGameState during applySyncData
+    const storageJs = read('js/storage.js');
+    assert.ok(storageJs.includes('NDC3.setTraditions(ndTraditionsBySphere(), true)'));
+    assert.ok(storageJs.includes('if (_applyingSync) return;'));
+});

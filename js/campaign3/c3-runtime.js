@@ -325,7 +325,11 @@
         (state.nr || []).forEach(function(r) { if (Number(r.cid) === numCid) delete r.cid; });
         env.save(); env.render();
       },
-      setTraditions: function(arr) { if (!ensure() || !M.setTraditions) return; M.setTraditions(state, arr); env.save(); env.render(); },
+      setTraditions: function(arr, silent) {
+        if (silent) { if (state && M.setTraditions) M.setTraditions(state, arr); return; }
+        if (!ensure() || !M.setTraditions) return;
+        M.setTraditions(state, arr); env.save(); env.render();
+      },
       traditionCards: function() { return (env && typeof env.traditionCards === 'function') ? env.traditionCards() : []; },
       breakTradition: function(id) { return !!(env && typeof env.breakTradition === 'function' && env.breakTradition(id)); },
       forgedCards: function() { return (env && typeof env.forgedCards === 'function') ? env.forgedCards() : []; },
