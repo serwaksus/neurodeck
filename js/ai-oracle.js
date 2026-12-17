@@ -42,6 +42,7 @@
   var dmExpanded = false;
   var dmLore = null;
   var dmReqSig = '';
+  var dmRetryAfter = 0;
   var forgeEl = null;
   var forgeState = null;
   var evoEl = null;
@@ -1312,8 +1313,8 @@
     if (!s || dmBusy || !isEnabled('spirit') || !isConfigured() || !isDmVisible(s)) return Promise.resolve(null);
     var sc = resolveDmScene(s);
     if (!sc) return Promise.resolve(null);
-    if (!force && (sc.source === 'ai' || dmReqSig === sc.sig)) return Promise.resolve(sc);
-    dmBusy = true; dmReqSig = sc.sig;
+    if (!force && (sc.source === 'ai' || (dmReqSig === sc.sig && Date.now() < dmRetryAfter))) return Promise.resolve(sc);
+    dmBusy = true; dmReqSig = sc.sig; dmRetryAfter = Infinity;
     if (hooks.rerender) hooks.rerender();
     return postOracle('dm', buildDmSnapshot(s, sc), { timeoutMs: 12000 }).then(function(res) {
       dmBusy = false;
@@ -1322,12 +1323,10 @@
         cache.dm.scenes[sc.seenKey] = { sig: sc.sig, title: res.data.title || sc.title, narration: res.data.narration, voices: Array.isArray(res.data.voices) ? res.data.voices : [], choiceNotes: res.data.choiceNotes || {}, model: res.model || '' };
         if (res.data.memoryLine) cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: sc.id, line: res.data.memoryLine }]).slice(-6);
         saveCache(cache);
-      } else {
-        dmReqSig = '';
       }
       if (hooks.rerender) hooks.rerender();
       return resolveDmScene(s);
-    }).catch(function() { dmBusy = false; dmReqSig = ''; if (hooks.rerender) hooks.rerender(); return null; });
+    }).catch(function() { dmBusy = false; dmRetryAfter = Date.now() + 30000; if (hooks.rerender) hooks.rerender(); return null; });
   }
   function syncDmTrustToModel(s, delta, stanceKey) {
     var M = root && root.NeuroDeckC3Model;

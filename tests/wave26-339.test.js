@@ -118,7 +118,7 @@ test('W26.2 ai-oracle: postOracle keeps timeout armed during res.json() & reques
     // res.json().catch(() => ({})) turns body rejection into empty json, OR abort fires before settle:
     assert.equal(aborted, true, 'AbortController stayed armed until res.json() settled');
 
-    // 2. requestDmScene resets dmReqSig after failed fetch so automatic retry succeeds on next call
+    // 2. requestDmScene applies 30s cooldown after error (no rerender loop!) then retries automatically once elapsed
     const lore = {
         scenes: {
             act1_gates: {
@@ -131,7 +131,12 @@ test('W26.2 ai-oracle: postOracle keeps timeout armed during res.json() & reques
             }
         }
     };
+    let fakeNow = 1700000000000;
+    const FakeDate = function FakeDate(v) { return arguments.length ? new Date(v) : new Date(fakeNow); };
+    FakeDate.now = () => fakeNow;
+    FakeDate.parse = Date.parse;
     const { api: api2 } = loadOracle({
+        Date: FakeDate,
         fetch: () => {
             calls++;
             if (calls === 1) return Promise.reject(new Error('offline'));
@@ -149,11 +154,19 @@ test('W26.2 ai-oracle: postOracle keeps timeout armed during res.json() & reques
     api2.setConfig({ url: 'https://proxy.example.test', pin: '1234', enabled: true });
     api2.setDmLore(lore);
     const s = { mp: 1, wk: 0, day: '2026-12-17', done: false, res: { g: 40, in: 0 }, fac: [{ sh: [] }, { sh: [] }, { sh: [] }, { sh: [] }] };
+    // Simulate renderCampaign3() re-calling requestDmScene(s, false) inside hooks.rerender()
+    api2.init({ rerender: () => { api2.requestDmScene(s, false); } });
 
     const first = await api2.requestDmScene(s, false);
     assert.equal(first, null, 'first request fails cleanly');
+    assert.equal(calls, 1, 'hooks.rerender during 30s cooldown does NOT spin-loop');
+
+    await api2.requestDmScene(s, false);
+    assert.equal(calls, 1, 'immediate retry within 30s cooldown is suppressed');
+
+    fakeNow += 31000;
     const second = await api2.requestDmScene(s, false);
-    assert.equal(calls, 2, 'second non-forced requestDmScene retries instead of being permanently muted');
+    assert.equal(calls, 2, 'after 30s cooldown expires, automatic retry succeeds');
     assert.ok(second && second.source === 'ai' && second.narration === 'Свежий текст ИИ', 'retry populates AI scene');
 });
 
