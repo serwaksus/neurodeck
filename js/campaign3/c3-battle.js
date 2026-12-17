@@ -443,6 +443,7 @@
       manaGain: 0,
       spellPhase: 0,
       spellFlank: -1,
+      spellCastPot: 0,
       shieldWillUsed: false,
       amuletDiscountUsed: false,
       arcaneDiscountUsed: false,
@@ -450,8 +451,10 @@
       bossDebuffCleared: false,
       slowFlank: -1,
       slowPhase: 0,
+      slowPot: 0,
       bloodlustFlank: -1,
       bloodlustPhase: 0,
+      bloodlustPot: 0,
       ultDefPhase: 0,
       ultNoRoutUntil: 0,
       ultTrapLocked: -1,
@@ -899,6 +902,14 @@
         }
         return pF;
       }
+      if (spellId === 'dispel') {
+        var bestRoutHp = -1, dF = -1;
+        for (var dfi0 = 0; dfi0 < 3; dfi0++) {
+          var rHp = bt.pRegs.filter(function(r) { return r.flank === dfi0 && r.hp > 0 && r.routed; }).reduce(function(a, r) { return a + r.hp; }, 0);
+          if (rHp > bestRoutHp && rHp > 0) { bestRoutHp = rHp; dF = dfi0; }
+        }
+        if (dF >= 0) return dF;
+      }
       var assess = flankAssess(bt), worstRatio = Infinity, bestF = -1;
       for (var sf = 0; sf < 3; sf++) {
         if (!activeOn(bt.pRegs, sf).length) continue;
@@ -985,12 +996,16 @@
           r.hp = Math.max(0, r.hp - dmg2);
           events.push({ flank: r.flank, kind: 'ability', side: 'p', dmg: dmg2, text: '⚡ −' + dmg2 });
         });
-        var capM = bt.manaMax || (D.C.MANA_MAX || 4);
-        if ((bt.manaAvail || 0) < capM) {
-          bt.manaAvail = Math.min(capM, (bt.manaAvail || 0) + 1);
-          bt.manaGain = (bt.manaGain || 0) + 1;
+        var gainedMana = false;
+        if (bt.mode !== 'ghost') {
+          var capM = bt.manaMax || (D.C.MANA_MAX || 4);
+          if ((bt.manaAvail || 0) < capM) {
+            bt.manaAvail = Math.min(capM, (bt.manaAvail || 0) + 1);
+            bt.manaGain = (bt.manaGain || 0) + 1;
+            gainedMana = true;
+          }
         }
-        abLog.push('⚡ Контрудар ума ' + FLANKS[bestF].loc + ': −20% урона, тактический удар и +1✨ Маны!');
+        abLog.push('⚡ Контрудар ума ' + FLANKS[bestF].loc + ': −20% урона, тактический удар' + (gainedMana ? ' и +1✨ Маны!' : '!'));
       } else {
         events.push({ flank: bestF, kind: 'ability', side: 'p', text: '🧠 Ловушка!' });
         abLog.push('🧠 ' + ab.name + ': враг ' + FLANKS[bestF].loc + ' попал в ловушку (−20% урона, без рельефа)!');
@@ -1085,11 +1100,12 @@
     bt.spellCost = (bt.spellCost || 0) + cost;
     bt.spellPhase = bt.phase;
     bt.spellFlank = flank;
+    bt.spellCastPot = pot;
     if (!Array.isArray(bt.spellsCast)) bt.spellsCast = [];
     bt.spellsCast.push({ id: spellId, flank: flank, phase: bt.phase, cost: cost });
     var events = [], spLog = [];
     if (spellId === 'bloodlust') {
-      bt.bloodlustFlank = flank; bt.bloodlustPhase = bt.phase;
+      bt.bloodlustFlank = flank; bt.bloodlustPhase = bt.phase; bt.bloodlustPot = pot;
       var blMor = Math.round(8 * pot);
       activeOn(bt.pRegs, flank).forEach(function(r) { r.morale = clamp(r.morale + blMor, 0, 100); });
       events.push({ flank: flank, kind: 'ability', side: 'p', text: '🔥 Ярость +' + Math.round(35 * pot) + '%' });
@@ -1108,7 +1124,7 @@
       }
       spLog.unshift('☄ Огненный вал ' + FLANKS[flank].loc + ': −' + fwTot + ' силы врагу и срыв бонуса Стен!');
     } else if (spellId === 'slow') {
-      bt.slowFlank = flank; bt.slowPhase = bt.phase;
+      bt.slowFlank = flank; bt.slowPhase = bt.phase; bt.slowPot = pot;
       events.push({ flank: flank, kind: 'ability', side: 'p', text: '🧊 Замедлен' });
       spLog.push('🧊 Замедление ' + FLANKS[flank].loc + ': −' + Math.round(Math.min(40, 25 * pot)) + '% атаки, без рельефа и обхода!');
     } else if (spellId === 'chain') {
@@ -1158,8 +1174,9 @@
       bt.bossDebuffCleared = true;
       var dMor = Math.round(18 * pot);
       bt.pRegs.filter(function(r) { return r.flank === flank && r.hp > 0; }).forEach(function(r) {
-        if (r.routed) r.routed = false;
-        r.morale = clamp(r.morale + dMor, 0, 100);
+        var wasRouted = !!r.routed;
+        if (wasRouted) r.routed = false;
+        r.morale = clamp(wasRouted ? Math.max(r.morale + dMor, 40) : (r.morale + dMor), 0, 100);
       });
       events.push({ flank: flank, kind: 'ability', side: 'p', text: '🔔 +' + dMor + ' духа' });
       spLog.push('🔔 Рассеивание ' + FLANKS[flank].loc + ': проклятия сняты, +' + dMor + ' духа!');
@@ -1509,7 +1526,7 @@
     }
     if (pMorSelf > 0) bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) r.morale = clamp(r.morale + pMorSelf, 0, 100); });
     var spActive = !!(bt.spellUsed && bt.spellPhase === ph && bt.spellFlank >= 0);
-    var spPot = spActive ? spellPotencyFor(bt, bt.spellUsed) : (bt.spellPotency || 1);
+    var spPot = spActive ? (bt.spellCastPot || spellPotencyFor(bt, bt.spellUsed)) : (bt.spellPotency || 1);
     if (spActive && bt.spellUsed === 'stoneskin') {
       pDef[bt.spellFlank] *= (1 + 0.35 * spPot);
     }
@@ -1517,10 +1534,10 @@
       eAtk[bt.spellFlank] *= Math.max(0.45, 1 - 0.40 * spPot);
     }
     if (bt.bloodlustPhase === ph && bt.bloodlustFlank >= 0) {
-      pAtk[bt.bloodlustFlank] *= (1 + 0.35 * spellPotencyFor(bt, 'bloodlust'));
+      pAtk[bt.bloodlustFlank] *= (1 + 0.35 * (bt.bloodlustPot || spellPotencyFor(bt, 'bloodlust')));
     }
     if (bt.slowPhase === ph && bt.slowFlank >= 0) {
-      eAtk[bt.slowFlank] *= Math.max(0.60, 1 - 0.25 * spellPotencyFor(bt, 'slow'));
+      eAtk[bt.slowFlank] *= Math.max(0.60, 1 - 0.25 * (bt.slowPot || spellPotencyFor(bt, 'slow')));
     }
     if (bt.hasHaste && ph === 1) {
       pAtk = pAtk.map(function(v) { return v * 1.10; });
