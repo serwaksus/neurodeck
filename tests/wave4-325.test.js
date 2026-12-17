@@ -58,9 +58,12 @@ test('Wave 4 Native Bridge 3.25: App Shortcuts dispatch & notification permissio
     assert.equal(hintEl.hidden, false, '#nativeNotifPermHint revealed when reminders enabled and permission denied');
 });
 
-test('Wave 4 Android 3.25 Contracts: version 3.25.0, dynamic shortcuts, 44dp widget buttons, Rust whitelist & app wiring', () => {
-    assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).version, '3.25.0');
-    assert.ok(read('src-tauri/Cargo.toml').includes('version = "3.25.0"'));
+test('Wave 4 Android 3.25 Contracts: version >= 3.25.0, dynamic shortcuts, 44dp widget buttons, Rust whitelist & app wiring', () => {
+    const NDNative = require('../js/native-bridge.js');
+    const tauriVer = JSON.parse(read('src-tauri/tauri.conf.json')).version;
+    assert.ok(NDNative.compareSemver(tauriVer, '3.25.0') >= 0, 'tauri.conf.json version >= 3.25.0 (got ' + tauriVer + ')');
+    const cargoVer = (read('src-tauri/Cargo.toml').match(/^version\s*=\s*"([^"]+)"/m) || [])[1] || '';
+    assert.equal(cargoVer, tauriVer, 'Cargo.toml version matches tauri.conf.json');
 
     const kt = read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckPlugin.kt');
     assert.ok(kt.includes('ShortcutManager') && kt.includes('registerDynamicShortcuts()'), 'dynamic App Shortcuts registered');

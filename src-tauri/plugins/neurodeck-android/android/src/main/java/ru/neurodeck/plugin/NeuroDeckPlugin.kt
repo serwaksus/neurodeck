@@ -73,6 +73,22 @@ class FocusTimerArg {
 @TauriPlugin
 class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     private var webViewRef: WebView? = null
+    private var pendingShortcut: String = ""
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val act = intent.getStringExtra(EXTRA_SHORTCUT) ?: ""
+        if (act.isNotEmpty()) {
+            pendingShortcut = act
+            intent.removeExtra(EXTRA_SHORTCUT)
+            webViewRef?.post {
+                webViewRef?.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('nd-android-shortcut'));",
+                    null
+                )
+            }
+        }
+    }
 
     override fun load(webView: WebView) {
         super.load(webView)
@@ -338,12 +354,18 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun consumeLaunchShortcut(invoke: Invoke) {
         val ret = JSObject()
-        val raw = try {
-            val act = activity.intent?.getStringExtra(EXTRA_SHORTCUT) ?: ""
-            if (act.isNotEmpty()) activity.intent?.removeExtra(EXTRA_SHORTCUT)
-            act
-        } catch (_: Exception) {
-            ""
+        val raw = if (pendingShortcut.isNotEmpty()) {
+            val s = pendingShortcut
+            pendingShortcut = ""
+            s
+        } else {
+            try {
+                val act = activity.intent?.getStringExtra(EXTRA_SHORTCUT) ?: ""
+                if (act.isNotEmpty()) activity.intent?.removeExtra(EXTRA_SHORTCUT)
+                act
+            } catch (_: Exception) {
+                ""
+            }
         }
         ret.put("action", raw)
         invoke.resolve(ret)

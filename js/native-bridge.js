@@ -45,30 +45,58 @@
         return Array.isArray(c3State.nodes) ? c3State.nodes.filter(function(n) { return n && n.t === 'lair' && n.o === 0; }).length : 0;
     }
 
+    function isSparkedOnDay(card, dayKey, hist) {
+        if (!card || !dayKey) return false;
+        if (root && root.NDSmart && typeof root.NDSmart.isCardSparkedOnDay === 'function') {
+            return root.NDSmart.isCardSparkedOnDay(card, dayKey, hist);
+        }
+        if (card.spk && (card.spk.d === dayKey || (card.spk.n === 2 && card.spk.p === dayKey))) return true;
+        return false;
+    }
+
     function buildWidgetPayload(cards, hero, c3State, dayKey, getDayKeyFn, sched) {
         var list = Array.isArray(cards) ? cards : [];
-        var planned = [];
+        var plannedCards = [];
         var doneCount = 0;
+        var doneIds = Object.create(null);
         var hist = (hero && hero.cardHistory) || null;
         for (var i = 0; i < list.length; i++) {
             var c = list[i];
             if (!c || c.trad) continue;
+            var isDoneFull = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
+            if (isDoneFull && c.id != null) doneIds[String(c.id)] = true;
             if (sched && typeof sched.isPlannedToday === 'function' && !sched.isPlannedToday(c, dayKey, hist)) continue;
-            var isDone = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
-            if (isDone) doneCount++;
+            plannedCards.push(c);
+        }
+        var ordered = (root && root.NDSmart && typeof root.NDSmart.sortCardsForNow === 'function')
+            ? root.NDSmart.sortCardsForNow(plannedCards, null, dayKey, getDayKeyFn, list)
+            : plannedCards.slice();
+        var planned = [];
+        for (var j = 0; j < ordered.length; j++) {
+            var oc = ordered[j];
+            var doneFull = Boolean(oc.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(oc.lastCompletedAt) === dayKey);
+            var sparked = isSparkedOnDay(oc, dayKey, hist);
+            var failed = Boolean(dayKey && oc.lastFailDay === dayKey);
+            var handled = doneFull || sparked || failed;
+            if (doneFull || sparked) doneCount++;
+            var chainReady = !handled && oc.afterCardId != null && Boolean(doneIds[String(oc.afterCardId)]);
             planned.push({
-                id: Number(c.id) || 0,
-                name: trunc(c.name, 34),
-                icon: STAT_ICONS[c.stat] || '⚔',
-                done: isDone
+                id: Number(oc.id) || 0,
+                name: trunc((chainReady ? '⛓ ' : '') + String(oc.name || ''), 34),
+                icon: STAT_ICONS[oc.stat] || '⚔',
+                done: handled
             });
         }
         planned.sort(function(a, b) { return (a.done === b.done) ? 0 : (a.done ? 1 : -1); });
         var kingdom = '';
         if (c3State && typeof c3State === 'object') {
-            var wk = Math.min((Number(c3State.wk) || 0) + 1, 12);
+            var mp = Math.max(1, Math.floor(Number(c3State.mp) || 1));
+            var wk = (Number(c3State.wk) || 0) + 1;
             var lairs = countCapturedLairs(c3State);
-            kingdom = 'Нед. ' + wk + '/12 · Логова ' + lairs + '/5';
+            var wkPart = mp >= 2
+                ? ('К' + mp + ' · Нед. ' + wk)
+                : (wk <= 12 ? ('Нед. ' + wk + '/12') : ('Нед. ' + wk));
+            kingdom = wkPart + ' · Логова ' + lairs + '/5';
         }
         return {
             day: String(dayKey || ''),
@@ -135,7 +163,9 @@
                 var id = Number(act.id);
                 var card = cards.find(function(c) { return c && c.id === id; });
                 if (!card) return;
-                var already = card.lastCompletedAt && hooks.getDayKey && hooks.getDayKey(card.lastCompletedAt) === today;
+                var already = (card.lastCompletedAt && hooks.getDayKey && hooks.getDayKey(card.lastCompletedAt) === today) ||
+                    isSparkedOnDay(card, today, hooks.getHero ? (hooks.getHero() && hooks.getHero().cardHistory) : null) ||
+                    Boolean(today && card.lastFailDay === today);
                 if (already) return;
                 try {
                     hooks.completeCard(id);
@@ -319,7 +349,7 @@
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         if (!fetchFn) return Promise.resolve(null);
         return invoke('get_native_info').then(function(info) {
-            var cur = String((info && info.version) || '3.25.0');
+            var cur = String((info && info.version) || '3.26.0');
             return fetchFn('https://api.github.com/repos/serwaksus/neurodeck/releases/latest', {
                 headers: { Accept: 'application/vnd.github+json' }
             }).then(function(r) {
@@ -399,6 +429,7 @@
         resumeSync();
         if (typeof root.addEventListener === 'function') {
             root.addEventListener('nd-android-back', function() { handleBack(); });
+            root.addEventListener('nd-android-shortcut', function() { consumeLaunchShortcut(); });
             root.addEventListener('focus', resumeSync);
         }
         if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
