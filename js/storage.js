@@ -552,7 +552,7 @@ function smartCloudSync() {
                 var mg = NDMerge.mergeSaves(buildLocalMergeSnap(localTime), data);
                 if (mg && mg.ok && mg.merged) {
                     ndSnapshotBeforeImport();
-                    applySyncData(mg.merged);
+                    if (applySyncData(mg.merged) === false) return;
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
                     window._lastCloudSave = Date.now();
                     saveGameState();
@@ -654,7 +654,7 @@ function syncAfterVpsClaim() {
                 var mgClaim = NDMerge.mergeSaves(buildLocalMergeSnap(), data);
                 if (mgClaim && mgClaim.ok && mgClaim.merged) {
                     ndSnapshotBeforeImport();
-                    applySyncData(mgClaim.merged);
+                    if (applySyncData(mgClaim.merged) === false) return;
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
                     window._lastCloudSave = Date.now();
                     saveGameState();
@@ -762,7 +762,7 @@ loadFromIDB(function(result) {
     ).then(function(ok) {
         window.__ndRecoveryOpen = false;
         if (ok) {
-            applySyncData(result.data);
+            if (applySyncData(result.data) === false) return;
             saveGameState();
             if (typeof checkCapturedRecovery === 'function') checkCapturedRecovery(); // #49: recovery-экран твердынь
             showToast('♻ Восстановлено', result.data.forged.length + ' карточек из IndexedDB');
