@@ -755,7 +755,7 @@
       propHtml = '<div class="ndai-proposal">' +
         '<div class="ndai-prop-title">' + (isEvo ? '⚔ Проект эволюции' : '⚒ Проект перековки') + '</div>' +
         '<div class="ndai-row"><b>Новое имя:</b> ' + esc(pr.name) + '</div>' +
-        '<div class="ndai-row"><b>Формат:</b> ' + pr.duration + ' мин · ' + esc(pr.timeOfDay) + '</div>' +
+        '<div class="ndai-row"><b>Формат:</b> ' + esc(pr.duration) + ' мин · ' + esc(pr.timeOfDay) + '</div>' +
         (pr.cue ? '<div class="ndai-row"><b>⚓ Якорь:</b> ' + esc(pr.cue) + '</div>' : '') +
         (pr.triggerRule ? '<div class="ndai-row"><b>Правило:</b> ' + esc(pr.triggerRule) + '</div>' : '') +
         (pr.why ? '<div class="ndai-muted">' + esc(pr.why) + '</div>' : '') +
@@ -1321,18 +1321,21 @@
     var sc = resolveDmScene(s);
     if (!sc) return Promise.resolve(null);
     if (!force && (sc.source === 'ai' || (dmReqSig === sc.sig && Date.now() < dmRetryAfter))) return Promise.resolve(sc);
+    var reqMap = s.mp || 1;
     dmBusy = true; dmReqSig = sc.sig; dmRetryAfter = Infinity;
     if (hooks.rerender) hooks.rerender();
     return postOracle('dm', buildDmSnapshot(s, sc), { timeoutMs: 12000 }).then(function(res) {
       dmBusy = false;
       if (res && res.data && res.data.narration) {
         var cache = getCache();
+        if ((cache.dm.map || 1) !== reqMap) return null;
         cache.dm.scenes[sc.seenKey] = { sig: sc.sig, title: res.data.title || sc.title, narration: res.data.narration, voices: Array.isArray(res.data.voices) ? res.data.voices : [], choiceNotes: res.data.choiceNotes || {}, model: res.model || '' };
         if (res.data.memoryLine) cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: sc.id, line: res.data.memoryLine }]).slice(-6);
         saveCache(cache);
       }
       if (hooks.rerender) hooks.rerender();
-      return resolveDmScene(s);
+      var curS = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : s;
+      return resolveDmScene(curS || s);
     }).catch(function() { dmBusy = false; dmRetryAfter = Date.now() + 30000; if (hooks.rerender) hooks.rerender(); return null; });
   }
   function syncDmTrustToModel(s, delta, stanceKey) {
@@ -1363,6 +1366,7 @@
     var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
     if (!txt || !s || dmReplyBusy || !isConfigured()) return Promise.resolve(null);
     var sc = resolveDmScene(s); if (!sc || sc.reply) return Promise.resolve(null);
+    var reqMap = s.mp || 1;
     dmReplyBusy = true;
     if (hooks.rerender) hooks.rerender();
     var snap = buildDmSnapshot(s, sc); snap.speech = txt;
@@ -1370,6 +1374,7 @@
       dmReplyBusy = false; dmReplyOpen = false;
       if (res && res.data && (res.data.voices || res.data.memoryLine)) {
         var cache = getCache();
+        if ((cache.dm.map || 1) !== reqMap) { if (hooks.rerender) hooks.rerender(); return null; }
         cache.dm.replies[sc.seenKey] = { speech: txt, voices: res.data.voices || [], trustDelta: res.data.trustDelta || null, memoryLine: res.data.memoryLine || '' };
         if (res.data.trustDelta) applyTrust(cache.dm, res.data.trustDelta);
         if (res.data.memoryLine) {
@@ -1378,7 +1383,8 @@
           cache.dm.facts = cache.dm.facts.slice(-8);
         }
         saveCache(cache);
-        if (res.data.trustDelta) syncDmTrustToModel(s, res.data.trustDelta, null);
+        var curS = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
+        if (res.data.trustDelta && curS && (curS.mp || 1) === reqMap) syncDmTrustToModel(curS, res.data.trustDelta, null);
       }
       if (hooks.rerender) hooks.rerender();
       return res && res.data;
