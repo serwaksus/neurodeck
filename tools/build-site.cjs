@@ -73,12 +73,12 @@ function build(outDir, opts) {
 
   for (const file of jsFiles) {
     const src = fs.readFileSync(file, 'utf8');
-    const res = esbuild.transformSync(src, { loader: 'js', minify: true, target: 'es2017' });
+    const res = esbuild.transformSync(src, { loader: 'js', minify: true, target: 'es2017', charset: 'utf8' });
     fs.writeFileSync(file, res.code, 'utf8');
   }
   for (const file of cssFiles) {
     const src = fs.readFileSync(file, 'utf8');
-    const res = esbuild.transformSync(src, { loader: 'css', minify: true, target: 'es2017' });
+    const res = esbuild.transformSync(src, { loader: 'css', minify: true, target: 'es2017', charset: 'utf8' });
     fs.writeFileSync(file, res.code, 'utf8');
   }
 

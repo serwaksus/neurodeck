@@ -286,12 +286,14 @@
 
         var sparkRate = totalDone > 0 ? Math.round((totalSpark / totalDone) * 100) : 0;
         var overallPct = totalEntries > 0 ? Math.round((totalDone / totalEntries) * 100) : 0;
+        var chainStats = buildChainStats(cards, hero, now, sched);
         var parts = [];
         var daysTracked = Object.keys(activeDays).length;
         if (daysTracked > 0) parts.push('30д: ' + daysTracked + ' дн. (' + overallPct + '%)');
         if (weakestDow) parts.push('слабый день ' + weakestDow.dow + ' (' + weakestDow.pct + '%)');
         if (weakestSlot) parts.push('слабое окно ' + weakestSlot.label.toLowerCase() + ' (' + weakestSlot.pct + '%)');
         if (totalSpark > 0) parts.push('Искр ' + sparkRate + '%');
+        if (chainStats.chainsCount > 0 && chainStats.followRate !== null) parts.push('цепочки ' + chainStats.followRate + '%');
 
         return {
             daysTracked: daysTracked,
@@ -302,7 +304,167 @@
             bySlot: bySlot,
             weakestSlot: weakestSlot,
             sparkRate: sparkRate,
+            chains: chainStats.chainsCount > 0 ? chainStats : null,
             summary: parts.join(' · ').slice(0, 140)
+        };
+    }
+
+    function buildChainStats(cards, hero, nowMs, sched) {
+        var now = Number(nowMs) || Date.now();
+        var hist = (hero && hero.cardHistory && typeof hero.cardHistory === 'object') ? hero.cardHistory : {};
+        var activeCards = (Array.isArray(cards) ? cards : []).filter(function(c) { return c && !c.trad && c.id != null; });
+        var byId = Object.create(null);
+        activeCards.forEach(function(c) { byId[String(c.id)] = c; });
+
+        var rawEdges = [];
+        activeCards.forEach(function(c) {
+            if (c.afterCardId == null) return;
+            var parent = byId[String(c.afterCardId)];
+            if (!parent || Number(parent.id) === Number(c.id)) return;
+            rawEdges.push({ parent: parent, child: c });
+        });
+        if (!rawEdges.length) {
+            return {
+                chainsCount: 0,
+                rootsCount: 0,
+                longestChain: 0,
+                parentDoneDays: 0,
+                bothDoneDays: 0,
+                followRate: null,
+                links: [],
+                bestLink: null,
+                weakestLink: null,
+                todayReady: [],
+                summary: ''
+            };
+        }
+
+        // Cycle-safe root & max chain length calculation
+        var roots = Object.create(null);
+        var longestChain = 0;
+        rawEdges.forEach(function(edge) {
+            var cur = edge.child;
+            var visited = Object.create(null);
+            var depth = 0;
+            var rootId = null;
+            while (cur && depth < 32) {
+                var idStr = String(cur.id);
+                if (visited[idStr]) { depth = 0; rootId = null; break; }
+                visited[idStr] = true;
+                depth++;
+                if (cur.afterCardId == null || !byId[String(cur.afterCardId)]) {
+                    rootId = idStr;
+                    break;
+                }
+                cur = byId[String(cur.afterCardId)];
+            }
+            if (rootId) {
+                roots[rootId] = true;
+                if (depth > longestChain) longestChain = depth;
+            }
+        });
+
+        var cutoff = now - 30 * 86400000;
+        var todayKey = mskDayKey(now);
+        var daySet = Object.create(null);
+        var addDayIfInWindow = function(dk) {
+            var m = typeof dk === 'string' && DAY_KEY_RE.exec(dk);
+            if (!m) return;
+            var ts = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            if (ts >= cutoff - 86400000 && ts <= now + 86400000) daySet[dk] = true;
+        };
+        Object.keys(hist).forEach(function(ok) {
+            var val = hist[ok];
+            if (!val || typeof val !== 'object' || Array.isArray(val)) return;
+            if (DAY_KEY_RE.test(ok)) {
+                addDayIfInWindow(ok);
+            } else {
+                Object.keys(val).forEach(addDayIfInWindow);
+            }
+        });
+        activeCards.forEach(function(c) {
+            if (c.lastCompletedAt) addDayIfInWindow(mskDayKey(c.lastCompletedAt));
+            if (c.spk) {
+                if (c.spk.d) addDayIfInWindow(c.spk.d);
+                if (c.spk.n === 2 && c.spk.p) addDayIfInWindow(c.spk.p);
+            }
+        });
+        var dayKeys = Object.keys(daySet).sort();
+
+        var wasDoneOnDay = function(card, dk) {
+            var cid = String(card.id);
+            if (card.lastCompletedAt && mskDayKey(card.lastCompletedAt) === dk) return true;
+            if (isCardSparkedOnDay(card, dk, hist)) return true;
+            var dm = hist[dk];
+            if (dm && typeof dm === 'object') {
+                var v = dm[cid];
+                if (v === true || v === 1 || v === 'done' || v === 'spark') return true;
+            }
+            var cm = hist[cid];
+            if (cm && typeof cm === 'object') {
+                var lv = cm[dk];
+                if (lv === true || lv === 1 || lv === 'done' || lv === 'spark') return true;
+            }
+            return false;
+        };
+
+        var parentDoneDays = 0;
+        var bothDoneDays = 0;
+        var links = [];
+        var bestLink = null;
+        var weakestLink = null;
+        var todayReady = [];
+
+        rawEdges.forEach(function(edge) {
+            var p = edge.parent, ch = edge.child;
+            var pDays = 0, bDays = 0;
+            dayKeys.forEach(function(dk) {
+                if (wasDoneOnDay(p, dk)) {
+                    pDays++;
+                    if (wasDoneOnDay(ch, dk)) bDays++;
+                }
+            });
+            parentDoneDays += pDays;
+            bothDoneDays += bDays;
+            var pct = pDays > 0 ? Math.round((bDays / pDays) * 100) : null;
+            var item = {
+                parentId: p.id,
+                parentName: String(p.name || ''),
+                childId: ch.id,
+                childName: String(ch.name || ''),
+                parentDays: pDays,
+                bothDays: bDays,
+                pct: pct
+            };
+            links.push(item);
+            if (pDays >= 2) {
+                if (!bestLink || pct > bestLink.pct || (pct === bestLink.pct && pDays > bestLink.parentDays)) bestLink = item;
+                if (!weakestLink || pct < weakestLink.pct || (pct === weakestLink.pct && pDays > weakestLink.parentDays)) weakestLink = item;
+            }
+            // Check if ready to chain right now today
+            var pDoneToday = wasDoneOnDay(p, todayKey);
+            var chDoneToday = wasDoneOnDay(ch, todayKey);
+            var chFailToday = Boolean(ch.lastFailDay === todayKey);
+            var chPlanned = !sched || typeof sched.isPlannedToday !== 'function' || sched.isPlannedToday(ch, todayKey, hist);
+            if (pDoneToday && !chDoneToday && !chFailToday && chPlanned) {
+                todayReady.push(ch);
+            }
+        });
+
+        var followRate = parentDoneDays > 0 ? Math.round((bothDoneDays / parentDoneDays) * 100) : null;
+        var summary = 'Цепочек: ' + links.length + (followRate !== null ? (' (доведение ' + followRate + '%)') : '');
+        return {
+            chainsCount: links.length,
+            rootsCount: Object.keys(roots).length,
+            longestChain: longestChain,
+            parentDoneDays: parentDoneDays,
+            bothDoneDays: bothDoneDays,
+            followRate: followRate,
+            links: links,
+            bestLink: bestLink,
+            weakestLink: weakestLink,
+            todayReady: todayReady,
+            summary: summary
         };
     }
 
@@ -513,6 +675,7 @@
         sortCardsForNow: sortCardsForNow,
         nextStackedCard: nextStackedCard,
         buildPatternMatrix: buildPatternMatrix,
+        buildChainStats: buildChainStats,
         parseVoiceTask: parseVoiceTask,
         buildDayRitual: buildDayRitual
     };

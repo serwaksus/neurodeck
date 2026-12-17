@@ -4059,6 +4059,18 @@ function renderInsights() {
     if (worstDay >= 0 && worstDay !== bestDay) insights.push('📅 Худший день — <b>' + dayNames[worstDay] + '</b> (' + Math.round(worstDayRate) + ' карточек в среднем)');
     var bestStreak = FORGED.reduce(function(m, c) { return Math.max(m, c.streak || 0); }, 0);
     if (bestStreak >= 7) insights.push('🔥 Текущий рекорд стрика: <b>' + bestStreak + ' дней</b>');
+    var chainStats = (pm && pm.chains) || ((window.NDSmart && typeof NDSmart.buildChainStats === 'function')
+        ? NDSmart.buildChainStats(FORGED, HERO, Date.now(), S) : null);
+    if (chainStats && chainStats.chainsCount > 0) {
+        if (chainStats.bestLink) {
+            insights.push('⛓ Крепкая связка: <b class="ins-good">' + esc(chainStats.bestLink.parentName) + ' → ' + esc(chainStats.bestLink.childName) + '</b> — ' + chainStats.bestLink.pct + '% (' + chainStats.bestLink.bothDays + '/' + chainStats.bestLink.parentDays + ')');
+        }
+        if (chainStats.weakestLink && chainStats.weakestLink !== chainStats.bestLink && chainStats.weakestLink.pct < 70) {
+            insights.push('⛓ Рвётся связка: <b class="ins-bad">' + esc(chainStats.weakestLink.parentName) + ' → ' + esc(chainStats.weakestLink.childName) + '</b> — ' + chainStats.weakestLink.pct + '%');
+        } else if (!chainStats.bestLink && chainStats.followRate !== null) {
+            insights.push('⛓ Цепочки привычек (' + chainStats.chainsCount + '): доведение <b>' + chainStats.followRate + '%</b>');
+        }
+    }
 
     // 30-day offline pattern matrix bars (DOW + time slots + spark KPI)
     var matrixHtml = '';
@@ -4087,10 +4099,14 @@ function renderInsights() {
             var isWeak = pm.weakestSlot && pm.weakestSlot.slot === sl.k;
             return '<span class="ins-slot-pill' + (isWeak ? ' is-weak' : '') + '">' + sl.l + ' <b>' + pm.bySlot[sl.k] + '%</b></span>';
         }).join('');
+        var chainPill = (chainStats && chainStats.chainsCount > 0)
+            ? '<span class="ins-kpi-pill">⛓ Цепочки: <b>' + (chainStats.followRate !== null ? (chainStats.followRate + '%') : chainStats.chainsCount) + '</b>' + (chainStats.followRate !== null ? (' (' + chainStats.chainsCount + ')') : '') + '</span>'
+            : '';
         matrixHtml = '<div class="ins-matrix">' +
             '<div class="ins-kpi-row">' +
                 '<span class="ins-kpi-pill">📊 30д: <b>' + pm.overallPct + '%</b> (' + pm.daysTracked + ' дн.)</span>' +
                 (pm.sparkRate > 0 ? '<span class="ins-kpi-pill">⚡ Искры: <b>' + pm.sparkRate + '%</b></span>' : '') +
+                chainPill +
             '</div>' +
             dowSvg +
             (slotChips ? '<div class="ins-slot-row">' + slotChips + '</div>' : '') +

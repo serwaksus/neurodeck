@@ -135,6 +135,7 @@
         lsDel(TOKEN_KEY);
         cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
         staged = Object.create(null);
+        keyCache = Object.create(null);
         lastPairCode = '';
         lastPairExp = 0;
         renderSection();
@@ -153,11 +154,22 @@
         } catch (e) {}
         return h;
     }
+    var FETCH_TIMEOUT_MS = 12000;
     function doFetch(path, opts) {
         var fn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         if (!fn) return Promise.reject(new Error('fetch_unavailable'));
-        return fn(getBaseUrl() + path, opts).then(function(res) {
+        var reqOpts = Object.assign({}, opts || {});
+        var controller = (!reqOpts.signal && typeof AbortController === 'function') ? new AbortController() : null;
+        var timer = null;
+        if (controller) {
+            reqOpts.signal = controller.signal;
+            timer = setTimeout(function() { controller.abort(); }, Number(reqOpts.timeoutMs) || FETCH_TIMEOUT_MS);
+        }
+        delete reqOpts.timeoutMs;
+        var clear = function() { if (timer) { clearTimeout(timer); timer = null; } };
+        return Promise.resolve().then(function() { return fn(getBaseUrl() + path, reqOpts); }).then(function(res) {
             return res.json().catch(function() { return {}; }).then(function(data) {
+                clear();
                 if (!res.ok) {
                     var err = new Error((data && data.error) || ('http_' + res.status));
                     err.status = res.status;
@@ -165,6 +177,14 @@
                 }
                 return data;
             });
+        }, function(err) {
+            clear();
+            if (err && err.name === 'AbortError') {
+                var tErr = new Error('sync_timeout');
+                tErr.status = 408;
+                throw tErr;
+            }
+            throw err;
         });
     }
     function hydrateChunks(metaStr, chunksArr) {

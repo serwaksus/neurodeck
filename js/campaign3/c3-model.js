@@ -4322,6 +4322,29 @@
         }
         return out.slice(0, 2);
     }
+    function buildBeaconMeta(s) {
+        if (!s || typeof s !== 'object') return null;
+        var pow = 0;
+        for (var i = 0; i < 4; i++) pow += Math.round(armyPower(s, i) || 0);
+        var apLeft = Array.isArray(s.ap) ? s.ap.reduce(function(a, b) { return a + (Number(b) || 0); }, 0) : 0;
+        var apToday = Array.isArray(s.apDay) ? s.apDay.reduce(function(a, b) { return a + (Number(b) || 0); }, 0) : 0;
+        var dtw = 7;
+        if (typeof s.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.day)) {
+            var dow = new Date(s.day + 'T12:00:00Z').getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+            dtw = dow === 1 ? 7 : ((8 - dow) % 7 || 7);
+        }
+        return {
+            mp: Math.max(1, Math.min(99, Math.floor(Number(s.mp) || 1))),
+            wk: Math.max(0, Math.min(999, Math.floor(Number(s.wk) || 0))),
+            lairs: Math.max(0, Math.min(5, 5 - lairsLeft(s))),
+            towns: Math.max(0, Math.min(4, townsOwned(s))),
+            g: Math.max(0, Math.min(999999, Math.round(Number(s.res && s.res.g) || 0))),
+            pow: Math.max(0, Math.min(999999, Math.round(pow))),
+            ap: Math.max(0, Math.min(24, Math.floor(apLeft))),
+            apDay: Math.max(0, Math.min(24, Math.floor(apToday))),
+            dtw: dtw
+        };
+    }
 
     // ---------- 3.19: Гримуар Похода (Мана Дисциплины), Глава 1, Цена тактики, Оборона/Поход, Эстафета, Рекорды ----------
     function traditionCount(s, h) {
@@ -4932,7 +4955,7 @@
         namedRegiments: namedRegiments, namedRegimentOf: namedRegimentOf, nameRegiment: nameRegiment, fallenWall: fallenWall, triznaInfo: triznaInfo,
         envoyCurseActive: envoyCurseActive, onBossDefeated: onBossDefeated, vicePersonality: vicePersonality,
         SEAL_MAX: SEAL_MAX, encodeGhostSeal: encodeGhostSeal, decodeGhostSeal: decodeGhostSeal, isIronVow: isIronVow, enableIronVow: enableIronVow,
-        townTraditionDef: townTraditionDef, setTraditions: setTraditions, buildBeaconLines: buildBeaconLines,
+        townTraditionDef: townTraditionDef, setTraditions: setTraditions, buildBeaconLines: buildBeaconLines, buildBeaconMeta: buildBeaconMeta,
         traditionCount: traditionCount, spellPotency: spellPotency, manaMax: manaMax, mana: mana, grantMana: grantMana, spendMana: spendMana, hasHaste: hasHaste, castMapSpell: castMapSpell,
         heroStats: heroStats, heroPerks: heroPerks, hasPerk: hasPerk, perkSlots: perkSlots, perkOffer: perkOffer, pickPerk: pickPerk,
         heroUltEvo: heroUltEvo, chooseUltEvo: chooseUltEvo, pendingHeroChoices: pendingHeroChoices,

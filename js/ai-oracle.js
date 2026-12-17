@@ -1584,7 +1584,48 @@
       var s = (root && root.NDC3 && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
       var M = root && root.NeuroDeckC3Model;
       if (!s || !M || typeof M.buildBeaconLines !== 'function') return null;
-      return { lines: M.buildBeaconLines(s), day: String(s.day || '') };
+      var payload = { lines: M.buildBeaconLines(s), day: String(s.day || '') };
+      try {
+        var meta = typeof M.buildBeaconMeta === 'function' ? M.buildBeaconMeta(s) : {};
+        if (!meta) meta = {};
+        var hero = (hooks.getHero && hooks.getHero()) || (root && root.HERO) || null;
+        var cards = (hooks.getCards && hooks.getCards()) || (root && root.FORGED) || [];
+        var sched = (root && root.NeuroDeckSchedule) || null;
+        var todayKey = String(s.day || '') || new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+        if (hero && typeof hero === 'object') {
+          meta.streak = Math.max(0, Math.min(9999, Math.floor(Number(hero.dayStreak) || 0)));
+          var hist = hero.cardHistory && typeof hero.cardHistory === 'object' ? hero.cardHistory : {};
+          var wkDeeds = 0;
+          var cutoffTs = Date.parse(todayKey + 'T12:00:00Z') - 6 * 86400000;
+          Object.keys(hist).forEach(function(dk) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dk)) return;
+            var ts = Date.parse(dk + 'T12:00:00Z');
+            if (ts >= cutoffTs && hist[dk] && typeof hist[dk] === 'object') {
+              Object.keys(hist[dk]).forEach(function(cid) { if (hist[dk][cid]) wkDeeds++; });
+            }
+          });
+          meta.wkDeeds = Math.max(0, Math.min(999, wkDeeds));
+        }
+        if (Array.isArray(cards) && cards.length) {
+          var active = cards.filter(function(c) { return c && !c.trad && c.id != null; });
+          var histObj = (hero && hero.cardHistory) || {};
+          var planned = active.filter(function(c) {
+            return !sched || typeof sched.isPlannedToday !== 'function' || sched.isPlannedToday(c, todayKey, histObj);
+          });
+          var doneToday = 0;
+          planned.forEach(function(c) {
+            var dk = c.lastCompletedAt ? new Date(Number(c.lastCompletedAt) + 3 * 3600000).toISOString().slice(0, 10) : '';
+            var sparked = Boolean(c.spk && (c.spk.d === todayKey || (c.spk.n === 2 && c.spk.p === todayKey)));
+            if (dk === todayKey || sparked) doneToday++;
+          });
+          meta.doneToday = Math.max(0, Math.min(99, doneToday));
+          meta.plannedToday = Math.max(0, Math.min(99, planned.length));
+          var chains = active.filter(function(c) { return c.afterCardId != null; }).length;
+          meta.chains = Math.max(0, Math.min(99, chains));
+        }
+        if (Object.keys(meta).length) payload.meta = meta;
+      } catch (e) {}
+      return payload;
     }
     function maybeSendBeacon(opts) {
       var o = opts || {};

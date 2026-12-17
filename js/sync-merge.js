@@ -134,8 +134,8 @@
             return { ok: false, reason: 'diverged_reset' };
         }
 
-        var lTs = Number(local.savedAt) || 0;
-        var rTs = Number(remote.savedAt) || 0;
+        var lTs = Number(local.savedAt || local.t) || 0;
+        var rTs = Number(remote.savedAt || remote.t) || 0;
         var ageDiff = Math.abs(lTs - rTs);
         if (!opts.force && ageDiff > MAX_AUTO_AGE_DIFF_MS) {
             return { ok: false, reason: 'stale_age' };
@@ -163,16 +163,21 @@
         var todayKey = mskDayKey(maxSaveTs || Date.now());
 
         var mergedCards = [];
+        var afterFromNewer = Object.create(null);
         allIds.forEach(function(k) {
             var lc = lMap[k], rc = rMap[k];
             if (!lc) {
-                mergedCards.push(clone(rc));
+                var rClone = clone(rc);
+                if (rTs >= lTs && rClone.afterCardId != null) afterFromNewer[String(rClone.id)] = true;
+                mergedCards.push(rClone);
                 addedCards++;
                 if (rc.lastCompletedAt && mskDayKey(rc.lastCompletedAt) === todayKey) extraRemoteDayDone.push(rc);
                 return;
             }
             if (!rc) {
-                mergedCards.push(clone(lc));
+                var lClone = clone(lc);
+                if (lTs > rTs && lClone.afterCardId != null) afterFromNewer[String(lClone.id)] = true;
+                mergedCards.push(lClone);
                 addedCards++;
                 if (lc.lastCompletedAt && mskDayKey(lc.lastCompletedAt) === todayKey) extraLocalDayDone.push(lc);
                 return;
@@ -284,7 +289,9 @@
             }
             // Preserve explicit habit chain link (afterCardId) from newer, falling back to older
             var otherC = rTs >= lTs ? lc : rc;
-            if (baseC.afterCardId == null && otherC && otherC.afterCardId != null) {
+            if (baseC.afterCardId != null) {
+                afterFromNewer[String(baseC.id)] = true;
+            } else if (otherC && otherC.afterCardId != null) {
                 var aId = Math.round(Number(otherC.afterCardId));
                 if (Number.isFinite(aId) && aId > 0 && aId !== baseC.id) baseC.afterCardId = aId;
             }
@@ -295,12 +302,37 @@
             return { ok: false, reason: 'card_name_conflict' };
         }
 
-        // Drop dangling afterCardId links referencing removed cards
-        var mergedCardIds = Object.create(null);
-        mergedCards.forEach(function(c) { if (c && c.id != null) mergedCardIds[String(c.id)] = true; });
+        // Drop dangling afterCardId links referencing removed cards, then break any cross-device cycles
+        var mergedCardById = Object.create(null);
+        mergedCards.forEach(function(c) { if (c && c.id != null) mergedCardById[String(c.id)] = c; });
         mergedCards.forEach(function(c) {
-            if (c && c.afterCardId != null && (!mergedCardIds[String(c.afterCardId)] || Number(c.afterCardId) === Number(c.id))) {
+            if (c && c.afterCardId != null && (!mergedCardById[String(c.afterCardId)] || Number(c.afterCardId) === Number(c.id))) {
                 delete c.afterCardId;
+            }
+        });
+        mergedCards.forEach(function(startCard) {
+            var guard = 0;
+            while (startCard && startCard.afterCardId != null && guard++ < mergedCards.length + 2) {
+                var pathIds = [];
+                var posById = Object.create(null);
+                var cur = startCard;
+                var hitIdx = -1;
+                while (cur && cur.afterCardId != null) {
+                    var cidStr = String(cur.id);
+                    if (posById[cidStr] !== undefined) { hitIdx = posById[cidStr]; break; }
+                    posById[cidStr] = pathIds.length;
+                    pathIds.push(cidStr);
+                    cur = mergedCardById[String(cur.afterCardId)];
+                }
+                if (hitIdx < 0) break;
+                var cycleIds = pathIds.slice(hitIdx);
+                // Prefer breaking a link that originated from the older device; tie-break by highest card id
+                var victim = cycleIds.find(function(id) { return !afterFromNewer[id]; });
+                if (!victim) {
+                    victim = cycleIds.reduce(function(best, id) { return Number(id) > Number(best) ? id : best; }, cycleIds[0]);
+                }
+                if (mergedCardById[victim]) delete mergedCardById[victim].afterCardId;
+                else break;
             }
         });
 
@@ -394,6 +426,9 @@
         var lAct = typeof lh.lastActiveDay === 'string' ? lh.lastActiveDay : '';
         var rAct = typeof rh.lastActiveDay === 'string' ? rh.lastActiveDay : '';
         if (lAct || rAct) mh.lastActiveDay = lAct >= rAct ? lAct : rAct;
+        var lWr = typeof lh.lastWeeklyReport === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(lh.lastWeeklyReport) ? lh.lastWeeklyReport : '';
+        var rWr = typeof rh.lastWeeklyReport === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rh.lastWeeklyReport) ? rh.lastWeeklyReport : '';
+        if (lWr || rWr) mh.lastWeeklyReport = lWr >= rWr ? lWr : rWr;
         if (lAct && rAct && lAct === rAct) {
             mh.dailyCompletions = Math.max(Number(lh.dailyCompletions) || 0, Number(rh.dailyCompletions) || 0);
             if (lh.dayStatCounts || rh.dayStatCounts) {
@@ -646,10 +681,65 @@
         var mergedDm = mergeDmSync(newer.dm, older.dm);
         if (mergedDm) merged.dm = mergedDm;
 
+        // 9. Merge same-day dailyQuests (union done + max progress across devices)
+        var mergedQuests = 0;
+        var ndq = newer.dailyQuests && typeof newer.dailyQuests === 'object' ? newer.dailyQuests : null;
+        var odq = older.dailyQuests && typeof older.dailyQuests === 'object' ? older.dailyQuests : null;
+        if (ndq && odq) {
+            var nDay = typeof ndq.day === 'string' ? ndq.day : '';
+            var oDay = typeof odq.day === 'string' ? odq.day : '';
+            if (oDay > nDay) {
+                merged.dailyQuests = clone(odq);
+                mergedQuests++;
+            } else if (nDay && nDay === oDay) {
+                var dqOut = clone(ndq);
+                if (!dqOut.done || typeof dqOut.done !== 'object') dqOut.done = {};
+                if (!dqOut.progress || typeof dqOut.progress !== 'object') dqOut.progress = {};
+                if (odq.done && typeof odq.done === 'object') {
+                    Object.keys(odq.done).forEach(function(qk) {
+                        if (isSafeKey(qk) && odq.done[qk] === true && !dqOut.done[qk]) {
+                            dqOut.done[qk] = true;
+                            mergedQuests++;
+                        }
+                    });
+                }
+                if (odq.progress && typeof odq.progress === 'object') {
+                    Object.keys(odq.progress).forEach(function(pk) {
+                        if (!isSafeKey(pk)) return;
+                        var ov = Number(odq.progress[pk]) || 0;
+                        var nv = Number(dqOut.progress[pk]) || 0;
+                        if (ov > nv) dqOut.progress[pk] = ov;
+                    });
+                }
+                if (Array.isArray(odq.quests) && odq.quests.length && (!Array.isArray(dqOut.quests) || !dqOut.quests.length)) {
+                    dqOut.quests = clone(odq.quests);
+                }
+                merged.dailyQuests = dqOut;
+            }
+        } else if (!ndq && odq) {
+            merged.dailyQuests = clone(odq);
+        }
+
+        // 10. Merge xpHistory by YYYY-MM-DD (keep max XP per day, sorted, 366d cap)
+        if (Array.isArray(local.xpHistory) || Array.isArray(remote.xpHistory)) {
+            var xpByDay = Object.create(null);
+            (Array.isArray(local.xpHistory) ? local.xpHistory : [])
+                .concat(Array.isArray(remote.xpHistory) ? remote.xpHistory : [])
+                .forEach(function(e) {
+                    if (!e || typeof e !== 'object' || typeof e.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return;
+                    var v = Math.round(Number(e.xp) || 0);
+                    if (v < 0) v = 0;
+                    if (xpByDay[e.date] === undefined || v > xpByDay[e.date]) xpByDay[e.date] = v;
+                });
+            merged.xpHistory = Object.keys(xpByDay).sort().slice(-366).map(function(d) {
+                return { date: d, xp: xpByDay[d] };
+            });
+        }
+
         merged.savedAt = Math.max(lTs, rTs, Date.now());
         merged.gen = Math.max(Number(local.gen) || 0, Number(remote.gen) || 0) + 1;
 
-        var totalChanges = addedCards + mergedCompletions + mergedTasks + mergedGoals;
+        var totalChanges = addedCards + mergedCompletions + mergedTasks + mergedGoals + mergedQuests;
         return {
             ok: true,
             merged: merged,
@@ -658,6 +748,7 @@
                 mergedCompletions: mergedCompletions,
                 mergedTasks: mergedTasks,
                 mergedGoals: mergedGoals,
+                mergedQuests: mergedQuests,
                 totalChanges: totalChanges,
                 c3Side: c3Side
             }
