@@ -325,7 +325,11 @@
         (state.nr || []).forEach(function(r) { if (Number(r.cid) === numCid) delete r.cid; });
         env.save(); env.render();
       },
-      setTraditions: function(arr) { if (!ensure() || !M.setTraditions) return; M.setTraditions(state, arr); env.save(); env.render(); },
+      setTraditions: function(arr, silent) {
+        if (silent) { if (state && M.setTraditions) M.setTraditions(state, arr); return; }
+        if (!ensure() || !M.setTraditions) return;
+        M.setTraditions(state, arr); env.save(); env.render();
+      },
       traditionCards: function() { return (env && typeof env.traditionCards === 'function') ? env.traditionCards() : []; },
       breakTradition: function(id) { return !!(env && typeof env.breakTradition === 'function' && env.breakTradition(id)); },
       forgedCards: function() { return (env && typeof env.forgedCards === 'function') ? env.forgedCards() : []; },
@@ -951,6 +955,7 @@
         },
         tickFocusSiege: function(nowMs) {
           if (!ensure() || typeof M.tickFocusSiege !== 'function') return { active: false };
+          var hadFs = Boolean(state.fs);
           var capHFs = state.cap ? state.cap.h : -1;
           var r = M.tickFocusSiege(state, nowMs);
           if (r && (r.done || r.milestone > 0)) {
@@ -959,13 +964,20 @@
             if (r.done) {
               syncNativeFocusTimer(state);
               var capNote = (r.freedCaptive && capHFs >= 0) ? (' · ⛓ ' + D.HERO_NAME[D.SPHERES[capHFs]] + ' освобождён!') : '';
-              env.toast('⚡ Боевой прорыв Фокус-осады!', '«' + D.NODES[r.node].name + '»: гарнизон −' + r.drop + ', стены пробиты, +15 духа в штурме!' + capNote, 'crit');
+              if (r.capped) {
+                env.toast('🔥 Фокус-сессия завершена', '«' + D.NODES[r.node].name + '»: дневная награда осады уже получена сегодня' + capNote, 'save');
+              } else {
+                env.toast('⚡ Боевой прорыв Фокус-осады!', '«' + D.NODES[r.node].name + '»: гарнизон −' + r.drop + ', стены пробиты, +15 духа в штурме!' + capNote, 'crit');
+              }
               if (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.triggerSpirit === 'function') {
                 window.NDAI.triggerSpirit('focus_breakthrough', { node: D.NODES[r.node].name, drop: r.drop });
               }
             }
             else if (r.milestone === 1) env.toast('👁 Этап 1/3 пройден', 'Разведка узла выполнена — продолжай фокус!', 'save');
             else if (r.milestone === 2) env.toast('💥 Этап 2/3 пройден', 'Таран проломил стены! До прорыва осталось чуть-чуть!', 'save');
+          } else if (hadFs && !state.fs) {
+            syncNativeFocusTimer(state);
+            env.save(); env.render();
           }
           return r;
         },
@@ -989,7 +1001,7 @@
           var r = M.resolveGhostDuel(state, h, manualOut, isExternal);
           if (r && r.ok) {
             env.save(); env.render();
-            if (r.win && !r.external) env.toast('👑 Призрак повержен!', 'Ты превзошёл самого себя: +' + r.loot.g + ' 💰 и +3 XP полкам!', 'crit');
+            if (r.win && !r.external) env.toast('👑 Призрак повержен!', 'Ты превзошёл самого себя: +' + r.loot.g + ' 💰 и +' + (D.C.GHOST_DUEL_XP || 3) + ' XP полкам!', 'crit');
             else if (r.win && r.external) env.toast('👑 Победа по Печати!', 'Ты одолел армию друга в Дуэли Чести (0 ОД, 0 потерь)!', 'crit');
           }
           return r;

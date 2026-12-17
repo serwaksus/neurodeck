@@ -287,7 +287,9 @@
       var ti = D.TOWNS.indexOf(nodeId);
       var hasGar = (ti >= 0 && s.own.charAt(nodeId) === '1' && typeof M.townGarrisonPower === 'function' && M.townGarrisonPower(s, ti) > 0);
       var hn = s.heroes[h].node, adjH = M.ADJ[hn] || [];
-      var heroPresent = (hn === nodeId || adjH.indexOf(nodeId) >= 0);
+      var fcDef = (typeof M.planForecast === 'function') ? M.planForecast(s, facIdx) : null;
+      var defFrom = (fcDef && fcDef.from >= 0) ? fcDef.from : -1;
+      var heroPresent = (hn === nodeId || adjH.indexOf(nodeId) >= 0 || (defFrom >= 0 && adjH.indexOf(defFrom) >= 0));
       if (!heroPresent && hasGar) {
         defArmyOverride = Object.assign({}, M.townGarrison(s, ti));
         atkEffective = Math.max(4, Math.round(M.townGarrisonPower(s, ti) * defBoost));

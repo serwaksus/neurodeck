@@ -61,7 +61,7 @@
         }
         if (rest.length > inv.maxSlots) return { error: 'В рюкзаке не хватит места' };
         return { equipped: eq, backpack: rest.map(function(it) {
-            return Object.assign({},it,{ slot:catalog[it.id].slot });
+            return Object.assign({},it,{ slot:(catalog[it.id] && catalog[it.id].slot) || it.slot });
         }) };
     }
     function delta(previous, next) {

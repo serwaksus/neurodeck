@@ -294,6 +294,7 @@
                         if (getToken() !== reqTokD) { if (cb) cb(new Error('token_changed'), false); return; }
                         cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
                         staged = Object.create(null);
+                        renderSection();
                         if (cb) cb(null, true);
                     })
                     .catch(function(err) { if (cb) cb(err, false); });
@@ -356,6 +357,10 @@
                     if (typeof info.encrypted === 'boolean') cache.encrypted = info.encrypted;
                     var b = Number(info.bytes || info.sizeBytes) || 0;
                     if (b > 0) cache.bytes = b;
+                    renderSection();
+                } else if (info && info.exists === false) {
+                    cache.updatedAt = 0;
+                    cache.bytes = 0;
                     renderSection();
                 }
                 return info;
