@@ -1344,6 +1344,7 @@ if (typeof data.gen === 'number' && Number.isFinite(data.gen) && data.gen > stat
 migrateSyncData(data);
 if (data.hero && typeof data.hero === 'object') {
 var sanitizedHero = STATE_GUARDS.sanitizeHero(data.hero);
+Object.keys(HERO).forEach(function(k) { if (!Object.prototype.hasOwnProperty.call(sanitizedHero, k)) delete HERO[k]; });
 Object.keys(sanitizedHero).forEach(function(k) { HERO[k] = sanitizedHero[k]; });
 }
 if (data.stats && typeof data.stats === 'object') {
@@ -1369,7 +1370,7 @@ INVENTORY.equipped = cleanInventory.equipped;
 INVENTORY.maxSlots = cleanInventory.maxSlots;
 INVENTORY.loadouts = cleanInventory.loadouts || [null,null];
 }
-if (data.forgedIdCounter) forgedIdCounter = Math.max(STATE_GUARDS.sanitizeCounter(data.forgedIdCounter, 100), maxExistingId(FORGED) + 1);
+if ((data.forgedIdCounter || data.forged) && typeof forgedIdCounter !== 'undefined') forgedIdCounter = Math.max(STATE_GUARDS.sanitizeCounter(data.forgedIdCounter || forgedIdCounter, 100), maxExistingId(FORGED) + 1);
 if (data.uidCounter || data.inventory) {
 var maxUid = 0;
 (INVENTORY.backpack || []).concat(Object.values(INVENTORY.equipped || {})).forEach(function(it) {
@@ -1380,6 +1381,7 @@ uidCounter = Math.max(STATE_GUARDS.sanitizeCounter(data.uidCounter, 10), maxUid 
 }
 if (data.goalIdCounter) goalIdCounter = Math.max(STATE_GUARDS.sanitizeCounter(data.goalIdCounter, 1), maxExistingId(GOALS) + 1);
 else if (data.counter != null) goalIdCounter = Math.max(STATE_GUARDS.sanitizeCounter(data.counter, 1), maxExistingId(GOALS) + 1);
+else if (data.goals && typeof goalIdCounter !== 'undefined') goalIdCounter = Math.max(STATE_GUARDS.sanitizeCounter(goalIdCounter, 1), maxExistingId(GOALS) + 1);
 if (Array.isArray(data.xpHistory)) xpHistory = STATE_GUARDS.sanitizeXpHistory(data.xpHistory);
 if (data.bloodOath !== undefined) {
 bloodOath = STATE_GUARDS.sanitizeBloodOath(data.bloodOath);
@@ -1432,7 +1434,7 @@ return _tk;
 });
 }
 TASKS = TASKS.filter(function(t, i) { return TASKS.findIndex(function(x) { return x.id === t.id; }) === i; });
-if (typeof data.taskIdCounter === 'number') taskIdCounter = Math.max(STATE_GUARDS.sanitizeCounter(data.taskIdCounter, 1), TASKS.reduce(function(m, t) { return Math.max(m, t.id); }, 0) + 1);
+if ((typeof data.taskIdCounter === 'number' || Array.isArray(data.tasks)) && typeof taskIdCounter !== 'undefined') taskIdCounter = Math.max(STATE_GUARDS.sanitizeCounter(typeof data.taskIdCounter === 'number' ? data.taskIdCounter : taskIdCounter, 1), TASKS.reduce(function(m, t) { return Math.max(m, t.id); }, 0) + 1);
 try { if (data.dm && typeof NDAI !== 'undefined' && NDAI && typeof NDAI.importDmSync === 'function') NDAI.importDmSync(data.dm); } catch(e) {}
 if (!skipRender) {
 // Фаза 2 (шаг state-store №1): storage больше не зовёт UI напрямую — app.js
@@ -1454,6 +1456,8 @@ try {
     }
     window.__ndC3Raw = undefined; window.__ndC3Early = null;
     if (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
+    if (typeof NDAI !== 'undefined' && NDAI && typeof NDAI.resetDm === 'function') NDAI.resetDm();
+    if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.stopFocusTimer === 'function') NDNative.stopFocusTimer();
 } catch(e) {}
 if (!wasVpsLinked) {
     try { var csR = getCloudStorage(); if (csR) csR.removeItem(CLOUD_META_KEY, function() {}); } catch(e) {}

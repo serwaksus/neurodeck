@@ -156,6 +156,8 @@
                 durationSecs: Number(c3s.fs.dur),
                 startedAtMs: Number(c3s.fs.at) || (Number(c3s.fs.end) - Number(c3s.fs.dur) * 1000)
             });
+        } else if (root && typeof root.syncNativePomodoroTimer === 'function') {
+            root.syncNativePomodoroTimer();
         }
     }
 
@@ -363,19 +365,34 @@
         if (!isTauri()) return Promise.resolve(null);
         var cacheKey = 'nd_apk_upd_v1';
         var now = Date.now();
-        if (!force) {
-            try {
-                var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');
-                if (c && now - (Number(c.checkedAt) || 0) < 86400000) {
-                    renderUpdateStatus(c);
-                    return Promise.resolve(c);
-                }
-            } catch (e) {}
-        }
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
-        if (!fetchFn) return Promise.resolve(null);
         return invoke('get_native_info').then(function(info) {
-            var cur = String((info && info.version) || '3.28.0');
+            var liveCur = (info && typeof info.version === 'string' && info.version) ? info.version : null;
+            var cur = liveCur || '3.29.0';
+            if (!force) {
+                try {
+                    var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');
+                    if (c && now - (Number(c.checkedAt) || 0) < 86400000) {
+                        if (!liveCur || !c.current || c.current === liveCur) {
+                            renderUpdateStatus(c);
+                            return c;
+                        }
+                        var updatedCache = {
+                            current: liveCur,
+                            latest: c.latest || liveCur,
+                            hasUpdate: compareSemver(c.latest || liveCur, liveCur) > 0,
+                            url: c.url || '',
+                            checkedAt: c.checkedAt
+                        };
+                        try { if (root.localStorage) root.localStorage.setItem(cacheKey, JSON.stringify(updatedCache)); } catch (e2) {}
+                        if (!fetchFn) {
+                            renderUpdateStatus(updatedCache);
+                            return updatedCache;
+                        }
+                    }
+                } catch (e) {}
+            }
+            if (!fetchFn) return null;
             return fetchFn('https://api.github.com/repos/serwaksus/neurodeck/releases/latest', {
                 headers: { Accept: 'application/vnd.github+json' }
             }).then(function(r) {

@@ -197,7 +197,7 @@
     var out = {};
     if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
     var validStatuses = { done: 1, spark: 1, skip: 1, miss: 1 };
-    var keys = Object.keys(input).filter(isSafeObjKey).slice(-180);
+    var keys = Object.keys(input).filter(isSafeObjKey).sort().slice(-180);
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
       if (!DAY_KEY_RE.test(k) && !/^\d{1,9}$/.test(k)) continue;
@@ -235,7 +235,7 @@
     var out = {};
     if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
     var validStats = { str: 1, end: 1, int: 1, cha: 1, wil: 1, agi: 1 };
-    Object.keys(input).filter(isSafeObjKey).slice(-90).forEach(function(k) {
+    Object.keys(input).filter(isSafeObjKey).sort().slice(-90).forEach(function(k) {
       var v = input[k];
       if (validStats[k]) {
         if (typeof v === 'boolean') out[k] = v;
@@ -350,7 +350,7 @@
       dayStatCounts: (function(c) { // Г2-4: счётчик статов дня
         var out = {};
         if (c && typeof c === 'object' && !Array.isArray(c)) {
-          Object.keys(c).forEach(function(k) { var v = Math.round(clampNumber(c[k], 0, 1000, 0)); if (v > 0) out[k] = v; });
+          Object.keys(c).forEach(function(k) { if (!VALID_STATS[k]) return; var v = Math.round(clampNumber(c[k], 0, 1000, 0)); if (v > 0) out[k] = v; });
         }
         return out;
       })(hero.dayStatCounts),

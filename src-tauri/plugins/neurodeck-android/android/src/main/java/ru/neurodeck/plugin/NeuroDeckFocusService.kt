@@ -16,6 +16,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
+import java.util.Locale
 
 class NeuroDeckFocusService : Service() {
 
@@ -33,10 +34,10 @@ class NeuroDeckFocusService : Service() {
             val elapsed = (((System.currentTimeMillis() - startedAtMs) / 1000L).toInt()).coerceAtLeast(0)
             val left = (durationSecs - elapsed).coerceAtLeast(0)
             val pct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
-            if (pct >= 33 && lastMilestone < 1) {
+            if (pct >= 20 && lastMilestone < 1) {
                 lastMilestone = 1
                 pulseVibe(40L)
-            } else if (pct >= 66 && lastMilestone < 2) {
+            } else if (pct >= 60 && lastMilestone < 2) {
                 lastMilestone = 2
                 pulseVibe(60L)
             }
@@ -75,8 +76,8 @@ class NeuroDeckFocusService : Service() {
         val elapsed = (((System.currentTimeMillis() - startedAtMs) / 1000L).toInt()).coerceIn(0, durationSecs)
         val initPct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
         lastMilestone = when {
-            initPct >= 66 -> 2
-            initPct >= 33 -> 1
+            initPct >= 60 -> 2
+            initPct >= 20 -> 1
             else -> 0
         }
         running = true
@@ -126,13 +127,18 @@ class NeuroDeckFocusService : Service() {
         nm.createNotificationChannel(doneCh)
     }
 
+    private fun isPomodoroSession(): Boolean =
+        target.startsWith("Помодоро", ignoreCase = true)
+
     private fun buildProgressNotification(elapsed: Int, leftSecs: Int): Notification {
         val mm = leftSecs / 60
         val ss = leftSecs % 60
-        val clock = String.format("%02d:%02d", mm, ss)
+        val clock = String.format(Locale.US, "%02d:%02d", mm, ss)
+        val pomo = isPomodoroSession()
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         val openPi = if (launch != null) {
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            launch.putExtra(NeuroDeckPlugin.EXTRA_SHORTCUT, if (pomo) "deck" else "strongholds")
             PendingIntent.getActivity(this, 4501, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         } else null
         val stopIntent = Intent(this, NeuroDeckFocusService::class.java).apply { action = ACTION_STOP }
@@ -140,8 +146,8 @@ class NeuroDeckFocusService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_stat_neurodeck)
-            .setContentTitle("🔥 $label · $clock")
-            .setContentText("Осада: $target")
+            .setContentTitle(if (pomo) "🍅 $label · $clock" else "🔥 $label · $clock")
+            .setContentText(if (pomo) "Фокус-сессия Помодоро" else "Осада: $target")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(durationSecs, elapsed.coerceAtMost(durationSecs), false)
@@ -152,15 +158,20 @@ class NeuroDeckFocusService : Service() {
 
     private fun postDoneNotification() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val pomo = isPomodoroSession()
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         val openPi = if (launch != null) {
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            launch.putExtra(NeuroDeckPlugin.EXTRA_SHORTCUT, if (pomo) "deck" else "strongholds")
             PendingIntent.getActivity(this, 4503, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         } else null
         val doneNotif = NotificationCompat.Builder(this, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_stat_neurodeck)
-            .setContentTitle("⚡ Боевой прорыв Фокус-осады!")
-            .setContentText("«$target» ослаблен — открой NeuroDeck и закрепи победу")
+            .setContentTitle(if (pomo) "🍅 Помодоро завершён!" else "⚡ Боевой прорыв Фокус-осады!")
+            .setContentText(
+                if (pomo) "«$label» — 25 минут фокуса выдержаны (+5 XP)"
+                else "«$target» ослаблен — открой NeuroDeck и закрепи победу"
+            )
             .setAutoCancel(true)
             .setContentIntent(openPi)
             .build()
