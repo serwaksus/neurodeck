@@ -722,8 +722,8 @@
                     if (!oc || oc.id == null) return;
                     var cid = String(oc.id);
                     var pc = pickedCardMap[cid];
-                    var otherDoneOnC3Day = (oc.lastCompletedAt && mskDayKey(oc.lastCompletedAt) === c3Day) || Boolean(otherHistDay[cid]);
-                    var pickedDoneOnC3Day = (pc && pc.lastCompletedAt && mskDayKey(pc.lastCompletedAt) === c3Day) || Boolean(pickedHistDay[cid]);
+                    var otherDoneOnC3Day = (oc.lastCompletedAt && mskDayKey(oc.lastCompletedAt) === c3Day) || otherHistDay[cid] === true || otherHistDay[cid] === 'done';
+                    var pickedDoneOnC3Day = (pc && pc.lastCompletedAt && mskDayKey(pc.lastCompletedAt) === c3Day) || pickedHistDay[cid] === true || pickedHistDay[cid] === 'done';
                     if (otherDoneOnC3Day && !pickedDoneOnC3Day) extraCardsForC3.push(oc);
                 });
             }

@@ -587,7 +587,7 @@
   }
 
   function setTactic(bt, tactic, s) {
-    if (!bt || bt.phase !== 0 || bt.mode === 'defense') return false;
+    if (!bt || bt.phase !== 0 || bt.mode === 'defense' || bt.mode === 'ghost' || bt.mode === 'convoy') return false;
     bt.tactic = tactic || null;
     if (s) {
       var b = M.battleParams(s, bt.hero, bt.node, bt.tactic);

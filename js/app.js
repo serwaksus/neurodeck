@@ -3536,13 +3536,13 @@ function showReturnScreen() {
     var oathInfo = bloodOath && bloodOath.status === 'active' ? '🩸 Клятва: ' + bloodOath.streak + '/' + bloodOath.requiredDays + ' дней' : '🩸 Клятва: не активна';
     var failedGoals = GOALS.filter(function(g) { return g.failed && g.lastStepAt && (now - g.lastStepAt) < gapMs + 86400000; }).length;
     var completionRate = '—';
-    var historyKeys = Object.keys(HERO.cardHistory || {});
+    var historyKeys = Object.keys(HERO.cardHistory || {}).sort();
     if (historyKeys.length > 0) {
         var recent = historyKeys.slice(-7);
         var totalDone = 0, totalPossible = 0;
         recent.forEach(function(k) {
             var dayData = HERO.cardHistory[k];
-            if (dayData) totalDone += Object.values(dayData).filter(function(v) { return v; }).length;
+            if (dayData) totalDone += Object.values(dayData).filter(function(v) { return v === true || v === 'done'; }).length;
         });
         if (S && FORGED.length) {
             FORGED.forEach(function(c) { if (!c.trad) totalPossible += S.expectedInDays(c, recent); });
@@ -4015,7 +4015,7 @@ function showWeeklyReport() {
         if (k > todayKey) { weekDays.push(-1); continue; } // будущие дни недели — призрачные колонки (V-8)
         elapsedKeys.push(k);
         var dayData = HERO.cardHistory && HERO.cardHistory[k];
-        var dayDone = dayData ? Object.values(dayData).filter(function(v) { return v; }).length : 0;
+        var dayDone = dayData ? Object.values(dayData).filter(function(v) { return v === true || v === 'done'; }).length : 0;
         doneCount += dayDone;
         weekDays.push(dayDone);
     }
@@ -4183,7 +4183,7 @@ if (goal.completed || goal.failed || !goal.deadline) return;
             screenShake(10, 600);
             spawnBloodRain(20);
             sfxFail(); haptic('error');
-            showToast('💀 Цель провалена!', '«' + goal.name + '» — треснула. −' + goal.gold + ' 💰', 'blood');
+            showToast('💀 Цель провалена!', '«' + goal.name + '» — треснула.' + (goal.gold ? ' −' + goal.gold + ' 💰' : ''), 'blood');
             spiritSay('«Обещание разбилось о камень реальности...»');
         }
 });

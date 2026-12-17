@@ -92,10 +92,14 @@
         return normalize(card).type === 'daily';
     }
 
+    function isHistDone(v) {
+        return v === true || v === 'done';
+    }
+
     function isDoneOnDay(card, dayKey, cardHistory) {
         if (!card || !dayKey) return false;
         if (card.lastCompletedAt && mskDayFromTs(card.lastCompletedAt) === dayKey) return true;
-        return Boolean(cardHistory && cardHistory[dayKey] && cardHistory[dayKey][card.id]);
+        return Boolean(cardHistory && cardHistory[dayKey] && isHistDone(cardHistory[dayKey][card.id]));
     }
 
     // Уникальные ISO-дни недели (1..7), в которые карточка выполнялась в неделе dayKey (Пн–Вс)
@@ -117,7 +121,7 @@
         if (cardHistory && typeof cardHistory === 'object') {
             for (var d = 0; d < 7; d++) {
                 var dk = shiftDayKey(mon, d);
-                if (dk !== excludeDayKey && cardHistory[dk] && cardHistory[dk][card.id]) addWd(d + 1);
+                if (dk !== excludeDayKey && cardHistory[dk] && isHistDone(cardHistory[dk][card.id])) addWd(d + 1);
             }
         }
         if (card.lastCompletedAt) {
@@ -375,7 +379,7 @@
             if (cardHistory && typeof cardHistory === 'object') {
                 for (var i = 0; i < keys.length; i++) {
                     var dk = keys[i];
-                    if (cardHistory[dk] && cardHistory[dk][card.id]) b.done++;
+                    if (cardHistory[dk] && isHistDone(cardHistory[dk][card.id])) b.done++;
                 }
             }
         });

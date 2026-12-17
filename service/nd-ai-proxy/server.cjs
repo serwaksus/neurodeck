@@ -819,9 +819,10 @@ function createHandler(userCfg) {
     function persistBeacons() {
         if (!cfg.beaconFile) return;
         try {
+            fs.mkdirSync(path.dirname(cfg.beaconFile), { recursive: true });
             const obj = {};
             for (const [k, rec] of beaconStore.entries()) obj[k] = rec;
-            const tmp = cfg.beaconFile + '.tmp-' + process.pid;
+            const tmp = cfg.beaconFile + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
             fs.writeFileSync(tmp, JSON.stringify(obj), { encoding: 'utf8', mode: 0o600 });
             fs.renameSync(tmp, cfg.beaconFile);
         } catch (e) {}
@@ -1107,8 +1108,11 @@ function createHandler(userCfg) {
             }
             if (req.method === 'GET') {
                 const rec = readSyncVault(tok);
-                if (!rec) return sendJson(res, 200, { ok: true, meta: null, chunks: [], updatedAt: 0 });
-                return sendJson(res, 200, { ok: true, meta: rec.meta, chunks: rec.chunks, updatedAt: rec.updatedAt || 0 });
+                if (!rec) return sendJson(res, 200, { ok: true, meta: null, chunks: [], updatedAt: 0, bytes: 0 });
+                const getChunks = Array.isArray(rec.chunks) ? rec.chunks : [];
+                let getBytes = Buffer.byteLength(String(rec.meta || ''), 'utf8');
+                for (let gi = 0; gi < getChunks.length; gi++) getBytes += Buffer.byteLength(String(getChunks[gi] || ''), 'utf8');
+                return sendJson(res, 200, { ok: true, meta: rec.meta, chunks: rec.chunks, updatedAt: rec.updatedAt || 0, bytes: getBytes });
             }
             if (req.method === 'DELETE') {
                 deleteSyncVault(tok);
@@ -1122,10 +1126,10 @@ function createHandler(userCfg) {
             } catch (e) {
                 return sendJson(res, e.status === 413 ? 413 : 400, { ok: false, error: e.status === 413 ? 'payload_too_large' : 'invalid_json' });
             }
-            if (typeof sBody.meta !== 'string' || sBody.meta.length === 0 || sBody.meta.length > 4096 || !Array.isArray(sBody.chunks)) {
+            if (typeof sBody.meta !== 'string' || sBody.meta.length === 0 || sBody.meta.length > 4096 || !Array.isArray(sBody.chunks) || sBody.chunks.length === 0 || sBody.chunks.length > 200) {
                 return sendJson(res, 400, { ok: false, error: 'invalid_sync_payload' });
             }
-            let totalBytes = 0;
+            let totalBytes = Buffer.byteLength(sBody.meta, 'utf8');
             const cleanChunks = [];
             for (let i = 0; i < sBody.chunks.length; i++) {
                 if (typeof sBody.chunks[i] !== 'string') return sendJson(res, 400, { ok: false, error: 'invalid_chunk' });
@@ -1134,7 +1138,7 @@ function createHandler(userCfg) {
                 cleanChunks.push(sBody.chunks[i]);
             }
             const updatedAt = nowMs();
-            const payloadBytes = totalBytes + Buffer.byteLength(sBody.meta, 'utf8');
+            const payloadBytes = totalBytes;
             try {
                 writeSyncVault(tok, { meta: sBody.meta, chunks: cleanChunks, updatedAt });
             } catch (e) {
