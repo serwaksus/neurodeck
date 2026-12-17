@@ -500,11 +500,13 @@
     if (act === 'close') { close(); return; }
     if (act === 'forge-repair' && bt && bt.faction >= 0 && window.NDAI && typeof NDAI.openForgeModal === 'function') {
       var spF = SPH[bt.faction], ndNm = (D.NODES[bt.node] && D.NODES[bt.node].name) || '';
-      var fCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === spF; });
+      var facName = (D.FACTIONS[bt.faction] && D.FACTIONS[bt.faction].name) || '';
+      var allCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return c && !c.trad; });
+      var fCards = allCards.filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === spF; });
       fCards.sort(function(a, b) { return (a.streak || 0) - (b.streak || 0); });
-      var tgtC = fCards[0] || (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards()[0] : null);
+      var tgtC = fCards[0] || allCards[0] || null;
       close();
-      if (tgtC) NDAI.openForgeModal(tgtC.id, { mode: 'repair', battleCtx: 'Поражение у «' + ndNm + '» против «' + D.FACTIONS[bt.faction].name + '»' });
+      if (tgtC) NDAI.openForgeModal(tgtC.id, { mode: 'repair', battleCtx: 'Поражение у «' + ndNm + '» против «' + facName + '»' });
       return;
     }
     if (act === 'stay') { confirmExit = false; render(); return; }
@@ -690,7 +692,8 @@
   }
 
   function openGhost(h, externalGhost) { // 3.13 + 3.17: Дуэль Чести со своим Призраком или по Печати друга (0 ОД)
-    var s = NDC3.getState(); if (!s) return false;
+    var s = NDC3.getState(); if (!s || s.done || !s.heroes[h]) return false;
+    if (M.isHeroCaptive && M.isHeroCaptive(s, h)) return false;
     if (!externalGhost && (!s.gh || s.gh.beaten)) return false;
     var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
     bt = B.createBattle(s, h, s.heroes[h].node, null, [], { mode: 'ghost', externalGhost: externalGhost || null, bossCount: bossCount });

@@ -207,17 +207,27 @@
             var tok = getToken();
             if (!tok) { if (cb) cb(new Error('not_linked'), null); return; }
             if (key === META_KEY) {
-                doFetch('/v1/sync', { method: 'GET', headers: { 'X-ND-Sync-Token': tok } })
+                var reqTokG = tok;
+                doFetch('/v1/sync', { method: 'GET', headers: { 'X-ND-Sync-Token': reqTokG } })
                     .then(function(data) {
+                        if (getToken() !== reqTokG) throw new Error('token_changed');
                         cache.updatedAt = Number(data && data.updatedAt) || 0;
                         var rawMeta = typeof (data && data.meta) === 'string' ? data.meta : '';
                         var rawChunks = Array.isArray(data && data.chunks) ? data.chunks : [];
-                        var bLen = rawMeta.length;
-                        for (var bi = 0; bi < rawChunks.length; bi++) bLen += String(rawChunks[bi] || '').length;
-                        if (bLen > 0) cache.bytes = bLen;
-                        return decryptPayload(tok, data && data.meta, data && data.chunks);
+                        var srvBytes = Number(data && data.bytes);
+                        if (Number.isFinite(srvBytes) && srvBytes >= 0) {
+                            cache.bytes = srvBytes;
+                        } else if (!rawMeta && !rawChunks.length) {
+                            cache.bytes = 0;
+                        } else {
+                            var bLen = rawMeta.length;
+                            for (var bi = 0; bi < rawChunks.length; bi++) bLen += String(rawChunks[bi] || '').length;
+                            cache.bytes = bLen;
+                        }
+                        return decryptPayload(reqTokG, data && data.meta, data && data.chunks);
                     })
                     .then(function(plain) {
+                        if (getToken() !== reqTokG) throw new Error('token_changed');
                         cache.encrypted = Boolean(plain && plain.encrypted);
                         hydrateChunks(plain && plain.meta, plain && plain.chunks);
                         renderSection();
@@ -240,7 +250,8 @@
             var metaStr = String(val || '');
             var parsed;
             try { parsed = JSON.parse(metaStr); } catch (e) { if (cb) cb(new Error('bad_meta'), false); return; }
-            var n = Number(parsed && parsed.n) || 0;
+            var n = Number(parsed && parsed.n);
+            if (!Number.isInteger(n) || n < 1 || n > 200) { if (cb) cb(new Error('bad_chunk_count'), false); return; }
             var prefix = (parsed && typeof parsed.p === 'string' && parsed.p) ? parsed.p : 'nd_';
             var arr = [];
             for (var i = 0; i < n; i++) {
@@ -249,12 +260,15 @@
                 if (typeof piece !== 'string') { if (cb) cb(new Error('missing_chunk_' + i), false); return; }
                 arr.push(piece);
             }
-            encryptPayload(tok, metaStr, parsed, arr).then(function(wire) {
+            var reqTokP = tok;
+            encryptPayload(reqTokP, metaStr, parsed, arr).then(function(wire) {
+                if (getToken() !== reqTokP) throw new Error('token_changed');
                 return doFetch('/v1/sync', {
                     method: 'PUT',
-                    headers: { 'Content-Type': 'application/json', 'X-ND-Sync-Token': tok },
+                    headers: { 'Content-Type': 'application/json', 'X-ND-Sync-Token': reqTokP },
                     body: JSON.stringify({ meta: wire.meta, chunks: wire.chunks })
                 }).then(function(data) {
+                    if (getToken() !== reqTokP) throw new Error('token_changed');
                     cache.updatedAt = Number(data && data.updatedAt) || Date.now();
                     cache.encrypted = Boolean(wire.encrypted);
                     var wireBytes = Number(data && data.bytes) || 0;
@@ -274,8 +288,10 @@
             var tok = getToken();
             if (!tok) { if (cb) cb(null, true); return; }
             if (key === META_KEY) {
-                doFetch('/v1/sync', { method: 'DELETE', headers: { 'X-ND-Sync-Token': tok } })
+                var reqTokD = tok;
+                doFetch('/v1/sync', { method: 'DELETE', headers: { 'X-ND-Sync-Token': reqTokD } })
                     .then(function() {
+                        if (getToken() !== reqTokD) { if (cb) cb(new Error('token_changed'), false); return; }
                         cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
                         staged = Object.create(null);
                         if (cb) cb(null, true);
@@ -334,6 +350,7 @@
         if (!tok) return Promise.resolve(null);
         return doFetch('/v1/sync/info', { method: 'GET', headers: { 'X-ND-Sync-Token': tok }, timeoutMs: 8000 })
             .then(function(info) {
+                if (getToken() !== tok) return null;
                 if (info && (info.exists || info.hasSave)) {
                     if (Number(info.updatedAt) > cache.updatedAt) cache.updatedAt = Number(info.updatedAt);
                     if (typeof info.encrypted === 'boolean') cache.encrypted = info.encrypted;

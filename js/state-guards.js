@@ -17,6 +17,12 @@
     return Math.max(min, Math.min(max, n));
   }
 
+  function safeTimestamp(value, fallback) {
+    if (value === null || value === undefined || value === '' || typeof value === 'boolean') return fallback;
+    var n = Number(value);
+    return (Number.isFinite(n) && n > 0 && n < 8.64e15) ? Math.round(n) : fallback;
+  }
+
   function safeString(value, fallback, maxLen) {
     if (typeof value !== 'string') return fallback;
     var trimmed = value.trim();
@@ -69,8 +75,8 @@
       prestige: Math.round(clampNumber(card.prestige, 0, 3, 0)),
       evolutionPath: ['depth', 'frequency', 'stability'].indexOf(card.evolutionPath) === -1 ? null : card.evolutionPath,
       daysActive: Math.round(clampNumber(card.daysActive, 0, 36500, 0)),
-      firstCompletedAt: Number.isFinite(Number(card.firstCompletedAt)) ? Number(card.firstCompletedAt) : null,
-      lastCompletedAt: Number.isFinite(Number(card.lastCompletedAt)) ? Number(card.lastCompletedAt) : null,
+      firstCompletedAt: safeTimestamp(card.firstCompletedAt, null),
+      lastCompletedAt: safeTimestamp(card.lastCompletedAt, null),
       lastFailDay: typeof card.lastFailDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(card.lastFailDay) ? card.lastFailDay : null
     };
     var sched = sanitizeSchedule(card.schedule);
@@ -204,7 +210,7 @@
       var inner = input[k];
       if (!inner || typeof inner !== 'object' || Array.isArray(inner)) continue;
       var cleanInner = {};
-      var inKeys = Object.keys(inner).filter(isSafeObjKey).slice(-120);
+      var inKeys = Object.keys(inner).filter(isSafeObjKey).sort().slice(-120);
       var hasAny = false;
       for (var j = 0; j < inKeys.length; j++) {
         var ik = inKeys[j];
@@ -287,7 +293,7 @@
       lastActiveDay: safeString(hero.lastActiveDay, '', 10),
       dailyCompletions: Math.round(clampNumber(hero.dailyCompletions, 0, 1000, 0)),
       dailySkips: Math.round(clampNumber(hero.dailySkips, 0, 1000, 0)),
-      lastSessionAt: Number.isFinite(Number(hero.lastSessionAt)) ? Number(hero.lastSessionAt) : Date.now(),
+      lastSessionAt: safeTimestamp(hero.lastSessionAt, Date.now()),
       dailyUniqueStats: sanitizeDailyUniqueStats(hero.dailyUniqueStats),
       cardHistory: sanitizeCardHistory(hero.cardHistory),
       lastWeeklyReport: sanitizeLastWeeklyReport(hero.lastWeeklyReport),
@@ -487,7 +493,6 @@
   function sanitizeGoal(goal, fallbackId) {
     goal = goal && typeof goal === 'object' ? goal : {};
     var totalSteps = Math.round(clampNumber(goal.totalSteps, 1, 50, 3));
-    var rawDeadline = Number(goal.deadline);
     var steps = [];
     if (Array.isArray(goal.steps)) {
       goal.steps.slice(0, totalSteps).forEach(function(s) {
@@ -505,18 +510,19 @@
       type: GOAL_TYPES[goal.type] ? goal.type : 'short',
       name: safeString(goal.name, 'Безымянная цель', 120),
       desc: safeString(goal.desc, '', 500),
-      deadline: Number.isFinite(rawDeadline) && rawDeadline > 0 ? Math.round(rawDeadline) : null,
+      deadline: safeTimestamp(goal.deadline, null),
       totalSteps: totalSteps,
       currentStep: Math.round(clampNumber(goal.currentStep, 0, totalSteps, 0)),
       steps: steps,
       stat: VALID_STATS[goal.stat] ? goal.stat : 'str',
       xp: Math.round(clampNumber(goal.xp, 0, 100000, 30)),
+      gold: Math.round(clampNumber(goal.gold, 0, 100000, 0)),
       dmg: Math.round(clampNumber(goal.dmg, 0, 100, 5)),
       statBonus: Math.round(clampNumber(goal.statBonus, 0, 1000, 1)),
       completed: goal.completed === true,
       failed: goal.failed === true,
-      createdAt: Number.isFinite(Number(goal.createdAt)) ? Number(goal.createdAt) : Date.now(),
-      lastStepAt: Number.isFinite(Number(goal.lastStepAt)) ? Number(goal.lastStepAt) : null
+      createdAt: safeTimestamp(goal.createdAt, Date.now()),
+      lastStepAt: safeTimestamp(goal.lastStepAt, null)
     };
   }
 

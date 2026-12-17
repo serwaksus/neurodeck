@@ -315,7 +315,8 @@ function maxExistingId(arr) {
     });
     return m;
 }
-function safeTs(v, fallback) { // T2-M3: битые даты (NaN/строки/1e300) → null, иначе призраки зависают навсегда
+function safeTs(v, fallback) { // T2-M3: битые даты (NaN/строки/boolean/1e300) → null, иначе призраки зависают навсегда
+    if (v === null || v === undefined || v === '' || typeof v === 'boolean') return fallback === undefined ? null : fallback;
     var n = Number(v);
     return (Number.isFinite(n) && n > 0 && n < 8.64e15) ? Math.round(n) : (fallback === undefined ? null : fallback);
 }
@@ -749,7 +750,7 @@ return;
 tryCloudRecovery();
 window.__ndIdbCheckPending = true; // boot придерживает старт-колоду, пока идёт проверка IndexedDB (R2 M3)
 loadFromIDB(function(result) {
-    if (!(result && result.data && result.data.forged && result.data.forged.length > 0 && FORGED.length === 0)) { window.__ndIdbCheckPending = false; return; }
+    if (window.__ndRecoveryOpen || !(result && result.data && result.data.forged && result.data.forged.length > 0 && FORGED.length === 0)) { window.__ndIdbCheckPending = false; return; }
     window.__ndRecoveryOpen = true;
     window.__ndIdbCheckPending = false;
     dungeonConfirm('♻ Найдено в IndexedDB',
@@ -791,7 +792,7 @@ loadCloudChunks(meta, function(chunkErr, data) {
 pendingDone();
 if (chunkErr || !data) return;
 var cardCount = (data.forged && data.forged.length) || 0;
-if (cardCount === 0) return; // пустое облако не должно блокировать старт-колоду (O-10)
+if (cardCount === 0 || window.__ndRecoveryOpen) return; // пустое облако или уже открытый диалог IDB не плодят дубли (O-10)
 if (typeof ndTel === 'function') ndTel('recovery_offered', { cards: cardCount, t: cloudT });
 var savedDate = new Date(cloudT).toLocaleString('ru');
 window.__ndRecoveryOpen = true; // P0 1.3: старт-колода не показывается поверх диалога восстановления
@@ -1034,10 +1035,12 @@ TECH_ACTIVES: (typeof TECH_ACTIVES !== 'undefined') ? TECH_ACTIVES : {},
 dailyEvent: (typeof dailyEvent !== 'undefined') ? dailyEvent : null
 };
 try {
+    var _ndSnapB = null;
+    try { _ndSnapB = (typeof NDStore !== 'undefined' && NDStore && typeof NDStore.snapshot === 'function' && typeof NDStore.ready === 'function' && NDStore.ready() === true) ? NDStore.snapshot() : null; } catch (eB) {}
     ensureStrongholdState();
-    data.strongholds = strongholds;
-    data.army = army;
-    data.siege = siege;
+    data.strongholds = (_ndSnapB && _ndSnapB.strongholds) ? _ndSnapB.strongholds : strongholds;
+    data.army = (_ndSnapB && _ndSnapB.army) ? _ndSnapB.army : army;
+    data.siege = (_ndSnapB && _ndSnapB.siege) ? _ndSnapB.siege : siege;
 } catch(e) {}
 try { var _c3 = (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.serialize === 'function' && NDC3.serialize()) || window.__ndC3Raw; if (_c3) data.c3 = _c3; } catch(e) {} // кампания 3.0: ключа нет, пока флаг не включали; фоллбэк до boot()
 try { if (typeof NDAI !== 'undefined' && NDAI && typeof NDAI.exportDmSync === 'function') { var _dm = NDAI.exportDmSync(); if (_dm) data.dm = _dm; } } catch(e) {} // 3.25: кросс-девайсная синхронизация памяти DM 3.0 (лениво: 0 байт до первой сцены)
@@ -1281,7 +1284,7 @@ var encoded = hash.slice(1);
 var json = decodeURIComponent(escape(atob(encoded)));
 var data = JSON.parse(json);
 if (!data.v || !data.hero) { window.location.hash = ''; return; }
-dungeonConfirm('📥 Данные из ссылки', 'Прогресс от <b>' + new Date(data.t).toLocaleString('ru') + '</b>. Импортировать?<br><br><span style="color:var(--blood-bright)">Текущие данные будут перезаписаны.</span>').then(function(ok) {
+dungeonConfirm('📥 Данные из ссылки', 'Прогресс от <b>' + new Date(data.savedAt || data.t || Date.now()).toLocaleString('ru') + '</b>. Импортировать?<br><br><span style="color:var(--blood-bright)">Текущие данные будут перезаписаны.</span>').then(function(ok) {
 if (!ok) { window.location.hash = ''; return; }
 ndSnapshotBeforeImport();
 if (applySyncData(data) === false) { window.location.hash = ''; return; }
@@ -1389,8 +1392,10 @@ bloodOath = STATE_GUARDS.sanitizeBloodOath(data.bloodOath);
 // QA3-M2: только строго датированные строки; мусор → null (= «сброс»: дневной/
 // недельный цикл сам выставит свежий ключ при следующем тике, app.js:2820)
 var RESET_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-if (typeof data.lastWeekReset === 'string') lastWeekReset = RESET_DATE_RE.test(data.lastWeekReset) ? data.lastWeekReset : null;
-if (typeof data.lastDayReset === 'string') lastDayReset = RESET_DATE_RE.test(data.lastDayReset) ? data.lastDayReset : null;
+if (data.lastWeekReset === null) lastWeekReset = null;
+else if (typeof data.lastWeekReset === 'string') lastWeekReset = RESET_DATE_RE.test(data.lastWeekReset) ? data.lastWeekReset : null;
+if (data.lastDayReset === null) lastDayReset = null;
+else if (typeof data.lastDayReset === 'string') lastDayReset = RESET_DATE_RE.test(data.lastDayReset) ? data.lastDayReset : null;
 if (Array.isArray(data.strongholds)) strongholds = STATE_GUARDS.sanitizeStrongholds(data.strongholds, strongholdCatalog());
 if (data.army && typeof data.army === 'object') army = STATE_GUARDS.sanitizeArmy(data.army);
 if (data.siege) siege = STATE_GUARDS.sanitizeSiege(data.siege);

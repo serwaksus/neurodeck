@@ -1187,7 +1187,10 @@
   function row(name, val) { return '<li class="c3-frow"><span class="c3-fname">' + name + '</span><span class="c3-fstat">' + val + '</span></li>'; }
   function det(k, title, body, open) { return '<details class="c3-facs" data-k="' + k + '"' + (open ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>'; }
   function pl(n, a, b, c) { var x = Math.abs(n) % 100, y = x % 10; return (x > 10 && x < 20) ? c : y === 1 ? a : (y >= 2 && y <= 4) ? b : c; }
-  function nextDayKey(day, n) { return new Date(Date.parse(day + 'T00:00:00Z') + (n || 1) * 86400000).toISOString().slice(0, 10); }
+  function nextDayKey(day, n) {
+    var ms = Date.parse(String(day || '') + 'T00:00:00Z');
+    return isFinite(ms) ? new Date(ms + (n || 1) * 86400000).toISOString().slice(0, 10) : '';
+  }
   var WD_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   function eotPanel(s) {
     var ap = s.ap[0] + s.ap[1] + s.ap[2] + s.ap[3], ended = M.turnEnded(s);
@@ -2224,7 +2227,7 @@
     var fs = M.focusSiege ? M.focusSiege(s) : null;
     if (!fs) return '';
     var left = Math.max(0, Math.ceil((fs.end - Date.now()) / 1000));
-    var pct = Math.max(0, Math.min(100, Math.round((1 - left / fs.dur) * 100)));
+    var pct = fs.dur > 0 ? Math.max(0, Math.min(100, Math.round((1 - left / fs.dur) * 100))) : 100;
     return '<div class="c3-fsbar" role="status">' +
       '<span>🔥 <b>Фокус-осада «' + e(D.NODES[fs.n].name) + '»</b> · <b class="c3-fst">' + fmtFsTime(left) + '</b> (<span class="c3-fspct">' + pct + '</span>%)</span>' +
       '<span class="c3-fsbar-acts">' +
@@ -2236,7 +2239,7 @@
     var fs = M.focusSiege ? M.focusSiege(s) : null;
     if (!fs) return '';
     var n = D.NODES[fs.n], left = Math.max(0, Math.ceil((fs.end - Date.now()) / 1000));
-    var pct = Math.max(0, Math.min(100, Math.round((1 - left / fs.dur) * 100)));
+    var pct = fs.dur > 0 ? Math.max(0, Math.min(100, Math.round((1 - left / fs.dur) * 100))) : 100;
     var wallPct = Math.max(0, 100 - pct);
     var pic = artImg(nodeArtId(n), 'c3-scene-sm');
     return '<div class="c3-sheet-card c3-fscard" role="document">' +
@@ -2558,8 +2561,8 @@
     if (cid === 'wk_nem_scout') { var scr = ctx.nemNode >= 0 ? NDC3.act.scout(ctx.nemNode) : null; return { ok: Boolean(scr && scr.ok) }; }
     if (cid === 'wk_nem_clash') { if (ctx.nemNode >= 0) selN = ctx.nemNode; return { ok: true }; }
     if (cid === 'wk_rest') {
-      var tmr = new Date(Date.parse(String(s.day) + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
-      var rr = NDC3.act.declareRest(tmr);
+      var tmr = nextDayKey(s.day, 1);
+      var rr = tmr ? NDC3.act.declareRest(tmr) : null;
       return { ok: Boolean(rr && rr.ok) };
     }
     if (cid === 'wk_trade') {

@@ -172,7 +172,7 @@
                 if (!act || (act.day && today && act.day !== today)) return;
                 var id = Number(act.id);
                 var card = cards.find(function(c) { return c && c.id === id; });
-                if (!card) return;
+                if (!card || card.trad) return;
                 var already = (card.lastCompletedAt && hooks.getDayKey && hooks.getDayKey(card.lastCompletedAt) === today) ||
                     isSparkedOnDay(card, today, hooks.getHero ? (hooks.getHero() && hooks.getHero().cardHistory) : null) ||
                     Boolean(today && card.lastFailDay === today);

@@ -539,11 +539,16 @@
     var needle = String(focusCardName).toLowerCase().trim();
     if (!needle) return null;
     var cards = readCards();
+    var partial = null;
     for (var i = 0; i < cards.length; i++) {
-      var nm = String(cards[i].name || '').toLowerCase();
-      if (nm === needle || nm.indexOf(needle) >= 0 || needle.indexOf(nm) >= 0) return cards[i];
+      var c = cards[i];
+      if (!c || c.trad) continue;
+      var nm = String(c.name || '').toLowerCase().trim();
+      if (!nm) continue;
+      if (nm === needle) return c;
+      if (!partial && (nm.indexOf(needle) >= 0 || needle.indexOf(nm) >= 0)) partial = c;
     }
-    return null;
+    return partial;
   }
 
   function advisorCardHtml(opts) {
@@ -701,8 +706,9 @@
       mirror: forgeState.mirror,
       history: forgeState.history.slice(-8)
     };
+    var curForge = forgeState;
     postOracle('forge', payload, { timeoutMs: 16000 }).then(function(res) {
-      if (!forgeState) return;
+      if (forgeState !== curForge) return;
       forgeState.busy = false;
       var d = res && res.data;
       if (d) {
@@ -711,7 +717,7 @@
       }
       renderForgeModal();
     }).catch(function(err) {
-      if (!forgeState) return;
+      if (forgeState !== curForge) return;
       forgeState.busy = false;
       forgeState.err = err && err.message ? err.message : 'offline';
       renderForgeModal();
@@ -1348,13 +1354,14 @@
       if (res && res.data && (res.data.voices || res.data.memoryLine)) {
         var cache = getCache();
         cache.dm.replies[sc.seenKey] = { speech: txt, voices: res.data.voices || [], trustDelta: res.data.trustDelta || null, memoryLine: res.data.memoryLine || '' };
-        if (res.data.trustDelta) { applyTrust(cache.dm, res.data.trustDelta); syncDmTrustToModel(s, res.data.trustDelta, null); }
+        if (res.data.trustDelta) applyTrust(cache.dm, res.data.trustDelta);
         if (res.data.memoryLine) {
           cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: 'dm_reply', line: res.data.memoryLine }]).slice(-6);
           cache.dm.facts.push({ day: readDayKey(), act: cache.dm.act, tag: 'reply_' + sc.seenKey, text: res.data.memoryLine.slice(0, 120) });
           cache.dm.facts = cache.dm.facts.slice(-8);
         }
         saveCache(cache);
+        if (res.data.trustDelta) syncDmTrustToModel(s, res.data.trustDelta, null);
       }
       if (hooks.rerender) hooks.rerender();
       return res && res.data;
@@ -1435,13 +1442,12 @@
     var cache = getCache(); cache.dm.seen[sc.seenKey] = choiceId;
     if (sc.id.indexOf('wk_') === 0) cache.dm.wkSeen[(s.mp || 1) + ':' + (s.wk || 0)] = sc.id;
     if (sc.act > cache.dm.act) cache.dm.act = sc.act;
-    if (!(execRes && execRes.resolvedCaptivity)) {
-      if (ch.trust) { applyTrust(cache.dm, ch.trust); syncDmTrustToModel(s, ch.trust, ch.stance); }
-      else if (ch.stance) syncDmTrustToModel(s, null, ch.stance);
-    }
+    var needModelSync = !(execRes && execRes.resolvedCaptivity);
+    if (needModelSync && ch.trust) applyTrust(cache.dm, ch.trust);
     saveCache(cache);
     if (choiceId !== 'cap_intercept' && choiceId !== 'cap_exchange') recordDmFact(sc.seenKey, ch.fact, ch.stance, sc.act);
     else if (!execRes || !execRes.resolvedCaptivity) recordDmFact(sc.seenKey + '_plan', ch.fact, ch.stance, sc.act);
+    if (needModelSync && (ch.trust || ch.stance)) syncDmTrustToModel(s, ch.trust || null, ch.stance || null);
     dmExpanded = false; dmReplyOpen = false;
     if (hooks.rerender) hooks.rerender();
     return true;
@@ -1622,7 +1628,7 @@
             if (!/^\d{4}-\d{2}-\d{2}$/.test(dk)) return;
             var ts = Date.parse(dk + 'T12:00:00Z');
             if (ts >= cutoffTs && ts <= todayTs && hist[dk] && typeof hist[dk] === 'object') {
-              Object.keys(hist[dk]).forEach(function(cid) { if (hist[dk][cid]) wkDeeds++; });
+              Object.keys(hist[dk]).forEach(function(cid) { var st = hist[dk][cid]; if (st === true || st === 'done' || st === 'spark') wkDeeds++; });
             }
           });
           meta.wkDeeds = Math.max(0, Math.min(999, wkDeeds));
