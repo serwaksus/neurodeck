@@ -130,7 +130,8 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
                 val it = pendArr.optJSONObject(i) ?: continue
                 val pDay = it.optString("day", "")
                 if (pDay.isEmpty() || pDay == args.day) {
-                    pendingIds.add(it.optLong("id", 0L))
+                    val pId = it.optLong("id", 0L)
+                    if (pId > 0L) pendingIds.add(pId)
                 }
             }
         } catch (_: Exception) {

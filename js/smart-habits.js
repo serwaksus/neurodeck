@@ -203,7 +203,7 @@
             var dm = DAY_KEY_RE.exec(ok);
             if (dm) {
                 var ts = Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]));
-                if (ts >= cutoff - 86400000 && ts <= now + 86400000) {
+                if (ts >= cutoff - 86400000 && ok <= todayDayKey) {
                     dateKeyedDays[ok] = ts;
                 }
                 Object.keys(val).forEach(function(cid) {
@@ -217,7 +217,7 @@
                     var m = DAY_KEY_RE.exec(dk);
                     if (!m) return;
                     var ts = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-                    if (ts < cutoff - 86400000 || ts > now + 86400000) return;
+                    if (ts < cutoff - 86400000 || dk > todayDayKey) return;
                     var dow = new Date(ts).getUTCDay();
                     var st = val[dk];
                     var isDone = st === 'done' || st === 'spark' || st === true || st === 1;
@@ -240,7 +240,7 @@
                     if (!sm) return;
                     cardHasAnyActivity[cid] = true;
                     var ts = Date.UTC(Number(sm[1]), Number(sm[2]) - 1, Number(sm[3]));
-                    if (ts >= cutoff - 86400000 && ts <= now + 86400000) dateKeyedDays[sd] = ts;
+                    if (ts >= cutoff - 86400000 && sd <= todayDayKey) dateKeyedDays[sd] = ts;
                 });
             }
         });
@@ -397,7 +397,7 @@
             var m = typeof dk === 'string' && DAY_KEY_RE.exec(dk);
             if (!m) return;
             var ts = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-            if (ts >= cutoff - 86400000 && ts <= now + 86400000) daySet[dk] = true;
+            if (ts >= cutoff - 86400000 && dk <= todayKey) daySet[dk] = true;
         };
         Object.keys(hist).forEach(function(ok) {
             var val = hist[ok];
