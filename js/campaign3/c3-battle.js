@@ -682,24 +682,25 @@
   }
 
   function flankAssess(bt) {
+    var pIsDef = bt.mode === 'defense';
     return [0, 1, 2].map(function(f) {
       var ps = activeOn(bt.pRegs, f), es = activeOn(bt.eRegs, f), ter = bt.terrains[f];
       var pEff = 0, eEff = 0, good = false, warn = false;
       ps.forEach(function(r) {
-        var tm = terrainMod(ter, r.role, false);
+        var tm = terrainMod(ter, r.role, pIsDef);
         var cm = 1;
         if (es.length) {
           cm = es.reduce(function(acc, er) { return acc + counterMult(r.role, er.role); }, 0) / es.length;
           if (cm >= 1.2) good = true;
           if (cm <= 0.82) warn = true;
         }
-        pEff += r.hp * tm.atk * cm * moraleState(r.morale, r.routed).atkMult;
+        pEff += r.hp * tm.atk * (pIsDef ? tm.def : 1) * cm * moraleState(r.morale, r.routed).atkMult;
       });
       es.forEach(function(er) {
-        var tm = terrainMod(ter, er.role, true);
+        var tm = terrainMod(ter, er.role, !pIsDef);
         var cm = 1;
         if (ps.length) cm = ps.reduce(function(acc, r) { return acc + counterMult(er.role, r.role); }, 0) / ps.length;
-        eEff += er.hp * tm.atk * tm.def * cm * moraleState(er.morale, er.routed).atkMult;
+        eEff += er.hp * tm.atk * (!pIsDef ? tm.def : 1) * cm * moraleState(er.morale, er.routed).atkMult;
       });
       var ratio = eEff > 0 ? pEff / eEff : (pEff > 0 ? 9 : 1);
       var verdict = !ps.length && es.length ? 'empty' : (ratio >= 1.15 ? 'win' : (ratio >= 0.85 ? 'even' : 'risk'));
@@ -745,15 +746,16 @@
   function finalizeBattle(bt, forcedRetreat) {
     bt.phase = 4;
     var allP = bt.pRegs.concat(bt.reserve ? [bt.reserve] : []);
-    var pRem = allActive(bt.pRegs).concat(bt.reserve ? [bt.reserve] : []).reduce(function(a, r) { return a + r.hp; }, 0);
+    var pFieldActive = allActive(bt.pRegs);
+    var pFieldRem = pFieldActive.reduce(function(a, r) { return a + r.hp; }, 0);
     var eRem = allActive(bt.eRegs).reduce(function(a, r) { return a + r.hp; }, 0);
-    var pScore = allActive(bt.pRegs).concat(bt.reserve ? [bt.reserve] : []).reduce(function(a, r) { return a + r.hp * (0.6 + 0.4 * r.morale / 100); }, 0);
+    var pFieldScore = pFieldActive.reduce(function(a, r) { return a + r.hp * (0.6 + 0.4 * r.morale / 100); }, 0);
     var eScore = allActive(bt.eRegs).reduce(function(a, r) { return a + r.hp * (0.6 + 0.4 * r.morale / 100); }, 0);
     var mainRegs = allP.filter(function(r) { return !r.isReinforce; });
     var pRemainAll = mainRegs.reduce(function(a, r) { return a + r.hp; }, 0);
     var rawLoss = bt.pStartPower > 0 ? clamp(1 - pRemainAll / bt.pStartPower, 0, 1) : 0.2;
     var pBrokenRegs = mainRegs.filter(function(r) { return r.hp <= 0 || r.routed; }).length;
-    var win = !forcedRetreat && (eRem <= 0 || (pRem > 0 && pScore > eScore));
+    var win = !forcedRetreat && (eRem <= 0 || (pFieldRem > 0 && pFieldScore > eScore));
 
     var attr;
     if (forcedRetreat) {
@@ -1751,6 +1753,7 @@
       return { ok: true, done: true, events: events, log: phLog, outcome: bt.outcome };
     }
     bt.phase = ph + 1;
+    bt.spellTarget = -1;
     return { ok: true, done: false, phase: bt.phase, events: events, log: phLog };
   }
 

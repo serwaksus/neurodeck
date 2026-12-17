@@ -589,7 +589,7 @@ function smartCloudSync() {
                     }
                     if (ok) {
                         ndSnapshotBeforeImport();
-                        applySyncData(data);
+                        if (applySyncData(data) === false) return;
                         if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta); // база = эта версия облака, иначе saveGameState снова решит, что облако чужое
                         saveGameState();
                         ndSyncHaptic();
@@ -604,7 +604,7 @@ function smartCloudSync() {
                 });
             } else {
                 if (!diverged && typeof localEpoch !== 'undefined' && localEpoch !== myEpoch) return;
-                applySyncData(data);
+                if (applySyncData(data) === false) return;
                 if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
                 saveGameState();
                 ndSyncHaptic();
@@ -642,7 +642,7 @@ function syncAfterVpsClaim() {
             var cloudDate = new Date((meta && meta.t) || data.savedAt || data.t || Date.now()).toLocaleString('ru');
             if (FORGED.length === 0) {
                 ndSnapshotBeforeImport();
-                applySyncData(data);
+                if (applySyncData(data) === false) return;
                 if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
                 saveGameState();
                 ndSyncHaptic();
@@ -682,7 +682,7 @@ function syncAfterVpsClaim() {
                     window._cloudDialogOpen = false;
                     if (ok) {
                         ndSnapshotBeforeImport();
-                        applySyncData(data);
+                        if (applySyncData(data) === false) return;
                         if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
                         saveGameState();
                         ndSyncHaptic();
@@ -802,7 +802,7 @@ dungeonConfirm('☁ Найдено облачное сохранение!', 'Д�
 window.__ndRecoveryOpen = false;
 if (!ok) { if (typeof ndTel === 'function') ndTel('recovery_declined', { t: cloudT }); try { localStorage.setItem('neurodeck_cloud_declined_t', String(cloudT)); } catch(e) {} return; }
 if (typeof ndTel === 'function') ndTel('recovery_accepted', { cards: cardCount, t: cloudT });
-applySyncData(data, true);
+if (applySyncData(data, true) === false) return;
 if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
 saveGameState();
 if (typeof checkCapturedRecovery === 'function') checkCapturedRecovery(); // #49: recovery-экран твердынь
@@ -1194,7 +1194,7 @@ return;
                 if (chunkErr || !data) { showToast('⚠ Ошибка', 'Данные повреждены', 'blood'); updateCloudStatus(); return; }
                 try {
                     ndSnapshotBeforeImport();
-                    applySyncData(data);
+                    if (applySyncData(data) === false) { updateCloudStatus(); return; }
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
                     ndSyncHaptic();
                     showToast('☁ Загружено', new Date(data.savedAt || data.t || meta.t || Date.now()).toLocaleString('ru'));
@@ -1240,7 +1240,7 @@ function ndUndoImport() {
         '<span style="color:var(--blood-bright)">Всё, что сделано после импорта, будет потеряно.</span>'
     ).then(function(ok) {
         if (!ok) return;
-        applySyncData(snap.data);
+        if (applySyncData(snap.data) === false) return;
         saveGameState();
         try { localStorage.removeItem(PRE_IMPORT_KEY); } catch(e) {}
         ndRefreshUndoSection();
@@ -1400,11 +1400,29 @@ STATS[k].attributePoints = Math.max(0, STATS[k].attributePoints || 0);
 }
 if (data.forged) {
     FORGED = Array.isArray(data.forged) ? data.forged.map(function(c, i) { return STATE_GUARDS.sanitizeCard(c, i + 1); }) : [];
-    var _validChainIds = Object.create(null);
-    FORGED.forEach(function(c) { if (c && !c.trad && c.id != null) _validChainIds[String(c.id)] = true; });
+    var _validChainMap = Object.create(null);
+    FORGED.forEach(function(c) { if (c && !c.trad && c.id != null) _validChainMap[String(c.id)] = c; });
     FORGED.forEach(function(c) {
         if (!c || c.afterCardId == null) return;
-        if (c.trad || !_validChainIds[String(c.afterCardId)] || Number(c.afterCardId) === Number(c.id)) delete c.afterCardId;
+        if (c.trad || !_validChainMap[String(c.afterCardId)] || Number(c.afterCardId) === Number(c.id)) delete c.afterCardId;
+    });
+    FORGED.forEach(function(startC) {
+        var guard = 0;
+        while (startC && startC.afterCardId != null && guard++ < FORGED.length + 2) {
+            var seenPos = Object.create(null), pathIds = [], cur = startC, hit = -1;
+            while (cur && cur.afterCardId != null) {
+                var cid = String(cur.id);
+                if (seenPos[cid] !== undefined) { hit = seenPos[cid]; break; }
+                seenPos[cid] = pathIds.length;
+                pathIds.push(cid);
+                cur = _validChainMap[String(cur.afterCardId)];
+            }
+            if (hit < 0) break;
+            var cyc = pathIds.slice(hit);
+            var victim = cyc.reduce(function(best, id) { return Number(id) > Number(best) ? id : best; }, cyc[0]);
+            if (_validChainMap[victim]) delete _validChainMap[victim].afterCardId;
+            else break;
+        }
     });
 }
 if (data.goals) GOALS = Array.isArray(data.goals) ? data.goals.map(function(g, i) { return STATE_GUARDS.sanitizeGoal(g, i + 1); }) : [];
@@ -1551,7 +1569,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
             try {
                 var data = JSON.parse(localStorage.getItem('neurodeck_full_save') || 'null');
                 if (!data || typeof applySyncData !== 'function') return;
-                applySyncData(data, true);
+                if (applySyncData(data, true) === false) return;
                 // фаза 2: рендер через шину (storage не знает о UI-функциях)
                 if (typeof NDDBus !== 'undefined' && NDDBus && typeof NDDBus.emit === 'function') NDDBus.emit('nd:state-applied', { gen: (typeof data.gen === 'number') ? data.gen : null, savedAt: data.savedAt || null });
             } catch (err) {}
