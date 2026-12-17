@@ -30,9 +30,7 @@ pub fn sanitize_text(input: &str, max_chars: usize) -> String {
 pub fn normalize_widget_payload(mut payload: WidgetPayload) -> WidgetPayload {
     payload.day = sanitize_text(&payload.day, 16);
     payload.kingdom = sanitize_text(&payload.kingdom, 64);
-    if payload.total > 0 {
-        payload.done = payload.done.min(payload.total);
-    }
+    payload.done = payload.done.min(payload.total);
     payload.pending = payload.pending.map(|p| p.min(payload.total));
     payload.items.truncate(3);
     payload.items = payload
@@ -100,6 +98,7 @@ pub fn normalize_focus_timer_config(mut config: FocusTimerConfig) -> FocusTimerC
         config.target = "Оплот Порока".to_string();
     }
     config.duration_secs = config.duration_secs.clamp(60, 7200);
+    config.started_at_ms = config.started_at_ms.max(0);
     config
 }
 
@@ -217,6 +216,18 @@ mod tests {
         assert_eq!(clean.pending, Some(4));
         assert_eq!(clean.items.len(), 3);
         assert!(clean.items[0].name.chars().count() <= 36);
+
+        let empty = normalize_widget_payload(WidgetPayload {
+            day: "2026-12-17".into(),
+            streak: 0,
+            done: 5,
+            total: 0,
+            pending: Some(3),
+            kingdom: "".into(),
+            items: vec![],
+        });
+        assert_eq!(empty.done, 0);
+        assert_eq!(empty.pending, Some(0));
     }
 
     #[test]
@@ -241,10 +252,11 @@ mod tests {
             label: " \n ".into(),
             target: "\t".into(),
             duration_secs: 5,
-            started_at_ms: 1797260000000,
+            started_at_ms: -500,
         };
         let clean = normalize_focus_timer_config(cfg);
         assert_eq!(clean.duration_secs, 60);
+        assert_eq!(clean.started_at_ms, 0);
         assert_eq!(clean.label, "Фокус-осада");
         assert_eq!(clean.target, "Оплот Порока");
     }

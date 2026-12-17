@@ -117,7 +117,6 @@ test('W27.3 armory.js: delta guards missing bonuses & thumbs uses own-property l
 
 test('W27.4 src-tauri/src/lib.rs: normalize_widget_payload clamps done to total when total > 0', () => {
     const rs = fs.readFileSync(path.join(ROOT, 'src-tauri', 'src', 'lib.rs'), 'utf8');
-    assert.ok(rs.includes('if payload.total > 0'), 'lib.rs guards total > 0');
     assert.ok(rs.includes('payload.done = payload.done.min(payload.total)'), 'lib.rs clamps done to total');
     assert.ok(rs.includes('assert_eq!(clean.done, 4);'), 'Rust unit test asserts clamped done');
 });
