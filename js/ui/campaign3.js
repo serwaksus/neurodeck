@@ -2576,7 +2576,8 @@
       var host = D.NODES.filter(function(nd) { return visible(s, nd.id) && M.isHostile(s, nd.id); });
       var tgt = host.filter(function(nd) { return nd.sphere === SPH[mf]; })[0] || host[0];
       var cards = typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : [];
-      var card = cards.filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === SPH[mf]; })[0] || cards[0] || null;
+      var spCardsM = cards.filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === SPH[mf]; });
+      var card = spCardsM.filter(function(c) { return c.due; })[0] || spCardsM[0] || cards.filter(function(c) { return c.due; })[0] || cards[0] || null;
       if (!tgt) return { ok: false };
       var fsr = NDC3.act.startFocusSiege(mf, tgt.id, card);
       if (fsr && fsr.ok) { openFocusSiege(true); return { ok: true }; }
@@ -2771,7 +2772,8 @@
     if (act === 'fs-start') {
       var fCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []);
       var spCards = fCards.filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === SPH[selH]; });
-      var fsr = NDC3.act.startFocusSiege(selH, n, spCards[0] || fCards[0] || null);
+      var pickCard = spCards.filter(function(c) { return c.due; })[0] || spCards[0] || fCards.filter(function(c) { return c.due; })[0] || fCards[0] || null;
+      var fsr = NDC3.act.startFocusSiege(selH, n, pickCard);
       if (fsr && fsr.ok) {
         tapHaptic('medium');
         if (window.NDAudio && typeof NDAudio.battleSfx === 'function') NDAudio.battleSfx('horn');
