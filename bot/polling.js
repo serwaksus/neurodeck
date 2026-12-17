@@ -45,7 +45,7 @@ function loadChats() {
     // Битый файл не считаем пустым: иначе следующая запись молча сотрёт все подписки.
     // Сохраняем улику рядом и пробуем последнюю хорошую копию.
     console.error('[bot] chats.json повреждён:', e.message);
-    try { fs.writeFileSync(CHATS_FILE + '.corrupt-' + Date.now(), raw); } catch (e2) {}
+    try { fs.writeFileSync(CHATS_FILE + '.corrupt-' + Date.now(), raw, { encoding: 'utf8', mode: 0o600 }); } catch (e2) {}
     try {
       const bak = JSON.parse(fs.readFileSync(CHATS_FILE + '.bak', 'utf8'));
       if (bak && typeof bak === 'object' && !Array.isArray(bak)) { console.error('[bot] восстановлено из chats.json.bak'); return bak; }
@@ -173,19 +173,37 @@ let api = async function (method, body) {
   const sock = await socks5Connect(API_HOST, 443, timeoutMs);
   return new Promise((resolve, reject) => {
     let settled = false;
+    let tlsSock = null;
+    let req = null;
+    let hardTimer = null;
     const done = (err, val) => {
       if (settled) return;
       settled = true;
-      sock.destroy();
+      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+      try { if (tlsSock && !tlsSock.destroyed) tlsSock.destroy(); } catch (_) {}
+      try { if (!sock.destroyed) sock.destroy(); } catch (_) {}
       if (err) reject(err); else resolve(val);
     };
-    const req = https.request({
+    hardTimer = setTimeout(() => {
+      try { if (req && !req.destroyed) req.destroy(new Error(method + ': http timeout')); } catch (_) {}
+      done(new Error(method + ': http timeout'));
+    }, timeoutMs + 2000);
+    req = https.request({
       host: API_HOST, path: '/bot' + TOKEN + '/' + method, method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-      createConnection: () => tls.connect({ servername: API_HOST, socket: sock })
+      createConnection: () => { tlsSock = tls.connect({ servername: API_HOST, socket: sock }); return tlsSock; }
     }, (res) => {
       const chunks = [];
-      res.on('data', (d) => { chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)); });
+      let bytes = 0;
+      res.on('data', (d) => {
+        const b = Buffer.isBuffer(d) ? d : Buffer.from(d);
+        bytes += b.length;
+        if (bytes > 2 * 1024 * 1024) {
+          req.destroy(new Error(method + ': response too large'));
+          return done(new Error(method + ': response too large'));
+        }
+        chunks.push(b);
+      });
       res.on('error', (e) => done(e));
       res.on('aborted', () => done(new Error(method + ': response aborted')));
       res.on('close', () => { if (!res.complete) done(new Error(method + ': response closed prematurely')); });
@@ -372,6 +390,7 @@ function cleanBeaconLines(lines, limit) {
 }
 
 async function handleMessage(msg) {
+  if (!msg || !msg.chat || msg.chat.id == null) return;
   const chatId = String(msg.chat.id);
   const text = normalizeCommand(msg.text);
   const kb = { inline_keyboard: [[webAppButton()]] };
@@ -542,9 +561,11 @@ async function handleMessage(msg) {
   } else if (text === '/beta3 on' || text === '/beta3 off' || text === '/beta3') {
     const db = loadChats();
     const cur = normEntry(db[chatId]);
-    if (text === '/beta3 on') cur.c3 = true; else if (text === '/beta3 off') delete cur.c3;
-    db[chatId] = cur;
-    saveChats(db);
+    if (text === '/beta3 on' || text === '/beta3 off') {
+      if (text === '/beta3 on') cur.c3 = true; else delete cur.c3;
+      db[chatId] = cur;
+      saveChats(db);
+    }
     await api('sendMessage', { chat_id: chatId, text: 'Воскресная строка про тени пороков ' + (cur.c3 ? 'включена' : 'выключена') + '. /beta3 on | off.', reply_markup: kb });
   } else if (text === '/help') {
     await api('sendMessage', { chat_id: chatId, text: HELP_TEXT, reply_markup: kb });
