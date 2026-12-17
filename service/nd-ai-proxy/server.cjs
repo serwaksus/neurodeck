@@ -534,7 +534,10 @@ function httpsPostJson(hostname, reqPath, headers, bodyObj, opts) {
     const sendWithAgent = (socket) => new Promise((resolve, reject) => {
         let settled = false;
         let tlsSock = null;
+        let req = null;
+        let hardTimer = null;
         const cleanup = () => {
+            if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
             try { if (tlsSock && !tlsSock.destroyed) tlsSock.destroy(); } catch (_) {}
             try { if (socket && !socket.destroyed) socket.destroy(); } catch (_) {}
         };
@@ -545,6 +548,10 @@ function httpsPostJson(hostname, reqPath, headers, bodyObj, opts) {
             if (err) reject(err);
             else resolve(val);
         };
+        hardTimer = setTimeout(() => {
+            try { if (req && !req.destroyed) req.destroy(new Error('upstream_timeout')); } catch (_) {}
+            done(new Error('upstream_timeout'));
+        }, timeoutMs + 2000);
         const reqOpts = {
             hostname,
             port: 443,
@@ -559,7 +566,6 @@ function httpsPostJson(hostname, reqPath, headers, bodyObj, opts) {
                 return tlsSock;
             };
         }
-        let req;
         try {
             req = https.request(reqOpts, (res) => {
                 const chunks = [];
@@ -567,7 +573,11 @@ function httpsPostJson(hostname, reqPath, headers, bodyObj, opts) {
                 let ended = false;
                 res.on('data', (c) => {
                     total += c.length;
-                    if (total <= 512 * 1024) chunks.push(c);
+                    if (total > 512 * 1024) {
+                        req.destroy(new Error('upstream_too_large'));
+                        return done(new Error('upstream_too_large'));
+                    }
+                    chunks.push(c);
                 });
                 res.on('error', (err) => done(err));
                 res.on('aborted', () => done(new Error('upstream_aborted')));
@@ -753,7 +763,12 @@ function createHandler(userCfg) {
     }
     function readSyncVault(tok) {
         const h = syncTokenHash(tok);
-        if (syncMemStore.has(h)) return syncMemStore.get(h);
+        if (syncMemStore.has(h)) {
+            const hit = syncMemStore.get(h);
+            syncMemStore.delete(h);
+            syncMemStore.set(h, hit);
+            return hit;
+        }
         const fp = syncFilePath(h);
         if (!fp) return null;
         try {
@@ -1035,6 +1050,7 @@ function createHandler(userCfg) {
             const meta = sanitizeBeaconMeta(bBody.meta);
             const rec = { lines, day, at: now };
             if (meta) rec.meta = meta;
+            if (beaconStore.has(tgCheck.userId)) beaconStore.delete(tgCheck.userId);
             beaconStore.set(tgCheck.userId, rec);
             pruneBeacons(now);
             persistBeacons();
