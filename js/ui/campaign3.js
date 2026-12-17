@@ -2224,7 +2224,7 @@
     var left = Math.max(0, Math.ceil((fs.end - Date.now()) / 1000));
     var pct = Math.max(0, Math.min(100, Math.round((1 - left / fs.dur) * 100)));
     return '<div class="c3-fsbar" role="status">' +
-      '<span>🔥 <b>Фокус-осада «' + e(D.NODES[fs.n].name) + '»</b> · <b class="c3-fst">' + fmtFsTime(left) + '</b> (' + pct + '%)</span>' +
+      '<span>🔥 <b>Фокус-осада «' + e(D.NODES[fs.n].name) + '»</b> · <b class="c3-fst">' + fmtFsTime(left) + '</b> (<span class="c3-fspct">' + pct + '</span>%)</span>' +
       '<span class="c3-fsbar-acts">' +
         '<button type="button" class="c3-mini" data-c3="fs-open">Лагерь</button>' +
         '<button type="button" class="c3-mini" data-c3="fs-abort">🏳 Снять</button>' +
@@ -2241,9 +2241,9 @@
       pic +
       '<div class="c3-sheet-h">🔥 Живая Фокус-осада: ' + e(n.name) + '</div>' +
       '<div class="c3-dline">' + e(D.HERO_NAME[SPH[fs.h]]) + ' держит осаду («' + e(fs.cname) + '»). Не бросай фокус — стены рушатся в реальном времени!</div>' +
-      '<div class="c3-fstimer">' + fmtFsTime(left) + '</div>' +
-      '<div class="c3-dline">Прочность стен врага: <b>' + wallPct + '%</b> · прогресс осады: <b>' + pct + '%</b></div>' +
-      '<div class="c3-fswall"><div class="c3-fswall-fill" style="width:' + pct + '%"></div></div>' +
+      '<div class="c3-fstimer" data-fs-clock>' + fmtFsTime(left) + '</div>' +
+      '<div class="c3-dline">Прочность стен врага: <b data-fs-wall>' + wallPct + '%</b> · прогресс осады: <b data-fs-pct>' + pct + '%</b></div>' +
+      '<div class="c3-fswall"><div class="c3-fswall-fill" data-fs-bar style="width:' + pct + '%"></div></div>' +
       '<div class="c3-fsmiles">' +
         '<div class="c3-fsm' + (fs.brk >= 1 ? ' is-done' : '') + '">👁 5:00<br>Разведка</div>' +
         '<div class="c3-fsm' + (fs.brk >= 2 ? ' is-done' : '') + '">💥 15:00<br>Пролом −8%</div>' +
@@ -2254,9 +2254,36 @@
         '<button type="button" class="demo-btn" data-c3="fs-abort">🏳 Бросить осаду (+0,5 тени)</button>' +
       '</div></div>';
   }
+  function updateFocusSiegeModalInPlace(s) {
+    if (!fsEl || !s) return;
+    var fs = M.focusSiege ? M.focusSiege(s) : null;
+    if (!fs) { openFocusSiege(false); return; }
+    var fsKey = String(fs.n) + ':' + String(fs.cid || '');
+    var clockEl = fsEl.querySelector('[data-fs-clock]');
+    if (!clockEl || (fsEl.dataset.fsKey && fsEl.dataset.fsKey !== fsKey)) {
+      fsEl.dataset.fsKey = fsKey;
+      fsEl.innerHTML = focusSiegeModalHtml(s);
+      return;
+    }
+    fsEl.dataset.fsKey = fsKey;
+    var left = Math.max(0, Math.ceil((fs.end - Date.now()) / 1000));
+    var pct = fs.dur > 0 ? Math.max(0, Math.min(100, Math.round((1 - left / fs.dur) * 100))) : 100;
+    clockEl.textContent = fmtFsTime(left);
+    var wallEl = fsEl.querySelector('[data-fs-wall]');
+    if (wallEl) wallEl.textContent = Math.max(0, 100 - pct) + '%';
+    var pctEl = fsEl.querySelector('[data-fs-pct]');
+    if (pctEl) pctEl.textContent = pct + '%';
+    var barEl = fsEl.querySelector('[data-fs-bar]');
+    if (barEl) barEl.style.width = pct + '%';
+    var miles = fsEl.querySelectorAll('.c3-fsm');
+    if (miles[0]) miles[0].classList.toggle('is-done', fs.brk >= 1);
+    if (miles[1]) miles[1].classList.toggle('is-done', fs.brk >= 2);
+    if (miles[2]) miles[2].classList.toggle('is-done', pct >= 100);
+  }
   function openFocusSiege(open) {
     if (!open) { if (fsEl) { fsEl.remove(); fsEl = null; } return; }
-    var s = NDC3.getState(); if (!s || !M.focusSiege || !M.focusSiege(s)) { openFocusSiege(false); return; }
+    var s = NDC3.getState(); var fs = (s && M.focusSiege) ? M.focusSiege(s) : null;
+    if (!fs) { openFocusSiege(false); return; }
     if (!fsEl) {
       fsEl = document.createElement('div'); fsEl.id = 'c3FocusSiege'; fsEl.className = 'c3-sheet';
       fsEl.setAttribute('role', 'dialog'); fsEl.setAttribute('aria-modal', 'true'); fsEl.setAttribute('aria-label', 'Живая Фокус-осада');
@@ -2265,8 +2292,11 @@
         onClick(ev);
       });
       document.body.appendChild(fsEl);
+      fsEl.dataset.fsKey = String(fs.n) + ':' + String(fs.cid || '');
+      fsEl.innerHTML = focusSiegeModalHtml(s);
+    } else {
+      updateFocusSiegeModalInPlace(s);
     }
-    fsEl.innerHTML = focusSiegeModalHtml(s);
   }
   function syncFocusSiegeTimer(s) {
     var active = !!(s && M.focusSiege && M.focusSiege(s));
@@ -2275,7 +2305,7 @@
       if (fsEl) openFocusSiege(false);
       return;
     }
-    if (fsEl) fsEl.innerHTML = focusSiegeModalHtml(s);
+    if (fsEl) updateFocusSiegeModalInPlace(s);
     if (!fsTimer) {
       fsTimer = setInterval(function() {
         var r = NDC3.act && NDC3.act.tickFocusSiege ? NDC3.act.tickFocusSiege(Date.now()) : { active: false };
@@ -2286,9 +2316,17 @@
           if (r && r.done && window.NDAudio && typeof NDAudio.battleSfx === 'function') NDAudio.battleSfx('siege');
           return;
         }
-        if (fsEl && curS) fsEl.innerHTML = focusSiegeModalHtml(curS);
+        if (fsEl && curS) {
+          if (r.milestone > 0) fsEl.innerHTML = focusSiegeModalHtml(curS);
+          else updateFocusSiegeModalInPlace(curS);
+        }
         var tEl = document.querySelector('#c3Root .c3-fst');
         if (tEl) tEl.textContent = fmtFsTime(r.leftSecs);
+        var pEl = document.querySelector('#c3Root .c3-fspct');
+        if (pEl && curS && M.focusSiege) {
+          var fsNow = M.focusSiege(curS);
+          if (fsNow && fsNow.dur > 0) pEl.textContent = String(Math.max(0, Math.min(100, Math.round((1 - r.leftSecs / fsNow.dur) * 100))));
+        }
       }, 1000);
     }
   }
@@ -2853,6 +2891,7 @@
       if (typeof rm.hero === 'number' && rm.hero >= 0 && rm.hero < 4) selH = rm.hero;
       if (typeof rm.node === 'number' && rm.node >= 0) selN = rm.node;
       if (rm.action === 'open-town' && typeof rm.town === 'number') openTown(rm.town);
+      else if (rm.action === 'open-focus') openFocusSiege(true);
       else if (rm.action === 'go-deck' && typeof switchView === 'function') switchView('deck');
       else renderCampaign3();
       if (typeof showToast === 'function') showToast('🎯 ' + rm.title, rm.text, 'save');

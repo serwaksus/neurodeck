@@ -17,8 +17,11 @@ swap-skills --budget # show token estimate
 ```
 
 ## Verification
-- `npm run check:js` — JS syntax check (covers 11 core files incl. js/state/store.js, js/ui/strongholds.js, js/audio.js and js/campaign3/*, js/ui/campaign3.js; stronghold-data/stronghold-model/perf-compat indirectly via tests)
-- `npm test` — full test suite
-- E2E: `npx playwright test tests/e2e/`
-- **Full chain = `npm run ci`** — check:js + check:ui + unit + e2e + visual + playtest:strongholds/acceptance + qa:data/chaos/parity + sim:economy + sim:c3. GitHub Actions runs the same steps (`tests/ci-config.test.js` enforces parity); visual runs in a separate `visual` job inside the pinned Playwright container against CI-native baselines in `tests/e2e/snapshots-ci/` and is blocking once they are committed — see docs/qa/VISUAL-BASELINES.md
+- `npm run check:js` — JS syntax check across all core, sync, smart-habits, native-bridge, AI proxy, and Campaign 3.0 modules
+- `npm run check:ui` — UI asset verifier + CSS lint (`tools/css-lint.cjs`)
+- `npm test` — full unit/integration/perf/CSP/CI test suite (`node --test tests/*.test.js`)
+- `npm run test:qa:data && npm run test:qa:chaos && npm run test:sim:c3` — data invariants, chaos playtest, and 65-gate Campaign 3.0 simulator
+- E2E: `npm run test:e2e` (source) or `npm run test:e2e:site` (built `_site`)
+- **Full chain = `npm run ci`** — check:js + check:ui + unit + e2e + visual + qa:data + qa:chaos + sim:c3. GitHub Actions runs the same steps (`tests/ci-config.test.js` enforces parity); visual runs in a separate `visual` job inside the pinned Playwright container against CI-native baselines in `tests/e2e/snapshots-ci/` and is blocking — see docs/qa/VISUAL-BASELINES.md
 - Cache pins: after any change to shipped JS/CSS run `node tools/bump-pin.cjs` (bumps `?v=` in index.html, VERSION/precache in sw.js and the test pins)
+- P22 budgets (`tests/perf.test.js` on `_site`): `app.js ≤ 320 KiB`, `style.css ≤ 200 KiB`, `precacheJsCss ≤ 1525 KiB`, `c3JsCss ≤ 720 KiB`, `C65` save ≤ `4096 B`

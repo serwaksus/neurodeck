@@ -367,6 +367,7 @@ snapshot.strongholds = (_ndSnap && _ndSnap.strongholds) ? _ndSnap.strongholds : 
 snapshot.army = (_ndSnap && _ndSnap.army) ? _ndSnap.army : army;
 snapshot.siege = (_ndSnap && _ndSnap.siege) ? _ndSnap.siege : siege; snapshot.dailyQuests = dailyQuests; snapshot.dailyEvent = (typeof dailyEvent !== 'undefined') ? dailyEvent : null; snapshot.season = (typeof season !== 'undefined') ? season : null; snapshot.throne = (typeof throne !== 'undefined') ? throne : 0; snapshot.TECHS = (typeof TECHS !== 'undefined') ? TECHS : {}; snapshot.TECH_PTS = (typeof TECH_PTS !== 'undefined') ? TECH_PTS : 0; snapshot.TECH_IDEA = (typeof TECH_IDEA !== 'undefined') ? TECH_IDEA : null; snapshot.TECH_ACTIVES = (typeof TECH_ACTIVES !== 'undefined') ? TECH_ACTIVES : {}; } catch(e) {}
 try { var _c3s = (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.serialize === 'function' && NDC3.serialize()) || window.__ndC3Raw; if (_c3s) snapshot.c3 = _c3s; } catch(e) {} // кампания 3.0: фоллбэк на __ndC3Raw до NDC3.boot()
+try { if (typeof NDAI !== 'undefined' && NDAI && typeof NDAI.exportDmSync === 'function') { var _dmS = NDAI.exportDmSync(); if (_dmS) snapshot.dm = _dmS; } } catch(e) {} // 3.25: DM 3.0 в авто-сейве и авто-синке (лениво: 0 байт до первой сцены)
 pruneAgedHistory(HERO, 120);
 var json = JSON.stringify(snapshot);
 if (FORGED.length > 0) { try { localStorage.setItem(EVER_SAVED_KEY, '1'); } catch(e) {} } // ever_saved = «игрок с карточками»: пустой сейв не должен блокировать старт-колоду (O-10)
@@ -499,6 +500,21 @@ function forceCloudSave(bypassConflictCheck) {
     var json = JSON.stringify(buildSyncData());
     autoCloudSave(json, true, !!bypassConflictCheck);
 }
+function buildLocalMergeSnap(localTimeFallback) {
+    var snap = buildSyncData();
+    var realTs = Number(localTimeFallback) || 0;
+    if (!realTs) {
+        try {
+            var lr = localStorage.getItem('neurodeck_full_save') || localStorage.getItem('neurodeck_backup');
+            if (lr) realTs = Number(JSON.parse(lr).savedAt) || 0;
+        } catch(e) {}
+    }
+    if (typeof localEpoch !== 'undefined' && localEpoch === 0 && Number(window.__ndBootSavedAt) > 0) {
+        realTs = Number(window.__ndBootSavedAt);
+    }
+    if (realTs > 0) snap.savedAt = realTs;
+    return snap;
+}
 function smartCloudSync() {
     var cs = getCloudStorage();
     if (!cs) return;
@@ -529,11 +545,13 @@ function smartCloudSync() {
             if (!diverged && typeof localEpoch !== 'undefined' && localEpoch !== myEpoch) return; // пока летали — локально изменилось
             var isVps = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.isLinked === 'function' && NDVpsSync.isLinked();
             if (diverged && isVps && typeof NDMerge !== 'undefined' && typeof NDMerge.mergeSaves === 'function') {
-                var mg = NDMerge.mergeSaves(buildSyncData(), data);
+                var mg = NDMerge.mergeSaves(buildLocalMergeSnap(localTime), data);
                 if (mg && mg.ok && mg.merged) {
                     ndSnapshotBeforeImport();
                     applySyncData(mg.merged);
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
+                    window._lastCloudSave = Date.now();
+                    saveGameState();
                     forceCloudSave(true);
                     ndSyncHaptic();
                     var mSum = mg.summary || {};
@@ -628,11 +646,13 @@ function syncAfterVpsClaim() {
                 return;
             }
             if (typeof NDMerge !== 'undefined' && typeof NDMerge.mergeSaves === 'function') {
-                var mgClaim = NDMerge.mergeSaves(buildSyncData(), data);
+                var mgClaim = NDMerge.mergeSaves(buildLocalMergeSnap(), data);
                 if (mgClaim && mgClaim.ok && mgClaim.merged) {
                     ndSnapshotBeforeImport();
                     applySyncData(mgClaim.merged);
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
+                    window._lastCloudSave = Date.now();
+                    saveGameState();
                     forceCloudSave(true);
                     ndSyncHaptic();
                     if (typeof showToast === 'function') showToast('🔀 Прогресс объединён', 'Отметки с обоих устройств сохранены без потерь', 'save');
@@ -1018,6 +1038,7 @@ try {
     data.siege = siege;
 } catch(e) {}
 try { var _c3 = (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.serialize === 'function' && NDC3.serialize()) || window.__ndC3Raw; if (_c3) data.c3 = _c3; } catch(e) {} // кампания 3.0: ключа нет, пока флаг не включали; фоллбэк до boot()
+try { if (typeof NDAI !== 'undefined' && NDAI && typeof NDAI.exportDmSync === 'function') { var _dm = NDAI.exportDmSync(); if (_dm) data.dm = _dm; } } catch(e) {} // 3.25: кросс-девайсная синхронизация памяти DM 3.0 (лениво: 0 байт до первой сцены)
 return data;
 }
 function updateCloudStatus() {
@@ -1409,6 +1430,7 @@ return _tk;
 }
 TASKS = TASKS.filter(function(t, i) { return TASKS.findIndex(function(x) { return x.id === t.id; }) === i; });
 if (typeof data.taskIdCounter === 'number') taskIdCounter = Math.max(STATE_GUARDS.sanitizeCounter(data.taskIdCounter, 1), TASKS.reduce(function(m, t) { return Math.max(m, t.id); }, 0) + 1);
+try { if (data.dm && typeof NDAI !== 'undefined' && NDAI && typeof NDAI.importDmSync === 'function') NDAI.importDmSync(data.dm); } catch(e) {}
 if (!skipRender) {
 // Фаза 2 (шаг state-store №1): storage больше не зовёт UI напрямую — app.js
 // подписан на 'nd:state-applied' (js/event-bus.js). typeof-гвард обязателен:

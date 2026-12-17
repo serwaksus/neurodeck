@@ -43,12 +43,16 @@ class NeuroDeckFocusService : Service() {
             if (left <= 0) {
                 running = false
                 pulseVibe(120L)
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 postDoneNotification()
                 stopSelf()
                 return
             }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            nm?.notify(NOTIF_ID, buildProgressNotification(elapsed, left))
+            try {
+                nm?.notify(NOTIF_ID, buildProgressNotification(elapsed, left))
+            } catch (_: SecurityException) {
+            }
             handler.postDelayed(this, 1000L)
         }
     }
@@ -56,32 +60,43 @@ class NeuroDeckFocusService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent == null || intent.action == ACTION_STOP) {
             running = false
             handler.removeCallbacks(tickRunnable)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
-        label = intent?.getStringExtra(EXTRA_LABEL)?.takeIf { it.isNotBlank() } ?: "Фокус-осада"
-        target = intent?.getStringExtra(EXTRA_TARGET)?.takeIf { it.isNotBlank() } ?: "Оплот Порока"
-        durationSecs = (intent?.getIntExtra(EXTRA_DURATION, 1500) ?: 1500).coerceIn(60, 7200)
-        val rawStart = intent?.getLongExtra(EXTRA_STARTED_AT, 0L) ?: 0L
+        label = intent.getStringExtra(EXTRA_LABEL)?.takeIf { it.isNotBlank() } ?: "Фокус-осада"
+        target = intent.getStringExtra(EXTRA_TARGET)?.takeIf { it.isNotBlank() } ?: "Оплот Порока"
+        durationSecs = intent.getIntExtra(EXTRA_DURATION, 1500).coerceIn(60, 7200)
+        val rawStart = intent.getLongExtra(EXTRA_STARTED_AT, 0L)
         startedAtMs = if (rawStart > 0L) rawStart else System.currentTimeMillis()
-        lastMilestone = 0
+        val elapsed = (((System.currentTimeMillis() - startedAtMs) / 1000L).toInt()).coerceIn(0, durationSecs)
+        val initPct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
+        lastMilestone = when {
+            initPct >= 66 -> 2
+            initPct >= 33 -> 1
+            else -> 0
+        }
         running = true
 
         ensureChannels()
-        val elapsed = (((System.currentTimeMillis() - startedAtMs) / 1000L).toInt()).coerceIn(0, durationSecs)
         val notif = buildProgressNotification(elapsed, (durationSecs - elapsed).coerceAtLeast(0))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIF_ID, notif)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+        } catch (_: Exception) {
+            running = false
+            stopSelf()
+            return START_NOT_STICKY
         }
         handler.removeCallbacks(tickRunnable)
         handler.postDelayed(tickRunnable, 1000L)
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -149,7 +164,10 @@ class NeuroDeckFocusService : Service() {
             .setAutoCancel(true)
             .setContentIntent(openPi)
             .build()
-        nm.notify(NOTIF_DONE_ID, doneNotif)
+        try {
+            nm.notify(NOTIF_DONE_ID, doneNotif)
+        } catch (_: SecurityException) {
+        }
     }
 
     private fun pulseVibe(ms: Long) {

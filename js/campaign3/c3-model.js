@@ -4851,6 +4851,10 @@
 
     function recommendedMove(s) {
         if (!s || s.done) return { kind: 'done', title: 'Кампания завершена', text: 'Открой следующую карту в Зале Славы.', action: 'none' };
+        var fs = focusSiege(s);
+        if (fs && NODES[fs.n]) {
+            return { kind: 'focus_siege', title: 'Продолжи Фокус-осаду', text: '«' + NODES[fs.n].name + '» под осадой — открой лагерь и доведи до прорыва.', action: 'open-focus', hero: fs.h, node: fs.n };
+        }
         if (s.cap && s.cap.left > 0 && SPHERES[s.cap.h]) {
             var spC = SPHERES[s.cap.h];
             return { kind: 'captive', title: 'Освободи полководца', text: D.HERO_NAME[spC] + ' в плену (' + s.cap.left + ' дн.) — закрой дело «' + D.SPHERE_NAME[spC] + '» или выкупи.', action: 'select-hero', hero: s.cap.h };
@@ -4865,8 +4869,11 @@
         if (tr) {
             return { kind: 'trizna', title: 'Тризна ветерана', text: 'Выполни дело сферы «' + D.SPHERE_NAME[SPHERES[tr.h]] + '» (' + tr.left + ' дн.), чтобы вернуть полк.', action: 'go-deck' };
         }
+        if (citadelReady(s) && NODES[LAIR]) {
+            return { kind: 'citadel', title: 'Штурм Цитадели открыт', text: '4/5 логов пали — подведи героев к Цитадели и заверши Карту ' + (s.mp || 1) + '.', action: 'select-node', node: LAIR };
+        }
         for (var h = 0; h < 4; h++) {
-            if (!s.heroes[h] || (s.ap[h] || 0) < 2) continue;
+            if (!s.heroes[h] || (s.ap[h] || 0) < 2 || isHeroCaptive(s, h) || heroStance(s, h) === 'camp') continue;
             var adj = ADJ[s.heroes[h].node] || [];
             for (var ai = 0; ai < adj.length; ai++) {
                 var nid = adj[ai];
@@ -4874,6 +4881,18 @@
                 var fc = forecast(s, h, nid, 'rush');
                 if (fc && fc.win) {
                     return { kind: 'attack', title: 'Выгодный удар', text: D.HERO_NAME[SPHERES[h]] + ' (' + s.ap[h] + ' ОД) может взять «' + NODES[nid].name + '».', action: 'select-node', hero: h, node: nid };
+                }
+            }
+        }
+        for (var eh = 0; eh < 4; eh++) {
+            if (!s.heroes[eh] || (s.ap[eh] || 0) < 1 || isHeroCaptive(s, eh) || heroStance(s, eh) === 'camp') continue;
+            var eAdj = ADJ[s.heroes[eh].node] || [];
+            for (var ei = 0; ei < eAdj.length; ei++) {
+                var enid = eAdj[ei];
+                if (s.own.charAt(enid) !== '0' || !NODES[enid] || isHostile(s, enid)) continue;
+                var cost = nodeCost(s, enid, eh);
+                if ((s.ap[eh] || 0) >= cost) {
+                    return { kind: 'expand', title: 'Займи узел на пути', text: D.HERO_NAME[SPHERES[eh]] + ' может занять «' + NODES[enid].name + '» (' + cost + ' ОД).', action: 'select-node', hero: eh, node: enid };
                 }
             }
         }

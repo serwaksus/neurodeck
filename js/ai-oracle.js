@@ -148,8 +148,11 @@
     advisorBusy = false;
   }
 
+  var UNSAFE_DM_KEYS = { '__proto__': 1, 'constructor': 1, 'prototype': 1 };
+  function isSafeDmKey(k) { return typeof k === 'string' && k.length > 0 && k.length <= 64 && !UNSAFE_DM_KEYS[k]; }
   function defaultDm(map) {
-    return { map: map || 1, act: 1, sageFate: '', stance: { iron: 0, guile: 0, vow: 0 }, trust: [0, 0, 0, 0], seen: {}, wkSeen: {}, facts: [], scenes: {}, replies: {} };
+    var m = Math.max(1, Math.min(99, Math.floor(Number(map) || 1)));
+    return { map: m, act: 1, sageFate: '', stance: { iron: 0, guile: 0, vow: 0 }, trust: [0, 0, 0, 0], seen: {}, wkSeen: {}, facts: [], scenes: {}, replies: {} };
   }
   function normDm(raw) {
     var d = defaultDm(raw && raw.map);
@@ -158,11 +161,20 @@
     if (raw.sageFate === 'intercept' || raw.sageFate === 'exchange' || raw.sageFate === 'escape') d.sageFate = raw.sageFate;
     if (raw.stance && typeof raw.stance === 'object') ['iron', 'guile', 'vow'].forEach(function(k) { d.stance[k] = Math.max(0, Math.floor(Number(raw.stance[k]) || 0)); });
     if (Array.isArray(raw.trust)) for (var ti = 0; ti < 4; ti++) d.trust[ti] = Math.max(-3, Math.min(3, Math.round(Number(raw.trust[ti]) || 0)));
-    if (raw.seen && typeof raw.seen === 'object') Object.keys(raw.seen).slice(-16).forEach(function(k) { d.seen[k] = String(raw.seen[k]).slice(0, 32); });
-    if (raw.wkSeen && typeof raw.wkSeen === 'object') Object.keys(raw.wkSeen).slice(-12).forEach(function(k) { d.wkSeen[k] = String(raw.wkSeen[k]).slice(0, 32); });
-    if (Array.isArray(raw.facts)) d.facts = raw.facts.filter(function(f) { return f && typeof f.text === 'string'; }).slice(-8);
-    if (raw.scenes && typeof raw.scenes === 'object') Object.keys(raw.scenes).slice(-8).forEach(function(k) { if (raw.scenes[k] && typeof raw.scenes[k] === 'object') d.scenes[k] = raw.scenes[k]; });
-    if (raw.replies && typeof raw.replies === 'object') Object.keys(raw.replies).slice(-6).forEach(function(k) { if (raw.replies[k] && typeof raw.replies[k] === 'object') d.replies[k] = raw.replies[k]; });
+    if (raw.seen && typeof raw.seen === 'object' && !Array.isArray(raw.seen)) Object.keys(raw.seen).filter(isSafeDmKey).slice(-16).forEach(function(k) { d.seen[k] = String(raw.seen[k]).slice(0, 32); });
+    if (raw.wkSeen && typeof raw.wkSeen === 'object' && !Array.isArray(raw.wkSeen)) Object.keys(raw.wkSeen).filter(isSafeDmKey).slice(-12).forEach(function(k) { d.wkSeen[k] = String(raw.wkSeen[k]).slice(0, 32); });
+    if (Array.isArray(raw.facts)) {
+      d.facts = raw.facts.filter(function(f) { return f && typeof f === 'object' && typeof f.text === 'string' && f.text.trim(); }).slice(-8).map(function(f) {
+        return {
+          day: typeof f.day === 'string' ? f.day.slice(0, 10) : '',
+          act: Math.max(1, Math.min(4, Math.floor(Number(f.act) || 1))),
+          tag: typeof f.tag === 'string' ? f.tag.slice(0, 40) : 'note',
+          text: f.text.slice(0, 140)
+        };
+      });
+    }
+    if (raw.scenes && typeof raw.scenes === 'object' && !Array.isArray(raw.scenes)) Object.keys(raw.scenes).filter(isSafeDmKey).slice(-8).forEach(function(k) { if (raw.scenes[k] && typeof raw.scenes[k] === 'object') d.scenes[k] = raw.scenes[k]; });
+    if (raw.replies && typeof raw.replies === 'object' && !Array.isArray(raw.replies)) Object.keys(raw.replies).filter(isSafeDmKey).slice(-6).forEach(function(k) { if (raw.replies[k] && typeof raw.replies[k] === 'object') d.replies[k] = raw.replies[k]; });
     return d;
   }
   function getCache() {
@@ -184,6 +196,71 @@
 
   function saveCache(c) {
     storageSet(CACHE_KEY, JSON.stringify(c));
+  }
+
+  function exportDmSync() {
+    var dm = getCache().dm;
+    if (!dm) return null;
+    var hasSeen = Object.keys(dm.seen || {}).length > 0;
+    var hasWk = Object.keys(dm.wkSeen || {}).length > 0;
+    var hasFacts = Array.isArray(dm.facts) && dm.facts.length > 0;
+    var hasTrust = Array.isArray(dm.trust) && dm.trust.some(Boolean);
+    var hasStance = dm.stance && (dm.stance.iron > 0 || dm.stance.guile > 0 || dm.stance.vow > 0);
+    if (!hasSeen && !hasWk && !hasFacts && !hasTrust && !hasStance && !dm.sageFate && dm.act <= 1 && (dm.map || 1) <= 1) return null;
+    return {
+      map: dm.map || 1,
+      act: dm.act || 1,
+      sageFate: dm.sageFate || '',
+      stance: Object.assign({ iron: 0, guile: 0, vow: 0 }, dm.stance || {}),
+      trust: Array.isArray(dm.trust) ? dm.trust.slice(0, 4) : [0, 0, 0, 0],
+      seen: Object.assign({}, dm.seen || {}),
+      wkSeen: Object.assign({}, dm.wkSeen || {}),
+      facts: (dm.facts || []).slice(-8)
+    };
+  }
+
+  function importDmSync(raw) {
+    if (!raw || typeof raw !== 'object') return false;
+    var inc = normDm(raw);
+    var cache = getCache();
+    var cur = cache.dm || defaultDm(inc.map);
+    if (inc.map !== cur.map) {
+      if (inc.map > cur.map) {
+        cache.dm = inc;
+        saveCache(cache);
+        return true;
+      }
+      return false;
+    }
+    cur.act = Math.max(cur.act || 1, inc.act || 1);
+    if (!cur.sageFate && inc.sageFate) cur.sageFate = inc.sageFate;
+    ['iron', 'guile', 'vow'].forEach(function(k) {
+      cur.stance[k] = Math.max(cur.stance[k] || 0, inc.stance[k] || 0);
+    });
+    for (var ti = 0; ti < 4; ti++) {
+      if (Math.abs(inc.trust[ti] || 0) > Math.abs(cur.trust[ti] || 0)) cur.trust[ti] = inc.trust[ti];
+    }
+    Object.keys(inc.seen || {}).forEach(function(k) { if (!cur.seen[k]) cur.seen[k] = inc.seen[k]; });
+    Object.keys(inc.wkSeen || {}).forEach(function(k) { if (!cur.wkSeen[k]) cur.wkSeen[k] = inc.wkSeen[k]; });
+    var seenFact = Object.create(null);
+    var mergedFacts = [];
+    (cur.facts || []).concat(inc.facts || []).forEach(function(f) {
+      if (!f || typeof f.text !== 'string' || !f.text) return;
+      var fk = String(f.tag || '') + '|' + f.text;
+      if (seenFact[fk]) return;
+      seenFact[fk] = true;
+      mergedFacts.push(f);
+    });
+    cur.facts = mergedFacts.slice(-8);
+    cache.dm = normDm(cur);
+    saveCache(cache);
+    return true;
+  }
+
+  function resetDm() {
+    var cache = getCache();
+    cache.dm = defaultDm(1);
+    saveCache(cache);
   }
 
   function getTgInitData() {
@@ -377,7 +454,8 @@
       };
     }
     if (root && root.NDSmart && typeof root.NDSmart.buildPatternMatrix === 'function') {
-      var pm = root.NDSmart.buildPatternMatrix(cards, hero);
+      var schedObj = (root && root.NeuroDeckSchedule) || null;
+      var pm = root.NDSmart.buildPatternMatrix(cards, hero, Date.now(), schedObj);
       if (pm && pm.daysTracked > 0) {
         snap.patterns = {
           daysTracked: pm.daysTracked,
@@ -1596,6 +1674,9 @@
     triggerSpirit: triggerSpirit,
     chronicleHtml: chronicleHtml,
     setDmLore: setDmLore,
+    exportDmSync: exportDmSync,
+    importDmSync: importDmSync,
+    resetDm: resetDm,
     getDmMemory: getDmMemory,
     dmMemorySummary: dmMemorySummary,
     recordDmFact: recordDmFact,

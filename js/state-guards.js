@@ -183,11 +183,92 @@
     return Math.round(clampNumber(value, minimum || 1, 1000000000, minimum || 1));
   }
 
+  var UNSAFE_OBJ_KEYS = { '__proto__': 1, 'constructor': 1, 'prototype': 1 };
+
+  function isSafeObjKey(k) {
+    return typeof k === 'string' && k.length > 0 && k.length <= 40 && !UNSAFE_OBJ_KEYS[k];
+  }
+
+  function sanitizeCardHistory(input) {
+    var out = {};
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
+    var validStatuses = { done: 1, spark: 1, skip: 1, miss: 1 };
+    var keys = Object.keys(input).filter(isSafeObjKey).slice(-180);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (!DAY_KEY_RE.test(k) && !/^\d{1,9}$/.test(k)) continue;
+      var inner = input[k];
+      if (!inner || typeof inner !== 'object' || Array.isArray(inner)) continue;
+      var cleanInner = {};
+      var inKeys = Object.keys(inner).filter(isSafeObjKey).slice(-120);
+      var hasAny = false;
+      for (var j = 0; j < inKeys.length; j++) {
+        var ik = inKeys[j];
+        if (!/^\d{1,9}$/.test(ik) && !DAY_KEY_RE.test(ik)) continue;
+        var v = inner[ik];
+        if (v === true || v === false) { cleanInner[ik] = v; hasAny = true; }
+        else if (typeof v === 'string' && validStatuses[v]) { cleanInner[ik] = v; hasAny = true; }
+      }
+      if (hasAny) out[k] = cleanInner;
+    }
+    return out;
+  }
+
+  function sanitizeStreakMilestones(input) {
+    var out = {};
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
+    Object.keys(input).filter(isSafeObjKey).slice(0, 64).forEach(function(k) {
+      if (!/^[a-zA-Z0-9_-]{1,32}$/.test(k)) return;
+      var v = input[k];
+      if (typeof v === 'boolean') out[k] = v;
+      else if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.round(clampNumber(v, 0, 1e9, 0));
+      else if (typeof v === 'string') out[k] = safeString(v, '', 32);
+    });
+    return out;
+  }
+
+  function sanitizeDailyUniqueStats(input) {
+    var out = {};
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
+    var validStats = { str: 1, end: 1, int: 1, cha: 1, wil: 1, agi: 1 };
+    Object.keys(input).filter(isSafeObjKey).slice(-90).forEach(function(k) {
+      var v = input[k];
+      if (validStats[k]) {
+        if (typeof v === 'boolean') out[k] = v;
+        else if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.round(clampNumber(v, 0, 1000, 0));
+      } else if (DAY_KEY_RE.test(k) && v && typeof v === 'object' && !Array.isArray(v)) {
+        var sub = {};
+        var any = false;
+        Object.keys(v).forEach(function(sk) {
+          if (!validStats[sk]) return;
+          if (typeof v[sk] === 'boolean') { sub[sk] = v[sk]; any = true; }
+          else if (typeof v[sk] === 'number' && Number.isFinite(v[sk])) { sub[sk] = Math.round(clampNumber(v[sk], 0, 1000, 0)); any = true; }
+        });
+        if (any) out[k] = sub;
+      }
+    });
+    return out;
+  }
+
+  function sanitizeLastWeeklyReport(input) {
+    if (typeof input === 'string') return DAY_KEY_RE.test(input) ? input : null;
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+    var out = {};
+    var keys = Object.keys(input).filter(isSafeObjKey).slice(0, 24);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i], v = input[k];
+      if (typeof v === 'boolean') out[k] = v;
+      else if (typeof v === 'number' && Number.isFinite(v)) out[k] = clampNumber(v, -1e9, 1e10, 0);
+      else if (typeof v === 'string') out[k] = safeString(v, '', 200);
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
   // Closes CRITICAL #1: hero was previously polluted via raw Object.assign
   // without whitelist. Replaces bad fields with safe defaults.
   function sanitizeHero(input) {
     var hero = input && typeof input === 'object' ? input : {};
-    return {
+    var clean = {
       name: safeString(hero.name, 'Странник', 40),
       title: safeString(hero.title, '', 80),
       level: Math.round(clampNumber(hero.level, 1, 99, 1)),
@@ -198,14 +279,14 @@
       consecutivePerfectDays: Math.round(clampNumber(hero.consecutivePerfectDays, 0, 1000, 0)),
       streakShields: Math.round(clampNumber(hero.streakShields, 0, 100, 0)), // QA3-M1: whitelist вместо Object.assign-потери
       dayStreak: Math.round(clampNumber(hero.dayStreak, 0, 100000, 0)), // #19: дневной стрик активности
-      streakMilestones: (hero.streakMilestones && typeof hero.streakMilestones === 'object' && !Array.isArray(hero.streakMilestones)) ? hero.streakMilestones : {},
+      streakMilestones: sanitizeStreakMilestones(hero.streakMilestones),
       lastActiveDay: safeString(hero.lastActiveDay, '', 10),
       dailyCompletions: Math.round(clampNumber(hero.dailyCompletions, 0, 1000, 0)),
       dailySkips: Math.round(clampNumber(hero.dailySkips, 0, 1000, 0)),
       lastSessionAt: Number.isFinite(Number(hero.lastSessionAt)) ? Number(hero.lastSessionAt) : Date.now(),
-      dailyUniqueStats: (hero.dailyUniqueStats && typeof hero.dailyUniqueStats === 'object' && !Array.isArray(hero.dailyUniqueStats)) ? hero.dailyUniqueStats : {},
-      cardHistory: (hero.cardHistory && typeof hero.cardHistory === 'object' && !Array.isArray(hero.cardHistory)) ? hero.cardHistory : {},
-      lastWeeklyReport: (hero.lastWeeklyReport && typeof hero.lastWeeklyReport === 'object' && !Array.isArray(hero.lastWeeklyReport)) ? hero.lastWeeklyReport : null,
+      dailyUniqueStats: sanitizeDailyUniqueStats(hero.dailyUniqueStats),
+      cardHistory: sanitizeCardHistory(hero.cardHistory),
+      lastWeeklyReport: sanitizeLastWeeklyReport(hero.lastWeeklyReport),
       weeklyPrev: sanitizeWeeklyPrev(hero.weeklyPrev), // #42: снапшот прошлой недели для дельт
       storm: sanitizeStorm(hero.storm), // Г1-5: коррупционная буря сезона
       warlordAhead: hero.warlordAhead === true, // Г1-6: обгон воеводы
@@ -301,6 +382,18 @@
         return (Object.keys(active).length || Object.keys(done).length) ? { active: active, done: done } : null;
       })(hero.pomodoro)
     };
+    if (hero.sparkWeek && typeof hero.sparkWeek === 'object' && !Array.isArray(hero.sparkWeek) && typeof hero.sparkWeek.wk === 'string' && DAY_KEY_RE.test(hero.sparkWeek.wk)) {
+      var swByCard = {};
+      if (hero.sparkWeek.byCard && typeof hero.sparkWeek.byCard === 'object' && !Array.isArray(hero.sparkWeek.byCard)) {
+        Object.keys(hero.sparkWeek.byCard).filter(isSafeObjKey).slice(0, 100).forEach(function(cid) {
+          if (!/^\d{1,9}$/.test(cid)) return;
+          var n = Math.round(clampNumber(hero.sparkWeek.byCard[cid], 0, 2, 0));
+          if (n > 0) swByCard[cid] = n;
+        });
+      }
+      clean.sparkWeek = { wk: hero.sparkWeek.wk, byCard: swByCard };
+    }
+    return clean;
   }
 
   function sanitizeStorm(input) { // Г1-5: {num, regionIdx 0-19, dueDayKey, paid} иначе null

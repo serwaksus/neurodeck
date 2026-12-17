@@ -91,36 +91,72 @@ function parseHHMM(s) {
 }
 function hhmm(e) { return String(e.hour).padStart(2, '0') + ':' + String(e.minute).padStart(2, '0'); }
 
-// --- Минимальный SOCKS5 CONNECT без зависимостей (socks5h: DNS на стороне прокси) ---
-function socks5Connect(targetHost, targetPort, timeoutMs) {
+// --- RFC 1928 SOCKS5 CONNECT без зависимостей (socks5h, multi-chunk safe) ---
+function socks5Connect(targetHost, targetPort, timeoutMs, proxyOverride) {
   return new Promise((resolve, reject) => {
-    const sock = net.connect({ host: new URL(PROXY).hostname, port: SOCKS_PORT });
-    const timer = setTimeout(() => { sock.destroy(); reject(new Error('socks timeout')); }, timeoutMs || 15000);
-    const fail = (e) => { clearTimeout(timer); sock.destroy(); reject(e); };
+    const u = new URL(proxyOverride || PROXY);
+    const host = Buffer.from(String(targetHost || ''), 'ascii');
+    const portNum = Number(targetPort);
+    if (!host.length || host.length > 255) return reject(new Error('socks: некорректный хост'));
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return reject(new Error('socks: некорректный порт'));
+    const sock = net.connect({ host: u.hostname || '127.0.0.1', port: parseInt(u.port, 10) || SOCKS_PORT });
+    let settled = false;
+    let stage = 0;
+    let buf = Buffer.alloc(0);
+    const cleanup = () => {
+      clearTimeout(timer);
+      sock.removeListener('data', onData);
+      sock.removeListener('error', fail);
+      sock.removeListener('close', onClose);
+    };
+    const fail = (e) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      sock.destroy();
+      reject(e);
+    };
+    const onClose = () => fail(new Error('socks: соединение закрыто'));
+    const timer = setTimeout(() => fail(new Error('socks timeout')), timeoutMs || 15000);
     sock.once('error', fail);
+    sock.once('close', onClose);
     sock.once('connect', () => {
       sock.write(Buffer.from([0x05, 0x01, 0x00])); // приветствие: v5, метод "без авторизации"
     });
-    let stage = 0;
-    sock.on('data', function onData(chunk) {
+    function onData(chunk) {
+      if (settled) return;
+      buf = buf.length ? Buffer.concat([buf, chunk]) : Buffer.from(chunk);
+      if (buf.length > 4096) return fail(new Error('socks: переполнение буфера ответа'));
       if (stage === 0) {
-        if (chunk.length < 2 || chunk[0] !== 0x05 || chunk[1] !== 0x00) return fail(new Error('socks handshake отказ: ' + chunk.toString('hex')));
+        if (buf.length < 2) return;
+        if (buf[0] !== 0x05 || buf[1] !== 0x00) return fail(new Error('socks handshake отказ: ' + buf.subarray(0, 2).toString('hex')));
+        buf = buf.subarray(2);
         stage = 1;
-        const host = Buffer.from(targetHost, 'ascii'); // CONNECT по домену (ATYP=3)
         const req = Buffer.concat([Buffer.from([0x05, 0x01, 0x00, 0x03, host.length]), host, Buffer.from([(targetPort >> 8) & 0xff, targetPort & 0xff])]);
         sock.write(req);
-      } else {
-        clearTimeout(timer);
-        sock.removeListener('data', onData);
-        sock.removeListener('error', fail);
-        if (chunk.length < 4 || chunk[1] !== 0x00) { sock.destroy(); return reject(new Error('socks CONNECT отказ, код: ' + (chunk[1] !== undefined ? chunk[1] : '??'))); }
-        let off = 4;
-        const atyp = chunk[3];
-        if (atyp === 0x01) off += 4; else if (atyp === 0x03) off += 1 + chunk[4]; else if (atyp === 0x04) off += 16; else { sock.destroy(); return reject(new Error('socks: неизвестный ATYP ' + atyp)); }
+        if (!buf.length) return;
+      }
+      if (stage === 1) {
+        if (buf.length < 4) return;
+        if (buf[0] !== 0x05 || buf[1] !== 0x00) return fail(new Error('socks CONNECT отказ, код: ' + buf[1]));
+        const atyp = buf[3];
+        let need = 0;
+        if (atyp === 0x01) need = 10;
+        else if (atyp === 0x03) {
+          if (buf.length < 5) return;
+          need = 4 + 1 + buf[4] + 2;
+        } else if (atyp === 0x04) need = 22;
+        else return fail(new Error('socks: неизвестный ATYP ' + atyp));
+        if (buf.length < need) return;
+        settled = true;
+        cleanup();
+        const leftover = buf.subarray(need);
         sock.pause();
+        if (leftover.length) sock.unshift(leftover);
         resolve(sock); // сырой туннель, TLS — сверху
       }
-    });
+    }
+    sock.on('data', onData);
   });
 }
 
@@ -384,4 +420,4 @@ async function main() {
 if (require.main === module) {
   main().catch((e) => { console.error('[bot] fatal:', e.message); process.exit(1); });
 }
-module.exports = { loadChats, saveChats, isPermanentSendError, mskParts, schedulerTick, handleMessage, pollOnce, setApiForTests, setBeaconFetcherForTests, fetchBeacon, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };
+module.exports = { loadChats, saveChats, isPermanentSendError, mskParts, schedulerTick, handleMessage, pollOnce, setApiForTests, setBeaconFetcherForTests, fetchBeacon, socks5Connect, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };

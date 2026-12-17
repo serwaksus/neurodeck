@@ -50,6 +50,10 @@
                     false,
                     ['encrypt', 'decrypt']
                 );
+            })
+            .catch(function(err) {
+                delete keyCache[tok];
+                throw err;
             });
         return keyCache[tok];
     }
@@ -123,13 +127,13 @@
         var t = String(tok || '').trim();
         if (!TOKEN_RE.test(t)) return false;
         lsSet(TOKEN_KEY, t);
-        cache = { meta: '', chunks: Object.create(null), updatedAt: 0 };
+        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
         staged = Object.create(null);
         return true;
     }
     function unlink() {
         lsDel(TOKEN_KEY);
-        cache = { meta: '', chunks: Object.create(null), updatedAt: 0 };
+        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
         staged = Object.create(null);
         lastPairCode = '';
         lastPairExp = 0;
@@ -240,7 +244,7 @@
             if (key === META_KEY) {
                 doFetch('/v1/sync', { method: 'DELETE', headers: { 'X-ND-Sync-Token': tok } })
                     .then(function() {
-                        cache = { meta: '', chunks: Object.create(null), updatedAt: 0 };
+                        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
                         staged = Object.create(null);
                         if (cb) cb(null, true);
                     })
