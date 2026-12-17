@@ -664,6 +664,7 @@ test('Волна A.1 «Искра»: кнопка 32px с зоной нажат�
     // Проверка лимита 2/нед.: при spk.n === 2 на другой день той же недели кнопка disabled
     await page.evaluate(() => {
         FORGED[0].lastCompletedAt = Date.parse('2026-10-05T10:00:00Z');
+        if (HERO.cardHistory && HERO.cardHistory['2026-10-06']) delete HERO.cardHistory['2026-10-06'][501];
         FORGED[0].spk = { w: getThisMondayKey(), n: 2, d: '2026-10-05' };
         renderCards();
     });
