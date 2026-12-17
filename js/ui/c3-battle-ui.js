@@ -29,7 +29,8 @@
   function unitIcon(k) { return artImg('unit-' + k, 'c3-uimg') || (D.UNITS[k] ? D.UNITS[k].icon : '⚔'); }
   function tapHaptic(kind) { try { if (typeof haptic === 'function') haptic(kind); } catch (err) {} }
   function noMotion() {
-    return (window.NDPerf && typeof NDPerf.isEco === 'function' && NDPerf.isEco()) ||
+    var P = window.NeuroDeckPerf || window.NDPerf;
+    return (P && typeof P.isEco === 'function' && P.isEco()) ||
       (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 

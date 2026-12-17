@@ -123,6 +123,7 @@
     }
     if (card.trad && typeof card.trad === 'object' && typeof card.trad.s === 'string' && DAY_KEY_RE.test(card.trad.s)) {
       out.trad = { s: card.trad.s };
+      delete out.afterCardId;
     }
     return out;
   }
@@ -696,7 +697,7 @@
       if (ch === '6') { own = own.slice(0, c) + '1' + own.slice(c + 1); ch = '1'; }
       if (ch === '1') playerTowns++;
     });
-    if (playerTowns === 0) own = '1' + own.slice(1);
+    if (playerTowns === 0 && !(src.im && src.imfail && src.done)) own = '1' + own.slice(1);
     var out = {
       v: 7, gd: int(src.gd, 0, 10, 0), bk: int(src.bk, 0, 11, 0), day: src.day, wk: int(src.wk, 0, 520, 0), idle: int(src.idle, 0, 100000, 0), bc: int(src.bc, 0, 10000000, 0), stk: arr(src.stk, 4, 0, 99, 0), dc: arr(src.dc, 4, 0, 99, 0), ob: arr(src.ob, 4, 0, 2, 0), obb: arr(src.obb, 4, 0, 99, 0), cyc: int(src.cyc, 0, 99, 0), mp: int(src.mp, 1, 999, 1),
       tasksToday: int(src.tasksToday, 0, 5, 0), deedsToday: int(src.deedsToday, 0, 1000, 0),
@@ -928,7 +929,7 @@
     if (src.nem && typeof src.nem === 'object' && !Array.isArray(src.nem)) {
       var MUT_OK = { iron: 1, dread: 1, reaver: 1 }, nemOut = {}, nemCnt = 0;
       Object.keys(src.nem).forEach(function(nk) {
-        if (nemCnt >= 4) return;
+        if (nemCnt >= 4 || !/^\d{1,2}$/.test(nk)) return;
         var nid = parseInt(nk, 10), nv = src.nem[nk];
         if (!(nid >= 0 && nid < N) || !nv || typeof nv !== 'object') return;
         var nf = int(nv.f, 0, 3, -1);
@@ -1318,7 +1319,7 @@
     if (!Number.isFinite(cardId) || cardId < 1) return null;
     var requiredDays = Math.round(clampNumber(input.requiredDays, 1, 30, 5));
     return {
-      cardId: Math.round(cardId),
+      cardId: Math.min(1000000000, Math.round(cardId)),
       cardName: safeString(input.cardName, '', 80),
       streak: Math.round(clampNumber(input.streak, 0, requiredDays, 0)),
       requiredDays: requiredDays,

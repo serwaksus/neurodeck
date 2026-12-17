@@ -24,7 +24,7 @@
   var TYPE_ART = { obelisk: 'magic-gate', mine: 'gold-mine', camp: 'watchtower', bastion: 'guarded-tower', cache: 'cut-diamond', swamp: 'swamp', lair: 'crowned-skull' };
   var TYPE_NAME = { town: 'Город', mine: 'Шахта', camp: 'Застава нейтралов', bastion: 'Оплот порока', cache: 'Тайник', swamp: 'Топь', lair: 'Цитадель пороков', path: 'Дорога', obelisk: 'Обелиск' };
   var FAC_LETTER = ['Л', 'Р', 'У', 'О'];
-  var REASON = { away: 'Герой не в своём городе', lost: 'Город потерян', pool: 'Пул недели исчерпан', gold: 'Не хватает золота', res: 'Не хватает ресурса', nodwelling: 'Нужно жилище', built: 'Уже построено', prereq: 'Не выполнены условия', max: 'Максимальный уровень', day: 'Одна стройка в день на город' };
+  var REASON = { away: 'Герой не в своём городе', lost: 'Город потерян', pool: 'Пул недели исчерпан', gold: 'Не хватает золота', res: 'Не хватает ресурса', nodwelling: 'Нужно жилище', built: 'Уже построено', prereq: 'Не выполнены условия', max: 'Максимальный уровень', day: 'Одна стройка в день на город', captive: 'Герой в плену' };
 
   function e(t) { return (typeof esc === 'function') ? esc(String(t)) : String(t).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function tapHaptic(kind) { try { if (typeof haptic === 'function') haptic(kind); } catch (err) {} }
@@ -298,7 +298,7 @@
     if (m.built && id !== 'th' && id !== 'hall') {
       if (here) {
         var u = D.UNITS[id], pool = town.pool[id] || 0, hr = check(s, function(c) { return M.hire(c, h, id, 1); });
-        var hc = costTxt(M.hireGold(s, id, 1), M.resNeed(u, 1, t));
+        var hc = costTxt(M.hireGold(s, id, 1, t), M.resNeed(u, 1, t));
         acts += btn(unitIcon(id) + ' Нанять +1 (' + hc + ')', { primary: hr.ok, data: 'data-c3="hire" data-t="' + id + '" data-k="1"' }, hr.ok, pool <= 0 ? REASON.pool : (REASON[hr.reason] || ''));
       } else acts += '<span class="c3-bmuted">Для найма приведи героя в город</span>';
     }
@@ -397,7 +397,8 @@
       }
     } else {
       var rt = M.route(s, h, D.TOWNS[t]);
-      if (rt && rt.steps.length) acts += btn('➜ Привести героя (' + rt.cost + ' ОД)', { primary: s.ap[h] >= 1, data: 'data-c3="go" data-n="' + D.TOWNS[t] + '"' }, s.ap[h] >= 1, 'Нет очков движения');
+      var hCap = M.isHeroCaptive && M.isHeroCaptive(s, h);
+      if (rt && rt.steps.length) acts += btn('➜ Привести героя (' + rt.cost + ' ОД)', { primary: !hCap && s.ap[h] >= 1, data: 'data-c3="go" data-n="' + D.TOWNS[t] + '"' }, !hCap && s.ap[h] >= 1, hCap ? REASON.captive : 'Нет очков движения');
     }
     acts += '<button type="button" class="demo-btn" data-c3="town-tree">' + (townTreeOpen ? '▲ Скрыть список' : '🏗 Все постройки (' + builtCountOf(s, t) + '/8)') + '</button>';
     var tabBody = '';
@@ -947,10 +948,11 @@
     if (!D.TRADE_ROUTES || !M.tradeConnected) return '';
     var list = D.TRADE_ROUTES.filter(function(rt) { return rt.a === t || rt.b === t; });
     if (!list.length) return '';
+    var perRt = M.tradePerRoute ? M.tradePerRoute(s) : D.C.TRADE_GOLD_DAY;
     var items = list.map(function(rt) {
       var other = rt.a === t ? rt.b : rt.a, otherName = D.NODES[D.TOWNS[other]].name;
       var open = M.tradeRouteOpen(s, rt.id), conn = M.tradeConnected(s, rt.id);
-      if (open) return '<div class="c3-trdrow is-open"><span>💰 <b>' + e(rt.name) + '</b></span><span class="c3-ok">✓ +' + D.C.TRADE_GOLD_DAY + ' 💰/д</span></div>';
+      if (open) return '<div class="c3-trdrow is-open"><span>💰 <b>' + e(rt.name) + '</b></span><span class="c3-ok">✓ +' + perRt + ' 💰/д</span></div>';
       if (conn) {
         var trCost = M.tradeOpenCost ? M.tradeOpenCost(s, rt.id) : D.C.TRADE_OPEN_COST;
         var nemBlk = M.activeBiome && M.activeBiome(s) === 'shattered' && s.nem && Object.keys(s.nem).length >= 2;
@@ -961,7 +963,7 @@
       return '<div class="c3-trdrow is-lock"><span>💰 ' + e(rt.name) + '</span><span class="c3-bmuted">расчисти дорогу к «' + e(otherName) + '»</span></div>';
     }).join('');
     var inc = M.tradeIncome ? M.tradeIncome(s) : 0;
-    return '<div class="c3-twbox"><div class="c3-twbox-h"><span>💰 Торговые пути (0 ОД)</span><span class="c3-bmuted">' + (inc > 0 ? '+' + inc + ' 💰/д всего' : '+' + D.C.TRADE_GOLD_DAY + ' 💰/д за путь') + '</span></div><div class="c3-trdlist">' + items + '</div></div>';
+    return '<div class="c3-twbox"><div class="c3-twbox-h"><span>💰 Торговые пути (0 ОД)</span><span class="c3-bmuted">' + (inc > 0 ? '+' + inc + ' 💰/д всего' : '+' + perRt + ' 💰/д за путь') + '</span></div><div class="c3-trdlist">' + items + '</div></div>';
   }
   function mercBoxHtml(s, h, nodeId, here) {
     if (!M.mercAt) return '';
@@ -2483,7 +2485,8 @@
   };
 
   function noMotion() {
-    return (window.NDPerf && typeof NDPerf.isEco === 'function' && NDPerf.isEco()) ||
+    var P = window.NeuroDeckPerf || window.NDPerf;
+    return (P && typeof P.isEco === 'function' && P.isEco()) ||
       (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
   function stopWalk() {
@@ -2943,12 +2946,12 @@
     if (act === 'dw-at') { var tw2 = parseInt(el.dataset.town, 10), tk = el.dataset.t, r2 = NDC3.act.dwellingAt(tw2, tk); if (r2 && r2.ok) { tapHaptic('medium'); markBuilt(tw2, tk); renderCampaign3(); } return; }
     if (act === 'truce') { var tru = NDC3.act.truce(parseInt(el.dataset.f, 10), el.dataset.on === '1'); if (tru && tru.ok) tapHaptic('medium'); return; }
     if (act === 'fx') { var fxr = NDC3.act.fortify(n); if (fxr && fxr.ok) tapHaptic('medium'); return; }
-    if (act === 'plans') { openK.fac = true; renderCampaign3(); var pd = document.querySelector('#c3Root details[data-k="fac"]'); if (pd && pd.scrollIntoView) pd.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (act === 'plans') { openK.fac = true; renderCampaign3(); var pd = document.querySelector('#c3Root details[data-k="fac"]'); if (pd && pd.scrollIntoView) pd.scrollIntoView({ block: 'start', behavior: noMotion() ? 'instant' : 'smooth' }); return; }
     if (act === 'pick' || act === 'bcv-route') {
       if (act === 'bcv-route') selH = Number(el.dataset.h);
       selN = n; tacOpen = null; renderCampaign3();
       var mw = document.querySelector('#c3Root .c3-mapwrap');
-      if (mw && mw.scrollIntoView) mw.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (mw && mw.scrollIntoView) mw.scrollIntoView({ block: 'center', behavior: noMotion() ? 'instant' : 'smooth' });
       return;
     }
     if (act === 'eot') { NDC3.act.endTurn(); return; }

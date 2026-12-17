@@ -1740,7 +1740,8 @@
     bt.lastEvents = events;
     bt.log = bt.log.concat(phLog);
 
-    var pAlive = allActive(bt.pRegs).length, eAlive = allActive(bt.eRegs).length;
+    var hasReserve = ph === 1 && bt.reserve && bt.reserve.hp > 0 && !bt.reserve.routed && bt.maneuverLeft > 0;
+    var pAlive = allActive(bt.pRegs).length + (hasReserve ? 1 : 0), eAlive = allActive(bt.eRegs).length;
     if (eAlive === 0 || pAlive === 0 || ph >= 3) {
       finalizeBattle(bt, false);
       return { ok: true, done: true, events: events, log: phLog, outcome: bt.outcome };
