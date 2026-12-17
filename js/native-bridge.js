@@ -375,7 +375,7 @@
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         if (!fetchFn) return Promise.resolve(null);
         return invoke('get_native_info').then(function(info) {
-            var cur = String((info && info.version) || '3.27.0');
+            var cur = String((info && info.version) || '3.28.0');
             return fetchFn('https://api.github.com/repos/serwaksus/neurodeck/releases/latest', {
                 headers: { Accept: 'application/vnd.github+json' }
             }).then(function(r) {

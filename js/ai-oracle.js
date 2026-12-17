@@ -46,6 +46,7 @@
   var forgeState = null;
   var evoEl = null;
   var evoPicks = {};
+  var keydownBound = false;
   var hooks = {
     getCards: null,
     getHero: null,
@@ -360,7 +361,7 @@
   function readDayKey() {
     if (hooks.getDayKey) return hooks.getDayKey();
     if (root && typeof root.getMSKDayKey === 'function') return root.getMSKDayKey();
-    return new Date().toISOString().slice(0, 10);
+    return new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
   }
 
   function dayKeyOfMs(ms) {
@@ -402,7 +403,15 @@
     var today = readDayKey();
     var hero = readHero();
 
+    var cardNameById = Object.create(null);
+    cards.forEach(function(c) { if (c && c.id != null) cardNameById[String(c.id)] = String(c.name || '').slice(0, 40); });
+    var heroHist = hero && hero.cardHistory && typeof hero.cardHistory === 'object' ? hero.cardHistory : null;
     var cardList = cards.slice(0, 12).map(function(c) {
+      var sparked = Boolean(
+        (root && root.NDSmart && typeof root.NDSmart.isCardSparkedOnDay === 'function')
+          ? root.NDSmart.isCardSparkedOnDay(c, today, heroHist)
+          : (c && c.spk && (c.spk.d === today || (c.spk.n === 2 && c.spk.p === today)))
+      );
       var o = {
         name: String(c.name || '').slice(0, 40),
         stat: c.stat,
@@ -410,7 +419,9 @@
         streak: c.streak || 0,
         done: isCardDoneToday(c, today)
       };
+      if (sparked) o.sparked = true;
       if (c.cue) o.cue = String(c.cue).slice(0, 40);
+      if (c.afterCardId != null && cardNameById[String(c.afterCardId)]) o.after = cardNameById[String(c.afterCardId)];
       return o;
     });
     var snap = {
@@ -1510,9 +1521,13 @@
       var cur = getConfig();
       if (cur.enabled) {
         setConfig({ enabled: false });
-        storageDel(CACHE_KEY);
+        var preservedCache = getCache();
+        preservedCache.advisor = null;
+        preservedCache.weekOrder = null;
+        preservedCache.lastAuth = '';
+        saveCache(preservedCache);
         lastAdvisorErr = '';
-        if (hooks.toast) hooks.toast('🧠 ИИ выключен', 'Игра перешла в чистый офлайн-режим.', 'info');
+        if (hooks.toast) hooks.toast('🧠 ИИ выключен', 'Игра перешла в чистый офлайн-режим (память Хроники сохранена).', 'info');
       } else {
         setConfig({ enabled: true });
         if (hooks.toast) hooks.toast('🧠 ИИ включён', 'Встроенный ИИ NVIDIA снова активен.', 'save');
@@ -1675,10 +1690,14 @@
     if (h && typeof h === 'object') {
       Object.keys(h).forEach(function(k) { if (k in hooks) hooks[k] = h[k]; });
     }
-    if (root && root.document) {
+    if (root && root.document && !keydownBound) {
+      keydownBound = true;
       root.document.addEventListener('keydown', function(ev) {
-        if (ev.key === 'Escape' && evoEl && evoEl.classList.contains('is-open')) closeEvoBatch();
-        else if (ev.key === 'Escape' && forgeEl && forgeEl.classList.contains('is-open')) closeForgeModal();
+        if (ev.key === 'Escape') {
+          if (ev.defaultPrevented || (root.document.querySelector && root.document.querySelector('#confirmOverlay.show'))) return;
+          if (evoEl && evoEl.classList.contains('is-open')) { ev.preventDefault(); closeEvoBatch(); }
+          else if (forgeEl && forgeEl.classList.contains('is-open')) { ev.preventDefault(); closeForgeModal(); }
+        }
         if (ev.key === 'Enter' && ev.target && ev.target.id === 'ndDmSpeech') { ev.preventDefault(); if (ev.target.value.trim()) sendDmReply(ev.target.value); }
       });
     }
