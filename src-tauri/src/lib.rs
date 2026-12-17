@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tauri_plugin_neurodeck::{
-    FocusTimerConfig, NeuroDeckExt, PendingWidgetAction, ReminderConfig, WidgetItem, WidgetPayload,
+    FocusTimerConfig, NeuroDeckExt, NotificationStatus, PendingWidgetAction, ReminderConfig,
+    WidgetItem, WidgetPayload,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -113,10 +114,34 @@ fn stop_focus_timer(app: tauri::AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+pub fn normalize_shortcut_action(raw: &str) -> String {
+    match raw.trim() {
+        "voice_task" => "voice_task".to_string(),
+        "day_ritual" => "day_ritual".to_string(),
+        "strongholds" => "strongholds".to_string(),
+        _ => String::new(),
+    }
+}
+
 #[tauri::command]
 fn start_voice_input(app: tauri::AppHandle) -> Result<String, String> {
     app.neurodeck()
         .start_voice_input()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn consume_launch_shortcut(app: tauri::AppHandle) -> Result<String, String> {
+    app.neurodeck()
+        .consume_launch_shortcut()
+        .map(|s| normalize_shortcut_action(&s))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_notification_status(app: tauri::AppHandle) -> Result<NotificationStatus, String> {
+    app.neurodeck()
+        .get_notification_status()
         .map_err(|e| e.to_string())
 }
 
@@ -149,6 +174,8 @@ pub fn run() {
             start_focus_timer,
             stop_focus_timer,
             start_voice_input,
+            consume_launch_shortcut,
+            get_notification_status,
             exit_app,
             get_native_info
         ])
@@ -212,5 +239,14 @@ mod tests {
         assert_eq!(clean.duration_secs, 60);
         assert_eq!(clean.label, "Фокус-осада");
         assert_eq!(clean.target, "Оплот Порока");
+    }
+
+    #[test]
+    fn shortcut_action_is_strictly_whitelisted() {
+        assert_eq!(normalize_shortcut_action("voice_task"), "voice_task");
+        assert_eq!(normalize_shortcut_action(" day_ritual "), "day_ritual");
+        assert_eq!(normalize_shortcut_action("strongholds"), "strongholds");
+        assert_eq!(normalize_shortcut_action("javascript:alert(1)"), "");
+        assert_eq!(normalize_shortcut_action(""), "");
     }
 }

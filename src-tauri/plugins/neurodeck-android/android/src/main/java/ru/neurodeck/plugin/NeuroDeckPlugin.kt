@@ -5,6 +5,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -74,6 +77,7 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     override fun load(webView: WebView) {
         super.load(webView)
         webViewRef = webView
+        registerDynamicShortcuts()
         if (activity is ComponentActivity) {
             activity.onBackPressedDispatcher.addCallback(
                 activity,
@@ -281,9 +285,93 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(ret)
     }
 
+    private fun registerDynamicShortcuts() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
+        try {
+            val sm = activity.getSystemService(ShortcutManager::class.java) ?: return
+            fun mkIntent(actionName: String): Intent? {
+                val base = activity.packageManager.getLaunchIntentForPackage(activity.packageName) ?: return null
+                base.action = Intent.ACTION_VIEW
+                base.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                base.putExtra(EXTRA_SHORTCUT, actionName)
+                return base
+            }
+            val icon = Icon.createWithResource(activity, R.drawable.ic_shortcut_neurodeck)
+            val list = ArrayList<ShortcutInfo>()
+            mkIntent("voice_task")?.let {
+                list.add(
+                    ShortcutInfo.Builder(activity, "nd_voice_task")
+                        .setShortLabel("Голосовая задача")
+                        .setLongLabel("Новая задача голосом")
+                        .setIcon(icon)
+                        .setIntent(it)
+                        .build()
+                )
+            }
+            mkIntent("day_ritual")?.let {
+                list.add(
+                    ShortcutInfo.Builder(activity, "nd_day_ritual")
+                        .setShortLabel("Итог дня")
+                        .setLongLabel("Утренний совет и итог дня")
+                        .setIcon(icon)
+                        .setIntent(it)
+                        .build()
+                )
+            }
+            mkIntent("strongholds")?.let {
+                list.add(
+                    ShortcutInfo.Builder(activity, "nd_strongholds")
+                        .setShortLabel("Королевство")
+                        .setLongLabel("Открыть карту Королевства")
+                        .setIcon(icon)
+                        .setIntent(it)
+                        .build()
+                )
+            }
+            if (list.isNotEmpty()) {
+                sm.dynamicShortcuts = list
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    @Command
+    fun consumeLaunchShortcut(invoke: Invoke) {
+        val ret = JSObject()
+        val raw = try {
+            val act = activity.intent?.getStringExtra(EXTRA_SHORTCUT) ?: ""
+            if (act.isNotEmpty()) activity.intent?.removeExtra(EXTRA_SHORTCUT)
+            act
+        } catch (_: Exception) {
+            ""
+        }
+        ret.put("action", raw)
+        invoke.resolve(ret)
+    }
+
+    @Command
+    fun getNotificationStatus(invoke: Invoke) {
+        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        val ret = JSObject()
+        ret.put("granted", granted)
+        ret.put("apiLevel", Build.VERSION.SDK_INT)
+        invoke.resolve(ret)
+    }
+
     @Command
     fun exitApp(invoke: Invoke) {
         activity.runOnUiThread { activity.finish() }
         invoke.resolve(JSObject())
+    }
+
+    companion object {
+        const val EXTRA_SHORTCUT = "nd_shortcut"
     }
 }

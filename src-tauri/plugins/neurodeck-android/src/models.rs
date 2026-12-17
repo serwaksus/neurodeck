@@ -68,4 +68,24 @@ pub struct VoiceResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
+pub struct LaunchShortcutResult {
+    #[serde(default)]
+    pub action: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationStatus {
+    #[serde(default = "default_true")]
+    pub granted: bool,
+    #[serde(default)]
+    pub api_level: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct EmptyPayload {}

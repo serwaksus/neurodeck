@@ -319,7 +319,7 @@
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         if (!fetchFn) return Promise.resolve(null);
         return invoke('get_native_info').then(function(info) {
-            var cur = String((info && info.version) || '3.24.0');
+            var cur = String((info && info.version) || '3.25.0');
             return fetchFn('https://api.github.com/repos/serwaksus/neurodeck/releases/latest', {
                 headers: { Accept: 'application/vnd.github+json' }
             }).then(function(r) {
@@ -341,6 +341,33 @@
         }).catch(function() { return null; });
     }
 
+    function consumeLaunchShortcut() {
+        if (!isTauri()) return Promise.resolve('');
+        return invoke('consume_launch_shortcut').then(function(res) {
+            var act = typeof res === 'string' ? res.trim() : (res && typeof res.action === 'string' ? res.action.trim() : '');
+            if (act && hooks && typeof hooks.onShortcut === 'function') {
+                try { hooks.onShortcut(act); } catch (e) {}
+            }
+            return act;
+        }).catch(function() { return ''; });
+    }
+
+    function getNotificationStatus() {
+        if (!isTauri()) return Promise.resolve({ granted: true, apiLevel: 0 });
+        return invoke('get_notification_status').then(function(res) {
+            var granted = !(res && res.granted === false);
+            var apiLevel = Number(res && res.apiLevel) || 0;
+            if (typeof document !== 'undefined') {
+                var hint = document.getElementById('nativeNotifPermHint');
+                if (hint) {
+                    var cfg = getReminderConfig();
+                    hint.hidden = !(cfg.enabled && !granted);
+                }
+            }
+            return { granted: granted, apiLevel: apiLevel };
+        }).catch(function() { return { granted: true, apiLevel: 0 }; });
+    }
+
     function renderReminderSection() {
         if (typeof document === 'undefined') return;
         var sec = document.getElementById('nativeRemSection');
@@ -354,12 +381,14 @@
         if (enEl) enEl.checked = cfg.enabled;
         if (timeEl) timeEl.value = String(cfg.hour).padStart(2, '0') + ':' + String(cfg.min).padStart(2, '0');
         checkAppUpdate(false);
+        getNotificationStatus();
     }
 
     function resumeSync() {
         consumeWidgetActions().then(function() {
             syncWidgetNow();
             syncReminders();
+            consumeLaunchShortcut();
         });
     }
 
@@ -394,6 +423,8 @@
         startFocusTimer: startFocusTimer,
         stopFocusTimer: stopFocusTimer,
         startVoiceInput: startVoiceInput,
+        consumeLaunchShortcut: consumeLaunchShortcut,
+        getNotificationStatus: getNotificationStatus,
         checkAppUpdate: checkAppUpdate,
         compareSemver: compareSemver,
         handleBack: handleBack,

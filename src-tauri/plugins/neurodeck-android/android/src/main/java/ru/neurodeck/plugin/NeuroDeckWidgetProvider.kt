@@ -163,6 +163,7 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                     launchIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
+                views.setOnClickPendingIntent(R.id.nd_widget_root, openPi)
                 views.setOnClickPendingIntent(R.id.nd_widget_header, openPi)
             }
 
@@ -186,10 +187,17 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                 val kingdom = state.optString("kingdom", "")
                 val items = state.optJSONArray("items") ?: JSONArray()
 
-                views.setTextViewText(R.id.nd_widget_title, "⚔ NeuroDeck · 🔥 ${streak}д · $done/$total")
+                val allDone = total > 0 && done >= total
+                views.setTextViewText(
+                    R.id.nd_widget_title,
+                    if (allDone) "⚔ NeuroDeck · ✓ $done/$total · 🔥 ${streak}д" else "⚔ NeuroDeck · 🔥 ${streak}д · $done/$total"
+                )
                 views.setTextViewText(
                     R.id.nd_widget_sub,
-                    if (kingdom.isNotBlank()) kingdom else "Привычки дня"
+                    if (allDone && kingdom.isNotBlank()) "✓ Все дела закрыты · $kingdom"
+                    else if (allDone) "✓ Все дела дня закрыты!"
+                    else if (kingdom.isNotBlank()) kingdom
+                    else "Привычки дня"
                 )
 
                 for (i in 0 until 3) {
