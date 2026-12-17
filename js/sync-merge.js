@@ -49,9 +49,14 @@
     }
 
     var UNSAFE_KEYS = { '__proto__': 1, 'constructor': 1, 'prototype': 1 };
+    var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
     function isSafeKey(k) {
         return typeof k === 'string' && k.length > 0 && !UNSAFE_KEYS[k];
+    }
+
+    function validDayKey(v) {
+        return typeof v === 'string' && DAY_RE.test(v) ? v : '';
     }
 
     function isHistDoneVal(v) {
@@ -254,8 +259,8 @@
             var extraGuardFromSpk = [];
             if (lc.spk || rc.spk) {
                 var ls = lc.spk, rs = rc.spk;
-                var lw = ls && typeof ls.w === 'string' ? ls.w : '';
-                var rw = rs && typeof rs.w === 'string' ? rs.w : '';
+                var lw = validDayKey(ls && ls.w);
+                var rw = validDayKey(rs && rs.w);
                 var collectSpkDays = function(sp) {
                     var out = [];
                     if (!sp) return out;
@@ -297,8 +302,8 @@
                 if (gdList.length) baseC.guardDays = gdList;
             }
             // Merge weekly schedule wkKey / wkDays (pick newer week, or union when same week)
-            var lWk = typeof lc.wkKey === 'string' ? lc.wkKey : '';
-            var rWk = typeof rc.wkKey === 'string' ? rc.wkKey : '';
+            var lWk = validDayKey(lc.wkKey);
+            var rWk = validDayKey(rc.wkKey);
             if (lWk || rWk) {
                 if (lWk && rWk && lWk === rWk) {
                     var wdSet = Object.create(null);
@@ -480,11 +485,11 @@
         mh.consecutivePerfectDays = Math.max(Number(lh.consecutivePerfectDays) || 0, Number(rh.consecutivePerfectDays) || 0);
         mh.streakShields = Math.max(Number(lh.streakShields) || 0, Number(rh.streakShields) || 0);
         mh.pityCounter = Math.max(Number(lh.pityCounter) || 0, Number(rh.pityCounter) || 0);
-        var lAct = typeof lh.lastActiveDay === 'string' ? lh.lastActiveDay : '';
-        var rAct = typeof rh.lastActiveDay === 'string' ? rh.lastActiveDay : '';
+        var lAct = validDayKey(lh.lastActiveDay);
+        var rAct = validDayKey(rh.lastActiveDay);
         if (lAct || rAct) mh.lastActiveDay = lAct >= rAct ? lAct : rAct;
-        var lWr = typeof lh.lastWeeklyReport === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(lh.lastWeeklyReport) ? lh.lastWeeklyReport : '';
-        var rWr = typeof rh.lastWeeklyReport === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rh.lastWeeklyReport) ? rh.lastWeeklyReport : '';
+        var lWr = validDayKey(lh.lastWeeklyReport);
+        var rWr = validDayKey(rh.lastWeeklyReport);
         if (lWr || rWr) mh.lastWeeklyReport = lWr >= rWr ? lWr : rWr;
         if (lAct && rAct && lAct === rAct) {
             mh.dailyCompletions = Math.max(Number(lh.dailyCompletions) || 0, Number(rh.dailyCompletions) || 0);
@@ -572,8 +577,8 @@
             Object.keys(rcOut).forEach(function(k) {
                 if (/^\d+$/.test(k) && ['artifact', 'crown', 'ruin'].indexOf(rcOut[k]) !== -1) mh.bosses.rewardChoice[k] = rcOut[k];
             });
-            var lCd = typeof lh.bosses.closedDay === 'string' ? lh.bosses.closedDay : '';
-            var rCd = typeof rh.bosses.closedDay === 'string' ? rh.bosses.closedDay : '';
+            var lCd = validDayKey(lh.bosses.closedDay);
+            var rCd = validDayKey(rh.bosses.closedDay);
             if (lCd && rCd && lCd === rCd) {
                 mh.bosses.closedDay = lCd;
                 mh.bosses.closedCount = Math.max(Number(lh.bosses.closedCount) || 0, Number(rh.bosses.closedCount) || 0);
@@ -591,6 +596,13 @@
                 mh.bosses.activeNum = null;
                 mh.bosses.phase = 0;
             }
+            if (mh.bosses.activeNum == null) {
+                var otherBoss = (newer === remote ? lh.bosses : rh.bosses);
+                if (otherBoss && Number.isInteger(otherBoss.activeNum) && mh.bosses.defeated.indexOf(otherBoss.activeNum) === -1) {
+                    mh.bosses.activeNum = otherBoss.activeNum;
+                    mh.bosses.phase = Math.max(0, Number(otherBoss.phase) || 0);
+                }
+            }
             var candPend = [mh.bosses.pendingReward, lh.bosses.pendingReward, rh.bosses.pendingReward].find(function(n) {
                 return Number.isInteger(n) && mh.bosses.defeated.indexOf(n) !== -1 && !mh.bosses.rewardChoice[String(n)];
             });
@@ -606,8 +618,8 @@
         }
         if (lh.dayFlags || rh.dayFlags) {
             var ldf = lh.dayFlags, rdf = rh.dayFlags;
-            var ldfDay = ldf && typeof ldf.day === 'string' ? ldf.day : '';
-            var rdfDay = rdf && typeof rdf.day === 'string' ? rdf.day : '';
+            var ldfDay = validDayKey(ldf && ldf.day);
+            var rdfDay = validDayKey(rdf && rdf.day);
             if (ldfDay && rdfDay && ldfDay === rdfDay) {
                 mh.dayFlags = {
                     day: ldfDay,
@@ -623,8 +635,8 @@
         }
         if (lh.sparkWeek || rh.sparkWeek) {
             var lsw = lh.sparkWeek, rsw = rh.sparkWeek;
-            var lswWk = lsw && typeof lsw.wk === 'string' ? lsw.wk : '';
-            var rswWk = rsw && typeof rsw.wk === 'string' ? rsw.wk : '';
+            var lswWk = validDayKey(lsw && lsw.wk);
+            var rswWk = validDayKey(rsw && rsw.wk);
             if (lswWk && rswWk && lswWk === rswWk) {
                 var sw = { wk: lswWk, byCard: {} };
                 var lbc = lsw.byCard || {}, rbc = rsw.byCard || {};
@@ -773,7 +785,7 @@
                     if (otherDoneOnC3Day && !pickedDoneOnC3Day) extraCardsForC3.push(oc);
                 });
             }
-            if (merged.c3 && Array.isArray(merged.c3.ap) && extraCardsForC3.length > 0 && c3Day && c3DayDiffMs <= 86400000) {
+            if (merged.c3 && !merged.c3.done && Array.isArray(merged.c3.ap) && extraCardsForC3.length > 0 && c3Day && c3DayDiffMs <= 86400000) {
                 var statToSphere = { str: 0, agi: 0, end: 0, int: 1, wil: 2, cha: 3 };
                 extraCardsForC3.forEach(function(card) {
                     if (!card || card.trad) return;
@@ -783,7 +795,7 @@
                             ? merged.c3.cap.to : hi;
                         var dayCapOk = !Array.isArray(merged.c3.apDay) || (Number(merged.c3.apDay[apTarget]) || 0) < 6;
                         if (dayCapOk) {
-                            merged.c3.ap[apTarget] = Math.min(6, (Number(merged.c3.ap[apTarget]) || 0) + 1);
+                            merged.c3.ap[apTarget] = Math.min(20, (Number(merged.c3.ap[apTarget]) || 0) + 1);
                             if (Array.isArray(merged.c3.apDay)) {
                                 merged.c3.apDay[apTarget] = Math.min(6, (Number(merged.c3.apDay[apTarget]) || 0) + 1);
                             }
@@ -812,8 +824,8 @@
         var ndq = newer.dailyQuests && typeof newer.dailyQuests === 'object' ? newer.dailyQuests : null;
         var odq = older.dailyQuests && typeof older.dailyQuests === 'object' ? older.dailyQuests : null;
         if (ndq && odq) {
-            var nDay = typeof ndq.day === 'string' ? ndq.day : '';
-            var oDay = typeof odq.day === 'string' ? odq.day : '';
+            var nDay = validDayKey(ndq.day);
+            var oDay = validDayKey(odq.day);
             if (oDay > nDay) {
                 merged.dailyQuests = clone(odq);
                 mergedQuests++;
@@ -869,12 +881,20 @@
             if (lbo.status === 'active' && rbo.status === 'active') {
                 var mbo = clone(rTs >= lTs ? rbo : lbo);
                 mbo.streak = Math.max(Number(lbo.streak) || 0, Number(rbo.streak) || 0);
-                var ld = typeof lbo.lastCompletedDay === 'string' ? lbo.lastCompletedDay : '';
-                var rd = typeof rbo.lastCompletedDay === 'string' ? rbo.lastCompletedDay : '';
+                var ld = validDayKey(lbo.lastCompletedDay);
+                var rd = validDayKey(rbo.lastCompletedDay);
                 if (ld || rd) mbo.lastCompletedDay = ld >= rd ? ld : rd;
                 merged.bloodOath = mbo;
             } else if (lbo.status === 'completed' || rbo.status === 'completed') {
                 merged.bloodOath = clone(lbo.status === 'completed' ? lbo : rbo);
+            } else if ((lbo.status === 'active' && rbo.status === 'failed') || (rbo.status === 'active' && lbo.status === 'failed')) {
+                var actBo = lbo.status === 'active' ? lbo : rbo;
+                var failBo = lbo.status === 'failed' ? lbo : rbo;
+                var actDay = validDayKey(actBo.lastCompletedDay);
+                var failDay = validDayKey(failBo.lastCompletedDay);
+                if ((actDay && (!failDay || actDay > failDay)) || (Number(actBo.streak) || 0) > (Number(failBo.streak) || 0)) {
+                    merged.bloodOath = clone(actBo);
+                }
             }
         }
         if (merged.bloodOath && typeof merged.bloodOath === 'object' && merged.bloodOath.cardId != null) {
