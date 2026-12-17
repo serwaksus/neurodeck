@@ -6,16 +6,16 @@
 'use strict';
 
 const CACHE_PREFIX = 'nd-shell-';
-const VERSION = 'nd-shell-v231';
+const VERSION = 'nd-shell-v232';
 const SHELL = [
   './',
   'index.html',
-  'css/style.css?v=231',
-  'css/hero-figure.css?v=231',
-  'css/ai-oracle.css?v=231',
-  'css/campaign3.css?v=231',
-  'css/c3-battle.css?v=231',
-  'fonts/fonts.css?v=231',
+  'css/style.css?v=232',
+  'css/hero-figure.css?v=232',
+  'css/ai-oracle.css?v=232',
+  'css/campaign3.css?v=232',
+  'css/c3-battle.css?v=232',
+  'fonts/fonts.css?v=232',
   'fonts/cinzel-var.woff2',
   'fonts/Philosopher-400-cyrillic.woff2',
   'fonts/Philosopher-400-latin.woff2',
@@ -25,37 +25,37 @@ const SHELL = [
   'fonts/Alegreya-latin.woff2',
   'fonts/Alegreya-italic-cyrillic.woff2',
   'fonts/Alegreya-italic-latin.woff2',
-  'js/perf.js?v=231',
-  'js/perf-compat.js?v=231',
-  'js/event-bus.js?v=231',
-  'js/audio.js?v=231',
-  'js/telemetry.js?v=231',
-  'js/bosses-data.js?v=231',
-  'js/schedule.js?v=231',
-  'js/state-guards.js?v=231',
-  'js/sync-merge.js?v=231',
-  'js/smart-habits.js?v=231',
-  'js/vps-sync.js?v=231',
-  'js/storage.js?v=231',
-  'js/art.js?v=231',
-  'js/armory.js?v=231',
-  'js/icons.js?v=231',
+  'js/perf.js?v=232',
+  'js/perf-compat.js?v=232',
+  'js/event-bus.js?v=232',
+  'js/audio.js?v=232',
+  'js/telemetry.js?v=232',
+  'js/bosses-data.js?v=232',
+  'js/schedule.js?v=232',
+  'js/state-guards.js?v=232',
+  'js/sync-merge.js?v=232',
+  'js/smart-habits.js?v=232',
+  'js/vps-sync.js?v=232',
+  'js/storage.js?v=232',
+  'js/art.js?v=232',
+  'js/armory.js?v=232',
+  'js/icons.js?v=232',
   'img/armory/hero.webp',
   'img/armory/hall.webp',
   'img/armory/royal.webp',
-  'js/campaign3/c3-loader.js?v=231',
-  'js/campaign3/c3-data.js?v=231',
-  'js/campaign3/c3-model.js?v=231',
-  'js/campaign3/c3-battle.js?v=231',
-  'js/campaign3/c3-runtime.js?v=231',
-  'js/ui/c3-battle-ui.js?v=231',
-  'js/ui/campaign3.js?v=231',
-  'js/ai-oracle.js?v=231',
-  'js/native-bridge.js?v=231',
+  'js/campaign3/c3-loader.js?v=232',
+  'js/campaign3/c3-data.js?v=232',
+  'js/campaign3/c3-model.js?v=232',
+  'js/campaign3/c3-battle.js?v=232',
+  'js/campaign3/c3-runtime.js?v=232',
+  'js/ui/c3-battle-ui.js?v=232',
+  'js/ui/campaign3.js?v=232',
+  'js/ai-oracle.js?v=232',
+  'js/native-bridge.js?v=232',
   'config/c3-world.v1.json',
   'config/c3-events.v1.json',
   'config/c3-dm-lore.v1.json',
-  'js/app.js?v=231',
+  'js/app.js?v=232',
   'manifest.json',
   'img/fog.webp',
   'img/icon-192.png',
@@ -129,8 +129,12 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === location.origin && /\/(?:config\/[^/]+|assets\/art\/manifest)\.json$/.test(url.pathname)) {
     e.respondWith(
       fetch(req).then((res) => {
-        if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {}); }
-        return res;
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
+          return res;
+        }
+        return caches.match(req).then((hit) => hit || res);
       }).catch(() => caches.match(req).then((hit) => hit || Response.error()))
     );
     return;

@@ -523,6 +523,19 @@ function httpsPostJson(hostname, reqPath, headers, bodyObj, opts) {
     }, headers || {});
 
     const sendWithAgent = (socket) => new Promise((resolve, reject) => {
+        let settled = false;
+        let tlsSock = null;
+        const cleanup = () => {
+            try { if (tlsSock && !tlsSock.destroyed) tlsSock.destroy(); } catch (_) {}
+            try { if (socket && !socket.destroyed) socket.destroy(); } catch (_) {}
+        };
+        const done = (err, val) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            if (err) reject(err);
+            else resolve(val);
+        };
         const reqOpts = {
             hostname,
             port: 443,
@@ -532,22 +545,37 @@ function httpsPostJson(hostname, reqPath, headers, bodyObj, opts) {
             timeout: timeoutMs
         };
         if (socket) {
-            reqOpts.createConnection = () => tls.connect({ socket, servername: hostname });
+            reqOpts.createConnection = () => {
+                tlsSock = tls.connect({ socket, servername: hostname });
+                return tlsSock;
+            };
         }
-        const req = https.request(reqOpts, (res) => {
-            const chunks = [];
-            let total = 0;
-            res.on('data', (c) => {
-                total += c.length;
-                if (total <= 512 * 1024) chunks.push(c);
+        let req;
+        try {
+            req = https.request(reqOpts, (res) => {
+                const chunks = [];
+                let total = 0;
+                let ended = false;
+                res.on('data', (c) => {
+                    total += c.length;
+                    if (total <= 512 * 1024) chunks.push(c);
+                });
+                res.on('error', (err) => done(err));
+                res.on('aborted', () => done(new Error('upstream_aborted')));
+                res.on('close', () => {
+                    if (!ended) done(new Error('upstream_closed'));
+                });
+                res.on('end', () => {
+                    ended = true;
+                    const text = Buffer.concat(chunks).toString('utf8');
+                    done(null, { status: res.statusCode || 0, body: text });
+                });
             });
-            res.on('end', () => {
-                const text = Buffer.concat(chunks).toString('utf8');
-                resolve({ status: res.statusCode || 0, body: text });
-            });
-        });
+        } catch (err) {
+            return done(err);
+        }
         req.on('timeout', () => { req.destroy(new Error('upstream_timeout')); });
-        req.on('error', reject);
+        req.on('error', (err) => done(err));
         req.write(bodyBuf);
         req.end();
     });
@@ -823,14 +851,17 @@ function createHandler(userCfg) {
     }
     function persistBeacons() {
         if (!cfg.beaconFile) return;
+        let tmp = '';
         try {
-            fs.mkdirSync(path.dirname(cfg.beaconFile), { recursive: true });
+            fs.mkdirSync(path.dirname(cfg.beaconFile), { recursive: true, mode: 0o700 });
             const obj = {};
             for (const [k, rec] of beaconStore.entries()) obj[k] = rec;
-            const tmp = cfg.beaconFile + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
+            tmp = cfg.beaconFile + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
             fs.writeFileSync(tmp, JSON.stringify(obj), { encoding: 'utf8', mode: 0o600 });
             fs.renameSync(tmp, cfg.beaconFile);
-        } catch (e) {}
+        } catch (e) {
+            if (tmp) { try { fs.unlinkSync(tmp); } catch (_) {} }
+        }
     }
     function takeBeaconRate(userId, now) {
         const hourKey = Math.floor(now / 3600000);
@@ -884,7 +915,7 @@ function createHandler(userCfg) {
         const pinOk = verifyPin(String(pin || ''), cfg.pin);
         let tgCheck = null;
         if (tgInit && cfg.botToken) {
-            tgCheck = verifyTelegramInitData(String(tgInit), cfg.botToken);
+            tgCheck = verifyTelegramInitData(String(tgInit), cfg.botToken, { nowSec: Math.floor(nowMs() / 1000) });
             if (tgCheck.ok) {
                 if (cfg.allowedTgIds.length && cfg.allowedTgIds.includes(tgCheck.userId)) {
                     return { ok: true, method: 'telegram', tgUserId: tgCheck.userId };
@@ -924,6 +955,7 @@ function createHandler(userCfg) {
             }
             const chunks = [];
             let size = 0;
+            let ended = false;
             req.on('data', (c) => {
                 if (settled) return;
                 size += c.length;
@@ -934,7 +966,12 @@ function createHandler(userCfg) {
                 chunks.push(c);
             });
             req.on('end', () => {
+                ended = true;
                 done(null, Buffer.concat(chunks).toString('utf8'));
+            });
+            req.on('aborted', () => done(new Error('aborted')));
+            req.on('close', () => {
+                if (!ended) done(new Error('aborted'));
             });
             req.on('error', (err) => done(err));
         });
@@ -1254,6 +1291,7 @@ module.exports = {
     sanitizeBeaconLines,
     sanitizeBeaconMeta,
     socks5Connect,
+    httpsPostJson,
     LEGAL_ORDERS
 };
 
