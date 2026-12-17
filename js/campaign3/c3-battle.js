@@ -1012,9 +1012,10 @@
       if (evo === 'a') {
         var hurt = bt.pRegs.filter(function(r) { return r.hp < r.maxHp; }).sort(function(a, b) { return (b.maxHp - b.hp) - (a.maxHp - a.hp); })[0];
         if (hurt) {
+          var wasDown = hurt.hp <= 0 || hurt.routed;
           var healA = Math.max(2, Math.round((hurt.maxHp - hurt.hp) * Math.min(0.40, 0.20 * pot)));
           hurt.hp = Math.min(hurt.maxHp, hurt.hp + healA);
-          if (hurt.routed) { hurt.routed = false; hurt.morale = Math.max(hurt.morale, 50); }
+          if (wasDown) { hurt.routed = false; hurt.morale = Math.max(hurt.morale, 50); }
           events.push({ flank: hurt.flank, kind: 'ability', side: 'p', text: '✨ +' + healA });
           abLog.push('✨ Знамя Возрождения вернуло +' + healA + ' силы полку «' + hurt.name + '»!');
         }
@@ -1403,10 +1404,12 @@
       if (dwPen > 0) {
         var dwTgts = bt.pRegs.filter(function(r) { return r.hp > 0 && !r.routed && (r.flank === 0 || r.flank === 2); });
         if (!dwTgts.length) dwTgts = allActive(bt.pRegs);
-        dwTgts.forEach(function(r) { applyMoraleHit(r, dwPen, false, events, phLog, pNoRout); });
-        if (bt.distractMirror) { eAtk[0] *= 1.08; eAtk[2] *= 1.08; }
-        events.push({ flank: dwTgts[0].flank, kind: 'boss', side: 'e', text: '🕸 Ткач −' + dwPen });
-        phLog.push('🕸 Ткач суеты (Карта 2+): ' + (bt.distractMirror && dwUnsc ? 'слабый день Зеркала (+8% флангам) и фланги без разведки' : (bt.distractMirror ? 'засада в слабый день Зеркала (+8% флангам)' : 'охота за флангами без разведки')) + ' (−' + dwPen + ' духа; контр: разведка и дело Зеркала)!');
+        if (dwTgts.length) {
+          dwTgts.forEach(function(r) { applyMoraleHit(r, dwPen, false, events, phLog, pNoRout); });
+          if (bt.distractMirror) { eAtk[0] *= 1.08; eAtk[2] *= 1.08; }
+          events.push({ flank: dwTgts[0].flank, kind: 'boss', side: 'e', text: '🕸 Ткач −' + dwPen });
+          phLog.push('🕸 Ткач суеты (Карта 2+): ' + (bt.distractMirror && dwUnsc ? 'слабый день Зеркала (+8% флангам) и фланги без разведки' : (bt.distractMirror ? 'засада в слабый день Зеркала (+8% флангам)' : 'охота за флангами без разведки')) + ' (−' + dwPen + ' духа; контр: разведка и дело Зеркала)!');
+        }
       }
     }
     // 3.12 Гранд-штурм Цитадели: смена боевой фазы Владыки Пороков (Ф1 Стена → Ф2 Ярость → Ф3 Отчаяние)

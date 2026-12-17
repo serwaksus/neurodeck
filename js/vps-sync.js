@@ -210,6 +210,11 @@
                 doFetch('/v1/sync', { method: 'GET', headers: { 'X-ND-Sync-Token': tok } })
                     .then(function(data) {
                         cache.updatedAt = Number(data && data.updatedAt) || 0;
+                        var rawMeta = typeof (data && data.meta) === 'string' ? data.meta : '';
+                        var rawChunks = Array.isArray(data && data.chunks) ? data.chunks : [];
+                        var bLen = rawMeta.length;
+                        for (var bi = 0; bi < rawChunks.length; bi++) bLen += String(rawChunks[bi] || '').length;
+                        if (bLen > 0) cache.bytes = bLen;
                         return decryptPayload(tok, data && data.meta, data && data.chunks);
                     })
                     .then(function(plain) {
@@ -252,6 +257,12 @@
                 }).then(function(data) {
                     cache.updatedAt = Number(data && data.updatedAt) || Date.now();
                     cache.encrypted = Boolean(wire.encrypted);
+                    var wireBytes = Number(data && data.bytes) || 0;
+                    if (!(wireBytes > 0)) {
+                        wireBytes = String(wire.meta || '').length;
+                        for (var wi = 0; wi < wire.chunks.length; wi++) wireBytes += String(wire.chunks[wi] || '').length;
+                    }
+                    cache.bytes = wireBytes;
                     hydrateChunks(metaStr, arr);
                     staged = Object.create(null);
                     renderSection();

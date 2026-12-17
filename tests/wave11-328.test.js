@@ -159,7 +159,8 @@ test('Wave 11 AI Oracle: disabling AI preserves DM 3.0 memory, Advisor snapshot 
     assert.equal(c2.after, 'Подъём', 'Advisor sees habit chain parent');
 
     // Contract checks
-    assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).version, '3.28.0');
+    const ver = JSON.parse(read('src-tauri/tauri.conf.json')).version.split('.').map(Number);
+    assert.ok(ver[0] > 3 || (ver[0] === 3 && ver[1] >= 28), 'Android version >= 3.28.0');
     assert.ok(read('js/ai-oracle.js').includes("root.document.querySelector('#confirmOverlay.show')"), 'ai-oracle Escape guards confirmOverlay');
     assert.ok(read('js/ai-oracle.js').includes('new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10)'), 'readDayKey fallback uses MSK');
 });

@@ -822,7 +822,7 @@ function createHandler(userCfg) {
             const obj = {};
             for (const [k, rec] of beaconStore.entries()) obj[k] = rec;
             const tmp = cfg.beaconFile + '.tmp-' + process.pid;
-            fs.writeFileSync(tmp, JSON.stringify(obj));
+            fs.writeFileSync(tmp, JSON.stringify(obj), { encoding: 'utf8', mode: 0o600 });
             fs.renameSync(tmp, cfg.beaconFile);
         } catch (e) {}
     }
@@ -1134,12 +1134,13 @@ function createHandler(userCfg) {
                 cleanChunks.push(sBody.chunks[i]);
             }
             const updatedAt = nowMs();
+            const payloadBytes = totalBytes + Buffer.byteLength(sBody.meta, 'utf8');
             try {
                 writeSyncVault(tok, { meta: sBody.meta, chunks: cleanChunks, updatedAt });
             } catch (e) {
                 return sendJson(res, e && e.status === 507 ? 507 : 500, { ok: false, error: e && e.status === 507 ? 'sync_vault_limit' : 'sync_write_failed' });
             }
-            return sendJson(res, 200, { ok: true, updatedAt });
+            return sendJson(res, 200, { ok: true, updatedAt, bytes: payloadBytes });
         }
 
         if (req.method !== 'POST' || urlPath !== '/v1/oracle') {

@@ -920,6 +920,7 @@ HERO.dailyUniqueStats[card.stat] = true;
 HERO.dayStatCounts = HERO.dayStatCounts || {}; // Г2-4: счётчик статов дня для комбо
 HERO.dayStatCounts[card.stat] = (HERO.dayStatCounts[card.stat] || 0) + 1;
 var todayKey = getMSKDayKey();
+if (card.lastFailDay === todayKey) card.lastFailDay = null;
 HERO.cardHistory = HERO.cardHistory || {};
 HERO.cardHistory[todayKey] = HERO.cardHistory[todayKey] || {};
 HERO.cardHistory[todayKey][card.id] = true;
@@ -1184,6 +1185,10 @@ showToast('🩸 Клятва', 'Клятва нарушена — карта у�
 }
 FORGED = FORGED.filter(c => c.id !== id);
 FORGED.forEach(function(c) { if (c && Number(c.afterCardId) === Number(id)) delete c.afterCardId; });
+if (HERO.pomodoro && HERO.pomodoro.active && HERO.pomodoro.active[id]) {
+    delete HERO.pomodoro.active[id];
+    syncNativePomodoroTimer();
+}
 if (FORGED.length === 0) { try { localStorage.removeItem('neurodeck_cards_backup'); } catch(e) {} if (typeof clearIDBSave === 'function') clearIDBSave(); } // hard-delete последней карточки мимо бэкапа (T1-M1)
 ndC3Pend('onCardDelete', id);
 renderCards(); renderDashboard();
@@ -5099,6 +5104,8 @@ if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.init === 'fun
                 openDayRitual();
             } else if (act === 'strongholds') {
                 switchView('strongholds');
+            } else if (act === 'deck') {
+                switchView('deck');
             }
         },
         toast: function(t, b, k) { showToast(t, b, k); }

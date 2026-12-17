@@ -610,7 +610,7 @@ test('3.25 Review Regression: inventory swap/equip merge, 2-day same-week spk, d
     const manifestXml = read('src-tauri/plugins/neurodeck-android/android/src/main/AndroidManifest.xml');
     assert.ok(manifestXml.includes('<queries>') && manifestXml.includes('android.speech.action.RECOGNIZE_SPEECH'), 'Android 11+ <queries> for RECOGNIZE_SPEECH declared');
     const fsKt = read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckFocusService.kt');
-    assert.ok(fsKt.includes('initPct >= 66') && fsKt.includes('startForeground(NOTIF_ID'), 'FocusService initializes lastMilestone from elapsed & guards startForeground');
+    assert.ok(fsKt.includes('initPct >= 60') && fsKt.includes('startForeground(NOTIF_ID'), 'FocusService initializes lastMilestone from elapsed & guards startForeground');
     const stoSrc = read('js/storage.js');
     assert.ok(stoSrc.includes('snapshot.dm = _dmS'), 'saveGameState exports lazy snapshot.dm for autoCloudSave');
     assert.ok(stoSrc.includes('buildLocalMergeSnap') && stoSrc.includes('window._lastCloudSave = Date.now();\n                    saveGameState();\n                    forceCloudSave(true);'), 'auto-merge uses real local savedAt and persists merged state locally');

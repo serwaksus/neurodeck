@@ -144,7 +144,12 @@
 
   function clearConfig() {
     storageDel(CFG_KEY);
-    storageDel(CACHE_KEY);
+    var prevCache = getCache();
+    if (prevCache && prevCache.dm) {
+      saveCache({ dm: prevCache.dm });
+    } else {
+      storageDel(CACHE_KEY);
+    }
     lastAdvisorErr = '';
     advisorBusy = false;
   }
