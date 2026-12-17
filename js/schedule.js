@@ -234,10 +234,26 @@
         return protectedWeekCount(card, sunKey, cardHistory) < effectiveWeeklyTarget(card, sunKey);
     }
 
+    function latestDoneOnOrBefore(card, todayKey, cardHistory) {
+        var best = card.lastCompletedAt ? mskDayFromTs(card.lastCompletedAt) : null;
+        if (cardHistory && typeof cardHistory === 'object') {
+            var id = card.id;
+            var keys = Object.keys(cardHistory);
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i];
+                if (!DAY_RE.test(k) || k > todayKey) continue;
+                if (best && k <= best) continue;
+                var day = cardHistory[k];
+                if (day && typeof day === 'object' && isHistDone(day[id])) best = k;
+            }
+        }
+        return best;
+    }
+
     // Нужно ли обнулить стрик карточки при наступлении todayKey
     function shouldBreakStreak(card, todayKey, cardHistory) {
         if (!card || card.trad || !(card.streak > 0)) return false;
-        var lastKey = card.lastCompletedAt ? mskDayFromTs(card.lastCompletedAt) : null;
+        var lastKey = latestDoneOnOrBefore(card, todayKey, cardHistory);
         if (!lastKey) return true;
         if (lastKey >= todayKey) return false;
         var spkDay = (card.spk && DAY_RE.test(card.spk.d || '')) ? card.spk.d : null;
@@ -251,7 +267,7 @@
             for (var i = 1; i < gap; i++) {
                 var dk = shiftDayKey(lastKey, i);
                 if (s.type === 'days' && s.days.indexOf(isoWeekday(dk)) < 0) continue;
-                if (!hasSpark(card, dk) && !(Array.isArray(card.guardDays) && card.guardDays.indexOf(dk) !== -1)) return true;
+                if (!isDoneOnDay(card, dk, cardHistory) && !hasSpark(card, dk) && !(Array.isArray(card.guardDays) && card.guardDays.indexOf(dk) !== -1)) return true;
             }
             return false;
         }
@@ -379,11 +395,9 @@
             b.cards++;
             var exp = expectedInDays(card, keys);
             b.expected += exp;
-            if (cardHistory && typeof cardHistory === 'object') {
-                for (var i = 0; i < keys.length; i++) {
-                    var dk = keys[i];
-                    if (cardHistory[dk] && isHistDone(cardHistory[dk][card.id])) b.done++;
-                }
+            for (var i = 0; i < keys.length; i++) {
+                var dk = keys[i];
+                if (isDoneOnDay(card, dk, cardHistory)) b.done++;
             }
         });
         var strongest = null, weakest = null, active = 0;

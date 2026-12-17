@@ -330,7 +330,7 @@ function dailyCardPair() {
     var S = ndSched();
     var eligible = FORGED.filter(function(c) {
         if (c.trad) return false;
-        if (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk) return false;
+        if (typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(c, tk) : (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk)) return false;
         if (S && !S.isPlannedToday(c, tk, HERO.cardHistory)) return false;
         return true;
     });
@@ -593,7 +593,7 @@ function renderDeckFilterBar(all, planned, tk) {
         return;
     }
     var pendCount = planned.filter(function(c) {
-        var done = Boolean(c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk);
+        var done = (typeof ndCardDoneOnDay === 'function') ? ndCardDoneOnDay(c, tk) : Boolean(c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk);
         var spk = Boolean(window.NDSmart && NDSmart.isCardSparkedOnDay(c, tk, HERO.cardHistory));
         return !done && !spk && c.lastFailDay !== tk;
     }).length;
@@ -3296,10 +3296,13 @@ return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') +
 let xpHistory = [];
 function recordXpEvent(amount) {
 const todayKey = getMSKDayKey();
-if (xpHistory.length === 0 || xpHistory[xpHistory.length - 1].date !== todayKey) {
-xpHistory.push({ date: todayKey, xp: 0 });
+var entry = xpHistory.find(function(x) { return x && x.date === todayKey; });
+if (!entry) {
+entry = { date: todayKey, xp: 0 };
+xpHistory.push(entry);
+xpHistory.sort(function(a, b) { return String(a.date || '').localeCompare(String(b.date || '')); });
 }
-xpHistory[xpHistory.length - 1].xp += amount;
+entry.xp += amount;
 if (xpHistory.length > 90) xpHistory = xpHistory.slice(-90);
 }
 function renderStatsView() {
@@ -3407,7 +3410,8 @@ function getThisMondayKey() {
 function assignBloodOath() {
     if (FORGED.length === 0) return;
     var S = ndSched();
-    var eligible = FORGED.filter(function(c) { return !c.trad && (!c.lastCompletedAt || getMSKDayKey(c.lastCompletedAt) !== getMSKDayKey()); });
+    var _oathTk = getMSKDayKey();
+    var eligible = FORGED.filter(function(c) { return !c.trad && !(typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(c, _oathTk) : (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === _oathTk)); });
     if (eligible.length === 0) eligible = FORGED.filter(function(c) { return !c.trad; });
     if (eligible.length === 0) return;
     var dailyOnly = S ? eligible.filter(function(c) { return S.isDaily(c); }) : eligible;
@@ -3456,7 +3460,7 @@ function checkBloodOathDaily(preProtected) {
     var todayKey = getMSKDayKey();
     var card = findCard(bloodOath.cardId);
     if (!card || card.trad) { bloodOath = null; return; }
-    var cardDoneToday = card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey;
+    var cardDoneToday = (typeof ndCardDoneOnDay === 'function') ? ndCardDoneOnDay(card, todayKey) : Boolean(card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey);
     if (!cardDoneToday) {
         // Аудит 2026-10-02: сверка идёт со ВЧЕРАШНИМ днём (lastDayReset уже = сегодня к моменту вызова из checkDailyReset)
         var yesterdayKey = getMSKDayKey(Date.now() - 86400000);
@@ -3473,7 +3477,7 @@ function checkBloodOathDaily(preProtected) {
         if (c3Protected) {
             return; // Ф9: объявленный отдых или лазарет защищают Клятву на крови
         }
-        var cardDoneLastDay = bloodOath.lastCompletedDay === yesterdayKey;
+        var cardDoneLastDay = bloodOath.lastCompletedDay === yesterdayKey || (typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(card, yesterdayKey) : Boolean(card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === yesterdayKey));
         if (!cardDoneLastDay) {
             failBloodOath('Карточка клятвы не была выполнена! Контракт нарушен.');
         }
@@ -3537,7 +3541,7 @@ function showReturnScreen() {
     var todayKey = getMSKDayKey();
     var S = ndSched();
     var plannedToday = S ? FORGED.filter(function(c) { return !c.trad && S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED.filter(function(c) { return !c.trad; });
-    var doneToday = plannedToday.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
+    var doneToday = plannedToday.filter(function(c) { return (typeof ndCardDoneOnDay === 'function') ? ndCardDoneOnDay(c, todayKey) : Boolean(c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey); }).length;
     var oathInfo = bloodOath && bloodOath.status === 'active' ? '🩸 Клятва: ' + bloodOath.streak + '/' + bloodOath.requiredDays + ' дней' : '🩸 Клятва: не активна';
     var failedGoals = GOALS.filter(function(g) { return g.failed && g.lastStepAt && (now - g.lastStepAt) < gapMs + 86400000; }).length;
     var completionRate = '—';
@@ -3771,7 +3775,7 @@ function renderDashboardBeginner() {
     var todayKey = getMSKDayKey();
     var S = ndSched();
     var planned = S ? FORGED.filter(function(c) { return !c.trad && S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED.filter(function(c) { return !c.trad; });
-    var doneToday = planned.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
+    var doneToday = planned.filter(function(c) { return (typeof ndCardDoneOnDay === 'function') ? ndCardDoneOnDay(c, todayKey) : Boolean(c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey); }).length;
     var remaining = planned.length - doneToday;
     var openTasks = TASKS.filter(function(t) { return t.status === 'active'; }).length;
     return '<div class="dash-begin">' +
@@ -3787,7 +3791,7 @@ function renderDashboardVeteran() {
     var todayKey = getMSKDayKey();
     var S = ndSched();
     var planned = S ? FORGED.filter(function(c) { return !c.trad && S.isPlannedToday(c, todayKey, HERO.cardHistory); }) : FORGED.filter(function(c) { return !c.trad; });
-    var doneToday = planned.filter(function(c) { return c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey; }).length;
+    var doneToday = planned.filter(function(c) { return (typeof ndCardDoneOnDay === 'function') ? ndCardDoneOnDay(c, todayKey) : Boolean(c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === todayKey); }).length;
     var remaining = planned.length - doneToday;
     var openTasks = TASKS.filter(function(t) { return t.status === 'active'; }).length;
     var oathProgress = bloodOath && bloodOath.status === 'active' ? ' · Клятва ' + bloodOath.streak + '/' + bloodOath.requiredDays : '';
@@ -3824,12 +3828,22 @@ function pickTodayCard(cards, todayKey, mskKey, cardHistory) {
     var hasIso = typeof todayKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(todayKey);
     var planned = (S && hasIso) ? list.filter(function(c) { return S.isPlannedToday(c, todayKey, cardHistory); }) : list;
     if (!planned.length) return { card: null, doneToday: 0, total: 0, restDay: true };
-    var done = planned.filter(function(c) { return c.lastCompletedAt && key(c.lastCompletedAt) === todayKey; });
+    var chDay = (cardHistory && typeof cardHistory === 'object' && cardHistory[todayKey] && typeof cardHistory[todayKey] === 'object') ? cardHistory[todayKey] : null;
+    var isDone = function(c) {
+        if (c.lastCompletedAt && key(c.lastCompletedAt) === todayKey) return true;
+        var v = chDay && chDay[c.id];
+        return v === true || v === 1 || v === 'done';
+    };
+    var isSpark = function(c) {
+        if (c.spk && (c.spk.d === todayKey || (c.spk.n === 2 && c.spk.p === todayKey))) return true;
+        return Boolean(chDay && chDay[c.id] === 'spark');
+    };
+    var done = planned.filter(isDone);
     if (done.length >= planned.length) return { card: null, doneToday: done.length, total: planned.length };
-    var pending = planned.filter(function(c) { return c.lastFailDay !== todayKey && !(c.lastCompletedAt && key(c.lastCompletedAt) === todayKey); });
+    var pending = planned.filter(function(c) { return c.lastFailDay !== todayKey && !isDone(c); });
     if (!pending.length) return { card: null, doneToday: done.length, total: planned.length, skipped: planned.length - done.length };
     var best = pending.slice().sort(function(a, b) {
-        var sa = a.spk && a.spk.d === todayKey ? 1 : 0, sb = b.spk && b.spk.d === todayKey ? 1 : 0;
+        var sa = isSpark(a) ? 1 : 0, sb = isSpark(b) ? 1 : 0;
         if (sa !== sb) return sa - sb;
         var ua = (S && hasIso && S.isUrgentToday(a, todayKey, cardHistory)) ? 1 : 0;
         var ub = (S && hasIso && S.isUrgentToday(b, todayKey, cardHistory)) ? 1 : 0;
@@ -3868,7 +3882,9 @@ function renderTodayPriority() {
         var st = STATS[c.stat] || STATS.str;
         var masteryLeft = Math.ceil(Math.max(0, (c.masteryThreshold || 7) - (c.mastery || 0)) / (c.evolutionPath === 'depth' ? 1.5 : 1));
         var reward = c.rank === 'SSS' ? 'Высший ранг' : (masteryLeft <= 1 ? 'Ещё одно дело до повышения' : 'До ранг-апа: ' + masteryLeft);
-        var frozen = !!(c.spk && (c.spk.d === getMSKDayKey() || (c.spk.n === 2 && c.spk.p === getMSKDayKey())));
+        var _tk = getMSKDayKey();
+        var _chDay = (_ch && _ch[_tk] && typeof _ch[_tk] === 'object') ? _ch[_tk] : null;
+        var frozen = !!(c.spk && (c.spk.d === _tk || (c.spk.n === 2 && c.spk.p === _tk))) || Boolean(_chDay && _chDay[c.id] === 'spark');
         var atRisk = !frozen && (c.streak || 0) > 0 && (typeof NeuroDeckSchedule !== 'object' ||
             !NeuroDeckSchedule || NeuroDeckSchedule.isUrgentToday(c, getMSKDayKey(), _ch));
         var rank = String(c.rank || 'C');
@@ -3954,7 +3970,8 @@ function renderSphereRadar() { // Ф11: Роза 4 сфер за 28 дней + �
     var S = ndSched();
     if (!S || typeof S.sphereBalance !== 'function' || !FORGED.length) return '';
     var history = HERO.cardHistory || {};
-    var keys = Object.keys(history).sort().slice(-28);
+    var _radTk = getMSKDayKey();
+    var keys = Object.keys(history).filter(function(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= _radTk; }).sort().slice(-28);
     if (keys.length < 3) return '';
     var bal = S.sphereBalance(FORGED, history, keys);
     if (!bal || bal.active === 0) return '';
@@ -4272,7 +4289,7 @@ var tk = getMSKDayKey();
 var S = ndSched();
 var uncompleted = FORGED.filter(function(c) {
 if (!c || c.trad || c.lastFailDay === tk) return false;
-if (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk) return false;
+if (typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(c, tk) : (c.lastCompletedAt && getMSKDayKey(c.lastCompletedAt) === tk)) return false;
 if (S && !S.isPlannedToday(c, tk, HERO.cardHistory)) return false;
 if (window.NDSmart && typeof NDSmart.isCardSparkedOnDay === 'function' && NDSmart.isCardSparkedOnDay(c, tk, HERO.cardHistory)) return false;
 return true;
