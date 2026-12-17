@@ -336,9 +336,27 @@
         if (!res || typeof document === 'undefined') return;
         var el = document.getElementById('nativeApkUpdateStatus');
         if (!el) return;
-        el.textContent = res.hasUpdate
-            ? ('✨ Доступна v' + res.latest + ' (установлена v' + res.current + ')')
-            : ('✓ Android APK v' + res.current + ' (актуально)');
+        el.textContent = '';
+        if (res.hasUpdate) {
+            if (typeof document.createElement === 'function' && typeof el.appendChild === 'function') {
+                var span = document.createElement('span');
+                span.textContent = '✨ Доступна v' + res.latest + ' (установлена v' + res.current + ') ';
+                el.appendChild(span);
+                if (res.url && /^https:\/\//.test(String(res.url))) {
+                    var link = document.createElement('a');
+                    link.href = res.url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.className = 'native-upd-link';
+                    link.textContent = '⬇ Скачать APK';
+                    el.appendChild(link);
+                }
+            } else {
+                el.textContent = '✨ Доступна v' + res.latest + ' (установлена v' + res.current + ')';
+            }
+        } else {
+            el.textContent = '✓ Android APK v' + res.current + ' (актуально)';
+        }
     }
 
     function checkAppUpdate(force) {
@@ -357,7 +375,7 @@
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         if (!fetchFn) return Promise.resolve(null);
         return invoke('get_native_info').then(function(info) {
-            var cur = String((info && info.version) || '3.26.0');
+            var cur = String((info && info.version) || '3.27.0');
             return fetchFn('https://api.github.com/repos/serwaksus/neurodeck/releases/latest', {
                 headers: { Accept: 'application/vnd.github+json' }
             }).then(function(r) {

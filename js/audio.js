@@ -112,6 +112,13 @@
         ['click', 'keydown', 'touchstart'].forEach(function(ev) {
             try { document.addEventListener(ev, unlock, { once: true, passive: true, capture: true }); } catch (e) {}
         });
+        try {
+            document.addEventListener('visibilitychange', function() {
+                if (_unlocked && _ctx && !document.hidden && (_ctx.state === 'suspended' || _ctx.state === 'interrupted')) {
+                    try { var p = _ctx.resume(); if (p && typeof p.catch === 'function') p.catch(function() {}); } catch (e) {}
+                }
+            });
+        } catch (e) {}
     }
 
     // Эффективный множитель категории (чистая функция от state — тестится без WebAudio).
@@ -127,6 +134,9 @@
         if (mix(cat) <= 0) return; // мьют/нулевая громкость — даже не строим граф
         var ctx = ensureCtx();
         if (!ctx) return;
+        if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+            try { var rp = ctx.resume(); if (rp && typeof rp.catch === 'function') rp.catch(function() {}); } catch (e) {}
+        }
         try {
             var osc = ctx.createOscillator();
             var gain = ctx.createGain();

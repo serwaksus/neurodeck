@@ -472,7 +472,14 @@
     if (noMotion()) return;
     clashFx = true;
     if (clashT) clearTimeout(clashT);
-    clashT = setTimeout(function() { clashFx = false; clashT = null; }, 280);
+    clashT = setTimeout(function() {
+      clashFx = false; clashT = null;
+      if (el) {
+        var fld = el.querySelector('.c3tw-field.is-clash');
+        if (fld) fld.classList.remove('is-clash');
+        el.querySelectorAll('.c3tw-reg.is-hit').forEach(function(x) { x.classList.remove('is-hit'); });
+      }
+    }, 280);
   }
 
   function onClick(ev) {
@@ -560,10 +567,12 @@
       render(); return;
     }
     if (act === 'sp-target' && bt.phase >= 1 && bt.phase <= 3 && B.setSpellTarget) {
-      var stTop = el.querySelector('.c3tw-card').scrollTop;
+      var stCard0 = el && el.querySelector('.c3tw-card');
+      var stTop = stCard0 ? stCard0.scrollTop : 0;
       B.setSpellTarget(bt, Number(b.dataset.f));
       tapHaptic('light'); render();
-      el.querySelector('.c3tw-card').scrollTop = stTop;
+      var stCard1 = el && el.querySelector('.c3tw-card');
+      if (stCard1) stCard1.scrollTop = stTop;
       return;
     }
     if (act === 'spell' && bt.phase >= 1 && bt.phase <= 3 && bt.spellPhase !== bt.phase && B.castBattleSpell) {
@@ -599,10 +608,12 @@
     if (act === 'wing') {
       var wing = Number(b.dataset.f);
       if (!B.planWing(bt, wing)) return;
-      var top = el.querySelector('.c3tw-card').scrollTop;
+      var wCard0 = el && el.querySelector('.c3tw-card');
+      var top = wCard0 ? wCard0.scrollTop : 0;
       tapHaptic('light'); render();
-      el.querySelector('.c3tw-card').scrollTop = top;
-      var active = el.querySelector('[data-tw="wing"][aria-pressed="true"]');
+      var wCard1 = el && el.querySelector('.c3tw-card');
+      if (wCard1) wCard1.scrollTop = top;
+      var active = el && el.querySelector('[data-tw="wing"][aria-pressed="true"]');
       if (active) active.focus({ preventScroll: true });
       return;
     }

@@ -148,14 +148,15 @@ if (!el) return;
 var action = el.dataset.action;
 switch(action) {
 case 'switch-view': switchView(el.dataset.view); break;
-case 'open-sync-modal': openSyncModal(); if (window.NDAI && typeof NDAI.syncSettingsUI === 'function') NDAI.syncSettingsUI(); if (window.NDVpsSync && typeof NDVpsSync.renderSection === 'function') NDVpsSync.renderSection(); if (window.NDNative && typeof NDNative.renderReminderSection === 'function') NDNative.renderReminderSection(); break;
+case 'open-sync-modal': openSyncModal(); if (window.NDAI && typeof NDAI.syncSettingsUI === 'function') NDAI.syncSettingsUI(); if (window.NDVpsSync && typeof NDVpsSync.renderSection === 'function') { NDVpsSync.renderSection(); if (typeof NDVpsSync.fetchSyncInfo === 'function') NDVpsSync.fetchSyncInfo(); } if (window.NDNative && typeof NDNative.renderReminderSection === 'function') NDNative.renderReminderSection(); break;
 case 'close-sync-modal': closeSyncModal(); break;
 case 'vps-pair': if (window.NDVpsSync) { NDVpsSync.createPairCode().then(function(r) { if (FORGED.length > 0) saveToCloud(); showToast('🔑 Код на 10 мин', r.code, 'save'); }).catch(function(err) { showToast('Ошибка связи', String(err && err.message || err), 'blood'); }); } break;
 case 'vps-copy-code': if (window.NDVpsSync && NDVpsSync.getLastPairCode()) { var _vc = NDVpsSync.getLastPairCode(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(_vc).then(function() { showToast('📋 Код скопирован', _vc, 'save'); }).catch(function() { fallbackCopy(_vc, '📋 Код скопирован', _vc); }); else fallbackCopy(_vc, '📋 Код скопирован', _vc); } break;
 case 'vps-claim': if (window.NDVpsSync) { var _inp = document.getElementById('vpsPairInput'); NDVpsSync.claimPairCode(_inp ? _inp.value : '').then(function() { if (_inp) _inp.value = ''; showToast('✓ Устройства связаны', 'Загружаю общий прогресс...', 'save'); syncAfterVpsClaim(); }).catch(function() { showToast('Код не найден', 'Проверь 6 знаков (действует 10 мин)', 'blood'); }); } break;
 case 'vps-unlink': if (window.NDVpsSync) { NDVpsSync.unlink(); showToast('Общий синк отключён', 'Локальный сейв сохранён', 'save'); } break;
 case 'native-rem-save': if (window.NDNative) { var _en = document.getElementById('nativeRemEnabled'), _tm = document.getElementById('nativeRemTime'), _p = (_tm && _tm.value ? _tm.value : '21:00').split(':'), _h = parseInt(_p[0], 10), _m = parseInt(_p[1], 10); NDNative.syncReminders({ enabled: Boolean(_en && _en.checked), hour: Number.isFinite(_h) ? _h : 21, min: Number.isFinite(_m) ? _m : 0 }).then(function() { showToast('🔔 Напоминания сохранены', '', 'save'); }); } break;
-case 'check-apk-update': if (window.NDNative && typeof NDNative.checkAppUpdate === 'function') { NDNative.checkAppUpdate(true).then(function(u) { if (!u) showToast('📱 Android APK', 'Не удалось проверить обновления', 'save'); else if (u.hasUpdate) showToast('✨ Доступна v' + u.latest, 'Открой GitHub Releases для скачивания', 'crit'); else showToast('✓ Актуальная версия', 'Установлена v' + u.current, 'save'); }); } break;
+case 'check-apk-update': if (window.NDNative && typeof NDNative.checkAppUpdate === 'function') { NDNative.checkAppUpdate(true).then(function(u) { if (!u) showToast('📱 Android APK', 'Не удалось проверить обновления', 'save'); else if (u.hasUpdate) showToast('✨ Доступна v' + u.latest, 'Установлена v' + u.current, 'crit', u.url ? { label: '⬇ Скачать', fn: function() { window.open(u.url, '_blank', 'noopener'); } } : undefined); else showToast('✓ Актуальная версия', 'Установлена v' + u.current, 'save'); }); } break;
+case 'copy-day-digest': if (window.NDSmart && typeof NDSmart.formatDayDigestText === 'function') { var _dg = NDSmart.formatDayDigestText(FORGED, HERO, (window.NDC3 && typeof NDC3.getState === 'function') ? NDC3.getState() : null, getMSKDayKey(), getMSKDayKey, ndSched()); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(_dg).then(function() { showToast('📋 Итог скопирован', 'Готово для Telegram или заметок', 'save'); }).catch(function() { fallbackCopy(_dg, '📋 Итог скопирован', 'Готово для Telegram или заметок'); }); else fallbackCopy(_dg, '📋 Итог скопирован', 'Готово для Telegram или заметок'); } break;
 case 'toggle-deck-now': toggleDeckNow(); break;
 case 'open-day-ritual': openDayRitual(); break;
 case 'voice-task': voiceFillTask(); break;
@@ -4571,29 +4572,46 @@ if (typeof fn === 'function') fn();
 else overlay.classList.remove('show');
 }
 document.addEventListener('keydown', function(e) {
-if (e.key !== 'Escape') return;
-var c3Stack = [
-    ['#c3PromptSheet', '[data-pr="cancel"]'],
-    ['#c3TwBattle', '[data-tw="x"], [data-tw="close"]'],
-    ['#c3Battle', '[data-c3="battle-close"]'],
-    ['#c3FocusSiege', '[data-c3="fs-close"]'],
-    ['#c3Dossier', '[data-dos="close"]'],
-    ['#c3Town', '[data-c3="town-close"]'],
-    ['#c3Chronicle', '[data-c3="chron-close"]'],
-    ['.ndai-modal.is-open', '[data-ndai="forge-close"], [data-evo="close"], .ndai-close']
-];
-for (var ci = 0; ci < c3Stack.length; ci++) {
-    var sheet = document.querySelector(c3Stack[ci][0]);
-    if (sheet) {
-        var btn = sheet.querySelector(c3Stack[ci][1]);
-        if (btn) btn.click(); else sheet.click();
-        return;
+if (e.key === 'Escape') {
+    if (document.querySelector('#confirmOverlay.show')) return;
+    var c3Stack = [
+        ['#c3PromptSheet', '[data-pr="cancel"]'],
+        ['#c3TwBattle', '[data-tw="x"], [data-tw="close"]'],
+        ['#c3Battle', '[data-c3="battle-close"]'],
+        ['#c3FocusSiege', '[data-c3="fs-close"]'],
+        ['#c3Dossier', '[data-dos="close"]'],
+        ['#c3Town', '[data-c3="town-close"]'],
+        ['#c3Chronicle', '[data-c3="chron-close"]'],
+        ['.ndai-modal.is-open', '[data-ndai="forge-close"], [data-evo="close"], .ndai-close']
+    ];
+    for (var ci = 0; ci < c3Stack.length; ci++) {
+        var sheet = document.querySelector(c3Stack[ci][0]);
+        if (sheet) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            var btn = sheet.querySelector(c3Stack[ci][1]);
+            if (btn) btn.click(); else sheet.click();
+            return;
+        }
     }
+    var visible = document.querySelectorAll('.modal-overlay.show');
+    var top = visible[visible.length - 1];
+    if (!top || top.id === 'confirmOverlay') return;
+    e.preventDefault();
+    closeOverlayEl(top);
+    return;
 }
-var visible = document.querySelectorAll('.modal-overlay.show');
-var top = visible[visible.length - 1];
-if (!top || top.id === 'confirmOverlay') return;
-closeOverlayEl(top);
+if (e.ctrlKey || e.metaKey || e.altKey || !window.NDSmart || typeof NDSmart.resolveHotkey !== 'function') return;
+var tgt = e.target;
+if (tgt && (tgt.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tgt.tagName))) return;
+if (document.querySelector('#confirmOverlay.show, .modal-overlay.show, .c3-sheet, .ndai-modal.is-open')) return;
+var hk = NDSmart.resolveHotkey(e.key);
+if (!hk) return;
+e.preventDefault();
+if (hk.kind === 'view') switchView(hk.view);
+else if (hk.action === 'new-task') openTaskModal();
+else if (hk.action === 'day-ritual') openDayRitual();
+else if (hk.action === 'forge-card') openForge();
 });
 document.addEventListener('click', function(e) {
 if (!e.target.classList || !e.target.classList.contains('modal-overlay')) return;

@@ -784,6 +784,7 @@
         insights.forEach(function(ins) {
             html += '<div class="ins-row">• ' + ins + '</div>';
         });
+        html += '<div class="ins-foot"><button type="button" class="demo-btn ins-copy-btn" data-action="copy-day-digest">📋 Скопировать сводку</button></div>';
         html += '</div>' + challenge;
         return html;
     }
@@ -797,7 +798,53 @@
             (activeFs ? ('<div class="ritual-row"><b>⏱ Идёт Фокус-осада:</b> ' + safeEsc(fsTarget) + ' (~' + fsMins + ' мин)</div>') : '') +
             (rec ? ('<div class="ritual-row"><b>🎯 Королевство:</b> ' + safeEsc(rec.title) + ' — ' + safeEsc(rec.text) + '</div>') : '') +
             (rit.patterns && rit.patterns.summary ? ('<div class="ritual-dim">📊 ' + safeEsc(rit.patterns.summary) + '</div>') : '') +
+            '<div class="ritual-actions"><button type="button" class="demo-btn" data-action="copy-day-digest">📋 Скопировать итог дня</button></div>' +
             '</div>';
+    }
+
+    function formatDayDigestText(cards, hero, c3State, dayKey, getDayKeyFn, sched, nowMs) {
+        var now = Number(nowMs) || Date.now();
+        var dk = String(dayKey || mskDayKey(now));
+        var dm = DAY_KEY_RE.exec(dk);
+        var dateRu = dm ? (dm[3] + '.' + dm[2] + '.' + dm[1]) : dk;
+        var rit = buildDayRitual(cards, hero, c3State, dk, getDayKeyFn, now, sched);
+        var lines = ['⚔ NeuroDeck · ' + dateRu];
+        var habitLine = '📋 Привычки: ' + rit.doneCount + '/' + rit.totalPlanned;
+        if (rit.sparkCount > 0) habitLine += ' (⚡ Искр: ' + rit.sparkCount + ')';
+        if (rit.streak > 0) habitLine += ' · 🔥 Серия: ' + rit.streak + ' дн.';
+        lines.push(habitLine);
+        var pm = rit.patterns;
+        if (pm && pm.daysTracked >= 3) {
+            var pLine = '📊 30д: ' + pm.overallPct + '% (' + pm.daysTracked + ' дн.)';
+            if (pm.chains && pm.chains.chainsCount > 0 && pm.chains.followRate !== null) {
+                pLine += ' · ⛓ Цепочки: ' + pm.chains.followRate + '%';
+            }
+            lines.push(pLine);
+        }
+        if (c3State && typeof c3State === 'object') {
+            var mp = Math.max(1, Math.floor(Number(c3State.mp) || 1));
+            var wk = (Number(c3State.wk) || 0) + 1;
+            var lairs = 0;
+            if (typeof c3State.own === 'string') {
+                var idx = [7, 15, 23, 31, 32];
+                for (var li = 0; li < idx.length; li++) if (c3State.own.charAt(idx[li]) === '1') lairs++;
+            }
+            var wkLabel = mp >= 2 ? ('Карта ' + mp + ' · Нед. ' + wk) : (wk <= 12 ? ('Карта 1 · Нед. ' + wk + '/12') : ('Карта 1 · Нед. ' + wk));
+            lines.push('🗺 Королевство: ' + wkLabel + ' · Логова ' + lairs + '/5 · ОД ' + rit.apTotal);
+        }
+        var lvl = Math.max(1, Math.floor(Number(hero && hero.level) || 1));
+        var xp = Math.max(0, Math.round(Number(hero && hero.totalXp) || 0));
+        lines.push('🛡 Герой: ур. ' + lvl + ' · ' + xp + ' XP');
+        return lines.join('\n');
+    }
+
+    var HOTKEY_VIEWS = { '1': 'deck', '2': 'quests', '3': 'hero', '4': 'inv', '5': 'strongholds', '6': 'stats' };
+    var HOTKEY_ACTIONS = { n: 'new-task', 'т': 'new-task', r: 'day-ritual', 'к': 'day-ritual', f: 'forge-card', 'а': 'forge-card' };
+    function resolveHotkey(rawKey) {
+        var k = String(rawKey || '').toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(HOTKEY_VIEWS, k)) return { kind: 'view', view: HOTKEY_VIEWS[k] };
+        if (Object.prototype.hasOwnProperty.call(HOTKEY_ACTIONS, k)) return { kind: 'action', action: HOTKEY_ACTIONS[k] };
+        return null;
     }
 
     function buildTaskNlpPreviewHtml(parsed, showApplyBtn) {
@@ -834,6 +881,8 @@
         buildInsightsHtml: buildInsightsHtml,
         buildDayRitualHtml: buildDayRitualHtml,
         buildTaskNlpPreviewHtml: buildTaskNlpPreviewHtml,
+        formatDayDigestText: formatDayDigestText,
+        resolveHotkey: resolveHotkey,
         parseVoiceTask: parseVoiceTask,
         buildDayRitual: buildDayRitual
     };

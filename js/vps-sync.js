@@ -129,6 +129,7 @@
         lsSet(TOKEN_KEY, t);
         cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false };
         staged = Object.create(null);
+        keyCache = Object.create(null);
         return true;
     }
     function unlink() {
@@ -317,6 +318,21 @@
         });
     }
 
+    function fetchSyncInfo() {
+        var tok = getToken();
+        if (!tok) return Promise.resolve(null);
+        return doFetch('/v1/sync/info', { method: 'GET', headers: { 'X-ND-Sync-Token': tok }, timeoutMs: 8000 })
+            .then(function(info) {
+                if (info && info.hasSave) {
+                    if (Number(info.updatedAt) > cache.updatedAt) cache.updatedAt = Number(info.updatedAt);
+                    if (typeof info.encrypted === 'boolean') cache.encrypted = info.encrypted;
+                    renderSection();
+                }
+                return info;
+            })
+            .catch(function() { return null; });
+    }
+
     function renderSection() {
         if (typeof document === 'undefined') return;
         var st = document.getElementById('vpsSyncStatus');
@@ -358,6 +374,7 @@
         createPairCode: createPairCode,
         claimPairCode: claimPairCode,
         formatCode: formatCode,
+        fetchSyncInfo: fetchSyncInfo,
         renderSection: renderSection,
         getLastPairCode: function() { return lastPairCode; }
     };

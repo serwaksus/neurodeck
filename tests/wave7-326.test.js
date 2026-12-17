@@ -118,10 +118,12 @@ test('Wave 7 Native Bridge: consumeWidgetActions skips sparked/failed cards & wa
     assert.deepEqual(shortcuts, ['voice_task', 'strongholds'], 'warm launcher shortcut dispatched immediately');
 });
 
-test('Wave 7 Android 3.26 Contracts: version 3.26.0, warm onNewIntent, isolated snooze alarm, live widget reminder & MSK task display', () => {
-    assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).version, '3.26.0');
-    assert.ok(read('src-tauri/Cargo.toml').includes('version = "3.26.0"'));
-    assert.ok(read('js/native-bridge.js').includes("'3.26.0'"));
+test('Wave 7 Android 3.26+ Contracts: version >= 3.26.0, warm onNewIntent, isolated snooze alarm, live widget reminder & MSK task display', () => {
+    const tauriVer = JSON.parse(read('src-tauri/tauri.conf.json')).version;
+    const { api } = loadNativeBridgeWithSmart();
+    assert.ok(api.compareSemver(tauriVer, '3.26.0') >= 0, 'tauri.conf.json version >= 3.26.0');
+    assert.ok(read('src-tauri/Cargo.toml').includes(`version = "${tauriVer}"`), 'Cargo.toml matches tauri.conf.json version');
+    assert.ok(read('js/native-bridge.js').includes(`'${tauriVer}'`), 'native-bridge fallback matches tauri.conf.json version');
 
     const pluginKt = read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckPlugin.kt');
     assert.ok(pluginKt.includes('override fun onNewIntent(intent: Intent)'), 'warm-launch onNewIntent override present');

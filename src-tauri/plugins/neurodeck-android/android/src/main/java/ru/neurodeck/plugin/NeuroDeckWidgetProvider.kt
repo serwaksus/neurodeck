@@ -104,6 +104,14 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
         }
 
+        private fun stripTransientPrefix(name: String): String {
+            return when {
+                name.startsWith("✕ ") -> name.removePrefix("✕ ")
+                name.startsWith("⛓ ") -> name.removePrefix("⛓ ")
+                else -> name
+            }
+        }
+
         private fun markHabitDoneLocally(context: Context, habitId: Long) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val stateRaw = prefs.getString(KEY_STATE, null) ?: return
@@ -112,11 +120,15 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                 val today = mskToday()
                 val storedDay = state.optString("day", "")
                 val items = state.optJSONArray("items") ?: JSONArray()
+                val total = state.optInt("total", 0)
                 if (storedDay.isNotEmpty() && storedDay != today) {
                     state.put("day", today)
                     state.put("done", 0)
+                    if (total > 0) state.put("pending", total)
                     for (i in 0 until items.length()) {
-                        items.optJSONObject(i)?.put("done", false)
+                        val it = items.optJSONObject(i) ?: continue
+                        it.put("done", false)
+                        it.put("name", stripTransientPrefix(it.optString("name", "")))
                     }
                 }
                 var changed = false
@@ -128,7 +140,11 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                     }
                 }
                 if (changed) {
-                    state.put("done", state.optInt("done", 0) + 1)
+                    val nextDone = state.optInt("done", 0) + 1
+                    state.put("done", if (total > 0) nextDone.coerceAtMost(total) else nextDone)
+                    if (state.has("pending")) {
+                        state.put("pending", (state.optInt("pending", 0) - 1).coerceAtLeast(0))
+                    }
                     val pending = try {
                         JSONArray(prefs.getString(KEY_PENDING, "[]") ?: "[]")
                     } catch (_: Exception) {
@@ -184,10 +200,13 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                 val streak = state.optInt("streak", 0)
                 val done = if (staleDay) 0 else state.optInt("done", 0)
                 val total = state.optInt("total", 0)
+                val pendingLeft = if (staleDay) total
+                    else if (state.has("pending")) state.optInt("pending", (total - done).coerceAtLeast(0)).coerceAtLeast(0)
+                    else (total - done).coerceAtLeast(0)
                 val kingdom = state.optString("kingdom", "")
                 val items = state.optJSONArray("items") ?: JSONArray()
 
-                val allDone = total > 0 && done >= total
+                val allDone = total > 0 && (done >= total || pendingLeft == 0)
                 views.setTextViewText(
                     R.id.nd_widget_title,
                     if (allDone) "⚔ NeuroDeck · ✓ $done/$total · 🔥 ${streak}д" else "⚔ NeuroDeck · 🔥 ${streak}д · $done/$total"
@@ -205,13 +224,19 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                         val item = items.getJSONObject(i)
                         val id = item.optLong("id", 0L)
                         val icon = item.optString("icon", "⚔")
-                        val name = item.optString("name", "")
+                        val rawName = item.optString("name", "")
+                        val name = if (staleDay) stripTransientPrefix(rawName) else rawName
                         val isDone = if (staleDay) false else item.optBoolean("done", false)
+                        val isSkipped = isDone && name.startsWith("✕ ")
 
                         views.setViewVisibility(ROW_IDS[i], View.VISIBLE)
                         views.setTextViewText(
                             LABEL_IDS[i],
-                            if (isDone) "✓ $name" else "$icon $name"
+                            when {
+                                isSkipped -> name
+                                isDone -> "✓ $name"
+                                else -> "$icon $name"
+                            }
                         )
                         views.setTextViewText(BTN_IDS[i], if (isDone) "✓" else "Готово")
                         views.setViewVisibility(BTN_IDS[i], if (isDone) View.INVISIBLE else View.VISIBLE)

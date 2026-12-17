@@ -16,6 +16,8 @@ pub struct WidgetPayload {
     pub streak: u32,
     pub done: u32,
     pub total: u32,
+    #[serde(default)]
+    pub pending: Option<u32>,
     pub kingdom: String,
     pub items: Vec<WidgetItem>,
 }

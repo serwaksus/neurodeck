@@ -555,6 +555,7 @@
     var contested = activeOn(bt.eRegs, fromF).length > 0;
     reg.flank = toFlank;
     if (contested) reg.morale = clamp(reg.morale - 5, 15, 100);
+    bt.maneuverUsed = true;
     bt.maneuverLeft = Math.max(0, bt.maneuverLeft - 1);
     var ev = [{ flank: toFlank, kind: 'flank', side: 'p', text: '↪ Переброска!' }];
     var msg = '↪ Переброска: «' + reg.name + '» перешёл ' + FLANKS[toFlank].loc + (contested ? ' (выход из боя: −5 духа)' : ' (свободный манёвр)') + '!';
@@ -824,7 +825,7 @@
       hasHaste: !!bt.hasHaste,
       usedSupply: bt.supplyPick || null,
       reserveDeployed: !!bt.reserveDeployed,
-      maneuverUsed: bt.maneuverLeft === 0,
+      maneuverUsed: !!bt.maneuverUsed || bt.maneuverLeft === 0,
       playerWalls: !!bt.playerWalls,
       ratio: bt.eStartPower > 0 ? Math.round((bt.pStartPower / bt.eStartPower) * 100) / 100 : Infinity
     };
