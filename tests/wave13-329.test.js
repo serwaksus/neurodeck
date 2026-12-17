@@ -216,4 +216,5 @@ test('W13.6 Android 3.29.0: checkAppUpdate сбрасывает устаревш
   assert.ok(fsKt.includes('🍅 Помодоро завершён!'), 'отдельный финал-текст для Помодоро');
   assert.ok(fsKt.includes('pct >= 20') && fsKt.includes('pct >= 60'), 'вибро-этапы синхронизированы с 20% и 60%');
   assert.ok(fsKt.includes('Locale.US') && fsKt.includes('NeuroDeckPlugin.EXTRA_SHORTCUT'), 'Locale.US и переход по тапу в нужную вкладку');
+  assert.ok(read('src-tauri/src/lib.rs').includes('"deck" => "deck".to_string()'), 'Rust normalize_shortcut_action пропускает shortcut deck из Помодоро-уведомления');
 });

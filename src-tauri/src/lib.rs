@@ -120,6 +120,7 @@ pub fn normalize_shortcut_action(raw: &str) -> String {
         "voice_task" => "voice_task".to_string(),
         "day_ritual" => "day_ritual".to_string(),
         "strongholds" => "strongholds".to_string(),
+        "deck" => "deck".to_string(),
         _ => String::new(),
     }
 }
@@ -249,6 +250,7 @@ mod tests {
         assert_eq!(normalize_shortcut_action("voice_task"), "voice_task");
         assert_eq!(normalize_shortcut_action(" day_ritual "), "day_ritual");
         assert_eq!(normalize_shortcut_action("strongholds"), "strongholds");
+        assert_eq!(normalize_shortcut_action("deck"), "deck");
         assert_eq!(normalize_shortcut_action("javascript:alert(1)"), "");
         assert_eq!(normalize_shortcut_action(""), "");
     }
