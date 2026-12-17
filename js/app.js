@@ -264,6 +264,7 @@ case 'create-task': createTask(); break;
 case 'complete-task': completeTask(parseInt(el.dataset.id)); break;
 case 'postpone-task': postponeTask(parseInt(el.dataset.id)); break;
 case 'set-deck-filter': setDeckFilter(el.dataset.filter || 'all'); break;
+case 'set-task-filter': setTaskFilter(el.dataset.filter || 'all'); break;
 case 'claim-task-gold': claimTaskChest(parseInt(el.dataset.id), 'gold'); break;
 case 'claim-task-xp': claimTaskChest(parseInt(el.dataset.id), 'xp'); break;
 case 'delete-task': deleteTask(parseInt(el.dataset.id)); break;
@@ -431,11 +432,31 @@ function renderTraditionsSection(grid) {
 let deckSortByNow = false;
 try { deckSortByNow = localStorage.getItem('nd_deck_now') === '1'; } catch (e) {}
 let deckFilter = 'all';
+let taskFilter = 'all';
 let _stackNextId = null;
 function setDeckFilter(flt) {
     var allowed = { all: 1, pending: 1, body: 1, mind: 1, spirit: 1, ties: 1 };
     deckFilter = allowed[flt] ? flt : 'all';
     renderCards();
+}
+function setTaskFilter(flt) {
+    var allowed = { all: 1, urgent: 1, chests: 1, body: 1, mind: 1, spirit: 1, ties: 1 };
+    taskFilter = allowed[flt] ? flt : 'all';
+    renderTasks();
+}
+function scrollToCard(cardId) {
+    if (!cardId) return;
+    if (document.body && document.body.dataset && document.body.dataset.view !== 'deck') switchView('deck');
+    var btn = document.querySelector('#cardGrid [data-action="complete-card"][data-id="' + cardId + '"]');
+    if (!btn && deckFilter !== 'all') {
+        deckFilter = 'all';
+        renderCards();
+        btn = document.querySelector('#cardGrid [data-action="complete-card"][data-id="' + cardId + '"]');
+    }
+    var cardEl = btn ? btn.closest('.card') : null;
+    if (cardEl && typeof cardEl.scrollIntoView === 'function') {
+        cardEl.scrollIntoView({ behavior: (typeof ecoOn === 'function' && ecoOn()) ? 'auto' : 'smooth', block: 'center' });
+    }
 }
 function cardSphereKey(card) {
     var st = card && card.stat;
@@ -463,14 +484,7 @@ function openDayRitual() {
     var activeFs = (c3s && M && typeof M.focusSiege === 'function') ? M.focusSiege(c3s) : null;
     var fsMins = activeFs ? Math.max(1, Math.ceil(Math.max(0, activeFs.end - Date.now()) / 60000)) : 0;
     var fsTarget = (activeFs && window.NeuroDeckC3Data && NeuroDeckC3Data.NODES && NeuroDeckC3Data.NODES[activeFs.n]) ? NeuroDeckC3Data.NODES[activeFs.n].name : 'Оплот Порока';
-    var rows = '<div class="ritual-summary">' +
-        '<div class="ritual-row"><b>Привычки:</b> ' + rit.doneCount + ' / ' + rit.totalPlanned + (rit.sparkCount ? (' · ⚡ Искр: ' + rit.sparkCount) : '') + ' · 🔥 ' + rit.streak + ' дн.</div>' +
-        (rit.nextChainCard ? ('<div class="ritual-row"><b>⛓ По цепочке сейчас:</b> ' + esc(rit.nextChainCard.name) + '</div>') : '') +
-        (rit.topPending.length ? ('<div class="ritual-row"><b>Ближайшие (' + esc(rit.slotLabel) + '):</b> ' + rit.topPending.map(function(c) { return esc(c.name); }).join(' · ') + '</div>') : '<div class="ritual-row">Все запланированные привычки закрыты.</div>') +
-        (activeFs ? ('<div class="ritual-row"><b>⏱ Идёт Фокус-осада:</b> ' + esc(fsTarget) + ' (~' + fsMins + ' мин)</div>') : '') +
-        (rec ? ('<div class="ritual-row"><b>🎯 Королевство:</b> ' + esc(rec.title) + ' — ' + esc(rec.text) + '</div>') : '') +
-        (rit.patterns && rit.patterns.summary ? ('<div class="ritual-dim">📊 ' + esc(rit.patterns.summary) + '</div>') : '') +
-        '</div>';
+    var rows = NDSmart.buildDayRitualHtml(rit, rec, activeFs, fsTarget, fsMins, esc);
     var ctaLabel = activeFs ? '⏱ К Фокус-осаде' : (rec && rec.action !== 'go-deck' ? '🗺 В Королевство' : '✓ К колоде');
     dungeonConfirm(rit.headline, rows, ctaLabel, 'Закрыть').then(function(ok) {
         if (!ok) return;
@@ -487,21 +501,11 @@ let _voiceAutoSphere = false;
 function renderTaskNlpPreview(parsed, showApplyBtn) {
     var box = document.getElementById('taskVoicePreview');
     if (!box) return;
-    if (!parsed) { box.hidden = true; box.innerHTML = ''; return; }
-    var chips = [];
-    if (parsed.deadline) {
-        var md = getMSKDate(parsed.deadline);
-        var dd = String(md.getUTCDate()).padStart(2, '0') + '.' + String(md.getUTCMonth() + 1).padStart(2, '0');
-        var hh = String(md.getUTCHours()).padStart(2, '0') + ':' + String(md.getUTCMinutes()).padStart(2, '0');
-        chips.push('<span class="tvp-chip">📅 ' + dd + ' ' + hh + '</span>');
-    }
-    if (parsed.tier === 'urgent') chips.push('<span class="tvp-chip is-urgent">🔥 Срочная</span>');
-    else if (parsed.tier === 'light') chips.push('<span class="tvp-chip">🌿 Лёгкая</span>');
-    var spNames = { body: '💪 Тело', mind: '🧠 Разум', spirit: '🕯 Дух', ties: '🤝 Связи' };
-    if (parsed.sphere && spNames[parsed.sphere]) chips.push('<span class="tvp-chip">' + spNames[parsed.sphere] + '</span>');
-    if (chips.length === 0) { box.hidden = true; box.innerHTML = ''; return; }
-    if (showApplyBtn) chips.push('<button type="button" class="tvp-apply" data-action="apply-task-nlp">✨ Применить</button>');
-    box.innerHTML = chips.join('');
+    var html = (window.NDSmart && typeof NDSmart.buildTaskNlpPreviewHtml === 'function')
+        ? NDSmart.buildTaskNlpPreviewHtml(parsed, showApplyBtn)
+        : '';
+    if (!html) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = html;
     box.hidden = false;
 }
 function applyTypedTaskNlp() {
@@ -956,14 +960,20 @@ dqProgress('cards');
 hintOnce('firstcard', 'За выполнение капает 💰, а Мастерство растит ранг карточки — ранг-ап качает атрибут.');
 if (lootPityCheck(card)) dropRandomLoot(x, y, card);
 checkHeroLevelUp();
-_stackNextId = (window.NDSmart && typeof NDSmart.nextStackedCard === 'function') ? ((NDSmart.nextStackedCard(FORGED, card, todayKey, getMSKDayKey, ndSched(), HERO.cardHistory) || {}).id || null) : null;
+var _nextStackCard = (window.NDSmart && typeof NDSmart.nextStackedCard === 'function')
+    ? NDSmart.nextStackedCard(FORGED, card, todayKey, getMSKDayKey, ndSched(), HERO.cardHistory)
+    : null;
+_stackNextId = (_nextStackCard && _nextStackCard.id) || null;
 renderCards();
 renderDashboard();
 updateHeroUI();
 if (!rankUpHappened) {
 const streakBonusTxt = streakMult > 1.0 ? ' (🔥 ×' + streakMult.toFixed(2) + ')' : '';
 var _wkTxt = (card.schedule && card.schedule.type === 'weekly' && ndSched()) ? ' · ' + ndSched().formatLabel(card, todayKey, HERO.cardHistory) : '';
-showToast('✅ Выполнено', '+' + finalXp + ' XP' + streakBonusTxt + ' · +' + dayMult + ' 💰 · 🔥 ' + card.streak + _wkTxt + (dayMult > 1 ? ' · ✨ Карта дня' : ''));
+var _chainAct = (_nextStackCard && _nextStackCard.afterCardId != null && Number(_nextStackCard.afterCardId) === Number(card.id))
+    ? { label: '⛓ ' + String(_nextStackCard.name || 'Дальше').slice(0, 16), fn: (function(nid) { return function() { scrollToCard(nid); }; })(_nextStackCard.id) }
+    : null;
+showToast('✅ Выполнено', '+' + finalXp + ' XP' + streakBonusTxt + ' · +' + dayMult + ' 💰 · 🔥 ' + card.streak + _wkTxt + (dayMult > 1 ? ' · ✨ Карта дня' : ''), 'save', _chainAct);
 sfxHit(); haptic('light');
 }
 saveGameState();
@@ -3239,13 +3249,45 @@ return '<div class="task-card ' + cls + '" style="--tier-color:' + tier.color + 
 '<div class="task-actions">' + actions + '</div>' +
 '</div>';
 }
+function renderTasksFilterBar(active) {
+    var bar = document.getElementById('tasksFilterBar');
+    if (!bar) return;
+    if (!active || active.length < 4) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        if (taskFilter !== 'all') taskFilter = 'all';
+        return;
+    }
+    var urgCount = active.filter(function(t) { return t.status === 'active' && t.tier === 'urgent'; }).length;
+    var chestCount = active.filter(function(t) { return t.status === 'done'; }).length;
+    var tabs = [{ k: 'all', l: 'Все (' + active.length + ')' }];
+    if (urgCount > 0) tabs.push({ k: 'urgent', l: '🔥 Срочные (' + urgCount + ')' });
+    if (chestCount > 0) tabs.push({ k: 'chests', l: '🎁 Сундуки (' + chestCount + ')' });
+    if (window.NDC3 && typeof NDC3.enabled === 'function' && NDC3.enabled()) {
+        tabs.push({ k: 'body', l: '💪 Тело' }, { k: 'mind', l: '🧠 Разум' }, { k: 'spirit', l: '🕯 Дух' }, { k: 'ties', l: '🤝 Связи' });
+    }
+    if (!tabs.some(function(tb) { return tb.k === taskFilter; })) taskFilter = 'all';
+    bar.innerHTML = tabs.map(function(tb) {
+        return '<button type="button" class="df-chip' + (taskFilter === tb.k ? ' is-on' : '') + '" data-action="set-task-filter" data-filter="' + tb.k + '">' + tb.l + '</button>';
+    }).join('');
+    bar.hidden = false;
+}
 function renderTasks() {
 var activeEl = document.getElementById('tasksActive');
 var goneEl = document.getElementById('tasksGone');
 if (!activeEl) return;
 var active = TASKS.filter(function(t) { return t.status === 'active' || t.status === 'done'; });
 var ghosts = TASKS.filter(function(t) { return t.status === 'ghost'; });
-activeEl.innerHTML = active.length === 0 ? '<div class="empty-state">Задач нет. Жми «📋 Задача».</div>' : active.map(taskCard).join('');
+renderTasksFilterBar(active);
+var shown = active;
+if (taskFilter === 'urgent') shown = active.filter(function(t) { return t.status === 'active' && t.tier === 'urgent'; });
+else if (taskFilter === 'chests') shown = active.filter(function(t) { return t.status === 'done'; });
+else if (taskFilter !== 'all') shown = active.filter(function(t) { return (t.sphere || 'mind') === taskFilter; });
+activeEl.innerHTML = active.length === 0
+    ? '<div class="empty-state">Задач нет. Жми «📋 Задача».</div>'
+    : (shown.length === 0
+        ? '<div class="empty-state"><div>В этой группе задач нет</div><button type="button" class="demo-btn" data-action="set-task-filter" data-filter="all">Показать все</button></div>'
+        : shown.map(taskCard).join(''));
 goneEl.innerHTML = ghosts.length === 0 ? '' : '<div class="ghosts-title"><svg class="icn" aria-hidden="true"><use href="#i-ghost"/></svg> Призраки просроченных (−1 💰 за ночь, пока не изгонишь делом или ✕)</div>' + ghosts.map(taskCard).join('');
 }
 function getMSKDayKey(ts) {
@@ -4011,121 +4053,8 @@ function renderSphereRadar() { // Ф11: Роза 4 сфер за 28 дней + �
 }
 
 function renderInsights() {
-    var history = HERO.cardHistory || {};
-    var keys = Object.keys(history).filter(function(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k); }).sort().slice(-30);
-    var S = ndSched();
-    var pm = (window.NDSmart && typeof NDSmart.buildPatternMatrix === 'function')
-        ? NDSmart.buildPatternMatrix(FORGED, HERO, Date.now(), S)
-        : null;
-    var hasMatrix = Boolean(pm && pm.daysTracked >= 3 && pm.totalEntries > 0);
-    if (!hasMatrix && keys.length < 7) return '';
-
-    var bestCard = null, bestCardRate = -1;
-    var worstCard = null, worstCardRate = 2;
-    if (keys.length >= 3) {
-        FORGED.forEach(function(card) {
-            if (!card.firstCompletedAt && !card.lastCompletedAt && !(card.totalCompletions > 0)) return;
-            var done = 0;
-            keys.forEach(function(k) {
-                if (history[k] && history[k][card.id]) done++;
-            });
-            var expected = S ? Math.max(1, S.expectedInDays(card, keys)) : keys.length;
-            var rate = Math.min(1, done / expected);
-            if (rate > bestCardRate) { bestCardRate = rate; bestCard = card; }
-            if (rate < worstCardRate) { worstCardRate = rate; worstCard = card; }
-        });
-    }
-    var insights = [];
-    if (bestCard) insights.push('🔥 Лучше всего идёт <b class="ins-good">' + esc(bestCard.name) + '</b> — ' + Math.round(bestCardRate * 100) + '% выполнения');
-    if (worstCard && worstCard !== bestCard) insights.push('⚠ Хуже всего <b class="ins-bad">' + esc(worstCard.name) + '</b> — ' + Math.round(worstCardRate * 100) + '% выполнения');
-
-    var dayRates = [0,0,0,0,0,0,0];
-    var dayCounts = [0,0,0,0,0,0,0];
-    keys.forEach(function(k) {
-        // Noon UTC avoids any TZ shift so YYYY-MM-DD maps to its exact MSK weekday
-        var dow = new Date(k + 'T12:00:00Z').getUTCDay();
-        var dayData = history[k];
-        if (dayData && typeof dayData === 'object') {
-            dayCounts[dow]++;
-            dayRates[dow] += Object.values(dayData).filter(function(v) { return v; }).length;
-        }
-    });
-    var bestDay = -1, bestDayRate = 0, worstDay = -1, worstDayRate = 999;
-    for (var i = 0; i < 7; i++) {
-        if (dayCounts[i] > 0) {
-            var avg = dayRates[i] / dayCounts[i];
-            if (avg > bestDayRate) { bestDayRate = avg; bestDay = i; }
-            if (avg < worstDayRate) { worstDayRate = avg; worstDay = i; }
-        }
-    }
-    var dayNames = ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
-    if (bestDay >= 0 && bestDay !== worstDay) insights.push('📅 Лучший день — <b>' + dayNames[bestDay] + '</b> (' + Math.round(bestDayRate) + ' карточек в среднем)');
-    if (worstDay >= 0 && worstDay !== bestDay) insights.push('📅 Худший день — <b>' + dayNames[worstDay] + '</b> (' + Math.round(worstDayRate) + ' карточек в среднем)');
-    var bestStreak = FORGED.reduce(function(m, c) { return Math.max(m, c.streak || 0); }, 0);
-    if (bestStreak >= 7) insights.push('🔥 Текущий рекорд стрика: <b>' + bestStreak + ' дней</b>');
-    var chainStats = (pm && pm.chains) || ((window.NDSmart && typeof NDSmart.buildChainStats === 'function')
-        ? NDSmart.buildChainStats(FORGED, HERO, Date.now(), S) : null);
-    if (chainStats && chainStats.chainsCount > 0) {
-        if (chainStats.bestLink) {
-            insights.push('⛓ Крепкая связка: <b class="ins-good">' + esc(chainStats.bestLink.parentName) + ' → ' + esc(chainStats.bestLink.childName) + '</b> — ' + chainStats.bestLink.pct + '% (' + chainStats.bestLink.bothDays + '/' + chainStats.bestLink.parentDays + ')');
-        }
-        if (chainStats.weakestLink && chainStats.weakestLink !== chainStats.bestLink && chainStats.weakestLink.pct < 70) {
-            insights.push('⛓ Рвётся связка: <b class="ins-bad">' + esc(chainStats.weakestLink.parentName) + ' → ' + esc(chainStats.weakestLink.childName) + '</b> — ' + chainStats.weakestLink.pct + '%');
-        } else if (!chainStats.bestLink && chainStats.followRate !== null) {
-            insights.push('⛓ Цепочки привычек (' + chainStats.chainsCount + '): доведение <b>' + chainStats.followRate + '%</b>');
-        }
-    }
-
-    // 30-day offline pattern matrix bars (DOW + time slots + spark KPI)
-    var matrixHtml = '';
-    if (hasMatrix) {
-        var dowOrder = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-        var dowKeys = dowOrder.filter(function(k) { return typeof pm.byDow[k] === 'number'; });
-        var dowSvg = '';
-        if (dowKeys.length >= 2) {
-            var W = 280, H = 74, padT = 16, padB = 18, innerH = H - padT - padB, bw = W / 7;
-            var bestDowPct = -1, weakDowName = pm.weakestDow ? pm.weakestDow.dow : '';
-            dowKeys.forEach(function(k) { if (pm.byDow[k] > bestDowPct) bestDowPct = pm.byDow[k]; });
-            var bars = dowOrder.map(function(label, idx) {
-                var has = typeof pm.byDow[label] === 'number';
-                var pct = has ? pm.byDow[label] : 0;
-                var bh = has ? Math.max(3, Math.round((pct / 100) * innerH)) : 2;
-                var x = Math.round(idx * bw + bw * 0.2), w = Math.round(bw * 0.6), y = padT + innerH - bh;
-                var cls = !has ? 'ins-bar is-empty' : (label === weakDowName ? 'ins-bar is-weak' : (pct === bestDowPct && pct > 0 ? 'ins-bar is-strong' : 'ins-bar'));
-                return '<rect class="' + cls + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + bh + '" rx="3"><title>' + label + ': ' + (has ? pct + '%' : 'нет данных') + '</title></rect>' +
-                    (has ? '<text class="ins-bar-val" x="' + Math.round(idx * bw + bw / 2) + '" y="' + (y - 3) + '" text-anchor="middle">' + pct + '%</text>' : '') +
-                    '<text class="ins-bar-lbl" x="' + Math.round(idx * bw + bw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + label + '</text>';
-            }).join('');
-            dowSvg = '<svg class="ins-dow-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Выполнение привычек по дням недели за 30 дней">' + bars + '</svg>';
-        }
-        var slotMap = [{ k: 'morning', l: '🌅 Утро' }, { k: 'day', l: '☀ День' }, { k: 'evening', l: '🌙 Вечер' }];
-        var slotChips = slotMap.filter(function(sl) { return typeof pm.bySlot[sl.k] === 'number'; }).map(function(sl) {
-            var isWeak = pm.weakestSlot && pm.weakestSlot.slot === sl.k;
-            return '<span class="ins-slot-pill' + (isWeak ? ' is-weak' : '') + '">' + sl.l + ' <b>' + pm.bySlot[sl.k] + '%</b></span>';
-        }).join('');
-        var chainPill = (chainStats && chainStats.chainsCount > 0)
-            ? '<span class="ins-kpi-pill">⛓ Цепочки: <b>' + (chainStats.followRate !== null ? (chainStats.followRate + '%') : chainStats.chainsCount) + '</b>' + (chainStats.followRate !== null ? (' (' + chainStats.chainsCount + ')') : '') + '</span>'
-            : '';
-        matrixHtml = '<div class="ins-matrix">' +
-            '<div class="ins-kpi-row">' +
-                '<span class="ins-kpi-pill">📊 30д: <b>' + pm.overallPct + '%</b> (' + pm.daysTracked + ' дн.)</span>' +
-                (pm.sparkRate > 0 ? '<span class="ins-kpi-pill">⚡ Искры: <b>' + pm.sparkRate + '%</b></span>' : '') +
-                chainPill +
-            '</div>' +
-            dowSvg +
-            (slotChips ? '<div class="ins-slot-row">' + slotChips + '</div>' : '') +
-        '</div>';
-    }
-
-    if (!matrixHtml && insights.length === 0) return '';
-    var _challenge = '';
-    if (bestCard && !activePomodoro()) _challenge = '<button class="demo-btn ins-cta" data-action="pomodoro-toggle" data-id="' + bestCard.id + '">🍅 Вызов: 25 минут на «' + esc(bestCard.name) + '» (+5 XP)</button>'; // G1: инсайт → действие
-    var html = '<div class="ins-card"><div class="ins-head">🧠 Инсайты · 30 дней</div>' + matrixHtml;
-    insights.forEach(function(ins) {
-        html += '<div class="ins-row">• ' + ins + '</div>';
-    });
-    html += '</div>' + _challenge; // G1: инсайт → действие
-    return html;
+    if (!window.NDSmart || typeof NDSmart.buildInsightsHtml !== 'function') return '';
+    return NDSmart.buildInsightsHtml(FORGED, HERO, ndSched(), esc, Boolean(activePomodoro()), Date.now());
 }
 
 function showWeeklyReport() {
@@ -4643,6 +4572,24 @@ else overlay.classList.remove('show');
 }
 document.addEventListener('keydown', function(e) {
 if (e.key !== 'Escape') return;
+var c3Stack = [
+    ['#c3PromptSheet', '[data-pr="cancel"]'],
+    ['#c3TwBattle', '[data-tw="x"], [data-tw="close"]'],
+    ['#c3Battle', '[data-c3="battle-close"]'],
+    ['#c3FocusSiege', '[data-c3="fs-close"]'],
+    ['#c3Dossier', '[data-dos="close"]'],
+    ['#c3Town', '[data-c3="town-close"]'],
+    ['#c3Chronicle', '[data-c3="chron-close"]'],
+    ['.ndai-modal.is-open', '[data-ndai="forge-close"], [data-evo="close"], .ndai-close']
+];
+for (var ci = 0; ci < c3Stack.length; ci++) {
+    var sheet = document.querySelector(c3Stack[ci][0]);
+    if (sheet) {
+        var btn = sheet.querySelector(c3Stack[ci][1]);
+        if (btn) btn.click(); else sheet.click();
+        return;
+    }
+}
 var visible = document.querySelectorAll('.modal-overlay.show');
 var top = visible[visible.length - 1];
 if (!top || top.id === 'confirmOverlay') return;

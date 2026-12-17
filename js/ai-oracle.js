@@ -1596,11 +1596,12 @@
           meta.streak = Math.max(0, Math.min(9999, Math.floor(Number(hero.dayStreak) || 0)));
           var hist = hero.cardHistory && typeof hero.cardHistory === 'object' ? hero.cardHistory : {};
           var wkDeeds = 0;
-          var cutoffTs = Date.parse(todayKey + 'T12:00:00Z') - 6 * 86400000;
+          var todayTs = Date.parse(todayKey + 'T12:00:00Z');
+          var cutoffTs = todayTs - 6 * 86400000;
           Object.keys(hist).forEach(function(dk) {
             if (!/^\d{4}-\d{2}-\d{2}$/.test(dk)) return;
             var ts = Date.parse(dk + 'T12:00:00Z');
-            if (ts >= cutoffTs && hist[dk] && typeof hist[dk] === 'object') {
+            if (ts >= cutoffTs && ts <= todayTs && hist[dk] && typeof hist[dk] === 'object') {
               Object.keys(hist[dk]).forEach(function(cid) { if (hist[dk][cid]) wkDeeds++; });
             }
           });
