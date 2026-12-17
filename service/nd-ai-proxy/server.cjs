@@ -419,38 +419,74 @@ function sanitizeRoleOutput(role, obj, rawText, payload) {
     return null;
 }
 
-// --- Минимальный SOCKS5 CONNECT (socks5h) + HTTPS POST к NVIDIA NIM ---
+// --- RFC 1928 SOCKS5 CONNECT (socks5h, multi-chunk safe) + HTTPS POST к NVIDIA NIM ---
 function socks5Connect(socksUrl, targetHost, targetPort, timeoutMs) {
     return new Promise((resolve, reject) => {
         const u = new URL(socksUrl);
+        const hb = Buffer.from(String(targetHost || ''), 'ascii');
+        const portNum = Number(targetPort);
+        if (!hb.length || hb.length > 255) return reject(new Error('socks_bad_host'));
+        if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return reject(new Error('socks_bad_port'));
         const sock = net.connect({ host: u.hostname || '127.0.0.1', port: parseInt(u.port, 10) || 1080 });
-        const timer = setTimeout(() => { sock.destroy(); reject(new Error('socks_timeout')); }, timeoutMs || 15000);
-        const fail = (e) => { clearTimeout(timer); sock.destroy(); reject(e); };
-        sock.once('error', fail);
-        sock.once('connect', () => sock.write(Buffer.from([0x05, 0x01, 0x00])));
+        let settled = false;
         let stage = 0;
-        sock.on('data', function onData(chunk) {
+        let buf = Buffer.alloc(0);
+        const cleanup = () => {
+            clearTimeout(timer);
+            sock.removeListener('data', onData);
+            sock.removeListener('error', fail);
+            sock.removeListener('close', onClose);
+        };
+        const fail = (e) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            sock.destroy();
+            reject(e);
+        };
+        const onClose = () => fail(new Error('socks_closed'));
+        const timer = setTimeout(() => fail(new Error('socks_timeout')), timeoutMs || 15000);
+        sock.once('error', fail);
+        sock.once('close', onClose);
+        sock.once('connect', () => sock.write(Buffer.from([0x05, 0x01, 0x00])));
+        function onData(chunk) {
+            if (settled) return;
+            buf = buf.length ? Buffer.concat([buf, chunk]) : Buffer.from(chunk);
+            if (buf.length > 4096) return fail(new Error('socks_reply_overflow'));
             if (stage === 0) {
-                if (chunk.length < 2 || chunk[0] !== 0x05 || chunk[1] !== 0x00) return fail(new Error('socks_handshake_fail'));
+                if (buf.length < 2) return;
+                if (buf[0] !== 0x05 || buf[1] !== 0x00) return fail(new Error('socks_handshake_fail'));
+                buf = buf.subarray(2);
                 stage = 1;
-                const hb = Buffer.from(targetHost, 'ascii');
                 const req = Buffer.concat([
                     Buffer.from([0x05, 0x01, 0x00, 0x03, hb.length]),
                     hb,
                     Buffer.from([(targetPort >> 8) & 0xff, targetPort & 0xff])
                 ]);
                 sock.write(req);
-            } else {
-                clearTimeout(timer);
-                sock.removeListener('data', onData);
-                sock.removeListener('error', fail);
-                if (chunk.length < 4 || chunk[1] !== 0x00) { sock.destroy(); return reject(new Error('socks_connect_fail')); }
-                const atyp = chunk[3];
-                if (atyp !== 0x01 && atyp !== 0x03 && atyp !== 0x04) { sock.destroy(); return reject(new Error('socks_bad_atyp')); }
+                if (!buf.length) return;
+            }
+            if (stage === 1) {
+                if (buf.length < 4) return;
+                if (buf[0] !== 0x05 || buf[1] !== 0x00) return fail(new Error('socks_connect_fail'));
+                const atyp = buf[3];
+                let need = 0;
+                if (atyp === 0x01) need = 10;
+                else if (atyp === 0x03) {
+                    if (buf.length < 5) return;
+                    need = 4 + 1 + buf[4] + 2;
+                } else if (atyp === 0x04) need = 22;
+                else return fail(new Error('socks_bad_atyp'));
+                if (buf.length < need) return;
+                settled = true;
+                cleanup();
+                const leftover = buf.subarray(need);
                 sock.pause();
+                if (leftover.length) sock.unshift(leftover);
                 resolve(sock);
             }
-        });
+        }
+        sock.on('data', onData);
     });
 }
 
@@ -1140,6 +1176,7 @@ module.exports = {
     buildRolePrompt,
     sanitizeRoleOutput,
     sanitizeBeaconLines,
+    socks5Connect,
     LEGAL_ORDERS
 };
 

@@ -280,6 +280,15 @@ case 'toggle-goal-step': toggleGoalStep(parseInt(el.dataset.id), parseInt(el.dat
 case 'delete-goal': deleteGoal(parseInt(el.dataset.id)); break;
 }
 });
+document.addEventListener('keydown', function(e) {
+if ((e.key !== 'Enter' && e.key !== ' ') || e.altKey || e.ctrlKey || e.metaKey) return;
+var t = e.target;
+if (!t || t.isContentEditable || t.tagName === 'BUTTON' || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.tagName === 'A') return;
+var el = t.closest ? t.closest('[data-action][role="button"], [data-action][role="tab"]') : null;
+if (!el) return;
+e.preventDefault();
+el.click();
+});
 
 let FORGED = [];
 let forgedIdCounter = 100;
@@ -432,7 +441,7 @@ function openDayRitual() {
     if (!window.NDSmart || typeof dungeonConfirm !== 'function') return;
     var tk = getMSKDayKey();
     var c3s = (window.NDC3 && typeof NDC3.getState === 'function') ? NDC3.getState() : null;
-    var rit = NDSmart.buildDayRitual(FORGED, HERO, c3s, tk, getMSKDayKey);
+    var rit = NDSmart.buildDayRitual(FORGED, HERO, c3s, tk, getMSKDayKey, Date.now(), ndSched());
     var rec = (c3s && window.NeuroDeckC3Model && typeof NeuroDeckC3Model.recommendedMove === 'function') ? NeuroDeckC3Model.recommendedMove(c3s) : null;
     var rows = '<div class="ritual-summary">' +
         '<div class="ritual-row"><b>Привычки:</b> ' + rit.doneCount + ' / ' + rit.totalPlanned + (rit.sparkCount ? (' · ⚡ Искр: ' + rit.sparkCount) : '') + ' · 🔥 ' + rit.streak + ' дн.</div>' +
@@ -452,13 +461,17 @@ function applyVoiceTranscript(text) {
     if (nameEl) nameEl.value = parsed.name;
     selectedTaskTier = parsed.tier || 'normal';
     updateTaskTierSelection();
-    if (parsed.sphere) { selectedTaskSphere = parsed.sphere; updateTaskSphereSelection(); }
+    selectedTaskSphere = parsed.sphere || 'mind';
+    updateTaskSphereSelection();
+    var dEl = document.getElementById('taskDeadline');
+    var tEl = document.getElementById('taskDeadlineTime');
     if (parsed.deadline) {
         var md = getMSKDate(parsed.deadline);
-        var dEl = document.getElementById('taskDeadline');
-        var tEl = document.getElementById('taskDeadlineTime');
         if (dEl) dEl.value = md.getUTCFullYear() + '-' + String(md.getUTCMonth() + 1).padStart(2, '0') + '-' + String(md.getUTCDate()).padStart(2, '0');
         if (tEl) tEl.value = String(md.getUTCHours()).padStart(2, '0') + ':' + String(md.getUTCMinutes()).padStart(2, '0');
+    } else {
+        if (dEl) dEl.value = '';
+        if (tEl) tEl.value = '';
     }
     showToast('🎤 Распознано', parsed.name, 'save');
 }
@@ -831,7 +844,7 @@ dqProgress('cards');
 hintOnce('firstcard', 'За выполнение капает 💰, а Мастерство растит ранг карточки — ранг-ап качает атрибут.');
 if (lootPityCheck(card)) dropRandomLoot(x, y, card);
 checkHeroLevelUp();
-_stackNextId = (window.NDSmart && typeof NDSmart.nextStackedCard === 'function') ? ((NDSmart.nextStackedCard(FORGED, card, todayKey, getMSKDayKey) || {}).id || null) : null;
+_stackNextId = (window.NDSmart && typeof NDSmart.nextStackedCard === 'function') ? ((NDSmart.nextStackedCard(FORGED, card, todayKey, getMSKDayKey, ndSched(), HERO.cardHistory) || {}).id || null) : null;
 renderCards();
 renderDashboard();
 updateHeroUI();
@@ -1487,7 +1500,7 @@ capeShadows: { id: 'capeShadows', name: 'Плащ Теней', icon: '🧣', ran
 chestVirtue: { id: 'chestVirtue', name: 'Кираса Доблести', icon: '🧥', rank: 'A', slot: 'chest', type: 'Нагрудник', category: 'armor', reqLevel: 6, lore: 'Каждая пластина — выигранная битва с собой.', bonuses: [{ stat: 'end', value: 8, label: '🛡 Стойкость' }, { stat: 'str', value: 3, label: '⚔ Сила' }], special: null },
 ringInsight: { id: 'ringInsight', name: 'Кольцо Прозрения', icon: '💎', rank: 'A', slot: 'ring2', type: 'Кольцо', category: 'accessory', reqLevel: 6, lore: 'В его грани отражаются мысли, что ты не успел забыть.', bonuses: [{ stat: 'int', value: 5, label: '🧠 Интеллект' }, { stat: 'cha', value: 2, label: '🎭 Харизма' }], special: null },
 };
-const ICON_PATHS = (typeof window !== "undefined" && window.ND_ICON_PATHS) ? window.ND_ICON_PATHS : {};;
+const ICON_PATHS = (typeof window !== "undefined" && window.ND_ICON_PATHS) ? window.ND_ICON_PATHS : {};
 const STAT_ART = { str: 'crossed-swords', end: 'bordered-shield', int: 'brain', cha: 'drama-masks', wil: 'lotus', agi: 'feather' };
 const TOTEM_ART = { wolf: 'wolf-head', owl: 'owl', bear: 'bear-face' };
 const ART_ICON = { // DS2.0 x game-icons (CC BY 3.0): настоящие иконки реликвий вместо эмодзи
@@ -4651,6 +4664,7 @@ xpHistory = []; bloodOath = null;
 window.__ndC3Raw = undefined; window.__ndC3Early = null;
 try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('neurodeck_goals'); localStorage.removeItem('nd_c3_lastwk'); localStorage.removeItem('nd_cloud_base'); } catch(e) {}
 if (window.NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
+if (window.NDAI && typeof NDAI.resetDm === 'function') NDAI.resetDm();
 ndC3SyncRelics(false);
 if (window.NDC3 && NDC3.enabled()) NDC3.ensure(); // аудит 2026-12-07 P1: «Новая игра» сбрасывает и Королевство (чистая карта, неделя 0, 40 💰, без старого наследия)
 localStorage.removeItem('neurodeck_onboarding_done');

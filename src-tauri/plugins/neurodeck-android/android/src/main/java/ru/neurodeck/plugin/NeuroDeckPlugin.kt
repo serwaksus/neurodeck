@@ -126,7 +126,8 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
             obj.put("done", isDone)
             arr.put(obj)
         }
-        root.put("done", args.done + extraDone)
+        val mergedDone = args.done + extraDone
+        root.put("done", if (args.total > 0) mergedDone.coerceAtMost(args.total) else mergedDone)
         root.put("items", arr)
 
         prefs.edit().putString(NeuroDeckWidgetProvider.KEY_STATE, root.toString()).apply()
@@ -239,10 +240,8 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun stopFocusTimer(invoke: Invoke) {
         try {
-            val intent = Intent(activity, NeuroDeckFocusService::class.java).apply {
-                action = NeuroDeckFocusService.ACTION_STOP
-            }
-            activity.startService(intent)
+            val intent = Intent(activity, NeuroDeckFocusService::class.java)
+            activity.stopService(intent)
         } catch (_: Exception) {
         }
         invoke.resolve(JSObject())
@@ -255,6 +254,12 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Назови задачу (напр. «Завтра до 18:00 сдать отчёт»)")
+            }
+            if (intent.resolveActivity(activity.packageManager) == null) {
+                val ret = JSObject()
+                ret.put("text", "")
+                invoke.resolve(ret)
+                return
             }
             startActivityForResult(invoke, intent, "onVoiceResult")
         } catch (_: Exception) {

@@ -77,12 +77,47 @@
             .catch(function() { dmReady = true; boot(); });
     } else { catReady = true; worldReady = true; dmReady = true; }
     if (!domReady) document.addEventListener('DOMContentLoaded', function() { domReady = true; boot(); });
-    function next() {
+    function showLoadError(failedFile, failedIdx) {
+        var host = document.getElementById('c3Root') || document.getElementById('view-strongholds');
+        if (!host) return;
+        var prev = document.getElementById('c3LoadErrBox');
+        if (prev) prev.remove();
+        var box = document.createElement('div');
+        box.id = 'c3LoadErrBox';
+        box.className = 'empty-state';
+        box.setAttribute('role', 'alert');
+        var msg = document.createElement('div');
+        msg.textContent = 'Не удалось загрузить модуль Королевства (' + failedFile + '). Проверь сеть и нажми «Повторить».';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'demo-btn primary';
+        btn.textContent = '↻ Повторить загрузку';
+        btn.addEventListener('click', function() {
+            box.remove();
+            loadOne(failedIdx, 0);
+        });
+        box.appendChild(msg);
+        box.appendChild(btn);
+        host.appendChild(box);
+    }
+    function loadOne(idx, attempt) {
         hydrateWorld();
-        if (i >= files.length) { loaded = true; boot(); return; }
-        var s = document.createElement('script'); s.src = 'js/campaign3/' + files[i++] + q;
-        s.onload = next; s.onerror = function() { console.warn('[c3] не загрузился ' + s.src); };
+        if (idx >= files.length) { loaded = true; boot(); return; }
+        i = idx;
+        var fname = files[idx];
+        var s = document.createElement('script');
+        s.src = 'js/campaign3/' + fname + q;
+        s.onload = function() { loadOne(idx + 1, 0); };
+        s.onerror = function() {
+            s.remove();
+            if (attempt < 2) {
+                setTimeout(function() { loadOne(idx, attempt + 1); }, attempt === 0 ? 400 : 1200);
+            } else {
+                console.warn('[c3] не загрузился ' + fname);
+                showLoadError(fname, idx);
+            }
+        };
         document.head.appendChild(s);
     }
-    next();
+    loadOne(0, 0);
 })();

@@ -48,25 +48,75 @@
         return false;
     }
 
+    var UNSAFE_KEYS = { '__proto__': 1, 'constructor': 1, 'prototype': 1 };
+
+    function isSafeKey(k) {
+        return typeof k === 'string' && k.length > 0 && !UNSAFE_KEYS[k];
+    }
+
     function mergeCardHistory(ha, hb) {
         var out = {};
         var mergeOne = function(src) {
             if (!src || typeof src !== 'object' || Array.isArray(src)) return;
-            Object.keys(src).forEach(function(cid) {
-                var days = src[cid];
-                if (!days || typeof days !== 'object' || Array.isArray(days)) return;
-                if (!out[cid]) out[cid] = {};
-                Object.keys(days).forEach(function(dk) {
-                    var v = days[dk];
-                    var prev = out[cid][dk];
-                    var pNew = HIST_PRIO[v] || (v ? 4 : 0);
-                    var pOld = HIST_PRIO[prev] || (prev ? 4 : 0);
-                    if (!prev || pNew >= pOld) out[cid][dk] = v;
+            Object.keys(src).forEach(function(outerKey) {
+                if (!isSafeKey(outerKey)) return;
+                var inner = src[outerKey];
+                if (!inner || typeof inner !== 'object' || Array.isArray(inner)) return;
+                if (!out[outerKey]) out[outerKey] = {};
+                Object.keys(inner).forEach(function(innerKey) {
+                    if (!isSafeKey(innerKey)) return;
+                    var v = inner[innerKey];
+                    var prev = out[outerKey][innerKey];
+                    var pNew = HIST_PRIO[v] || (v === true || v === 1 ? 4 : 0);
+                    var pOld = HIST_PRIO[prev] || (prev === true || prev === 1 ? 4 : 0);
+                    if (prev === undefined || pNew >= pOld) out[outerKey][innerKey] = v;
                 });
             });
         };
         mergeOne(ha);
         mergeOne(hb);
+        return out;
+    }
+
+    function mergeDmSync(da, db) {
+        if (!da && !db) return null;
+        if (!da) return clone(db);
+        if (!db) return clone(da);
+        var am = Number(da.map) || 1, bm = Number(db.map) || 1;
+        if (am !== bm) return clone(am > bm ? da : db);
+        var out = clone(da);
+        out.map = am;
+        out.act = Math.max(Number(da.act) || 1, Number(db.act) || 1);
+        out.sageFate = da.sageFate || db.sageFate || '';
+        out.stance = { iron: 0, guile: 0, vow: 0 };
+        ['iron', 'guile', 'vow'].forEach(function(k) {
+            out.stance[k] = Math.max(Number(da.stance && da.stance[k]) || 0, Number(db.stance && db.stance[k]) || 0);
+        });
+        out.trust = [0, 1, 2, 3].map(function(i) {
+            var ta = Number(da.trust && da.trust[i]) || 0;
+            var tb = Number(db.trust && db.trust[i]) || 0;
+            return Math.abs(tb) > Math.abs(ta) ? tb : ta;
+        });
+        out.seen = {};
+        [da.seen, db.seen].forEach(function(src) {
+            if (!src || typeof src !== 'object') return;
+            Object.keys(src).forEach(function(k) { if (isSafeKey(k) && src[k]) out.seen[k] = String(src[k]).slice(0, 32); });
+        });
+        out.wkSeen = {};
+        [da.wkSeen, db.wkSeen].forEach(function(src) {
+            if (!src || typeof src !== 'object') return;
+            Object.keys(src).forEach(function(k) { if (isSafeKey(k) && src[k]) out.wkSeen[k] = String(src[k]).slice(0, 32); });
+        });
+        var factSeen = Object.create(null);
+        var facts = [];
+        (Array.isArray(da.facts) ? da.facts : []).concat(Array.isArray(db.facts) ? db.facts : []).forEach(function(f) {
+            if (!f || typeof f.text !== 'string' || !f.text) return;
+            var fk = String(f.tag || '') + '|' + f.text;
+            if (factSeen[fk]) return;
+            factSeen[fk] = true;
+            facts.push(clone(f));
+        });
+        out.facts = facts.slice(-8);
         return out;
     }
 
@@ -109,7 +159,8 @@
         var mergedCompletions = 0;
         var extraLocalDayDone = [];
         var extraRemoteDayDone = [];
-        var todayKey = mskDayKey(Math.max(lTs, rTs, Date.now()));
+        var maxSaveTs = Math.max(lTs, rTs);
+        var todayKey = mskDayKey(maxSaveTs || Date.now());
 
         var mergedCards = [];
         allIds.forEach(function(k) {
@@ -139,14 +190,98 @@
             baseC.totalCompletions = Math.max(Number(lc.totalCompletions) || 0, Number(rc.totalCompletions) || 0);
             baseC.daysActive = Math.max(Number(lc.daysActive) || 0, Number(rc.daysActive) || 0);
             baseC.bestStreak = Math.max(Number(lc.bestStreak) || 0, Number(rc.bestStreak) || 0);
-            if (lDone > rDone) baseC.streak = Math.max(Number(lc.streak) || 0, Number(rc.streak) || 0);
-            else if (rDone > lDone) baseC.streak = Math.max(Number(rc.streak) || 0, Number(lc.streak) || 0);
-            else baseC.streak = Math.max(Number(lc.streak) || 0, Number(rc.streak) || 0);
-            baseC.rank = rankIdx(lc.rank) >= rankIdx(rc.rank) ? lc.rank : rc.rank;
+            baseC.streak = Math.max(Number(lc.streak) || 0, Number(rc.streak) || 0);
+            var lRank = rankIdx(lc.rank), rRank = rankIdx(rc.rank);
+            if (lRank > rRank) {
+                baseC.rank = lc.rank;
+                if (typeof lc.mastery === 'number') baseC.mastery = lc.mastery;
+                if (typeof lc.masteryThreshold === 'number') baseC.masteryThreshold = lc.masteryThreshold;
+            } else if (rRank > lRank) {
+                baseC.rank = rc.rank;
+                if (typeof rc.mastery === 'number') baseC.mastery = rc.mastery;
+                if (typeof rc.masteryThreshold === 'number') baseC.masteryThreshold = rc.masteryThreshold;
+            } else {
+                baseC.rank = lc.rank || rc.rank || 'C';
+                if (typeof lc.mastery === 'number' || typeof rc.mastery === 'number') {
+                    baseC.mastery = Math.max(Number(lc.mastery) || 0, Number(rc.mastery) || 0);
+                }
+            }
             if (!baseC.firstCompletedAt) baseC.firstCompletedAt = lc.firstCompletedAt || rc.firstCompletedAt || null;
             else if (lc.firstCompletedAt && rc.firstCompletedAt) baseC.firstCompletedAt = Math.min(lc.firstCompletedAt, rc.firstCompletedAt);
             if (!baseC.cue) baseC.cue = lc.cue || rc.cue || '';
             if (!baseC.spark) baseC.spark = lc.spark || rc.spark || '';
+            if (!baseC.evolutionPath) baseC.evolutionPath = lc.evolutionPath || rc.evolutionPath || null;
+            if (!baseC.trad && (lc.trad || rc.trad)) baseC.trad = clone(lc.trad || rc.trad);
+            // Merge real card.spk ({ w, n, d, p }) — preserve both distinct spark days in same week & migrate older-week dates to guardDays
+            var extraGuardFromSpk = [];
+            if (lc.spk || rc.spk) {
+                var ls = lc.spk, rs = rc.spk;
+                var lw = ls && typeof ls.w === 'string' ? ls.w : '';
+                var rw = rs && typeof rs.w === 'string' ? rs.w : '';
+                var collectSpkDays = function(sp) {
+                    var out = [];
+                    if (!sp) return out;
+                    if (typeof sp.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sp.d)) out.push(sp.d);
+                    if (sp.n === 2 && typeof sp.p === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sp.p) && out.indexOf(sp.p) < 0) out.push(sp.p);
+                    return out;
+                };
+                if (!ls) baseC.spk = clone(rs);
+                else if (!rs) baseC.spk = clone(ls);
+                else if (lw > rw) {
+                    baseC.spk = clone(ls);
+                    extraGuardFromSpk = collectSpkDays(rs);
+                } else if (rw > lw) {
+                    baseC.spk = clone(rs);
+                    extraGuardFromSpk = collectSpkDays(ls);
+                } else {
+                    var daysSet = Object.create(null);
+                    collectSpkDays(ls).concat(collectSpkDays(rs)).forEach(function(d) { daysSet[d] = true; });
+                    var sDays = Object.keys(daysSet).sort();
+                    if (sDays.length >= 2) {
+                        baseC.spk = { w: lw, n: 2, d: sDays[sDays.length - 1], p: sDays[sDays.length - 2] };
+                    } else if (sDays.length === 1) {
+                        baseC.spk = { w: lw, n: Math.max(1, Math.min(2, Math.max(Number(ls.n) || 0, Number(rs.n) || 0))), d: sDays[0] };
+                    } else {
+                        baseC.spk = (Number(ls.n) || 0) >= (Number(rs.n) || 0) ? clone(ls) : clone(rs);
+                    }
+                }
+            }
+            // Merge guardDays union (plus any older-week spark dates)
+            if (Array.isArray(lc.guardDays) || Array.isArray(rc.guardDays) || extraGuardFromSpk.length) {
+                var gdSet = Object.create(null);
+                (Array.isArray(lc.guardDays) ? lc.guardDays : [])
+                    .concat(Array.isArray(rc.guardDays) ? rc.guardDays : [])
+                    .concat(extraGuardFromSpk)
+                    .forEach(function(d) {
+                        if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) gdSet[d] = true;
+                    });
+                var gdList = Object.keys(gdSet).sort().slice(-21);
+                if (gdList.length) baseC.guardDays = gdList;
+            }
+            // Merge weekly schedule wkKey / wkDays (pick newer week, or union when same week)
+            var lWk = typeof lc.wkKey === 'string' ? lc.wkKey : '';
+            var rWk = typeof rc.wkKey === 'string' ? rc.wkKey : '';
+            if (lWk || rWk) {
+                if (lWk && rWk && lWk === rWk) {
+                    var wdSet = Object.create(null);
+                    (Array.isArray(lc.wkDays) ? lc.wkDays : []).concat(Array.isArray(rc.wkDays) ? rc.wkDays : []).forEach(function(w) {
+                        var n = Math.round(Number(w));
+                        if (n >= 1 && n <= 7) wdSet[n] = true;
+                    });
+                    baseC.wkKey = lWk;
+                    baseC.wkDays = Object.keys(wdSet).map(Number).sort(function(a, b) { return a - b; });
+                } else if (lWk > rWk) {
+                    baseC.wkKey = lWk;
+                    if (Array.isArray(lc.wkDays)) baseC.wkDays = lc.wkDays.slice();
+                } else if (rWk > lWk) {
+                    baseC.wkKey = rWk;
+                    if (Array.isArray(rc.wkDays)) baseC.wkDays = rc.wkDays.slice();
+                }
+            }
+            // Don't keep lastFailDay if card was completed on that same day on the other device
+            if (baseC.lastFailDay && baseC.lastCompletedAt && mskDayKey(baseC.lastCompletedAt) === baseC.lastFailDay) {
+                baseC.lastFailDay = null;
+            }
             mergedCards.push(baseC);
         });
 
@@ -234,30 +369,136 @@
             mh.xp = Math.max(Number(lh.xp) || 0, Number(rh.xp) || 0);
         }
         mh.gold = Math.max(Number(lh.gold) || 0, Number(rh.gold) || 0);
+        mh.totalXp = Math.max(Number(lh.totalXp) || 0, Number(rh.totalXp) || 0);
         mh.dayStreak = Math.max(Number(lh.dayStreak) || 0, Number(rh.dayStreak) || 0);
         mh.bestStreak = Math.max(Number(lh.bestStreak) || 0, Number(rh.bestStreak) || 0);
         mh.totalDone = Math.max(Number(lh.totalDone) || 0, Number(rh.totalDone) || 0);
+        mh.consecutivePerfectDays = Math.max(Number(lh.consecutivePerfectDays) || 0, Number(rh.consecutivePerfectDays) || 0);
+        mh.streakShields = Math.max(Number(lh.streakShields) || 0, Number(rh.streakShields) || 0);
+        mh.pityCounter = Math.max(Number(lh.pityCounter) || 0, Number(rh.pityCounter) || 0);
+        var lAct = typeof lh.lastActiveDay === 'string' ? lh.lastActiveDay : '';
+        var rAct = typeof rh.lastActiveDay === 'string' ? rh.lastActiveDay : '';
+        if (lAct || rAct) mh.lastActiveDay = lAct >= rAct ? lAct : rAct;
+        if (lAct && rAct && lAct === rAct) {
+            mh.dailyCompletions = Math.max(Number(lh.dailyCompletions) || 0, Number(rh.dailyCompletions) || 0);
+            if (lh.dayStatCounts || rh.dayStatCounts) {
+                var dsc = {};
+                var ldc = lh.dayStatCounts || {}, rdc = rh.dayStatCounts || {};
+                Object.keys(ldc).concat(Object.keys(rdc)).forEach(function(sk) {
+                    if (!isSafeKey(sk)) return;
+                    var mv = Math.max(Number(ldc[sk]) || 0, Number(rdc[sk]) || 0);
+                    if (mv > 0) dsc[sk] = mv;
+                });
+                mh.dayStatCounts = dsc;
+            }
+        } else if (lAct > rAct) {
+            mh.dailyCompletions = Number(lh.dailyCompletions) || 0;
+            if (lh.dayStatCounts && typeof lh.dayStatCounts === 'object') mh.dayStatCounts = clone(lh.dayStatCounts);
+        } else if (rAct > lAct) {
+            mh.dailyCompletions = Number(rh.dailyCompletions) || 0;
+            if (rh.dayStatCounts && typeof rh.dayStatCounts === 'object') mh.dayStatCounts = clone(rh.dayStatCounts);
+        }
+        if (lh.dailyUniqueStats || rh.dailyUniqueStats) {
+            var dus = {};
+            var sameActDay = !lAct || !rAct || lAct === rAct;
+            var mergeDusSrc = function(src, includeFlat) {
+                if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+                Object.keys(src).forEach(function(k) {
+                    if (!isSafeKey(k)) return;
+                    var v = src[k];
+                    if (v && typeof v === 'object' && !Array.isArray(v)) {
+                        if (!dus[k] || typeof dus[k] !== 'object') dus[k] = {};
+                        Object.keys(v).forEach(function(sk) {
+                            if (!isSafeKey(sk)) return;
+                            var sv = v[sk];
+                            if (typeof sv === 'boolean') { if (sv) dus[k][sk] = true; }
+                            else if (typeof sv === 'number' && Number.isFinite(sv)) dus[k][sk] = Math.max(Number(dus[k][sk]) || 0, sv);
+                        });
+                    } else if (includeFlat) {
+                        if (typeof v === 'boolean') { if (v) dus[k] = true; }
+                        else if (typeof v === 'number' && Number.isFinite(v)) dus[k] = Math.max(Number(dus[k]) || 0, v);
+                    }
+                });
+            };
+            mergeDusSrc(lh.dailyUniqueStats, sameActDay || lAct >= rAct);
+            mergeDusSrc(rh.dailyUniqueStats, sameActDay || rAct >= lAct);
+            mh.dailyUniqueStats = dus;
+        }
+        if (lh.streakMilestones || rh.streakMilestones) {
+            var sm = {};
+            [lh.streakMilestones, rh.streakMilestones].forEach(function(src) {
+                if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+                Object.keys(src).forEach(function(k) { if (isSafeKey(k) && src[k]) sm[k] = src[k]; });
+            });
+            mh.streakMilestones = sm;
+        }
+        if (lh.combosToday || rh.combosToday) {
+            var ct = {};
+            [lh.combosToday, rh.combosToday].forEach(function(src) {
+                if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+                Object.keys(src).forEach(function(k) {
+                    if (!isSafeKey(k) || typeof src[k] !== 'string') return;
+                    if (!ct[k] || src[k] > ct[k]) ct[k] = src[k];
+                });
+            });
+            mh.combosToday = ct;
+        }
+        if (lh.tower || rh.tower) {
+            var lf = Number(lh.tower && lh.tower.floor) || 0;
+            var rf = Number(rh.tower && rh.tower.floor) || 0;
+            mh.tower = clone(lf >= rf ? (lh.tower || rh.tower) : rh.tower);
+        }
+        if (lh.bosses && rh.bosses && mh.bosses) {
+            var defSet = Object.create(null);
+            (lh.bosses.defeated || []).concat(rh.bosses.defeated || []).forEach(function(n) { if (Number.isInteger(n)) defSet[n] = true; });
+            mh.bosses.defeated = Object.keys(defSet).map(Number).sort(function(a, b) { return a - b; });
+            var introSet = Object.create(null);
+            (lh.bosses.introSeen || []).concat(rh.bosses.introSeen || []).forEach(function(n) { if (Number.isInteger(n)) introSet[n] = true; });
+            mh.bosses.introSeen = Object.keys(introSet).map(Number).sort(function(a, b) { return a - b; });
+            if (lh.bosses.activeNum && lh.bosses.activeNum === rh.bosses.activeNum) {
+                mh.bosses.phase = Math.max(Number(lh.bosses.phase) || 0, Number(rh.bosses.phase) || 0);
+            }
+        }
         mh.cardHistory = mergeCardHistory(lh.cardHistory, rh.cardHistory);
         if (Array.isArray(lh.combosFound) || Array.isArray(rh.combosFound)) {
-            var cSet = {};
-            (lh.combosFound || []).concat(rh.combosFound || []).forEach(function(id) { if (id) cSet[id] = true; });
+            var cSet = Object.create(null);
+            (lh.combosFound || []).concat(rh.combosFound || []).forEach(function(id) { if (isSafeKey(id)) cSet[id] = true; });
             mh.combosFound = Object.keys(cSet);
         }
-        if (lh.dayFlags && rh.dayFlags && lh.dayFlags.day === rh.dayFlags.day) {
-            mh.dayFlags = {
-                day: lh.dayFlags.day,
-                chests: Math.max(Number(lh.dayFlags.chests) || 0, Number(rh.dayFlags.chests) || 0),
-                reroll: Boolean(lh.dayFlags.reroll || rh.dayFlags.reroll),
-                goal: Boolean(lh.dayFlags.goal || rh.dayFlags.goal)
-            };
+        if (lh.dayFlags || rh.dayFlags) {
+            var ldf = lh.dayFlags, rdf = rh.dayFlags;
+            var ldfDay = ldf && typeof ldf.day === 'string' ? ldf.day : '';
+            var rdfDay = rdf && typeof rdf.day === 'string' ? rdf.day : '';
+            if (ldfDay && rdfDay && ldfDay === rdfDay) {
+                mh.dayFlags = {
+                    day: ldfDay,
+                    chests: Math.max(Number(ldf.chests) || 0, Number(rdf.chests) || 0),
+                    reroll: Boolean(ldf.reroll || rdf.reroll),
+                    goal: Boolean(ldf.goal || rdf.goal)
+                };
+            } else if (ldfDay > rdfDay) {
+                mh.dayFlags = clone(ldf);
+            } else if (rdfDay > ldfDay) {
+                mh.dayFlags = clone(rdf);
+            }
         }
-        if (lh.sparkWeek && rh.sparkWeek && lh.sparkWeek.wk === rh.sparkWeek.wk) {
-            var sw = { wk: lh.sparkWeek.wk, byCard: {} };
-            var lbc = lh.sparkWeek.byCard || {}, rbc = rh.sparkWeek.byCard || {};
-            Object.keys(lbc).concat(Object.keys(rbc)).forEach(function(cid) {
-                sw.byCard[cid] = Math.max(Number(lbc[cid]) || 0, Number(rbc[cid]) || 0);
-            });
-            mh.sparkWeek = sw;
+        if (lh.sparkWeek || rh.sparkWeek) {
+            var lsw = lh.sparkWeek, rsw = rh.sparkWeek;
+            var lswWk = lsw && typeof lsw.wk === 'string' ? lsw.wk : '';
+            var rswWk = rsw && typeof rsw.wk === 'string' ? rsw.wk : '';
+            if (lswWk && rswWk && lswWk === rswWk) {
+                var sw = { wk: lswWk, byCard: {} };
+                var lbc = lsw.byCard || {}, rbc = rsw.byCard || {};
+                Object.keys(lbc).concat(Object.keys(rbc)).forEach(function(cid) {
+                    if (!isSafeKey(cid)) return;
+                    sw.byCard[cid] = Math.max(Number(lbc[cid]) || 0, Number(rbc[cid]) || 0);
+                });
+                mh.sparkWeek = sw;
+            } else if (lswWk > rswWk) {
+                mh.sparkWeek = clone(lsw);
+            } else if (rswWk > lswWk) {
+                mh.sparkWeek = clone(rsw);
+            }
         }
 
         // 5. Merge STATS monotonically
@@ -275,19 +516,60 @@
             });
         }
 
-        // 6. Merge inventory backpack union (by artifact id)
+        // 6. Merge inventory: preserve newly equipped items from older device + union backpack without equipped duplicates
         if (local.inventory && remote.inventory && merged.inventory) {
+            var eqSeen = Object.create(null);
+            var eqObj = merged.inventory.equipped;
+            if (eqObj && typeof eqObj === 'object') {
+                Object.keys(eqObj).forEach(function(sl) {
+                    var eqIt = eqObj[sl];
+                    if (eqIt && eqIt.id) {
+                        eqSeen[eqIt.id] = true;
+                        if (eqIt.uid) eqSeen[eqIt.uid] = true;
+                    }
+                });
+            }
+            var newerBpIds = Object.create(null);
+            (merged.inventory.backpack || []).forEach(function(it) {
+                if (it && it.id) newerBpIds[it.id] = true;
+            });
+            var olderEqExtras = [];
+            var oldEq = older.inventory && older.inventory.equipped;
+            if (oldEq && typeof oldEq === 'object') {
+                Object.keys(oldEq).forEach(function(sl) {
+                    if (!isSafeKey(sl)) return;
+                    var oIt = oldEq[sl];
+                    if (!oIt || !oIt.id) return;
+                    if (eqSeen[oIt.id] || (oIt.uid && eqSeen[oIt.uid])) return;
+                    // If newer has empty slot and didn't intentionally unequip it into backpack, equip it; otherwise preserve in backpack
+                    if (eqObj && !eqObj[sl] && !newerBpIds[oIt.id]) {
+                        eqObj[sl] = clone(oIt);
+                        eqSeen[oIt.id] = true;
+                        if (oIt.uid) eqSeen[oIt.uid] = true;
+                    } else {
+                        olderEqExtras.push(oIt);
+                    }
+                });
+            }
             var bpSeen = Object.create(null);
             var bpOut = [];
-            (merged.inventory.backpack || []).concat(older.inventory.backpack || []).forEach(function(it) {
+            (merged.inventory.backpack || []).concat(older.inventory.backpack || []).concat(olderEqExtras).forEach(function(it) {
                 if (!it || !it.id) return;
                 var key = it.uid || it.id;
-                if (bpSeen[key] || bpSeen[it.id]) return;
+                if (eqSeen[it.id] || eqSeen[key] || bpSeen[key] || bpSeen[it.id]) return;
                 bpSeen[key] = true;
                 bpSeen[it.id] = true;
                 bpOut.push(clone(it));
             });
             merged.inventory.backpack = bpOut;
+            if (Array.isArray(older.inventory && older.inventory.loadouts)) {
+                if (!Array.isArray(merged.inventory.loadouts)) merged.inventory.loadouts = [null, null];
+                for (var li = 0; li < 2; li++) {
+                    if (!merged.inventory.loadouts[li] && older.inventory.loadouts[li]) {
+                        merged.inventory.loadouts[li] = clone(older.inventory.loadouts[li]);
+                    }
+                }
+            }
         }
 
         // 7. Pick higher-progress C3 state + credit extra same-day habit completions from the non-picked side
@@ -310,7 +592,13 @@
                 extraCardsForC3.forEach(function(card) {
                     var hi = statToSphere[card.stat];
                     if (hi >= 0 && hi < 4) {
-                        merged.c3.ap[hi] = Math.min(6, (Number(merged.c3.ap[hi]) || 0) + 1);
+                        var dayCapOk = !Array.isArray(merged.c3.apDay) || (Number(merged.c3.apDay[hi]) || 0) < 6;
+                        if (dayCapOk) {
+                            merged.c3.ap[hi] = Math.min(6, (Number(merged.c3.ap[hi]) || 0) + 1);
+                            if (Array.isArray(merged.c3.apDay)) {
+                                merged.c3.apDay[hi] = Math.min(6, (Number(merged.c3.apDay[hi]) || 0) + 1);
+                            }
+                        }
                     }
                 });
             }
@@ -318,6 +606,10 @@
             merged.c3 = clone(local.c3 || remote.c3);
             c3Side = local.c3 ? 'local' : 'remote';
         }
+
+        // 8. Merge DM 3.0 campaign memory (prevents split-brain scene replays across devices)
+        var mergedDm = mergeDmSync(newer.dm, older.dm);
+        if (mergedDm) merged.dm = mergedDm;
 
         merged.savedAt = Math.max(lTs, rTs, Date.now());
         merged.gen = Math.max(Number(local.gen) || 0, Number(remote.gen) || 0) + 1;
@@ -339,6 +631,7 @@
 
     return {
         mergeSaves: mergeSaves,
-        mergeCardHistory: mergeCardHistory
+        mergeCardHistory: mergeCardHistory,
+        mergeDmSync: mergeDmSync
     };
 });

@@ -107,6 +107,20 @@
         if (!isTauri() || !hooks) return;
         syncWidgetNow();
         syncReminders();
+        var c3s = hooks.getC3State ? hooks.getC3State() : null;
+        if (c3s && c3s.fs && Number(c3s.fs.end) > Date.now() && Number(c3s.fs.dur) > 0) {
+            var targetName = 'Оплот Порока';
+            try {
+                var nodes = root && root.NeuroDeckC3Data && root.NeuroDeckC3Data.NODES;
+                if (nodes && nodes[c3s.fs.n] && nodes[c3s.fs.n].name) targetName = nodes[c3s.fs.n].name;
+            } catch (e) {}
+            startFocusTimer({
+                label: c3s.fs.cname || 'Фокус-осада',
+                target: targetName,
+                durationSecs: Number(c3s.fs.dur),
+                startedAtMs: Number(c3s.fs.at) || (Number(c3s.fs.end) - Number(c3s.fs.dur) * 1000)
+            });
+        }
     }
 
     function consumeWidgetActions() {
@@ -280,6 +294,15 @@
         return 0;
     }
 
+    function renderUpdateStatus(res) {
+        if (!res || typeof document === 'undefined') return;
+        var el = document.getElementById('nativeApkUpdateStatus');
+        if (!el) return;
+        el.textContent = res.hasUpdate
+            ? ('✨ Доступна v' + res.latest + ' (установлена v' + res.current + ')')
+            : ('✓ Android APK v' + res.current + ' (актуально)');
+    }
+
     function checkAppUpdate(force) {
         if (!isTauri()) return Promise.resolve(null);
         var cacheKey = 'nd_apk_upd_v1';
@@ -287,7 +310,10 @@
         if (!force) {
             try {
                 var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');
-                if (c && now - (Number(c.checkedAt) || 0) < 86400000) return Promise.resolve(c);
+                if (c && now - (Number(c.checkedAt) || 0) < 86400000) {
+                    renderUpdateStatus(c);
+                    return Promise.resolve(c);
+                }
             } catch (e) {}
         }
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
@@ -308,8 +334,7 @@
                         checkedAt: now
                     };
                     try { if (root.localStorage) root.localStorage.setItem(cacheKey, JSON.stringify(res)); } catch (e) {}
-                    var el = typeof document !== 'undefined' && document.getElementById('nativeApkUpdateStatus');
-                    if (el) el.textContent = res.hasUpdate ? ('✨ Доступна v' + res.latest + ' (установлена v' + cur + ')') : ('✓ Android APK v' + cur + ' (актуально)');
+                    renderUpdateStatus(res);
                     return res;
                 });
             });
@@ -327,6 +352,7 @@
         var timeEl = document.getElementById('nativeRemTime');
         if (enEl) enEl.checked = cfg.enabled;
         if (timeEl) timeEl.value = String(cfg.hour).padStart(2, '0') + ':' + String(cfg.min).padStart(2, '0');
+        checkAppUpdate(false);
     }
 
     function resumeSync() {

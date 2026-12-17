@@ -54,6 +54,20 @@
         return hero.sparkWeek.byCard[k];
     }
 
+    var DAY_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+    var QTY_NOUN_RE = /^(?:литр|л(?=$|[\s,.:;!?])|кг|гр|грамм|шт|штук|шаг|раз|минут|мин(?=$|[\s,.:;!?])|дн|ден|дня|суток|недел|месяц|тыс|руб|стр|глав|част|этап|сери|подход|км|метр|процент)/i;
+
+    function isCardSparkedOnDay(card, dayKey, hist) {
+        if (!card || !dayKey) return false;
+        if (card.spk && (card.spk.d === dayKey || (card.spk.n === 2 && card.spk.p === dayKey))) return true;
+        if (hist && typeof hist === 'object') {
+            var cid = String(card.id);
+            if (hist[dayKey] && hist[dayKey][cid] === 'spark') return true;
+            if (hist[cid] && hist[cid][dayKey] === 'spark') return true;
+        }
+        return false;
+    }
+
     function sortCardsForNow(cards, slot, dayKey, getDayKeyFn) {
         var list = Array.isArray(cards) ? cards.slice() : [];
         var curSlot = slot || getTimeSlot();
@@ -61,6 +75,7 @@
             if (!c) return 99;
             var done = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
             if (done) return 50;
+            if (isCardSparkedOnDay(c, dayKey) || (dayKey && c.lastFailDay === dayKey)) return 40;
             var cs = cardTimeSlot(c);
             if (cs === curSlot) return 1;
             if (cs === 'any') return 2;
@@ -73,13 +88,17 @@
         });
     }
 
-    function nextStackedCard(cards, completedCard, dayKey, getDayKeyFn) {
+    function nextStackedCard(cards, completedCard, dayKey, getDayKeyFn, sched, hist) {
         if (!Array.isArray(cards) || !completedCard) return null;
         var slot = cardTimeSlot(completedCard);
         var pending = cards.filter(function(c) {
             if (!c || c.trad || c.id === completedCard.id) return false;
+            if (sched && typeof sched.isPlannedToday === 'function' && !sched.isPlannedToday(c, dayKey, hist)) return false;
             var done = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
-            return !done;
+            if (done) return false;
+            if (isCardSparkedOnDay(c, dayKey, hist)) return false;
+            if (dayKey && c.lastFailDay === dayKey) return false;
+            return true;
         });
         if (!pending.length) return null;
         // Prefer another unfinished card in the same time-of-day slot, then any-time
@@ -87,11 +106,12 @@
         return sameSlot || pending[0];
     }
 
-    function buildPatternMatrix(cards, hero, nowMs) {
+    function buildPatternMatrix(cards, hero, nowMs, sched) {
         var now = Number(nowMs) || Date.now();
         var hist = (hero && hero.cardHistory && typeof hero.cardHistory === 'object') ? hero.cardHistory : {};
+        var activeCards = (Array.isArray(cards) ? cards : []).filter(function(c) { return c && !c.trad && c.id != null; });
         var cardById = Object.create(null);
-        (Array.isArray(cards) ? cards : []).forEach(function(c) { if (c && c.id != null) cardById[String(c.id)] = c; });
+        activeCards.forEach(function(c) { cardById[String(c.id)] = c; });
 
         var cutoff = now - 30 * 86400000;
         var dowDone = [0, 0, 0, 0, 0, 0, 0];
@@ -101,34 +121,111 @@
         var activeDays = Object.create(null);
         var totalDone = 0, totalSpark = 0, totalEntries = 0;
 
-        Object.keys(hist).forEach(function(cid) {
-            var days = hist[cid];
-            if (!days || typeof days !== 'object') return;
-            var card = cardById[cid];
-            var slot = cardTimeSlot(card);
-            Object.keys(days).forEach(function(dk) {
-                var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dk);
-                if (!m) return;
-                var ts = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-                if (ts < cutoff - 86400000 || ts > now + 86400000) return;
-                var dow = new Date(ts).getUTCDay();
-                var st = days[dk];
-                var isDone = st === 'done' || st === 'spark' || st === true || st === 1;
-                var isSpark = st === 'spark';
-                activeDays[dk] = true;
-                totalEntries++;
-                dowTotal[dow]++;
-                if (isDone) {
-                    dowDone[dow]++;
-                    totalDone++;
-                    if (isSpark) totalSpark++;
+        var recordPoint = function(dk, dow, slot, isDone, isSpark) {
+            activeDays[dk] = true;
+            totalEntries++;
+            dowTotal[dow]++;
+            if (isDone) {
+                dowDone[dow]++;
+                totalDone++;
+                if (isSpark) totalSpark++;
+            }
+            if (slot !== 'any') {
+                slotTotal[slot]++;
+                if (isDone) slotDone[slot]++;
+            }
+        };
+
+        var outerKeys = Object.keys(hist);
+        var dateKeyedDays = Object.create(null);
+        var recordedPoints = Object.create(null);
+        var cardHasAnyActivity = Object.create(null);
+        var todayDayKey = mskDayKey(now);
+
+        outerKeys.forEach(function(ok) {
+            var val = hist[ok];
+            if (!val || typeof val !== 'object' || Array.isArray(val)) return;
+            var dm = DAY_KEY_RE.exec(ok);
+            if (dm) {
+                var ts = Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]));
+                if (ts >= cutoff - 86400000 && ts <= now + 86400000) {
+                    dateKeyedDays[ok] = ts;
                 }
-                if (slot !== 'any') {
-                    slotTotal[slot]++;
-                    if (isDone) slotDone[slot]++;
+                Object.keys(val).forEach(function(cid) {
+                    if (val[cid]) cardHasAnyActivity[cid] = true;
+                });
+            } else {
+                // Legacy / inverted schema: hist[cardId][dayKey]
+                Object.keys(val).forEach(function(dk) {
+                    var m = DAY_KEY_RE.exec(dk);
+                    if (!m) return;
+                    var ts = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+                    if (ts < cutoff - 86400000 || ts > now + 86400000) return;
+                    var dow = new Date(ts).getUTCDay();
+                    var st = val[dk];
+                    var isDone = st === 'done' || st === 'spark' || st === true || st === 1;
+                    var isSpark = st === 'spark';
+                    recordedPoints[dk + '|' + ok] = true;
+                    if (isDone) cardHasAnyActivity[ok] = true;
+                    recordPoint(dk, dow, cardTimeSlot(cardById[ok]), isDone, isSpark);
+                });
+            }
+        });
+
+        // Real NeuroDeck schema: hist["YYYY-MM-DD"][cardId] = true (plus card.spk dates)
+        activeCards.forEach(function(c) {
+            var cid = String(c.id);
+            if (c.spk) {
+                var spkDates = [c.spk.d];
+                if (c.spk.n === 2 && c.spk.p) spkDates.push(c.spk.p);
+                spkDates.forEach(function(sd) {
+                    var sm = typeof sd === 'string' && DAY_KEY_RE.exec(sd);
+                    if (!sm) return;
+                    cardHasAnyActivity[cid] = true;
+                    var ts = Date.UTC(Number(sm[1]), Number(sm[2]) - 1, Number(sm[3]));
+                    if (ts >= cutoff - 86400000 && ts <= now + 86400000) dateKeyedDays[sd] = ts;
+                });
+            }
+        });
+
+        var dayKeys = Object.keys(dateKeyedDays);
+        if (dayKeys.length > 0) {
+            dayKeys.forEach(function(dk) {
+                var ts = dateKeyedDays[dk];
+                var dow = new Date(ts).getUTCDay();
+                var dayMap = (hist[dk] && typeof hist[dk] === 'object') ? hist[dk] : {};
+                if (activeCards.length > 0) {
+                    activeCards.forEach(function(c) {
+                        var cid = String(c.id);
+                        if (recordedPoints[dk + '|' + cid]) return;
+                        var rawSt = dayMap[cid];
+                        var sparkHit = isCardSparkedOnDay(c, dk, hist);
+                        var doneHit = rawSt === true || rawSt === 1 || rawSt === 'done' || rawSt === 'spark' || sparkHit;
+                        if (!doneHit) {
+                            if (c.firstCompletedAt && mskDayKey(c.firstCompletedAt) > dk) return;
+                            // Never penalize a brand-new unstarted card on historical days before it ever had activity
+                            if (!c.firstCompletedAt && !c.lastCompletedAt && !(Number(c.totalCompletions) > 0) && !cardHasAnyActivity[cid] && dk < todayDayKey) return;
+                        }
+                        if (!doneHit && c.schedule && c.schedule.type === 'weekly') {
+                            // Weekly habits (e.g. 2x/week) are flexible across the week; only count as missed if weekly target failed on week close
+                            if (!sched || typeof sched.isSilentMissOnDay !== 'function' || !sched.isSilentMissOnDay(c, dk, hist)) return;
+                        } else if (!doneHit && sched && typeof sched.isPlannedToday === 'function' && !sched.isPlannedToday(c, dk, hist)) {
+                            return;
+                        }
+                        recordedPoints[dk + '|' + cid] = true;
+                        recordPoint(dk, dow, cardTimeSlot(c), doneHit, sparkHit || rawSt === 'spark');
+                    });
+                } else {
+                    Object.keys(dayMap).forEach(function(cid) {
+                        if (recordedPoints[dk + '|' + cid]) return;
+                        var rawSt = dayMap[cid];
+                        var isDone = rawSt === true || rawSt === 1 || rawSt === 'done' || rawSt === 'spark';
+                        recordedPoints[dk + '|' + cid] = true;
+                        recordPoint(dk, dow, 'any', isDone, rawSt === 'spark');
+                    });
                 }
             });
-        });
+        }
 
         var byDow = {};
         var weakestDow = null;
@@ -157,9 +254,10 @@
         });
 
         var sparkRate = totalDone > 0 ? Math.round((totalSpark / totalDone) * 100) : 0;
+        var overallPct = totalEntries > 0 ? Math.round((totalDone / totalEntries) * 100) : 0;
         var parts = [];
         var daysTracked = Object.keys(activeDays).length;
-        if (daysTracked > 0) parts.push('30д: ' + daysTracked + ' дн.');
+        if (daysTracked > 0) parts.push('30д: ' + daysTracked + ' дн. (' + overallPct + '%)');
         if (weakestDow) parts.push('слабый день ' + weakestDow.dow + ' (' + weakestDow.pct + '%)');
         if (weakestSlot) parts.push('слабое окно ' + weakestSlot.label.toLowerCase() + ' (' + weakestSlot.pct + '%)');
         if (totalSpark > 0) parts.push('Искр ' + sparkRate + '%');
@@ -167,6 +265,7 @@
         return {
             daysTracked: daysTracked,
             totalEntries: totalEntries,
+            overallPct: overallPct,
             byDow: byDow,
             weakestDow: weakestDow,
             bySlot: bySlot,
@@ -184,60 +283,95 @@
 
         // 1. Tier detection
         var tier = 'normal';
-        if (/(?:^|\s)(срочн|горит|дедлайн|обязательно|критичн|важн)/i.test(lower)) tier = 'urgent';
-        else if (/(?:^|\s)(мелоч|быстро|лёгк|легк|простеньк)/i.test(lower)) tier = 'light';
+        if (/(?:^|[\s,.:;!?])(срочн|горит|дедлайн|обязательно|критичн|важн)/i.test(lower)) tier = 'urgent';
+        else if (/(?:^|[\s,.:;!?])(мелоч|быстро|лёгк|легк|простеньк)/i.test(lower)) tier = 'light';
 
         // 2. Sphere detection (body / mind / spirit / ties)
         var sphere = '';
-        if (/(спорт|зал|бег|врач|доктор|сон|трениров|аптек|зуб|фитнес|зарядк|здоров)/i.test(lower)) sphere = 'body';
-        else if (/(отчёт|отчет|код|книг|учёб|учеб|работ|проект|презентац|таблиц|письм|документ|релиз|тест|экзамен)/i.test(lower)) sphere = 'mind';
+        if (/(спорт|зал|бег|пробежк|врач|доктор|сон|трениров|аптек|зуб|фитнес|зарядк|здоров)/i.test(lower)) sphere = 'body';
+        else if (/(отчёт|отчет|код|книг|учёб|учеб|работ|проект|презентац|таблиц|письм|документ|релиз|тест|экзамен|баг)/i.test(lower)) sphere = 'mind';
         else if (/(медитац|отдых|дневник|тишин|фокус|прогулк|йог|дыхан|осознан)/i.test(lower)) sphere = 'spirit';
-        else if (/(звонок|позвон|подарок|встреч|семь|мам|пап|жен|муж|друг|коллег|созвон|родител|поздрав)/i.test(lower)) sphere = 'ties';
+        else if (/(звонок|позвон|подарок|встреч|семь|мам|пап|жен|муж|друг|коллег|созвон|родител|поздрав|команд)/i.test(lower)) sphere = 'ties';
 
-        // 3. Deadline extraction in MSK
+        // 3. Deadline extraction in MSK (with anti-quantity guard so "в 2 литра" / "до 5 штук" aren't parsed as clock times)
         var baseMsk = mskDate(now);
         var addDays = null;
         var timeH = 21, timeM = 0;
+        var hasExplicitTime = false;
+        var matchedTimeFull = '';
 
-        var timeMatch = /(?:до|в|к)\s+(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:час|ч\b))?/i.exec(lower);
-        if (timeMatch) {
-            var hh = parseInt(timeMatch[1], 10);
-            var mm = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+        var timeRe = /(?:^|[\s,.:;!?])((?:до|в|к)\s+(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:часов|часа|час|ч(?=$|[\s,.:;!?])))?(?:\s+(утра|дня|вечера|ночи))?)(?=$|[\s,.:;!?])/gi;
+        var tm;
+        while ((tm = timeRe.exec(lower)) !== null) {
+            var hh = parseInt(tm[2], 10);
+            var mm = tm[3] ? parseInt(tm[3], 10) : 0;
+            var todQual = tm[4] || '';
+            var hasClockMark = Boolean(tm[3]) || /(?:часов|часа|час|ч(?=$|[\s,.:;!?]))/i.test(tm[1]) || Boolean(todQual);
+            var afterStr = lower.slice(tm.index + tm[0].length).replace(/^[\s,.:;!?]+/, '');
+            if (!hasClockMark && QTY_NOUN_RE.test(afterStr)) continue;
+            if (!hasClockMark && hh <= 5 && /^\s*в\s+/i.test(tm[1])) continue;
             if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+                if (todQual === 'вечера' && hh >= 1 && hh <= 11) hh += 12;
+                else if (todQual === 'дня' && hh >= 1 && hh <= 6) hh += 12;
+                else if (todQual === 'ночи' && hh === 12) hh = 0;
                 timeH = hh;
                 timeM = mm;
+                hasExplicitTime = true;
+                matchedTimeFull = tm[1];
+                break;
             }
         }
 
-        if (/(?:^|[\s,.:;!?])послезавтра(?=$|[\s,.:;!?])/i.test(lower)) addDays = 2;
-        else if (/(?:^|[\s,.:;!?])завтра(?=$|[\s,.:;!?])/i.test(lower)) addDays = 1;
-        else if (/(?:^|[\s,.:;!?])сегодня(?=$|[\s,.:;!?])/i.test(lower)) addDays = 0;
-        else {
-            var inDays = /через\s+(\d{1,2})\s*(?:дн|ден|дня|суток)/i.exec(lower);
-            if (inDays) {
-                addDays = Math.min(30, Math.max(1, parseInt(inDays[1], 10)));
+        var eodPhrase = false;
+        if (!hasExplicitTime) {
+            if (/(?:^|[\s,.:;!?])до\s+конца\s+дня(?=$|[\s,.:;!?])/i.test(lower)) {
+                timeH = 23; timeM = 0; hasExplicitTime = true; eodPhrase = true;
+            } else if (/(?:^|[\s,.:;!?])(?:утром|с\s+утра)(?=$|[\s,.:;!?])/i.test(lower)) {
+                timeH = 9; timeM = 0; hasExplicitTime = true;
+            } else if (/(?:^|[\s,.:;!?])(?:днём|днем|в\s+обед)(?=$|[\s,.:;!?])/i.test(lower)) {
+                timeH = 14; timeM = 0; hasExplicitTime = true;
+            } else if (/(?:^|[\s,.:;!?])(?:вечером|к\s+вечеру)(?=$|[\s,.:;!?])/i.test(lower)) {
+                timeH = 20; timeM = 0; hasExplicitTime = true;
+            }
+        }
+
+        if (addDays === null) {
+            if (/(?:^|[\s,.:;!?])послезавтра(?=$|[\s,.:;!?])/i.test(lower)) addDays = 2;
+            else if (/(?:^|[\s,.:;!?])завтра(?=$|[\s,.:;!?])/i.test(lower)) addDays = 1;
+            else if (/(?:^|[\s,.:;!?])сегодня(?=$|[\s,.:;!?])/i.test(lower)) addDays = 0;
+            else if (/(?:^|[\s,.:;!?])через\s+недел[юи](?=$|[\s,.:;!?])/i.test(lower)) addDays = 7;
+            else if (/(?:^|[\s,.:;!?])(?:на\s+выходных|в\s+выходные)(?=$|[\s,.:;!?])/i.test(lower)) {
+                var satDiff = (6 - baseMsk.getUTCDay() + 7) % 7;
+                addDays = satDiff === 0 ? 7 : satDiff;
+                if (!hasExplicitTime) { timeH = 12; timeM = 0; }
             } else {
-                var dowMap = [
-                    { re: /(?:в|во|до|к)\s+понедельник/i, dow: 1 },
-                    { re: /(?:в|во|до|к)\s+вторник/i, dow: 2 },
-                    { re: /(?:в|во|до|к)\s+среду/i, dow: 3 },
-                    { re: /(?:в|во|до|к)\s+четверг/i, dow: 4 },
-                    { re: /(?:в|во|до|к)\s+пятницу/i, dow: 5 },
-                    { re: /(?:в|во|до|к)\s+субботу/i, dow: 6 },
-                    { re: /(?:в|во|до|к)\s+воскресень/i, dow: 0 }
-                ];
-                for (var di = 0; di < dowMap.length; di++) {
-                    if (dowMap[di].re.test(lower)) {
-                        var diff = (dowMap[di].dow - baseMsk.getUTCDay() + 7) % 7;
-                        addDays = diff === 0 ? 7 : diff;
-                        break;
+                var inDays = /через\s+(\d{1,2})\s*(?:дн|ден|дня|суток)/i.exec(lower);
+                if (inDays) {
+                    addDays = Math.min(30, Math.max(1, parseInt(inDays[1], 10)));
+                } else {
+                    var dowMap = [
+                        { re: /(?:^|[\s,.:;!?])(?:в|во|до|к)\s+понедельник(?=$|[\s,.:;!?])/i, dow: 1 },
+                        { re: /(?:^|[\s,.:;!?])(?:в|во|до|к)\s+вторник(?=$|[\s,.:;!?])/i, dow: 2 },
+                        { re: /(?:^|[\s,.:;!?])(?:в|во|до|к)\s+среду(?=$|[\s,.:;!?])/i, dow: 3 },
+                        { re: /(?:^|[\s,.:;!?])(?:в|во|до|к)\s+четверг(?=$|[\s,.:;!?])/i, dow: 4 },
+                        { re: /(?:^|[\s,.:;!?])(?:в|во|до|к)\s+пятницу(?=$|[\s,.:;!?])/i, dow: 5 },
+                        { re: /(?:^|[\s,.:;!?])(?:в|во|до|к)\s+субботу(?=$|[\s,.:;!?])/i, dow: 6 },
+                        { re: /(?:^|[\s,.:;!?])(?:в|во|до|к)\s+воскресень[ея](?=$|[\s,.:;!?])/i, dow: 0 }
+                    ];
+                    for (var di = 0; di < dowMap.length; di++) {
+                        if (dowMap[di].re.test(lower)) {
+                            var diff = (dowMap[di].dow - baseMsk.getUTCDay() + 7) % 7;
+                            addDays = diff === 0 ? 7 : diff;
+                            break;
+                        }
                     }
                 }
             }
+            if (addDays === null && eodPhrase) addDays = 0;
         }
 
         var deadlineTs = null;
-        if (addDays !== null || timeMatch) {
+        if (addDays !== null || hasExplicitTime) {
             var target = new Date(Date.UTC(baseMsk.getUTCFullYear(), baseMsk.getUTCMonth(), baseMsk.getUTCDate() + (addDays || 0), timeH, timeM, 0) - MSK_OFFSET_MS);
             if (addDays === null && target.getTime() <= now) {
                 target = new Date(target.getTime() + 86400000);
@@ -245,14 +379,22 @@
             deadlineTs = target.getTime();
         }
 
-        // 4. Clean title (strip boilerplate prefixes & date/urgency tokens)
+        // 4. Clean title (strip boilerplate prefixes & matched date/time/urgency tokens only)
         var title = raw
             .replace(/^(?:добавь|создай|запиши|поставь|напомни(?:\s+мне)?)\s+(?:задачу\s+)?/i, '')
             .replace(/^(?:срочно|важно|нужно|надо)\s+/i, '')
+            .replace(/(?:^|[\s,.:;!?])до\s+конца\s+дня(?=$|[\s,.:;!?])/gi, ' ')
             .replace(/(?:^|[\s,.:;!?])(?:послезавтра|завтра|сегодня)(?=$|[\s,.:;!?])/gi, ' ')
+            .replace(/(?:^|[\s,.:;!?])через\s+недел[юи](?=$|[\s,.:;!?])/gi, ' ')
+            .replace(/(?:^|[\s,.:;!?])(?:на\s+выходных|в\s+выходные)(?=$|[\s,.:;!?])/gi, ' ')
+            .replace(/(?:^|[\s,.:;!?])(?:утром|с\s+утра|днём|днем|в\s+обед|вечером|к\s+вечеру)(?=$|[\s,.:;!?])/gi, ' ')
             .replace(/через\s+\d{1,2}\s*(?:дн[яей]*|день|суток)/gi, ' ')
-            .replace(/(?:в|во|до|к)\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)/gi, ' ')
-            .replace(/(?:до|в|к)\s+\d{1,2}(?:[:.]\d{2})?(?:\s*(?:часов|часа|час|ч(?=$|[\s,.:;!?])))?/gi, ' ')
+            .replace(/(?:^|[\s,.:;!?])(?:в|во|до|к)\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресень[ея])(?=$|[\s,.:;!?])/gi, ' ');
+        if (matchedTimeFull) {
+            var escRe = matchedTimeFull.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            title = title.replace(new RegExp('(?:^|[\\s,.:;!?])' + escRe + '(?=$|[\\s,.:;!?])', 'i'), ' ');
+        }
+        title = title
             .replace(/^[\s,.:;—–-]+|[\s,.:;—–-]+$/g, '')
             .replace(/\s+/g, ' ')
             .trim();
@@ -269,25 +411,33 @@
         };
     }
 
-    function buildDayRitual(cards, hero, c3State, dayKey, getDayKeyFn, nowMs) {
+    function buildDayRitual(cards, hero, c3State, dayKey, getDayKeyFn, nowMs, sched) {
         var now = Number(nowMs) || Date.now();
         var slot = getTimeSlot(now);
-        var active = (Array.isArray(cards) ? cards : []).filter(function(c) { return c && !c.trad; });
         var hist = (hero && hero.cardHistory) || {};
+        var active = (Array.isArray(cards) ? cards : []).filter(function(c) {
+            if (!c || c.trad) return false;
+            if (sched && typeof sched.isPlannedToday === 'function' && !sched.isPlannedToday(c, dayKey, hist)) return false;
+            return true;
+        });
         var doneCount = 0, sparkCount = 0;
         var pending = [];
         active.forEach(function(c) {
             var isDone = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
+            var isSpark = isCardSparkedOnDay(c, dayKey, hist);
+            var isFail = Boolean(dayKey && c.lastFailDay === dayKey);
             if (isDone) {
                 doneCount++;
-                if (hist[String(c.id)] && hist[String(c.id)][dayKey] === 'spark') sparkCount++;
-            } else {
+                if (isSpark) sparkCount++;
+            } else if (isSpark) {
+                sparkCount++;
+            } else if (!isFail) {
                 pending.push(c);
             }
         });
         var sortedPending = sortCardsForNow(pending, slot, dayKey, getDayKeyFn);
-        var mode = (slot === 'morning' && doneCount === 0) ? 'morning' : 'evening';
-        var patterns = buildPatternMatrix(active, hero, now);
+        var mode = (slot === 'morning' && doneCount === 0 && sparkCount === 0) ? 'morning' : 'evening';
+        var patterns = buildPatternMatrix(cards, hero, now, sched);
         var apTotal = (c3State && Array.isArray(c3State.ap))
             ? c3State.ap.reduce(function(a, b) { return a + (Number(b) || 0); }, 0)
             : 0;
@@ -317,6 +467,7 @@
         SLOT_LABELS: SLOT_LABELS,
         getTimeSlot: getTimeSlot,
         cardTimeSlot: cardTimeSlot,
+        isCardSparkedOnDay: isCardSparkedOnDay,
         canSpark: canSpark,
         recordSpark: recordSpark,
         sortCardsForNow: sortCardsForNow,
