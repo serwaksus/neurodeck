@@ -59,7 +59,12 @@
             var sparked = (w.NDSmart && typeof w.NDSmart.isCardSparkedOnDay === 'function')
               ? w.NDSmart.isCardSparkedOnDay(c, today, history)
               : Boolean(c.spk && (c.spk.d === today || (c.spk.n === 2 && c.spk.p === today)));
-            var pending = c.lastFailDay !== today && !sparked && !(c.lastCompletedAt && w.getMSKDayKey(c.lastCompletedAt) === today);
+            var hDay = history && history[today] && typeof history[today] === 'object' ? history[today] : null;
+            var hVal = hDay && Object.prototype.hasOwnProperty.call(hDay, String(c.id)) ? hDay[String(c.id)] : null;
+            var doneToday = (w.NDSmart && typeof w.NDSmart.isCardDoneOnDay === 'function')
+              ? w.NDSmart.isCardDoneOnDay(c, today, w.getMSKDayKey, history)
+              : Boolean((c.lastCompletedAt && w.getMSKDayKey(c.lastCompletedAt) === today) || hVal === true || hVal === 1 || hVal === 'done');
+            var pending = c.lastFailDay !== today && !sparked && !doneToday;
             return { id: c.id, name: c.name, stat: c.stat, rank: c.rank, cue: c.cue || '', streak: c.streak || 0,
               totalCompletions: c.totalCompletions || 0,
               due: pending && (!schedule || schedule.isPlannedToday(c, today, history)),
@@ -336,7 +341,7 @@
       cardWarBadge: function(cardId, stat) {
         if (!state) return null;
         var po = M.regimentOath ? M.regimentOath(state) : null;
-        if (po && po.cid === cardId) {
+        if (po && Number(po.cid) === Number(cardId)) {
           var u = D.UNITS[po.tier];
           return po.miss > 0
             ? { cls: 'is-bad', text: '💔 Присяга: ' + (u ? u.name : po.tier) + ' (−20 духа)', tip: 'Выполни дело, чтобы вернуть верность полка' }
@@ -365,7 +370,7 @@
           if (kc && kc.f === h) return { cls: 'is-bad', text: '🩸 Контракт ' + kc.done + '/' + (D.C.BLOOD_CONTRACT_DAYS || 3), tip: 'Чистый день без срывов приближает удар −25% по оплоту' };
         }
         var tz = M.triznaInfo ? M.triznaInfo(state) : null;
-        if (tz && ((tz.cid > 0 && tz.cid === cardId) || (tz.cid === 0 && h === tz.h))) {
+        if (tz && ((tz.cid > 0 && Number(tz.cid) === Number(cardId)) || (tz.cid === 0 && h === tz.h))) {
           return { cls: 'is-heal', text: '🕯 Тризна: «' + tz.name + '» (' + tz.left + 'д)', tip: 'Закрой дело, чтобы заново поднять павший полк ★' };
         }
         return null;

@@ -56,16 +56,19 @@ function loadChats() {
 // Атомарная запись: tmp + rename — падение посреди записи не оставляет битый chats.json.
 // Перед заменой текущий (заведомо валидный) файл остаётся как .bak.
 function saveChats(db) {
+  const tmp = CHATS_FILE + '.tmp-' + process.pid;
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-    const tmp = CHATS_FILE + '.tmp-' + process.pid;
     fs.writeFileSync(tmp, JSON.stringify(db), { encoding: 'utf8', mode: 0o600 });
     try {
       fs.copyFileSync(CHATS_FILE, CHATS_FILE + '.bak');
       fs.chmodSync(CHATS_FILE + '.bak', 0o600);
     } catch (e) {}
     fs.renameSync(tmp, CHATS_FILE);
-  } catch (e) { console.error('[bot] saveChats:', e.message); }
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (e2) {}
+    console.error('[bot] saveChats:', e.message);
+  }
 }
 function clampInt(v, lo, hi, dflt) {
   const n = Math.round(Number(v));
@@ -184,6 +187,8 @@ let api = async function (method, body) {
       const chunks = [];
       res.on('data', (d) => { chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)); });
       res.on('error', (e) => done(e));
+      res.on('aborted', () => done(new Error(method + ': response aborted')));
+      res.on('close', () => { if (!res.complete) done(new Error(method + ': response closed prematurely')); });
       res.on('end', () => {
         const data = Buffer.concat(chunks).toString('utf8');
         try { const json = JSON.parse(data); if (json.ok) done(null, json.result); else done(new Error(method + ': ' + (json.description || res.statusCode))); }
@@ -243,6 +248,8 @@ let fetchBeacon = async function (chatId) {
           chunks.push(b);
         });
         res.on('error', () => finish(null));
+        res.on('aborted', () => finish(null));
+        res.on('close', () => { if (!res.complete) finish(null); });
         res.on('end', () => {
           try { finish(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { finish(null); }
         });
@@ -550,9 +557,12 @@ async function pollOnce(offset, opts) {
   for (;;) {
     try {
       const updates = await api('getUpdates', { offset, timeout: 50 });
-      for (const u of updates) {
-        offset = u.update_id + 1;
-        if (u.message && u.message.text) await handleMessage(u.message).catch((e) => console.error('[bot] msg:', e.message));
+      if (Array.isArray(updates)) {
+        for (const u of updates) {
+          if (!u || typeof u.update_id !== 'number') continue;
+          offset = u.update_id + 1;
+          if (u.message && u.message.text) await handleMessage(u.message).catch((e) => console.error('[bot] msg:', e.message));
+        }
       }
       return offset;
     } catch (e) {
