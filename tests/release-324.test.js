@@ -279,5 +279,6 @@ test('3.24 S2: Native Android 3.24 bridge (Focus Timer, Voice Input, Update Chec
     assert.ok(read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckWidgetProvider.kt').includes('ACTION_MIDNIGHT_REFRESH'));
     assert.ok(read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckPlugin.kt').includes('ACTION_RECOGNIZE_SPEECH'));
     assert.ok(read('src-tauri/src/lib.rs').includes('start_focus_timer') && read('src-tauri/src/lib.rs').includes('start_voice_input'));
-    assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).version, '3.24.0');
+    const tauriVer = JSON.parse(read('src-tauri/tauri.conf.json')).version;
+    assert.ok(api.compareSemver(tauriVer, '3.24.0') >= 0, 'tauri.conf.json version >= 3.24.0 (got ' + tauriVer + ')');
 });

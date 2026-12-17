@@ -5,8 +5,8 @@ use tauri::{
 };
 
 use crate::models::{
-    EmptyPayload, FocusTimerConfig, HapticRequest, PendingActionsResponse, PendingWidgetAction,
-    ReminderConfig, VoiceResult, WidgetPayload,
+    EmptyPayload, FocusTimerConfig, HapticRequest, LaunchShortcutResult, NotificationStatus,
+    PendingActionsResponse, PendingWidgetAction, ReminderConfig, VoiceResult, WidgetPayload,
 };
 use crate::Result;
 
@@ -72,6 +72,20 @@ impl<R: Runtime> NeuroDeck<R> {
             .0
             .run_mobile_plugin("startVoiceInput", EmptyPayload {})?;
         Ok(resp.text)
+    }
+
+    pub fn consume_launch_shortcut(&self) -> Result<String> {
+        let resp: LaunchShortcutResult = self
+            .0
+            .run_mobile_plugin("consumeLaunchShortcut", EmptyPayload {})?;
+        Ok(resp.action)
+    }
+
+    pub fn get_notification_status(&self) -> Result<NotificationStatus> {
+        let resp: NotificationStatus = self
+            .0
+            .run_mobile_plugin("getNotificationStatus", EmptyPayload {})?;
+        Ok(resp)
     }
 
     pub fn exit_app(&self) -> Result<()> {

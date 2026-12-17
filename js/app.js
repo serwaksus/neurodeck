@@ -5170,6 +5170,16 @@ if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.init === 'fun
         getSched: function() { return typeof ndSched === 'function' ? ndSched() : null; },
         completeCard: function(id) { completeCard(null, id); },
         switchView: function(v) { switchView(v); },
+        onShortcut: function(act) {
+            if (act === 'voice_task') {
+                openTaskModal();
+                setTimeout(function() { if (typeof voiceFillTask === 'function') voiceFillTask(); }, 250);
+            } else if (act === 'day_ritual') {
+                openDayRitual();
+            } else if (act === 'strongholds') {
+                switchView('strongholds');
+            }
+        },
         toast: function(t, b, k) { showToast(t, b, k); }
     });
 }

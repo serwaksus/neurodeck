@@ -2569,6 +2569,8 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .task-voice-btn.is-listening { border-color:var(--gold-bright); }
 .native-upd-row { display:flex; gap:8px; align-items:center; margin-top:10px; }
 .native-upd-status { flex:1; font-size:13px; color:var(--text-dim); }
+.native-perm-hint { margin-top:var(--sp-2); padding:var(--sp-2); border-radius:var(--r-md); border:1px solid var(--blood-bright); background:var(--s2); color:var(--blood-bright); font-size:var(--t-xs); line-height:1.4; }
+.native-perm-hint[hidden] { display:none; }
 .ritual-summary { text-align:left; font-size:13px; line-height:1.5; }
 .ritual-row { margin:4px 0; }
 .ritual-dim { color:var(--text-dim); font-size:11px; margin-top:6px; }

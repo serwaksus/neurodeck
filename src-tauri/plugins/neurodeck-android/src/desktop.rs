@@ -1,7 +1,9 @@
 use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
-use crate::models::{FocusTimerConfig, PendingWidgetAction, ReminderConfig, WidgetPayload};
+use crate::models::{
+    FocusTimerConfig, NotificationStatus, PendingWidgetAction, ReminderConfig, WidgetPayload,
+};
 use crate::Result;
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
@@ -41,6 +43,17 @@ impl<R: Runtime> NeuroDeck<R> {
 
     pub fn start_voice_input(&self) -> Result<String> {
         Ok(String::new())
+    }
+
+    pub fn consume_launch_shortcut(&self) -> Result<String> {
+        Ok(String::new())
+    }
+
+    pub fn get_notification_status(&self) -> Result<NotificationStatus> {
+        Ok(NotificationStatus {
+            granted: true,
+            api_level: 0,
+        })
     }
 
     pub fn exit_app(&self) -> Result<()> {
