@@ -108,8 +108,14 @@
     function lsDel(k) {
         try { if (root && root.localStorage) root.localStorage.removeItem(k); } catch (e) {}
     }
+    function isSafeSyncUrl(u) {
+        if (typeof u !== 'string') return false;
+        var s = u.trim();
+        return /^https:\/\/[^/\s]+/i.test(s) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(?:\/|$)/i.test(s);
+    }
     function getBaseUrl() {
-        var u = lsGet(URL_KEY);
+        var raw = lsGet(URL_KEY);
+        var u = isSafeSyncUrl(raw) ? raw.trim() : '';
         if (!u) {
             try {
                 var aiCfg = JSON.parse(lsGet('nd_ai_cfg_v1') || 'null');
@@ -293,7 +299,10 @@
                     }
                     cache.bytes = wireBytes;
                     hydrateChunks(metaStr, arr);
-                    staged = Object.create(null);
+                    for (var si = 0; si < arr.length; si++) {
+                        var sk = prefix + si;
+                        if (staged[sk] === arr[si]) delete staged[sk];
+                    }
                     renderSection();
                     if (cb) cb(null, true);
                 });
@@ -336,12 +345,13 @@
     function createPairCode() {
         return doFetch('/v1/sync/pair', { method: 'POST', headers: authHeaders(), body: '{}' })
             .then(function(data) {
-                if (!data || !data.syncToken || !data.code) throw new Error('bad_pair_response');
-                setToken(data.syncToken);
+                var newTok = data && typeof data.syncToken === 'string' ? data.syncToken.trim() : '';
+                if (!TOKEN_RE.test(newTok) || !data || !data.code) throw new Error('bad_pair_response');
+                if (newTok !== getToken() && !setToken(newTok)) throw new Error('bad_pair_response');
                 lastPairCode = formatCode(data.code);
                 lastPairExp = Date.now() + (Number(data.expiresIn) || 600) * 1000;
                 renderSection();
-                return { code: lastPairCode, syncToken: data.syncToken, expiresIn: Number(data.expiresIn) || 600 };
+                return { code: lastPairCode, syncToken: newTok, expiresIn: Number(data.expiresIn) || 600 };
             });
     }
 
@@ -353,8 +363,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code: clean })
         }).then(function(data) {
-            if (!data || !data.syncToken) throw new Error('bad_claim_response');
-            setToken(data.syncToken);
+            if (!data || !data.syncToken || !setToken(data.syncToken)) throw new Error('bad_claim_response');
             lsDel('nd_cloud_base');
             renderSection();
             return { syncToken: data.syncToken };
