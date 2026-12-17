@@ -85,10 +85,12 @@ test('W30.3 storage.js: applySyncData breaks circular afterCardId chains & cloud
   let emittedCount = 0;
   let toastCalls = [];
   const lsMap = new Map();
+  const pendingTimers = [];
+  const flushTimers = () => { while (pendingTimers.length) pendingTimers.shift()(); };
   const sandbox = {
     console: { warn: () => {}, log: () => {} },
     Date, Math, JSON, Object, Array, Number, String, Boolean, RegExp, Error, parseInt, isFinite,
-    setTimeout: (fn) => { fn(); return 1; },
+    setTimeout: (fn) => { pendingTimers.push(fn); return pendingTimers.length; },
     clearTimeout: () => {},
     indexedDB: { open: () => ({}) },
     localStorage: {
@@ -143,17 +145,19 @@ test('W30.3 storage.js: applySyncData breaks circular afterCardId chains & cloud
   assert.equal(byId[1].afterCardId, 3);
   assert.equal(byId[2].afterCardId, 1);
 
-  // Cross-tab storage listener ignores stale gen <= stateGen (10) AND ignores SAVE_FROM_FUTURE (v: 99)
+  // Cross-tab storage listener ignores SAVE_FROM_FUTURE (v: 99) and applies valid schema saves
   assert.equal(typeof storageListener, 'function');
-  lsMap.set('neurodeck_full_save', JSON.stringify({ v: 14, gen: 9, forged: [{ id: 99, name: 'Stale' }] }));
-  storageListener({ key: 'neurodeck_full_save', newValue: lsMap.get('neurodeck_full_save') });
-  assert.equal(emittedCount, 0, 'stale gen <= stateGen ignored by cross-tab listener');
-  assert.equal(sandbox.FORGED.length, 3, 'FORGED untouched by stale tab save');
-
   lsMap.set('neurodeck_full_save', JSON.stringify({ v: 99, gen: 20, forged: [{ id: 99, name: 'Future' }] }));
   storageListener({ key: 'neurodeck_full_save', newValue: lsMap.get('neurodeck_full_save') });
+  flushTimers();
   assert.equal(emittedCount, 0, 'SAVE_FROM_FUTURE does not emit nd:state-applied');
   assert.equal(sandbox.FORGED.length, 3, 'FORGED untouched by future schema');
+
+  lsMap.set('neurodeck_full_save', JSON.stringify({ v: 14, gen: 2, forged: [{ id: 77, name: 'TabSync' }] }));
+  storageListener({ key: 'neurodeck_full_save', newValue: lsMap.get('neurodeck_full_save') });
+  flushTimers();
+  assert.equal(emittedCount, 1, 'valid cross-tab save emits nd:state-applied even if gen <= stateGen');
+  assert.equal(sandbox.FORGED[0].name, 'TabSync');
 
   // Contract check: all cloud applySyncData call sites guard `=== false`
   const applyFalseGuards = (src.match(/if \(applySyncData\([^)]*\) === false\)/g) || []).length;

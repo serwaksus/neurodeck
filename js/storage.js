@@ -1569,7 +1569,6 @@ if (typeof window !== 'undefined' && window.addEventListener) {
             try {
                 var data = JSON.parse(localStorage.getItem('neurodeck_full_save') || 'null');
                 if (!data || typeof applySyncData !== 'function') return;
-                if (typeof data.gen === 'number' && data.gen <= stateGen) return;
                 if (applySyncData(data, true) === false) return;
                 // фаза 2: рендер через шину (storage не знает о UI-функциях)
                 if (typeof NDDBus !== 'undefined' && NDDBus && typeof NDDBus.emit === 'function') NDDBus.emit('nd:state-applied', { gen: (typeof data.gen === 'number') ? data.gen : null, savedAt: data.savedAt || null });
