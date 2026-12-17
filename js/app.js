@@ -792,6 +792,7 @@ el.style.transform = 'perspective(800px) rotateX(' + (-(y-r.height/2)/r.height*8
 el.addEventListener('touchend', () => { el.style.transform = ''; });
 var longPressTimer = null;
 el.addEventListener('touchstart', function(e) {
+if (e.target && e.target.closest && e.target.closest('button')) return;
 longPressTimer = setTimeout(function() {
 longPressTimer = null;
 haptic('medium');
@@ -867,12 +868,14 @@ function exportMetrics() {
     var raw = '{}';
     try { raw = localStorage.getItem(ND_METRICS_KEY) || '{}'; } catch (e) {}
     var blob = new Blob([raw], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = 'neurodeck-metrics-' + getMSKDayKey() + '.json';
     document.body.appendChild(a);
     a.click();
     a.remove();
+    URL.revokeObjectURL(url);
 }
 window.addEventListener('pagehide', function() { if (_ndMetricsFlushTimer) { clearTimeout(_ndMetricsFlushTimer); ndMetricsFlush(); } }); // свайп-килл не теряет хвост метрики
 function completeCard(e, id) {
@@ -1541,7 +1544,9 @@ if (_cueRank) _cueRank.value = card.cue || '';
 populateEditAfterSelect(card);
 const metaParts = (card.meta || '').split(' · ');
 document.getElementById('editCardTime').value = metaParts[1] || 'утро';
-document.getElementById('editCardDuration').value = parseInt((card.meta || '').match(/\d+/)?.[0]) || 15;
+var _mDur1 = (card.meta || '').match(/\d+/);
+var _pDur1 = _mDur1 ? parseInt(_mDur1[0], 10) : NaN;
+document.getElementById('editCardDuration').value = Number.isFinite(_pDur1) ? _pDur1 : 15;
 document.getElementById('editCardMastery').value = card.masteryThreshold;
 document.querySelectorAll('#editStatChips .stat-chip').forEach(c => {
 c.classList.toggle('selected', c.dataset.stat === card.stat);
@@ -1574,7 +1579,9 @@ function openEditCardDirect(cardId) {
     populateEditAfterSelect(card);
     const metaParts = (card.meta || '').split(' · ');
     document.getElementById('editCardTime').value = metaParts[1] || 'утро';
-    document.getElementById('editCardDuration').value = parseInt((card.meta || '').match(/\d+/)?.[0]) || 15;
+    var _mDur2 = (card.meta || '').match(/\d+/);
+    var _pDur2 = _mDur2 ? parseInt(_mDur2[0], 10) : NaN;
+    document.getElementById('editCardDuration').value = Number.isFinite(_pDur2) ? _pDur2 : 15;
     document.getElementById('editCardMastery').value = card.masteryThreshold;
     document.querySelectorAll('#editStatChips .stat-chip').forEach(c => {
         c.classList.toggle('selected', c.dataset.stat === card.stat);
@@ -1983,7 +1990,7 @@ function armRenderSets() {
         var ids = INVENTORY.loadouts[i], same = ids && ids.join('|') === current.join('|');
         var label = ids && ids.map(function(id) { return ARTIFACTS[id]; }).filter(Boolean).map(function(a) { return a.name; });
         var desc = ids ? ids.filter(Boolean).length + '/9 · ' +
-            (ids[4] && ARTIFACTS[ids[4]].name || ids[2] && ARTIFACTS[ids[2]].name || 'Без оружия') : 'Пусто';
+            (ids[4] && ARTIFACTS[ids[4]] && ARTIFACTS[ids[4]].name || ids[2] && ARTIFACTS[ids[2]] && ARTIFACTS[ids[2]].name || 'Без оружия') : 'Пусто';
         return '<div class="arm-set"><span title="' + (label ? esc(label.join(', ')) : '') + '"><b>Комплект ' + (i+1) +
             '</b> ' + desc + '</span>' +
             (ids ? '<button class="arm-control" data-action="arm-wear" data-index="' + i + '"' +
@@ -3353,7 +3360,7 @@ var blob = new Blob([json], { type: 'application/json' });
 var url = URL.createObjectURL(blob);
 var a = document.createElement('a');
 a.href = url;
-a.download = 'neurodeck-export-' + new Date().toISOString().split('T')[0] + '.json';
+a.download = 'neurodeck-export-' + getMSKDayKey() + '.json';
 a.click();
 URL.revokeObjectURL(url);
 showToast('📋 JSON экспортирован', 'Файл загружен');
@@ -3430,11 +3437,11 @@ function onBloodOathSkip(cardId) {
     failBloodOath('Ты сорвался! Клятва нарушена.');
 }
 
-function checkBloodOathDaily() {
+function checkBloodOathDaily(preProtected) {
     if (!bloodOath || bloodOath.status !== 'active') return;
     var todayKey = getMSKDayKey();
     var card = findCard(bloodOath.cardId);
-    if (!card) { bloodOath = null; return; }
+    if (!card || card.trad) { bloodOath = null; return; }
     var cardDoneToday = card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey;
     if (!cardDoneToday) {
         // Аудит 2026-10-02: сверка идёт со ВЧЕРАШНИМ днём (lastDayReset уже = сегодня к моменту вызова из checkDailyReset)
@@ -3444,7 +3451,12 @@ function checkBloodOathDaily() {
             !NeuroDeckSchedule.isRequiredForOath(card, yesterdayKey, (typeof HERO !== 'undefined' && HERO && HERO.cardHistory) || null)) {
             return;
         }
-        if (typeof NDC3 === 'object' && NDC3 && typeof NDC3.isProtectedDay === 'function' && NDC3.isProtectedDay(yesterdayKey)) {
+        var _rawC3 = (typeof window !== 'undefined' && window && window.__ndC3Raw && typeof window.__ndC3Raw === 'object') ? window.__ndC3Raw : null;
+        var _rawProt = Boolean(_rawC3 && ((Array.isArray(_rawC3.rest) && _rawC3.rest.indexOf(String(yesterdayKey)) >= 0) || (_rawC3.lz && _rawC3.lz.on)));
+        var c3Protected = preProtected || ((typeof NDC3 === 'object' && NDC3 && typeof NDC3.isProtectedDay === 'function')
+            ? NDC3.isProtectedDay(yesterdayKey)
+            : _rawProt);
+        if (c3Protected) {
             return; // Ф9: объявленный отдых или лазарет защищают Клятву на крови
         }
         var cardDoneLastDay = bloodOath.lastCompletedDay === yesterdayKey;
@@ -4113,6 +4125,10 @@ HERO.consecutivePerfectDays = 0;
 }
 var _silentOpts = _schedOpts ? Object.assign({}, _schedOpts, { quiet: gapDays >= 3 }) : (gapDays >= 3 ? { quiet: true } : null);
 if (_silentOpts) applySilentMisses(yesterdayKey, _silentOpts); else applySilentMisses(yesterdayKey);
+var _rawC3Y = (typeof window !== 'undefined' && window && window.__ndC3Raw && typeof window.__ndC3Raw === 'object') ? window.__ndC3Raw : null;
+var _c3ProtYest = (typeof NDC3 === 'object' && NDC3 && typeof NDC3.isProtectedDay === 'function')
+    ? !!NDC3.isProtectedDay(yesterdayKey)
+    : Boolean(_rawC3Y && ((Array.isArray(_rawC3Y.rest) && _rawC3Y.rest.indexOf(String(yesterdayKey)) >= 0) || (_rawC3Y.lz && _rawC3Y.lz.on)));
 if (window.NDC3 && NDC3.enabled()) NDC3.dayEnd(todayKey);
 HERO.dailyCompletions = 0;
 HERO.dailySkips = 0;
@@ -4143,7 +4159,7 @@ STREAK_MILESTONES.forEach(function(m) {
     if (m.shield) HERO.streakShields = Math.min(100, (HERO.streakShields || 0) + m.shield);
     showToast('🔥 Стрик ' + m.d + ' дней!', '+' + m.gold + ' 💰' + (m.shield ? ' +1 🛡' : ''), 'crit');
 });
-checkBloodOathDaily();
+checkBloodOathDaily(_c3ProtYest);
 }
 if (_prevDay !== null || FORGED.length > 0) saveGameState();
 renderCards();
@@ -4776,6 +4792,7 @@ if (_wk && (_wk.indexOf('neurodeck_') === 0 || _wk.indexOf('nd_') === 0)) localS
 } catch(e) {}
 window.__ndC3Raw = undefined; window.__ndC3Early = null;
 if (window.NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
+if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.stopFocusTimer === 'function') NDNative.stopFocusTimer();
 // location.reload() → свежая загрузка: saveGameState здесь НЕ вызывать,
 // иначе ever_saved=1 воскресает и старт-колода не вернётся (QA-lead O-10)
 if (!wasVpsLinked) {
@@ -5043,7 +5060,7 @@ if (window.NDAI && typeof NDAI.init === 'function') {
         openManualEdit: function(cardId) { openEditCardAfterRankup(cardId); },
         applyEvoPreset: function(cardId, pk) {
             var card = findCard(parseInt(cardId, 10));
-            if (!card || !pk) return false;
+            if (!card || card.trad || !pk) return false;
             var changed = false;
             if (pk.path && !card.evolutionPath && card.rank !== 'SSS' && ['depth', 'frequency', 'stability'].indexOf(pk.path) >= 0) { card.evolutionPath = pk.path; changed = true; }
             if (pk.addMin) {
@@ -5058,7 +5075,7 @@ if (window.NDAI && typeof NDAI.init === 'function') {
         },
         applyReforge: function(cardId, proposal) {
             var card = findCard(parseInt(cardId, 10));
-            if (!card || !proposal) return false;
+            if (!card || card.trad || !proposal) return false;
             var nm = validDisplayText(proposal.name, 40);
             if (!nm) return false;
             var st = STATS[card.stat] || STATS.str;
@@ -5077,7 +5094,7 @@ if (window.NDAI && typeof NDAI.init === 'function') {
         },
         applyCue: function(cardId, cue) {
             var card = findCard(parseInt(cardId, 10));
-            if (!card || typeof cue !== 'string') return false;
+            if (!card || card.trad || typeof cue !== 'string') return false;
             var clean = cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
             if (!clean) return false;
             card.cue = clean;

@@ -4987,7 +4987,7 @@
         unitXp: unitXp, unitVet: unitVet, grantUnitXp: grantUnitXp, drillCost: drillCost, drilledToday: drilledToday, drillArmy: drillArmy,
         currentSeason: currentSeason, heroTraits: heroTraits, hasTrait: hasTrait, awardTrait: awardTrait, bestHeroTitle: bestHeroTitle,
         isScouted: isScouted, scoutCost: scoutCost, scoutNode: scoutNode,
-        tradeConnected: tradeConnected, tradeRouteOpen: tradeRouteOpen, tradeOpenCost: tradeOpenCost, openTradeRoute: openTradeRoute, tradeIncome: tradeIncome,
+        tradeConnected: tradeConnected, tradeRouteOpen: tradeRouteOpen, tradeOpenCost: tradeOpenCost, openTradeRoute: openTradeRoute, tradePerRoute: tradePerRoute, tradeIncome: tradeIncome,
         heroTrust: heroTrust, heroTrustState: heroTrustState, adjustHeroTrust: adjustHeroTrust, rulerStance: rulerStance, bumpStance: bumpStance,
         activeDoctrine: activeDoctrine, canAdoptDoctrine: canAdoptDoctrine, adoptDoctrine: adoptDoctrine, setSageFate: setSageFate, heroUltimatum: heroUltimatum,
         mercAt: mercAt, spawnMercs: spawnMercs, hireMerc: hireMerc,

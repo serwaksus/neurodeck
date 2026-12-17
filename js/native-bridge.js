@@ -69,7 +69,7 @@
             plannedCards.push(c);
         }
         var ordered = (root && root.NDSmart && typeof root.NDSmart.sortCardsForNow === 'function')
-            ? root.NDSmart.sortCardsForNow(plannedCards, null, dayKey, getDayKeyFn, list)
+            ? root.NDSmart.sortCardsForNow(plannedCards, null, dayKey, getDayKeyFn, list, hist)
             : plannedCards.slice();
         var planned = [];
         var pendingCount = 0;
@@ -232,9 +232,11 @@
         var left = typeof payload.pending === 'number' ? payload.pending : Math.max(0, payload.total - payload.done);
         var title = left > 0 ? ('⚔ NeuroDeck · Осталось дел: ' + left) : '⚔ NeuroDeck · Королевство ждёт';
         var body = payload.kingdom ? (payload.kingdom + ' · Отметь привычки дня') : 'Отметь привычки дня, чтобы усилить Королевство';
-        return invoke('schedule_reminders', {
+        var resP = invoke('schedule_reminders', {
             config: { enabled: cfg.enabled, hour: cfg.hour, min: cfg.min, title: title, body: body }
         }).catch(function() { return null; });
+        if (cfgOverride) getNotificationStatus();
+        return resP;
     }
 
     function haptic(kind) {
@@ -255,7 +257,7 @@
         if (typeof document === 'undefined') return false;
         var confirmEl = document.getElementById('confirmOverlay');
         if (confirmEl && confirmEl.classList.contains('show')) {
-            var cancelBtn = confirmEl.querySelector('[data-action="confirm-cancel"], .modal-close');
+            var cancelBtn = confirmEl.querySelector('#confirmNo, [data-action="confirm-cancel"], .modal-close');
             if (cancelBtn) cancelBtn.click();
             else confirmEl.classList.remove('show');
             return true;
@@ -276,7 +278,8 @@
         if (chronEl) return clickCloseOrBackdrop(chronEl, '[data-c3="chron-close"]');
         var aiModal = document.querySelector('.ndai-modal.is-open');
         if (aiModal) return clickCloseOrBackdrop(aiModal, '[data-ndai="forge-close"], [data-evo="close"], .ndai-close');
-        var openModal = document.querySelector('.modal-overlay.show');
+        var openModals = document.querySelectorAll('.modal-overlay.show');
+        var openModal = openModals.length ? openModals[openModals.length - 1] : null;
         if (openModal) {
             var closeBtn = openModal.querySelector('.modal-close');
             if (closeBtn) closeBtn.click();
@@ -368,7 +371,7 @@
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         return invoke('get_native_info').then(function(info) {
             var liveCur = (info && typeof info.version === 'string' && info.version) ? info.version : null;
-            var cur = liveCur || '3.32.0';
+            var cur = liveCur || '3.33.0';
             if (!force) {
                 try {
                     var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');

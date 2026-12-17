@@ -306,7 +306,8 @@
         var sig = api.signalText(r);
         if (sig && env.signal) env.signal(sig);
         if (r && r.mirrorBonus && typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.triggerSpirit === 'function') {
-          window.NDAI.triggerSpirit('mirror_broken', { kind: r.mirrorBonus.kind, sphere: sphere, weekday: r.mirrorBonus.wdName || '' });
+          var mirWd = (D.WD_NAMES && r.mirrorBonus.wd != null && D.WD_NAMES[r.mirrorBonus.wd]) ? D.WD_NAMES[r.mirrorBonus.wd] : (r.mirrorBonus.wdName || '');
+          window.NDAI.triggerSpirit('mirror_broken', { kind: r.mirrorBonus.kind, sphere: sphere, weekday: mirWd });
         }
         env.render();
         pingBeacon();
@@ -689,7 +690,8 @@
           var r = M.openTradeRoute(state, routeId);
           if (r && r.ok) {
             env.save(); env.render();
-            env.toast('💰 Торговый путь открыт', '+' + D.C.TRADE_GOLD_DAY + ' 💰/д, пока дорога между городами твоя', 'save');
+            var trRate = (typeof M.tradePerRoute === 'function') ? M.tradePerRoute(state) : D.C.TRADE_GOLD_DAY;
+            env.toast('💰 Торговый путь открыт', '+' + trRate + ' 💰/д, пока дорога между городами твоя', 'save');
           }
           return r;
         },
