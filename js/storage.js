@@ -823,7 +823,8 @@ var bestData = null;
 var bestTs = 0;
 var bestCount = 0;
 var bestHasCards = false;
-function consider(data, ts, label) {
+var bestMeta = null;
+function consider(data, ts, label, cloudMeta) {
     if (!data || typeof data !== 'object') return;
     var cardCount = Array.isArray(data.forged) ? data.forged.length : 0;
     var goalCount = Array.isArray(data.goals) ? data.goals.length : 0;
@@ -834,7 +835,7 @@ function consider(data, ts, label) {
     var better = !bestData
         || (hasCards && !bestHasCards)
         || (hasCards === bestHasCards && ts > bestTs);
-    if (better) { bestTs = ts; bestData = data; bestCount = count; bestHasCards = hasCards; }
+    if (better) { bestTs = ts; bestData = data; bestCount = count; bestHasCards = hasCards; bestMeta = cloudMeta || null; }
 }
 var keys = ['neurodeck_full_save', 'neurodeck_backup', 'neurodeck_cards_backup', 'neurodeck_goals'];
 keys.forEach(function(key) {
@@ -854,21 +855,35 @@ consider(idbData, idbResult.ts || 0, 'IndexedDB: ' + idbCount + ' карточе
 }
 }
 var cs = getCloudStorage();
-if (!cs) { finishDeepRecovery(found, bestData, bestCount, bestHasCards); return; }
+if (!cs) { finishDeepRecovery(found, bestData, bestCount, bestHasCards, bestMeta); return; }
+var cloudDone = false;
+var metaTimer = null;
+var finishOnce = function() {
+    if (cloudDone) return;
+    cloudDone = true;
+    if (metaTimer !== null) { clearTimeout(metaTimer); metaTimer = null; }
+    finishDeepRecovery(found, bestData, bestCount, bestHasCards, bestMeta);
+};
+metaTimer = setTimeout(finishOnce, 8000);
+try {
 cs.getItem(CLOUD_META_KEY, function(err, metaStr) {
-if (err || !metaStr) { finishDeepRecovery(found, bestData, bestCount, bestHasCards); return; }
+if (cloudDone) return;
+if (metaTimer !== null) { clearTimeout(metaTimer); metaTimer = null; }
+if (err || !metaStr) { finishOnce(); return; }
 var meta;
-try { meta = JSON.parse(metaStr); } catch(e) { finishDeepRecovery(found, bestData, bestCount, bestHasCards); return; }
+try { meta = JSON.parse(metaStr); } catch(e) { finishOnce(); return; }
 loadCloudChunks(meta, function(chunkErr, data) {
+if (cloudDone) return;
 if (!chunkErr && data) {
-consider(data, (meta && meta.t) || 0, 'Облако: ' + ((data.forged && data.forged.length) || 0) + ' карточек (от ' + new Date(meta.t).toLocaleString('ru') + ')');
+consider(data, (meta && meta.t) || 0, 'Облако: ' + ((data.forged && data.forged.length) || 0) + ' карточек (от ' + new Date(meta.t).toLocaleString('ru') + ')', meta);
 }
-                finishDeepRecovery(found, bestData, bestCount, bestHasCards);
+                finishOnce();
         }, 15000);
         });
+} catch (e) { finishOnce(); }
 });
 }
-function finishDeepRecovery(found, bestData, bestCount, hasCards) {
+function finishDeepRecovery(found, bestData, bestCount, hasCards, bestMeta) {
 if (bestData && bestCount > 0) {
 var isCards = hasCards !== undefined ? Boolean(hasCards) : Boolean(bestData.forged && bestData.forged.length);
 var whatLbl = isCards ? 'карточками' : 'целями';
@@ -881,7 +896,8 @@ dungeonConfirm('♻ Глубокое восстановление',
 ).then(function(ok) {
 if (ok) {
 ndSnapshotBeforeImport();
-applySyncData(bestData);
+if (applySyncData(bestData) === false) return;
+if (bestMeta && typeof ndCloudBaseSet === 'function') ndCloudBaseSet(bestMeta);
 saveGameState();
 if (typeof checkCapturedRecovery === 'function') checkCapturedRecovery(); // #49: recovery-экран твердынь
 showToast('♻ Восстановлено!', bestCount + ' ' + whatAcc + ' возвращены');
@@ -1282,7 +1298,7 @@ var summary = 'NeuroDeck';
 try {
     var s = window.NDC3 && NDC3.getState && NDC3.getState();
     var m = window.NeuroDeckC3Model;
-    var best = (typeof FORGED !== 'undefined' && Array.isArray(FORGED)) ? FORGED.reduce(function(a, c) { return Math.max(a, (c && c.streak) || 0); }, 0) : 0;
+    var best = (typeof FORGED !== 'undefined' && Array.isArray(FORGED)) ? FORGED.reduce(function(a, c) { return Math.max(a, (c && !c.trad && c.streak) || 0); }, 0) : 0;
     if (s && m) summary = '🗺 Карта ' + (s.mp || 1) + ' · логова ' + (5 - m.lairsLeft(s)) + '/5 · ур. ' + ((typeof HERO !== 'undefined' && HERO.level) || 1) + (best > 0 ? ' · стрик ' + best + ' дн.' : '');
 } catch (e) {}
 if (navigator.share) {
@@ -1298,7 +1314,7 @@ try {
 var encoded = hash.slice(1);
 var json = decodeURIComponent(escape(atob(encoded)));
 var data = JSON.parse(json);
-if (!data.v || !data.hero) { window.location.hash = ''; return; }
+if (!data || typeof data !== 'object' || Array.isArray(data) || !data.v || !data.hero) { window.location.hash = ''; return; }
 dungeonConfirm('📥 Данные из ссылки', 'Прогресс от <b>' + new Date(data.savedAt || data.t || Date.now()).toLocaleString('ru') + '</b>. Импортировать?<br><br><span style="color:var(--blood-bright)">Текущие данные будут перезаписаны.</span>').then(function(ok) {
 if (!ok) { window.location.hash = ''; return; }
 ndSnapshotBeforeImport();

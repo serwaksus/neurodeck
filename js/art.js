@@ -24,6 +24,7 @@
     var items = null;
     var isLoaded = false;
     var listeners = [];
+    var hasOwn = Object.prototype.hasOwnProperty;
 
     function escAttr(s) {
         return String(s).replace(/[&<>"]/g, function (c) {
@@ -32,7 +33,7 @@
     }
 
     function art(id) {
-        if (!id || !items) return '';
+        if (!id || !items || !hasOwn.call(items, id)) return '';
         var it = items[id];
         if (!it || !it.file) return '';
         return 'assets/art/' + it.file + (it.hash ? '?h=' + it.hash : '');
@@ -49,8 +50,8 @@
         return rel;
     };
 
-    art.has = function (id) { return Boolean(id && items && items[id] && items[id].file); };
-    art.meta = function (id) { return (id && items && items[id]) || null; };
+    art.has = function (id) { return Boolean(id && items && hasOwn.call(items, id) && items[id] && items[id].file); };
+    art.meta = function (id) { return (id && items && hasOwn.call(items, id) && items[id]) || null; };
     art.loaded = function () { return isLoaded; };
 
     art.bgUrl = function (id) {
