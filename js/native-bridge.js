@@ -11,6 +11,8 @@
     var syncTimer = null;
     var lastBackAt = 0;
     var hooks = null;
+    var listenersBound = false;
+    var resumeInFlight = null;
 
     function isTauri() {
         try {
@@ -54,6 +56,17 @@
         return false;
     }
 
+    function isDoneOnDay(card, dayKey, getDayKeyFn, hist, sched) {
+        if (!card || !dayKey) return false;
+        if (card.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(card.lastCompletedAt) === dayKey) return true;
+        if (sched && typeof sched.isDoneOnDay === 'function' && sched.isDoneOnDay(card, dayKey, hist)) return true;
+        if (hist && typeof hist === 'object' && hist[dayKey] && typeof hist[dayKey] === 'object' && card.id != null) {
+            var hv = hist[dayKey][card.id];
+            if (hv === true || hv === 1 || hv === 'done') return true;
+        }
+        return false;
+    }
+
     function buildWidgetPayload(cards, hero, c3State, dayKey, getDayKeyFn, sched) {
         var list = Array.isArray(cards) ? cards : [];
         var plannedCards = [];
@@ -63,7 +76,7 @@
         for (var i = 0; i < list.length; i++) {
             var c = list[i];
             if (!c || c.trad) continue;
-            var isDoneFull = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
+            var isDoneFull = isDoneOnDay(c, dayKey, getDayKeyFn, hist, sched);
             if (isDoneFull && c.id != null) doneIds[String(c.id)] = true;
             if (sched && typeof sched.isPlannedToday === 'function' && !sched.isPlannedToday(c, dayKey, hist)) continue;
             plannedCards.push(c);
@@ -75,7 +88,7 @@
         var pendingCount = 0;
         for (var j = 0; j < ordered.length; j++) {
             var oc = ordered[j];
-            var doneFull = Boolean(oc.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(oc.lastCompletedAt) === dayKey);
+            var doneFull = isDoneOnDay(oc, dayKey, getDayKeyFn, hist, sched);
             var sparked = isSparkedOnDay(oc, dayKey, hist);
             var failed = Boolean(dayKey && oc.lastFailDay === dayKey);
             var handled = doneFull || sparked || failed;
@@ -173,8 +186,10 @@
                 var id = Number(act.id);
                 var card = cards.find(function(c) { return c && c.id === id; });
                 if (!card || card.trad) return;
-                var already = (card.lastCompletedAt && hooks.getDayKey && hooks.getDayKey(card.lastCompletedAt) === today) ||
-                    isSparkedOnDay(card, today, hooks.getHero ? (hooks.getHero() && hooks.getHero().cardHistory) : null) ||
+                var histC = hooks.getHero ? (hooks.getHero() && hooks.getHero().cardHistory) : null;
+                var schedC = hooks.getSched ? hooks.getSched() : null;
+                var already = isDoneOnDay(card, today, hooks.getDayKey, histC, schedC) ||
+                    isSparkedOnDay(card, today, histC) ||
                     Boolean(today && card.lastFailDay === today);
                 if (already) return;
                 try {
@@ -194,16 +209,22 @@
         });
     }
 
+    function parseClampInt(val, min, max, fallback) {
+        var n = parseInt(val, 10);
+        return isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+    }
+
     function getReminderConfig() {
         var def = { enabled: true, hour: 21, min: 0 };
         try {
             var raw = root && root.localStorage ? root.localStorage.getItem(REM_KEY) : null;
             if (!raw) return def;
             var p = JSON.parse(raw);
+            if (!p || typeof p !== 'object') return def;
             return {
                 enabled: p.enabled !== false,
-                hour: Math.max(0, Math.min(23, parseInt(p.hour, 10) || 0)),
-                min: Math.max(0, Math.min(59, parseInt(p.min, 10) || 0))
+                hour: parseClampInt(p.hour, 0, 23, 21),
+                min: parseClampInt(p.min, 0, 59, 0)
             };
         } catch (e) { return def; }
     }
@@ -211,8 +232,8 @@
     function saveReminderConfig(cfg) {
         var clean = {
             enabled: Boolean(cfg && cfg.enabled),
-            hour: Math.max(0, Math.min(23, parseInt(cfg && cfg.hour, 10) || 0)),
-            min: Math.max(0, Math.min(59, parseInt(cfg && cfg.min, 10) || 0))
+            hour: parseClampInt(cfg && cfg.hour, 0, 23, 21),
+            min: parseClampInt(cfg && cfg.min, 0, 59, 0)
         };
         try { if (root && root.localStorage) root.localStorage.setItem(REM_KEY, JSON.stringify(clean)); } catch (e) {}
         return clean;
@@ -371,7 +392,7 @@
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         return invoke('get_native_info').then(function(info) {
             var liveCur = (info && typeof info.version === 'string' && info.version) ? info.version : null;
-            var cur = liveCur || '3.40.0';
+            var cur = liveCur || '3.41.0';
             if (!force) {
                 try {
                     var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');
@@ -396,11 +417,21 @@
                 } catch (e) {}
             }
             if (!fetchFn) return null;
+            var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+            var updTimer = ctrl ? setTimeout(function() { try { ctrl.abort(); } catch (e3) {} }, 8000) : null;
+            var clearUpdT = function() { if (updTimer) { clearTimeout(updTimer); updTimer = null; } };
             return fetchFn('https://api.github.com/repos/serwaksus/neurodeck/releases/latest', {
-                headers: { Accept: 'application/vnd.github+json' }
+                headers: { Accept: 'application/vnd.github+json' },
+                signal: ctrl ? ctrl.signal : undefined
             }).then(function(r) {
-                if (!r.ok) return { current: cur, latest: cur, hasUpdate: false, url: '', checkedAt: now };
+                if (!r || !r.ok) {
+                    clearUpdT();
+                    var fallbackRes = { current: cur, latest: cur, hasUpdate: false, url: '', checkedAt: now };
+                    renderUpdateStatus(fallbackRes);
+                    return fallbackRes;
+                }
                 return r.json().then(function(rel) {
+                    clearUpdT();
                     var latest = String((rel && rel.tag_name) || cur).replace(/^v/i, '');
                     var res = {
                         current: cur,
@@ -412,7 +443,13 @@
                     try { if (root.localStorage) root.localStorage.setItem(cacheKey, JSON.stringify(res)); } catch (e) {}
                     renderUpdateStatus(res);
                     return res;
+                }, function() {
+                    clearUpdT();
+                    return null;
                 });
+            }, function() {
+                clearUpdT();
+                return null;
             });
         }).catch(function() { return null; });
     }
@@ -461,11 +498,14 @@
     }
 
     function resumeSync() {
-        consumeWidgetActions().then(function() {
+        if (resumeInFlight) return resumeInFlight;
+        var p = consumeWidgetActions().then(function() {
             syncWidgetNow();
             syncReminders();
-            consumeLaunchShortcut();
+            return consumeLaunchShortcut();
         });
+        resumeInFlight = p.then(function(v) { resumeInFlight = null; return v; }, function() { resumeInFlight = null; });
+        return resumeInFlight;
     }
 
     function init(userHooks) {
@@ -473,6 +513,8 @@
         if (!isTauri()) return;
         renderReminderSection();
         resumeSync();
+        if (listenersBound) return;
+        listenersBound = true;
         if (typeof root.addEventListener === 'function') {
             root.addEventListener('nd-android-back', function() { handleBack(); });
             root.addEventListener('nd-android-shortcut', function() { consumeLaunchShortcut(); });
