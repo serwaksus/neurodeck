@@ -2474,8 +2474,12 @@
     root.innerHTML = html;
     if (!root.dataset.bound) { root.dataset.bound = '1'; root.addEventListener('click', onClick); root.addEventListener('toggle', function(ev) { var k = ev.target.dataset && ev.target.dataset.k; if (k && ev.target.classList.contains('c3-facs')) openK[k] = ev.target.open; }, true); }
     if (townModal !== null && townEl) {
-      if (M.townOwned(s, townModal)) townEl.innerHTML = townModalHtml(s, townModal);
-      else openTown(null);
+      if (M.townOwned(s, townModal)) {
+        var prevTw = townEl.querySelector('.c3-towncard'), prevTwTop = prevTw ? prevTw.scrollTop : 0;
+        townEl.innerHTML = townModalHtml(s, townModal);
+        var nextTw = townEl.querySelector('.c3-towncard');
+        if (nextTw) nextTw.scrollTop = prevTwTop;
+      } else openTown(null);
     }
     if (dosEl) openDossier(true);
     syncFocusSiegeTimer(s);
@@ -2513,7 +2517,7 @@
     map.appendChild(w);
     var idx = 1;
     function step() {
-      if (!w.parentNode) return;
+      if (!w.parentNode) { walkT = null; return; }
       var nd = D.NODES[path[idx]];
       w.style.left = nd.x + '%'; w.style.top = nd.y + '%';
       idx++;
@@ -2628,6 +2632,17 @@
           if (!cardAi) { if (typeof showToast === 'function') showToast('Дело недоступно', 'Обнови совет в штабе.', 'save'); return; }
           var spAi = cardAi && D.SPHERE_OF_STAT ? D.SPHERE_OF_STAT[cardAi.stat] : SPH[selH];
           var hIdx = Math.max(0, SPH.indexOf(spAi));
+          if (M.isHeroCaptive && M.isHeroCaptive(sAi, hIdx)) {
+            var ciAi = M.captiveInfo ? M.captiveInfo(sAi) : null;
+            if (ciAi && ciAi.h === hIdx && !M.isHeroCaptive(sAi, ciAi.to)) {
+              hIdx = ciAi.to;
+            } else {
+              var freeAi = -1;
+              for (var fai = 0; fai < 4; fai++) if (!M.isHeroCaptive(sAi, fai)) { freeAi = fai; break; }
+              if (freeAi < 0) return;
+              hIdx = freeAi;
+            }
+          }
           var hostiles = D.NODES.filter(function(nd) { return visible(sAi, nd.id) && M.isHostile(sAi, nd.id); });
           var tgt = hostiles.filter(function(nd) { return nd.sphere === spAi; })[0] || hostiles[0];
           if (tgt) {
@@ -2642,6 +2657,7 @@
     }
     var el = ev.target.closest('[data-c3]'); if (!el || el.disabled) return;
     var act = el.dataset.c3, n = parseInt(el.dataset.n, 10), s = NDC3.getState();
+    if (!s && act !== 'chron' && act !== 'tg-fs') return;
     if (act === 'exp-target') {
       var p = M.expedition(s);
       if (p && p.known) { selH = p.h; selN = p.n; tacOpen = null; renderCampaign3(); }

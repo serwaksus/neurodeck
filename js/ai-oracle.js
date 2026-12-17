@@ -246,8 +246,8 @@
     for (var ti = 0; ti < 4; ti++) {
       if (Math.abs(inc.trust[ti] || 0) > Math.abs(cur.trust[ti] || 0)) cur.trust[ti] = inc.trust[ti];
     }
-    Object.keys(inc.seen || {}).forEach(function(k) { if (!cur.seen[k]) cur.seen[k] = inc.seen[k]; });
-    Object.keys(inc.wkSeen || {}).forEach(function(k) { if (!cur.wkSeen[k]) cur.wkSeen[k] = inc.wkSeen[k]; });
+    Object.keys(inc.seen || {}).forEach(function(k) { if (!Object.prototype.hasOwnProperty.call(cur.seen, k)) cur.seen[k] = inc.seen[k]; });
+    Object.keys(inc.wkSeen || {}).forEach(function(k) { if (!Object.prototype.hasOwnProperty.call(cur.wkSeen, k)) cur.wkSeen[k] = inc.wkSeen[k]; });
     var seenFact = Object.create(null);
     var mergedFacts = [];
     (cur.facts || []).concat(inc.facts || []).forEach(function(f) {
@@ -324,23 +324,30 @@
       timer = setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, o.timeoutMs);
     }
 
+    var clearT = function() { if (timer) { clearTimeout(timer); timer = null; } };
     return fetchFn(url + '/v1/oracle', {
       method: 'POST',
       headers: headers,
       body: JSON.stringify({ role: role, payload: payload || {} }),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function(res) {
-      if (timer) clearTimeout(timer);
-      return res.json().catch(function() { return {}; }).then(function(json) {
+      return res.json().catch(function(je) {
+        if (ctrl && ctrl.signal && ctrl.signal.aborted) throw je;
+        return {};
+      }).then(function(json) {
+        clearT();
         if (!res.ok) {
           var err = new Error((json && json.error) || ('http_' + res.status));
           err.status = res.status;
           throw err;
         }
         return json;
+      }, function(err) {
+        clearT();
+        throw err;
       });
     }, function(err) {
-      if (timer) clearTimeout(timer);
+      clearT();
       throw err;
     });
   }
@@ -357,6 +364,7 @@
   // --- Сбор безопасного снимка кампании и карточек ---
   function readCards() {
     if (hooks.getCards) return hooks.getCards() || [];
+    if (root && Array.isArray(root.FORGED)) return root.FORGED;
     return (root && Array.isArray(root.CARDS)) ? root.CARDS : [];
   }
   function readHero() {
@@ -1236,8 +1244,8 @@
           stake = (ic && ic.reason === 'pos' ? ('К «' + resNm + '» (подведи к рубежу / конвою)') : ('Нужно ' + ((ic && ic.apCost) || 1) + ' ОД «' + resNm + '»')) + ' · эскорт ' + ((ic && ic.escort) || 20);
         }
         if (ciM && ciM.h !== 1) fact = 'На совете о плене ' + capGen + ' ты выбрал силовой перехват конвоя.';
-      } else if (ch.id === 'cap_exchange' && s.cap && M && M.captiveInfo) {
-        var ci = M.captiveInfo(s), dip = !canDip(ci.f);
+      } else if (ch.id === 'cap_exchange' && ciM) {
+        var ci = ciM, dip = !canDip(ci.f);
         var facNm = (D && D.FACTIONS && D.FACTIONS[ci.f]) ? D.FACTIONS[ci.f].name : 'фракции';
         dis = Boolean(dip || s.res['in'] < ci.exCost['in'] || s.res.g < ci.exCost.g);
         if (ci.h === 3) lbl = '🤝 Дипломатический выкуп: освободить Посла';
@@ -1314,10 +1322,12 @@
         cache.dm.scenes[sc.seenKey] = { sig: sc.sig, title: res.data.title || sc.title, narration: res.data.narration, voices: Array.isArray(res.data.voices) ? res.data.voices : [], choiceNotes: res.data.choiceNotes || {}, model: res.model || '' };
         if (res.data.memoryLine) cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: sc.id, line: res.data.memoryLine }]).slice(-6);
         saveCache(cache);
+      } else {
+        dmReqSig = '';
       }
       if (hooks.rerender) hooks.rerender();
       return resolveDmScene(s);
-    }).catch(function() { dmBusy = false; if (hooks.rerender) hooks.rerender(); return null; });
+    }).catch(function() { dmBusy = false; dmReqSig = ''; if (hooks.rerender) hooks.rerender(); return null; });
   }
   function syncDmTrustToModel(s, delta, stanceKey) {
     var M = root && root.NeuroDeckC3Model;
@@ -1420,13 +1430,14 @@
     if (sc.id === 'cap_ambush') {
       var M0 = root && root.NeuroDeckC3Model, D0 = root && root.NeuroDeckC3Data;
       var ci0 = M0 && M0.captiveInfo ? M0.captiveInfo(s) : null;
-      if (ci0 && D0) {
-        var rt0 = ci0.route.map(function(nid) { return D0.NODES[nid].name; }).join(' → ');
+      if (ci0 && D0 && D0.NODES) {
+        var rt0 = (ci0.route || []).map(function(nid) { return (D0.NODES[nid] && D0.NODES[nid].name) || ''; }).filter(Boolean).join(' → ');
+        var capNodeNm = (D0.NODES[ci0.node] && D0.NODES[ci0.node].name) || '';
         var pick0 = pickCaptiveRescuer(s, M0), resH0 = pick0 ? pick0.h : ci0.to, ic0 = pick0 ? pick0.ic : null;
         var twBtn0 = (root && root.NDC3BattleUI && typeof root.NDC3BattleUI.openConvoy === 'function')
           ? ('<div class="ndai-evo-acts"><button type="button" class="ndai-chip" data-c3="cap-tw" data-h="' + resH0 + '"' + (ic0 && ic0.ok ? '' : ' disabled title="Подведи героя к конвою (нужно ' + ((ic0 && ic0.apCost) || 1) + ' ОД)"') + '>🎯 Засада вручную (' + ((ic0 && ic0.apCost) || 1) + ' ОД · ' + esc(D0.HERO_NAME[D0.SPHERES[resH0]]) + ')</button></div>')
           : '';
-        capMetaHtml = '<div class="ndai-dm-capmeta">⛓ Конвой: <b>' + esc(D0.NODES[ci0.node].name) + '</b> (' + ci0.left + ' дн.) · ' + esc(rt0) + ' · ОД → <b>' + esc(D0.HERO_NAME[D0.SPHERES[ci0.to]]) + '</b>' + twBtn0 + '</div>';
+        capMetaHtml = '<div class="ndai-dm-capmeta">⛓ Конвой: <b>' + esc(capNodeNm) + '</b> (' + ci0.left + ' дн.) · ' + esc(rt0) + ' · ОД → <b>' + esc(D0.HERO_NAME[D0.SPHERES[ci0.to]]) + '</b>' + twBtn0 + '</div>';
       }
     }
     return '<div class="ndai-dm" data-scene="' + esc(sc.id) + '" role="region" aria-label="Мастер Хроники"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + refBtn + hideBtn + '</div></div><div class="ndai-verdict">' + esc(sc.title) + '</div><div class="ndai-dm-prose">' + esc(sc.narration) + '</div>' + capMetaHtml + docHtml + trBar + (voicesHtml ? '<div class="ndai-dm-voices">' + voicesHtml + '</div>' : '') + repHtml + '<div class="ndai-dm-choices" role="group" aria-label="Решения совета">' + choicesHtml + '</div></div>';
@@ -1629,7 +1640,7 @@
             if (!/^\d{4}-\d{2}-\d{2}$/.test(dk)) return;
             var ts = Date.parse(dk + 'T12:00:00Z');
             if (ts >= cutoffTs && ts <= todayTs && hist[dk] && typeof hist[dk] === 'object') {
-              Object.keys(hist[dk]).forEach(function(cid) { var st = hist[dk][cid]; if (st === true || st === 'done' || st === 'spark') wkDeeds++; });
+              Object.keys(hist[dk]).forEach(function(cid) { var st = hist[dk][cid]; if (st === true || st === 1 || st === 'done' || st === 'spark') wkDeeds++; });
             }
           });
           meta.wkDeeds = Math.max(0, Math.min(999, wkDeeds));
@@ -1643,7 +1654,7 @@
           var doneToday = 0;
           planned.forEach(function(c) {
             var hVal = histObj[todayKey] ? histObj[todayKey][c.id] : null;
-            var doneH = isCardDoneToday(c, todayKey) || hVal === true || hVal === 'done';
+            var doneH = isCardDoneToday(c, todayKey) || hVal === true || hVal === 1 || hVal === 'done';
             var sparked = Boolean(
               (root && root.NDSmart && typeof root.NDSmart.isCardSparkedOnDay === 'function')
                 ? root.NDSmart.isCardSparkedOnDay(c, todayKey, histObj)

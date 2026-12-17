@@ -160,5 +160,5 @@ test('W16.5: ai-oracle DM choice persists cache before saveGameState, forge race
   assert.ok(chooseBlock.indexOf('saveCache(cache);') < chooseBlock.indexOf('syncDmTrustToModel('), 'chooseDmOption saves cache before syncDmTrustToModel triggers saveGameState');
   assert.ok(chooseBlock.indexOf('recordDmFact(') < chooseBlock.indexOf('syncDmTrustToModel('), 'chooseDmOption records fact before syncDmTrustToModel');
   assert.ok(aiSrc.includes('if (forgeState !== curForge) return;'), 'sendForgeTurn guards against stale card modal race');
-  assert.ok(aiSrc.includes("if (st === true || st === 'done' || st === 'spark') wkDeeds++"), 'beacon wkDeeds excludes skip/miss');
+  assert.match(aiSrc, /if \(st === true \|\| (?:st === 1 \|\| )?st === 'done' \|\| st === 'spark'\) wkDeeds\+\+/, 'beacon wkDeeds excludes skip/miss');
 });
