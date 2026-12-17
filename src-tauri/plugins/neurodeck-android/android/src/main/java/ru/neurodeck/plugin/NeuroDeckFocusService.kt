@@ -34,12 +34,12 @@ class NeuroDeckFocusService : Service() {
             val elapsed = (((System.currentTimeMillis() - startedAtMs) / 1000L).toInt()).coerceAtLeast(0)
             val left = (durationSecs - elapsed).coerceAtLeast(0)
             val pct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
-            if (pct >= 20 && lastMilestone < 1) {
-                lastMilestone = 1
-                pulseVibe(40L)
-            } else if (pct >= 60 && lastMilestone < 2) {
+            if (pct >= 60 && lastMilestone < 2) {
                 lastMilestone = 2
                 pulseVibe(60L)
+            } else if (pct >= 20 && lastMilestone < 1) {
+                lastMilestone = 1
+                pulseVibe(40L)
             }
             if (left <= 0) {
                 running = false
@@ -96,6 +96,14 @@ class NeuroDeckFocusService : Service() {
             return START_NOT_STICKY
         }
         handler.removeCallbacks(tickRunnable)
+        if (elapsed >= durationSecs) {
+            running = false
+            pulseVibe(120L)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            postDoneNotification()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         handler.postDelayed(tickRunnable, 1000L)
         return START_NOT_STICKY
     }

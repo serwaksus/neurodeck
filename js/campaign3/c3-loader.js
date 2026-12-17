@@ -49,7 +49,7 @@
     });
     var files = ['c3-data.js', 'c3-model.js', 'c3-battle.js', 'c3-runtime.js', '../ui/c3-battle-ui.js', '../ui/campaign3.js'], i = 0;
     // 3.5 Э4: каталог приказов и событий (config/c3-events.v1.json) грузим параллельно скриптам — до boot()
-    var domReady = document.readyState !== 'loading', loaded = false, catReady = false, catData = null, worldReady = false, worldData = null, dmReady = false, dmData = null, worldHydrated = false;
+    var domReady = document.readyState !== 'loading', loaded = false, booted = false, catReady = false, catData = null, worldReady = false, worldData = null, dmReady = false, dmData = null, worldHydrated = false;
     function hydrateWorld() {
         if (worldHydrated || !worldData || !window.NeuroDeckC3Data || !window.NeuroDeckC3Data.setWorld) return;
         worldHydrated = true;
@@ -57,7 +57,8 @@
     }
     function boot() {
         hydrateWorld();
-        if (!domReady || !loaded || !catReady || !worldReady || !dmReady) return;
+        if (booted || !domReady || !loaded || !catReady || !worldReady || !dmReady) return;
+        booted = true;
         try { if (catData && window.NeuroDeckC3Data && window.NeuroDeckC3Data.setCatalog) window.NeuroDeckC3Data.setCatalog(catData); } catch (e) {}
         try { if (dmData && window.NDAI && window.NDAI.setDmLore) window.NDAI.setDmLore(dmData); } catch (e) {}
         try { if (window.NDC3 && NDC3.boot) NDC3.boot(); } catch (e) { console.warn('[c3] boot', e); }

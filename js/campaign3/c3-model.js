@@ -600,6 +600,7 @@
         return { steps: steps, cost: cost, battleNode: battleNode, eventNode: eventNode, total: sp.cost };
     }
     function travel(s, h, to) {
+        if (!s || s.done) return { moved: [], stopped: 'done', battleNode: null, eventNode: null };
         if (isHeroCaptive(s, h)) return { moved: [], stopped: 'captive', battleNode: null, eventNode: null };
         if (heroStance(s, h) === 'camp') return { moved: [], stopped: 'camp', battleNode: null, eventNode: null };
         var r = route(s, h, to);
@@ -861,6 +862,12 @@
         var code = facCode(f);
         for (var i = 0; i < N; i++) if (s.own.charAt(i) === code) releaseNode(s, i);
         clearNemesisForFac(s, f);
+        if (s.bcv && s.bcv.f === f) delete s.bcv;
+        var ci = captiveInfo(s);
+        if (ci && ci.f === f) {
+            if (ci.h === CAP_HERO) setSageFate(s, 'i');
+            releaseCaptive(s, '🔓 Оплот «' + FAC[f].name + '» пал — ' + D.HERO_NAME[SPHERES[ci.h]] + ' освобождён из плена!');
+        }
     }
     function lairsLeft(s) {
         var n = s.own.charAt(LAIR) !== '1' ? 1 : 0;
@@ -1126,6 +1133,7 @@
                 effects.push('🗝 Получен ключ вызова Поверенного Тьмы');
             }
             if (id === LAIR) {
+                delete s.bcv;
                 if (allLairsFallen(s)) { recordVictory(s); pushLog(s, 'Победа! «' + n.name + '» пала — все логова взяты, карта пройдена'); effects.push('🏆 Все логова пали — карта пройдена!'); }
                 else { pushLog(s, '«' + n.name + '» пала; осталось логов: ' + lairsLeft(s) + '. Победа — когда падут все пять'); effects.push('🏴 Цитадель пала · осталось логов: ' + lairsLeft(s)); }
             }
@@ -1216,7 +1224,9 @@
         var noAutoXp = false;
         if (b.cunningCost === 'sup') setHeroSupply(s, h, heroSupply(s, h) - 1);
         else if (b.cunningCost === 'xp') noAutoXp = true;
-        return commitBattle(s, h, id, b, out, { manual: false, noAutoXp: noAutoXp });
+        var resA = commitBattle(s, h, id, b, out, { manual: false, noAutoXp: noAutoXp });
+        if (resA.ok && resA.win && isNodeSupplied(s, s.heroes[h].node)) setHeroSupply(s, h, C.SUPPLY_MAX);
+        return resA;
     }
     function engageManual(s, h, id, tactic, manualOut) {
         if (s.done) return { ok: false, reason: 'done' };
@@ -1788,7 +1798,8 @@
     function neglectedSphere(apWk) { var k = 0; for (var i = 1; i < 4; i++) if (apWk[i] < apWk[k]) k = i; return k; }
     function threatPoint(s, f) {
         var code = facCode(f), owned = factionNodes(s, f), best = -1, bestCost = Infinity;
-        s.heroes.forEach(function(h) {
+        s.heroes.forEach(function(h, hi) {
+            if (isHeroCaptive(s, hi)) return;
             if (s.own.charAt(h.node) === code) return;
             if (!ADJ[h.node].some(function(c) { return s.own.charAt(c) === code; })) return;
             owned.forEach(function(o) {
@@ -3439,7 +3450,7 @@
         if ((shadows[f] || 0) > 0) {
             kc.fin = 1;
             var penSh = C.BLOOD_CONTRACT_PEN_SHADOW || 2, penG = C.BLOOD_CONTRACT_PEN_GOLD || 30;
-            s.fac[f].sh[s.fac[f].sh.length - 1] += penSh;
+            addFacShadow(s, f, penSh);
             var lostG = spendGold(s, penG);
             pushLog(s, '💔 Кровавый контракт против «' + FAC[f].name + '» сорван: +' + penSh + ' тени, −' + lostG + ' 💰!');
             return;
@@ -3483,11 +3494,11 @@
             if (s.amb && !s.amb.brk && (shadows[s.amb.f] || 0) > 0 && !s.fac[s.amb.f].dead) {
                 var extraA = Math.round(shadows[s.amb.f] * ((C.MIRROR_AMBUSH_PEN || 1.5) - 1) * 10) / 10;
                 if (extraA > 0) {
-                    s.fac[s.amb.f].sh[s.fac[s.amb.f].sh.length - 1] += extraA;
+                    addFacShadow(s, s.amb.f, extraA);
                     pushLog(s, '🪞 Засада «' + FAC[s.amb.f].name + '» сработала в слабый день (' + wdn[s.amb.wd] + '): +' + extraA + ' тени!');
                 }
             } else if (s.dom && !s.dom.ok && (shadows[s.dom.f] || 0) > 0 && !s.fac[s.dom.f].dead) {
-                s.fac[s.dom.f].sh[s.fac[s.dom.f].sh.length - 1] += 0.5;
+                addFacShadow(s, s.dom.f, 0.5);
                 pushLog(s, '🩸 Домино-срыв на «' + FAC[s.dom.f].name + '»: +0.5 тени!');
             }
             var curWd = weekdayOf(s.day), anySlip = false;
@@ -3821,7 +3832,14 @@
         if (!ci) return false;
         var h = ci.h;
         delete s.cap; s.capd = 1;
-        s.heroes[h].node = D.TOWNS[h];
+        var safeNode = townOwned(s, h) ? D.TOWNS[h] : -1;
+        if (safeNode < 0) {
+            for (var ti = 0; ti < 4; ti++) if (townOwned(s, ti)) { safeNode = D.TOWNS[ti]; break; }
+        }
+        if (safeNode < 0) {
+            for (var ni = 0; ni < N; ni++) if (s.own.charAt(ni) === '1') { safeNode = ni; break; }
+        }
+        s.heroes[h].node = safeNode >= 0 ? safeNode : D.TOWNS[h];
         setHeroSupply(s, h, C.SUPPLY_MAX);
         if (armyPower(s, h) <= 0) s.heroes[h].army.t1 = 1;
         markSeen(s);
@@ -3917,10 +3935,7 @@
                 ? '🔓 Срок плена истёк: Мудрец вырвался и вернулся в Академию'
                 : ('🔓 Срок плена истёк: ' + D.HERO_NAME[SPHERES[ch]] + ' вырвался и вернулся в город');
             releaseCaptive(s, escMsg);
-            if (!protectedDay && !s.fac[ci.f].dead) {
-                var arr = s.fac[ci.f].sh;
-                arr[arr.length - 1] = Math.round((arr[arr.length - 1] + 0.5) * 10) / 10;
-            }
+            if (!protectedDay && !s.fac[ci.f].dead) addFacShadow(s, ci.f, 0.5);
             return { released: true, reason: 'escape' };
         }
         var rt = Array.isArray(s.cap.rt) && s.cap.rt.length ? s.cap.rt : CAP_ROUTE;
@@ -4103,6 +4118,7 @@
     }
     function tickBlackConvoy(s) {
         if (!s || !s.bcv) return null;
+        if (s.done || s.own.charAt(LAIR) === '1' || (s.fac[s.bcv.f] && s.fac[s.bcv.f].dead)) { delete s.bcv; return null; }
         s.bcv.left = (s.bcv.left || 1) - 1;
         if (s.bcv.left <= 0) {
             if (s.own.charAt(LAIR) !== '1') s.gar[LAIR] = (s.gar[LAIR] || 0) + 40;

@@ -19,8 +19,8 @@
     var hasWindow = typeof window !== 'undefined' && !!window;
 
     var events = [];
-    var counters = {};
-    var lastByName = {}; // name → ts последнего попадания в кольцо (для дедупа)
+    var counters = Object.create(null);
+    var lastByName = Object.create(null); // name → ts последнего попадания в кольцо (для дедупа)
     var dirty = false;
     var flushTimer = null;
 
@@ -45,9 +45,15 @@
             var rawCnt = lsGet(LS_COUNTER_KEY);
             if (rawCnt) {
                 var cnt = JSON.parse(rawCnt);
-                if (cnt && typeof cnt === 'object' && !Array.isArray(cnt)) counters = cnt;
+                if (cnt && typeof cnt === 'object' && !Array.isArray(cnt)) {
+                    counters = Object.create(null);
+                    Object.keys(cnt).forEach(function (k) {
+                        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+                        if (typeof cnt[k] === 'number' && isFinite(cnt[k])) counters[k] = cnt[k];
+                    });
+                }
             }
-        } catch (e) { counters = {}; }
+        } catch (e) { counters = Object.create(null); }
     }
 
     // В событие попадают только плоские примитивы: защита от мусора и циклических ссылок.
@@ -123,7 +129,7 @@
             return { ts: Date.now(), ua: nav, href: hasWindow && window.location ? window.location.href : '', counters: this.counters(), events: this.ring() };
         },
         clear: function () {
-            events = []; counters = {}; lastByName = {};
+            events = []; counters = Object.create(null); lastByName = Object.create(null);
             lsSet(LS_LOG_KEY, JSON.stringify(events));
             lsSet(LS_COUNTER_KEY, JSON.stringify(counters));
         },

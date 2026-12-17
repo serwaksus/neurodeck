@@ -93,7 +93,7 @@
     }
 
     function isHistDone(v) {
-        return v === true || v === 'done';
+        return v === true || v === 1 || v === 'done';
     }
 
     function isDoneOnDay(card, dayKey, cardHistory) {
@@ -211,6 +211,7 @@
             if (firstKey && firstKey > dayKey) return false;
             if (card.lastFailDay === dayKey) return false;
             if (hasSpark(card, dayKey)) return false;
+            if (Array.isArray(card.guardDays) && card.guardDays.indexOf(dayKey) !== -1) return false;
             if (isDoneOnDay(card, dayKey, cardHistory)) return false;
             return true;
         }
@@ -219,6 +220,7 @@
             if (s.days.indexOf(isoWeekday(dayKey)) === -1) return false;
             if (card.lastFailDay === dayKey) return false;
             if (hasSpark(card, dayKey)) return false;
+            if (Array.isArray(card.guardDays) && card.guardDays.indexOf(dayKey) !== -1) return false;
             if (isDoneOnDay(card, dayKey, cardHistory)) return false;
             return true;
         }
@@ -284,7 +286,7 @@
 
     // Проверка для Клятвы на крови: была ли карточка обязана выполняться в yesterdayKey
     function isRequiredForOath(card, yesterdayKey, cardHistory) {
-        if (!card) return false;
+        if (!card || card.trad) return false;
         if (hasSpark(card, yesterdayKey)) return false;
         if (Array.isArray(card.guardDays) && card.guardDays.indexOf(yesterdayKey) !== -1) return false;
         var s = normalize(card);

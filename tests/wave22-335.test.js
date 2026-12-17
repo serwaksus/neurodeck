@@ -227,10 +227,14 @@ test('W22.4 smart-habits, vps-sync, armory & UI/version v3.35.0 contracts', asyn
     const cargoToml = read('src-tauri/Cargo.toml');
     const nativeJs = read('js/native-bridge.js');
     const swJs = read('sw.js');
-    assert.equal(tauriConf.version, '3.35.0');
-    assert.match(cargoToml, /^version = "3\.35\.0"/m);
-    assert.ok(nativeJs.includes("'3.35.0'"));
-    assert.ok(swJs.includes("nd-shell-v229"));
+    const verTuple = (v) => String(v).split('.').map(Number);
+    const ge = (a, b) => a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] >= b[2])));
+    assert.ok(ge(verTuple(tauriConf.version), [3, 35, 0]), 'tauri.conf.json version >= 3.35.0');
+    const cm = cargoToml.match(/^version = "(\d+\.\d+\.\d+)"/m);
+    assert.ok(cm && cm[1] === tauriConf.version, 'Cargo.toml version matches tauri.conf.json');
+    assert.ok(nativeJs.includes("'" + tauriConf.version + "'"), 'native-bridge fallback matches tauri.conf.json');
+    const sm = swJs.match(/nd-shell-v(\d+)/);
+    assert.ok(sm && Number(sm[1]) >= 229, 'sw.js shell pin >= 229');
 });
 
 test('W22.5 P0 storage/c3-runtime: applySyncData updates traditions silently with zero re-entrant saveGameState ping-pong', () => {
