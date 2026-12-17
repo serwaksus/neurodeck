@@ -192,7 +192,8 @@
           for (var si = 0; si < pts.length - 1; si++) {
             var pa = D.NODES[pts[si]], pb = D.NODES[pts[si + 1]], f = pa.type === 'town' ? 0.62 : 0.5;
             var mx = (pa.x + (pb.x - pa.x) * f).toFixed(1), my = (pa.y + (pb.y - pa.y) * f).toFixed(1);
-            out += '<g class="c3-step"><circle class="c3-stepbg" cx="' + mx + '" cy="' + my + '" r="2.7"/><text class="c3-steptxt" x="' + mx + '" y="' + my + '">' + M.nodeCost(s, pb.id, selH) + '</text></g>';
+            var stepC = (rt.stepCosts && si < rt.stepCosts.length) ? rt.stepCosts[si] : (rt.battleNode === pb.id && rt.battleCost ? rt.battleCost : M.nodeCost(s, pb.id, selH));
+            out += '<g class="c3-step"><circle class="c3-stepbg" cx="' + mx + '" cy="' + my + '" r="2.7"/><text class="c3-steptxt" x="' + mx + '" y="' + my + '">' + stepC + '</text></g>';
           }
         }
       }
@@ -396,9 +397,11 @@
         acts += btn(drDone2 ? '🎖 Муштра ✓' : ('🎖 Муштра (+' + D.C.VET_DRILL_XP + ' XP · ' + dc2 + '💰)'), { data: 'data-c3="drill"' }, dr2.ok, drDone2 ? 'Муштра уже проведена сегодня' : (REASON[dr2.reason] || 'Нужно ' + dc2 + ' 💰'));
       }
     } else {
-      var rt = M.route(s, h, D.TOWNS[t]);
+      var tp = M.travelPreview ? M.travelPreview(s, h, D.TOWNS[t]) : M.route(s, h, D.TOWNS[t]);
       var hCap = M.isHeroCaptive && M.isHeroCaptive(s, h);
-      if (rt && rt.steps.length) acts += btn('➜ Привести героя (' + rt.cost + ' ОД)', { primary: !hCap && s.ap[h] >= 1, data: 'data-c3="go" data-n="' + D.TOWNS[t] + '"' }, !hCap && s.ap[h] >= 1, hCap ? REASON.captive : 'Нет очков движения');
+      var canGo = Boolean(tp && tp.steps && tp.steps.length && !hCap && (tp.canMove !== undefined ? tp.canMove : s.ap[h] >= 1));
+      var goWhy = hCap ? REASON.captive : (tp && tp.camp ? 'Герой в лагере' : 'Нет очков движения');
+      if (tp && tp.steps && tp.steps.length) acts += btn('➜ Привести героя (' + tp.cost + ' ОД)', { primary: canGo, data: 'data-c3="go" data-n="' + D.TOWNS[t] + '"' }, canGo, goWhy);
     }
     acts += '<button type="button" class="demo-btn" data-c3="town-tree">' + (townTreeOpen ? '▲ Скрыть список' : '🏗 Все постройки (' + builtCountOf(s, t) + '/8)') + '</button>';
     var tabBody = '';
@@ -427,6 +430,7 @@
       return;
     }
     var s = NDC3.getState(); if (!s || !M.townOwned(s, t)) { openTown(null); return; }
+    var keepScroll = (townEl && townModal === t) ? townEl.scrollTop : 0;
     townModal = t;
     if (!townEl) {
       townEl = document.createElement('div'); townEl.id = 'c3Town'; townEl.className = 'c3-sheet c3-townsheet';
@@ -438,6 +442,7 @@
       document.body.appendChild(townEl);
     }
     townEl.innerHTML = townModalHtml(s, t);
+    if (keepScroll > 0) townEl.scrollTop = keepScroll;
   }
   function obeliskHtml(s, h, k) {
     var sp = SPH[k], st = s.ob[k], left = M.obeliskLeft(s, k), need = D.OBELISK.NEED, html = '<div class="c3-dline">🗿 Обелиск «' + e(D.SPHERE_NAME[sp]) + '»: ';
