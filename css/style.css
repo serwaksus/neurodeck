@@ -78,6 +78,21 @@ html { scroll-behavior: smooth; }
   --mat-steel-edge: #60a5fa;  --mat-steel-glow: rgba(96,165,250,0.40);  --mat-steel-fill: rgba(96,165,250,0.10);  --mat-steel-text: #93c5fd;
   --mat-arcane-edge: #c084fc; --mat-arcane-glow: rgba(192,132,252,0.45); --mat-arcane-fill: rgba(192,132,252,0.12); --mat-arcane-text: #d8b4fe;
   --mat-gilded-edge: #fbbf24; --mat-gilded-glow: rgba(251,191,36,0.55);  --mat-gilded-fill: rgba(251,191,36,0.14);  --mat-gilded-text: #fde68a;
+  /* Wave 15: оставшиеся rgba-литералы в токенах (hex:0, rgba:0, zIndex:0) */
+  --rgb-255-140-50: 255, 140, 50; --rgb-255-120-40: 255, 120, 40; --rgb-255-160-60: 255, 160, 60; --rgb-255-130-50: 255, 130, 50;
+  --rgba-64-32-12-6: rgba(64, 32, 12, 0.6); --rgba-28-16-40-5: rgba(28, 16, 40, 0.5); --rgba-255-230-170-18: rgba(255, 230, 170, 0.18); --rgba-255-240-200-12: rgba(255, 240, 200, 0.12); --rgba-255-245-220-08: rgba(255, 245, 220, 0.08);
+  --rgba-229-189-255-45: rgba(229, 189, 255, 0.45); --rgba-229-189-255-7: rgba(229, 189, 255, 0.7); --rgba-40-30-20-85: rgba(40, 30, 20, 0.85); --rgba-20-15-10-85: rgba(20, 15, 10, 0.85); --rgba-10-8-5-9: rgba(10, 8, 5, 0.9);
+  --rgba-30-20-15-85: rgba(30, 20, 15, 0.85); --rgba-15-10-8-85: rgba(15, 10, 8, 0.85); --rgba-60-40-25-5: rgba(60, 40, 25, 0.5); --rgba-30-20-12-5: rgba(30, 20, 12, 0.5); --rgba-20-15-10-8: rgba(20, 15, 10, 0.8);
+  --rgba-10-7-5-8: rgba(10, 7, 5, 0.8); --rgba-50-40-30-6: rgba(50, 40, 30, 0.6); --rgba-30-20-15-9: rgba(30, 20, 15, 0.9); --rgba-15-10-8-9: rgba(15, 10, 8, 0.9); --rgba-154-230-180-08: rgba(154, 230, 180, 0.08);
+  --rgba-10-7-5-98: rgba(10, 7, 5, 0.98); --rgba-30-25-20-98: rgba(30, 25, 20, 0.98); --rgba-30-24-16-95: rgba(30, 24, 16, 0.95); --rgba-120-30-30-18: rgba(120, 30, 30, 0.18); --rgba-200-62-77-3: rgba(200, 62, 77, 0.3);
+  --rgba-200-62-77-7: rgba(200, 62, 77, 0.7); --rgba-20-14-8-95: rgba(20, 14, 8, 0.95); --rgba-30-20-12-9: rgba(30, 20, 12, 0.9); --rgba-30-20-10-6: rgba(30, 20, 10, 0.6); --rgba-30-20-10-5: rgba(30, 20, 10, 0.5);
+  --rgba-255-232-180-22: rgba(255, 232, 180, 0.22); --rgba-30-25-20-92: rgba(30, 25, 20, 0.92); --rgba-20-42-62-4: rgba(20, 42, 62, 0.4); --rgba-150-190-220-22: rgba(150, 190, 220, 0.22); --rgba-200-175-130-3: rgba(200, 175, 130, 0.3);
+  --rgba-255-130-60-4: rgba(255, 130, 60, 0.4); --rgba-96-112-62-3: rgba(96, 112, 62, 0.3); --rgba-110-130-80-4: rgba(110, 130, 80, 0.4); --rgba-140-150-90-3: rgba(140, 150, 90, 0.3); --rgba-210-180-120-3: rgba(210, 180, 120, 0.3);
+  --rgba-140-170-190-3: rgba(140, 170, 190, 0.3); --rgba-150-190-220-25: rgba(150, 190, 220, 0.25); --rgba-146-120-74-9: rgba(146, 120, 74, 0.9); --rgba-180-150-100-34: rgba(180, 150, 100, 0.34); --rgba-96-112-62-26: rgba(96, 112, 62, 0.26);
+  --rgba-190-170-130-32: rgba(190, 170, 130, 0.32); --rgba-10-8-6-5: rgba(10, 8, 6, 0.5); --rgba-10-8-6-85: rgba(10, 8, 6, 0.85); --rgba-8-6-4-85: rgba(8, 6, 4, 0.85); --rgba-255-200-100-8: rgba(255, 200, 100, 0.8);
+  --rgba-255-200-100-35: rgba(255, 200, 100, 0.35); --rgba-60-50-90-25: rgba(60, 50, 90, 0.25); --rgba-60-50-90-12: rgba(60, 50, 90, 0.12); --rgba-30-24-20-45: rgba(30, 24, 20, 0.45); --rgba-20-16-14-5: rgba(20, 16, 14, 0.5);
+  --rgba-30-30-40-4: rgba(30, 30, 40, 0.4); --rgba-139-92-246-07: rgba(139, 92, 246, 0.07); --rgba-30-22-15-95: rgba(30, 22, 15, 0.95); --rgba-13-10-7-97: rgba(13, 10, 7, 0.97); --rgba-235-242-255-85: rgba(235, 242, 255, 0.85);
+  --rgba-236-210-140-88: rgba(236, 210, 140, 0.88); --rgba-236-210-140-55: rgba(236, 210, 140, 0.55); --rgba-210-230-255-35: rgba(210, 230, 255, 0.35);
 }
 html, body { background: var(--bg-deep); color: var(--text); font-family: 'Georgia', serif; height: 100%; overflow: hidden; }
 .app-wrap {
@@ -93,8 +108,8 @@ position: fixed; inset: 0; z-index: var(--z-base);
 /* ФАЗА A: локальная композиция вместо CDN (анти-SPOF): шум + угольное свечение, виньетка в ::after */
 background-image:
 repeating-linear-gradient(45deg, color-mix(in srgb, var(--white) 1.4%, transparent) 0 2px, transparent 2px 4px),
-radial-gradient(ellipse 120% 55% at 50% 108%, rgba(64, 32, 12, 0.6), transparent 62%),
-radial-gradient(ellipse 90% 45% at 18% -8%, rgba(28, 16, 40, 0.5), transparent 60%);
+radial-gradient(ellipse 120% 55% at 50% 108%, var(--rgba-64-32-12-6), transparent 62%),
+radial-gradient(ellipse 90% 45% at 18% -8%, var(--rgba-28-16-40-5), transparent 60%);
 background-size: 4px 4px, cover, cover;
 opacity: calc(0.35 + var(--atmosphere-light) * 0.006);
 filter: saturate(calc(0.5 + var(--atmosphere-sat) * 0.008)) brightness(calc(0.35 + var(--atmosphere-light) * 0.01));
@@ -113,19 +128,19 @@ pointer-events: none;
 opacity: var(--light-rays-opacity);
 transition: opacity 2s;
 background:
-radial-gradient(ellipse 400px 800px at 25% 0%, rgba(255, 230, 170, 0.18), transparent 70%),
-radial-gradient(ellipse 300px 700px at 70% 0%, rgba(255, 240, 200, 0.12), transparent 70%),
-radial-gradient(ellipse 200px 500px at 50% 0%, rgba(255, 245, 220, 0.08), transparent 70%);
+radial-gradient(ellipse 400px 800px at 25% 0%, var(--rgba-255-230-170-18), transparent 70%),
+radial-gradient(ellipse 300px 700px at 70% 0%, var(--rgba-255-240-200-12), transparent 70%),
+radial-gradient(ellipse 200px 500px at 50% 0%, var(--rgba-255-245-220-08), transparent 70%);
 mix-blend-mode: screen;
 }
 .torch-flicker {
 position: fixed; inset: 0; z-index: var(--z-torch);
 pointer-events: none;
 background:
-radial-gradient(circle at 15% 25%, rgba(255, 140, 50, calc(var(--torch-intensity) * 0.18)), transparent 18%),
-radial-gradient(circle at 85% 30%, rgba(255, 120, 40, calc(var(--torch-intensity) * 0.15)), transparent 20%),
-radial-gradient(circle at 50% 85%, rgba(255, 160, 60, calc(var(--torch-intensity) * 0.12)), transparent 25%),
-radial-gradient(circle at 75% 70%, rgba(255, 130, 50, calc(var(--torch-intensity) * 0.1)), transparent 15%);
+radial-gradient(circle at 15% 25%, rgba(var(--rgb-255-140-50), calc(var(--torch-intensity) * 0.18)), transparent 18%),
+radial-gradient(circle at 85% 30%, rgba(var(--rgb-255-120-40), calc(var(--torch-intensity) * 0.15)), transparent 20%),
+radial-gradient(circle at 50% 85%, rgba(var(--rgb-255-160-60), calc(var(--torch-intensity) * 0.12)), transparent 25%),
+radial-gradient(circle at 75% 70%, rgba(var(--rgb-255-130-50), calc(var(--torch-intensity) * 0.1)), transparent 15%);
 animation: flicker 3s infinite ease-in-out;
 }
 @keyframes flicker { 0%,100%{opacity:1;} 33%{opacity:0.72;} 66%{opacity:0.9;} }
@@ -205,7 +220,7 @@ animation: flicker 3s infinite ease-in-out;
 @keyframes viewIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .view-title { font-size: 17px; letter-spacing: 4px; color: var(--gold-bright); margin-bottom: 4px; text-transform: uppercase; }
 .view-subtitle { font-size: 11px; letter-spacing: 2px; color: var(--text-dim); margin-bottom: 18px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-@keyframes aaaGlow { 0%, 100% { box-shadow: 0 0 22px rgba(229, 189, 255, 0.45); } 50% { box-shadow: 0 0 30px rgba(229, 189, 255, 0.7); } }
+@keyframes aaaGlow { 0%, 100% { box-shadow: 0 0 22px var(--rgba-229-189-255-45); } 50% { box-shadow: 0 0 30px var(--rgba-229-189-255-7); } }
 @keyframes ssGlow { 0%, 100% { box-shadow: 0 0 24px color-mix(in srgb, var(--warn-amber) 50%, transparent); } 50% { box-shadow: 0 0 34px color-mix(in srgb, var(--warn-amber) 80%, transparent); } }
 @keyframes sssGlow {
 0%, 100% { box-shadow: 0 0 28px color-mix(in srgb, var(--gold-sun) 60%, transparent), inset 0 0 14px color-mix(in srgb, var(--gold-sun) 20%, transparent); }
@@ -242,7 +257,7 @@ animation: flicker 3s infinite ease-in-out;
 .blood-drop { position: fixed; top: -20px; width: 6px; height: 20px; background: linear-gradient(180deg, transparent, var(--blood) 30%, var(--blood-drop)); border-radius: 0 0 50% 50%; z-index: var(--z-blood); pointer-events: none; animation: bloodFall linear forwards; }
 @keyframes bloodFall { 0%{transform:translateY(0); opacity:1;} 100%{transform:translateY(105vh); opacity:0;} }
 .hero-layout { display: grid; grid-template-columns: 300px 1fr; gap: 18px; }
-.hero-card { background: linear-gradient(180deg, rgba(40, 30, 20, 0.85), rgba(20, 15, 10, 0.85)); border: 1px solid var(--border-hi); border-radius: 4px; padding: 18px; position: relative; overflow: hidden; }
+.hero-card { background: linear-gradient(180deg, var(--rgba-40-30-20-85), var(--rgba-20-15-10-85)); border: 1px solid var(--border-hi); border-radius: 4px; padding: 18px; position: relative; overflow: hidden; }
 .hero-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-bright), transparent); }
 .hero-avatar-wrap { display: flex; flex-direction: column; align-items: center; margin-bottom: 14px; }
 .hero-avatar { width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, var(--avatar-warm), var(--avatar-abyss)); border: 3px solid var(--gold); box-shadow: 0 0 24px var(--gold-a40); display: flex; align-items: center; justify-content: center; font-size: 58px; position: relative; transition: filter 0.5s; }
@@ -344,7 +359,7 @@ animation: flicker 3s infinite ease-in-out;
 .rankup-overlay { position: fixed; inset: 0; z-index: var(--z-rankup-bg); pointer-events: none; opacity: 0; }
 .rankup-overlay.show { animation: rankupFlashAnim 1s ease-out; }
 @keyframes rankupFlashAnim { 0%{opacity:0;} 25%{opacity:1;} 100%{opacity:0;} }
-.rankup-banner { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.5); z-index: var(--z-rankup); pointer-events: none; text-align: center; opacity: 0; padding: 24px 40px; background: radial-gradient(ellipse, rgba(10, 8, 5, 0.9), transparent 75%); }
+.rankup-banner { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.5); z-index: var(--z-rankup); pointer-events: none; text-align: center; opacity: 0; padding: 24px 40px; background: radial-gradient(ellipse, var(--rgba-10-8-5-9), transparent 75%); }
 .rankup-banner.show { animation: rankupBannerAnim 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 @keyframes rankupBannerAnim {
 0%{opacity:0; transform: translate(-50%, -50%) scale(0.3);}
@@ -360,12 +375,12 @@ animation: flicker 3s infinite ease-in-out;
 .rankup-banner .attr-hint { font-size: var(--fs-secondary); color: var(--gold-bright); letter-spacing: 1.5px; margin-top: 10px; padding: 6px 12px; background: var(--gold-a10); border: 1px solid var(--gold); border-radius: 2px; display: inline-block; }
 .inv-layout { display: grid; grid-template-columns: 1fr 320px; gap: 16px; min-height: 500px; }
 .inv-main { display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
-.paperdoll-wrap { background: linear-gradient(180deg, rgba(30, 20, 15, 0.85), rgba(15, 10, 8, 0.85)); border: 1px solid var(--border-hi); border-radius: 3px; padding: 14px 10px; position: relative; overflow: hidden; }
+.paperdoll-wrap { background: linear-gradient(180deg, var(--rgba-30-20-15-85), var(--rgba-15-10-8-85)); border: 1px solid var(--border-hi); border-radius: 3px; padding: 14px 10px; position: relative; overflow: hidden; }
 .paperdoll-wrap::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, var(--gold-a06), transparent 70%); pointer-events: none; }
 .paperdoll-title { font-size: var(--fs-secondary); letter-spacing: 3px; color: var(--gold); text-transform: uppercase; text-align: center; margin-bottom: 12px; }
 .paperdoll { position: relative; width: 260px; height: 380px; margin: 0 auto; }
-.paperdoll-silhouette { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 120px; height: 300px; background: linear-gradient(180deg, rgba(60, 40, 25, 0.5), rgba(30, 20, 12, 0.5)); border-radius: 50% 50% 30% 30% / 30% 30% 20% 20%; box-shadow: inset 0 0 20px var(--scrim-60); opacity: 0.6; }
-.paperdoll-silhouette::before { content: ''; position: absolute; left: 50%; top: -10px; transform: translateX(-50%); width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(180deg, rgba(60, 40, 25, 0.5), rgba(30, 20, 12, 0.5)); box-shadow: inset 0 0 12px var(--scrim-60); }
+.paperdoll-silhouette { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 120px; height: 300px; background: linear-gradient(180deg, var(--rgba-60-40-25-5), var(--rgba-30-20-12-5)); border-radius: 50% 50% 30% 30% / 30% 30% 20% 20%; box-shadow: inset 0 0 20px var(--scrim-60); opacity: 0.6; }
+.paperdoll-silhouette::before { content: ''; position: absolute; left: 50%; top: -10px; transform: translateX(-50%); width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(180deg, var(--rgba-60-40-25-5), var(--rgba-30-20-12-5)); box-shadow: inset 0 0 12px var(--scrim-60); }
 .slot { position: absolute; width: 52px; height: 52px; background: var(--scrim-60); border: 2px dashed var(--gold-a35); border-radius: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.25s; font-size: 20px; color: var(--text-dim); z-index: var(--z-lift2); }
 .slot::after { content: attr(data-slot-label); position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); font-size: var(--fs-secondary); letter-spacing: 1.5px; color: var(--text-dim); white-space: nowrap; text-transform: uppercase; opacity: 0; transition: opacity 0.2s; }
 .slot:hover::after { opacity: 1; }
@@ -392,7 +407,7 @@ animation: flicker 3s infinite ease-in-out;
 .slot[data-slot="ring1"]   { top: 240px; right: 15px; left: auto; }
 .slot[data-slot="ring2"]   { top: 240px; left: 15px; }
 .slot[data-slot="boots"]   { bottom: 30px; left: 50%; transform: translateX(-50%); }
-.backpack { background: linear-gradient(180deg, rgba(20, 15, 10, 0.8), rgba(10, 7, 5, 0.8)); border: 1px solid var(--border); border-radius: 3px; padding: 14px; position: relative; }
+.backpack { background: linear-gradient(180deg, var(--rgba-20-15-10-8), var(--rgba-10-7-5-8)); border: 1px solid var(--border); border-radius: 3px; padding: 14px; position: relative; }
 .backpack::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--border-hi), transparent); }
 .backpack-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .backpack-title { font-size: 11px; letter-spacing: 3px; color: var(--gold); text-transform: uppercase; }
@@ -406,7 +421,7 @@ animation: flicker 3s infinite ease-in-out;
 .backpack-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .bp-cell { aspect-ratio: 1; background: var(--scrim-40); border: 1px solid var(--border); border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; position: relative; transition: all 0.2s; overflow: hidden; min-width: 40px; }
 .bp-cell:hover { border-color: var(--border-hi); transform: translateY(-2px); box-shadow: 0 4px 12px var(--scrim-40); }
-.bp-cell.has-item { background: radial-gradient(circle, var(--item-bg, rgba(50, 40, 30, 0.6)), var(--scrim-40)); border-color: var(--item-color, var(--border-hi)); box-shadow: inset 0 0 8px var(--scrim-50); }
+.bp-cell.has-item { background: radial-gradient(circle, var(--item-bg, var(--rgba-50-40-30-6)), var(--scrim-40)); border-color: var(--item-color, var(--border-hi)); box-shadow: inset 0 0 8px var(--scrim-50); }
 .bp-cell.has-item:hover { box-shadow: 0 0 16px var(--item-glow, var(--gold-a40)), inset 0 0 8px var(--scrim-30); border-color: var(--item-color, var(--gold)); }
 .bp-cell.selected { border-color: var(--gold-bright) !important; box-shadow: 0 0 20px var(--amber-a60), inset 0 0 12px var(--amber-a10) !important; transform: translateY(-3px); }
 .bp-cell.rank-S { animation: itemGlowS 2.5s infinite; }
@@ -416,10 +431,10 @@ animation: flicker 3s infinite ease-in-out;
 }
 .bp-cell .bp-rank { position: absolute; bottom: 2px; right: 3px; font-size: var(--fs-secondary); font-weight: bold; color: var(--item-color, var(--gold)); text-shadow: 0 0 3px var(--scrim-90); letter-spacing: 0.5px; }
 .bp-cell .bp-icon { font-size: 24px; filter: drop-shadow(0 0 3px var(--item-glow, var(--scrim-50))); }
-.item-panel { background: linear-gradient(180deg, rgba(30, 20, 15, 0.9), rgba(15, 10, 8, 0.9)); border: 1px solid var(--border-hi); border-radius: 3px; padding: 18px; position: relative; overflow: hidden; min-height: 500px; }
+.item-panel { background: linear-gradient(180deg, var(--rgba-30-20-15-9), var(--rgba-15-10-8-9)); border: 1px solid var(--border-hi); border-radius: 3px; padding: 18px; position: relative; overflow: hidden; min-height: 500px; }
 .item-panel::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 0%, var(--panel-glow, var(--gold-a08)), transparent 60%); pointer-events: none; transition: background 0.4s; }
 .item-panel-header { font-size: var(--fs-secondary); letter-spacing: 3px; color: var(--gold); text-transform: uppercase; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); text-align: center; }
-.item-preview { width: 90px; height: 90px; margin: 0 auto 12px; background: radial-gradient(circle, var(--item-bg, rgba(50, 40, 30, 0.6)), var(--scrim-60)); border: 2px solid var(--item-color, var(--border-hi)); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 48px; box-shadow: 0 0 20px var(--item-glow, var(--gold-a40)), inset 0 0 12px var(--scrim-50); position: relative; }
+.item-preview { width: 90px; height: 90px; margin: 0 auto 12px; background: radial-gradient(circle, var(--item-bg, var(--rgba-50-40-30-6)), var(--scrim-60)); border: 2px solid var(--item-color, var(--border-hi)); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 48px; box-shadow: 0 0 20px var(--item-glow, var(--gold-a40)), inset 0 0 12px var(--scrim-50); position: relative; }
 .item-preview.rank-S { animation: previewPulseS 2s infinite; }
 @keyframes previewPulseS {
 0%, 100% { box-shadow: 0 0 20px var(--amber-a50), inset 0 0 12px var(--scrim-50); }
@@ -445,11 +460,11 @@ animation: flicker 3s infinite ease-in-out;
 .total-bonuses-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: var(--fs-secondary); }
 .total-bonus-row { display: flex; justify-content: space-between; padding: 3px 6px; color: var(--text-dim); letter-spacing: 1px; }
 .total-bonus-row b { color: var(--mint-hi); font-weight: normal; }
-.total-bonus-row.has-bonus { color: var(--text); background: rgba(154, 230, 180, 0.08); border-radius: 2px; }
+.total-bonus-row.has-bonus { color: var(--text); background: var(--rgba-154-230-180-08); border-radius: 2px; }
 .equip-flash { position: absolute; inset: 0; background: radial-gradient(circle, var(--item-glow, var(--amber-a60)), transparent 70%); pointer-events: none; opacity: 0; border-radius: 4px; }
 .equip-flash.show { animation: equipFlash 0.7s ease-out; }
 @keyframes equipFlash { 0% { opacity: 0; transform: scale(0.5); } 30% { opacity: 1; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1.4); } }
-.tooltip { position: fixed; z-index: var(--z-modal); background: rgba(10, 7, 5, 0.98); border: 1px solid var(--gold); padding: 8px 12px; font-size: 11px; color: var(--text); letter-spacing: 1px; pointer-events: none; border-radius: 2px; box-shadow: 0 4px 16px var(--scrim-60); max-width: 220px; opacity: 0; transition: opacity 0.15s; }
+.tooltip { position: fixed; z-index: var(--z-modal); background: var(--rgba-10-7-5-98); border: 1px solid var(--gold); padding: 8px 12px; font-size: 11px; color: var(--text); letter-spacing: 1px; pointer-events: none; border-radius: 2px; box-shadow: 0 4px 16px var(--scrim-60); max-width: 220px; opacity: 0; transition: opacity 0.15s; }
 .tooltip.show { opacity: 1; }
 .tooltip .tt-name { color: var(--gold-bright); font-size: 12px; margin-bottom: 3px; letter-spacing: 1.5px; }
 .tooltip .tt-type { color: var(--text-dim); font-size: var(--fs-secondary); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 5px; }
@@ -460,7 +475,7 @@ animation: flicker 3s infinite ease-in-out;
 .modal-overlay { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--scrim-85); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 20px; }
 .modal-overlay.show { display: flex; animation: modalIn 0.3s ease; }
 @keyframes modalIn { from { opacity: 0; } to { opacity: 1; } }
-.modal { background: linear-gradient(180deg, rgba(30, 25, 20, 0.98), color-mix(in srgb, var(--ink-15) 98%, transparent)); border: 1px solid var(--gold); border-radius: 4px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; position: relative; box-shadow: 0 10px 60px var(--scrim-80), 0 0 40px var(--gold-a20); }
+.modal { background: linear-gradient(180deg, var(--rgba-30-25-20-98), color-mix(in srgb, var(--ink-15) 98%, transparent)); border: 1px solid var(--gold); border-radius: 4px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; position: relative; box-shadow: 0 10px 60px var(--scrim-80), 0 0 40px var(--gold-a20); }
 .modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: color-mix(in srgb, var(--ink-15) 98%, transparent); z-index: var(--z-lift2); }
 .modal-header h3 { font-size: 14px; letter-spacing: 4px; color: var(--gold-bright); text-transform: uppercase; }
 .modal-close { position: relative; width: 28px; height: 28px; background: var(--scrim-40); border: 1px solid var(--border); color: var(--text-dim); cursor: pointer; border-radius: 2px; font-size: 15px; }
@@ -562,7 +577,7 @@ body.tg-fullscreen .app { padding-top: calc(10px + var(--tg-safe-top, 0px)); pad
 /* Campaign 2.0 C2: выбор цели штурма из фронтирных (развилка >1 цели) в confirm-оверлее */
 .confirm-target-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .confirm-target { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: color-mix(in srgb, var(--ink-12) 78%, transparent); border: 1px solid var(--hairline); border-radius: 10px; color: var(--text); cursor: pointer; text-align: left; }
-.confirm-target:active { background: rgba(30, 24, 16, 0.95); }
+.confirm-target:active { background: var(--rgba-30-24-16-95); }
 .confirm-target:hover:not(.locked) { border-color: var(--gold-bright); } /* P9: доступные цели отзываются на hover (тултип ветки — в title) */
 .confirm-target.locked { opacity: 0.55; cursor: not-allowed; } /* P9: цель за фронтом — недоступна, причина в строке */
 .confirm-target.locked .ct-body b { color: var(--text-dim); }
@@ -818,7 +833,7 @@ textarea:focus-visible {
 .sh-tile .sh-buy { width: 100%; }
 .sh-tile.locked { opacity: 0.75; }
 /* P7 «Коррупция по-человечески»: прогноз до руины, аварийный ремонт, восстановление */
-.sh-ruin-forecast { font-size: 11px; color: var(--blood-bright); background: rgba(120, 30, 30, 0.18); border: 1px solid var(--blood-bright); border-radius: 4px; padding: 6px 12px; margin: -6px 0 14px; }
+.sh-ruin-forecast { font-size: 11px; color: var(--blood-bright); background: var(--rgba-120-30-30-18); border: 1px solid var(--blood-bright); border-radius: 4px; padding: 6px 12px; margin: -6px 0 14px; }
 .sh-ruin-forecast b { color: var(--blood-bright); }
 .sh-emergency { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: var(--scrim-30); border: 1px dashed var(--gold); border-radius: 4px; padding: 8px 12px; margin-bottom: 10px; font-size: 11px; color: var(--text-dim); }
 .sh-emergency-body b { color: var(--gold-bright); }
@@ -868,7 +883,7 @@ textarea:focus-visible {
 .sh-kp.locked { background: var(--border); }
 .sh-kp-link { width: 5px; height: 2px; background: var(--border); flex-shrink: 0; }
 .sh-kp.owned + .sh-kp-link { background: var(--gold-bright); }
-@keyframes shKpPulse { 0%,100% { box-shadow: 0 0 4px rgba(200,62,77,0.3); } 50% { box-shadow: 0 0 12px rgba(200,62,77,0.7); } }
+@keyframes shKpPulse { 0%,100% { box-shadow: 0 0 4px var(--rgba-200-62-77-3); } 50% { box-shadow: 0 0 12px var(--rgba-200-62-77-7); } }
 :root.perf-eco .sh-kp.front { animation: none; }
 
 /* ===================== КВЕСТ-ДОСКА ===================== */
@@ -1080,7 +1095,7 @@ body::before {
 /* ===================== КАРТА КОРОЛЕВСТВА (баннер + провинции) ===================== */
 .kingdom-banner {
   display: flex; align-items: center; gap: 14px;
-  background: linear-gradient(135deg, rgba(20,14,8,0.95), rgba(30,20,12,0.9));
+  background: linear-gradient(135deg, var(--rgba-20-14-8-95), var(--rgba-30-20-12-9));
   border: 2px solid var(--gold); border-radius: 10px;
   padding: 14px 18px; margin-bottom: 16px;
   box-shadow: 0 6px 24px var(--scrim-50), inset 0 1px 0 var(--gold-a15);
@@ -1099,11 +1114,11 @@ body::before {
 @keyframes shFrontPulse { 0%,100% { box-shadow: 0 0 8px color-mix(in srgb, var(--blood-drop) 20%, transparent); } 50% { box-shadow: 0 0 20px color-mix(in srgb, var(--blood-drop) 50%, transparent); } }
 
 /* Квесты — крупнее и заметнее */
-.sh-quest-board { border: 1px solid var(--gold-a30); background: linear-gradient(180deg, rgba(30,20,10,0.6), color-mix(in srgb, var(--bg-deep) 80%, transparent)); }
+.sh-quest-board { border: 1px solid var(--gold-a30); background: linear-gradient(180deg, var(--rgba-30-20-10-6), color-mix(in srgb, var(--bg-deep) 80%, transparent)); }
 .sh-quest { font-size: 13px !important; padding: 8px 10px !important; min-height: 44px; display: flex; align-items: center; }
 
 /* Панель твердыни — глубина */
-.sh-panel-head { background: linear-gradient(180deg, rgba(30,20,10,0.5), transparent); padding: 12px; margin: -12px -12px 12px; border-bottom: 1px solid var(--gold-a15); }
+.sh-panel-head { background: linear-gradient(180deg, var(--rgba-30-20-10-5), transparent); padding: 12px; margin: -12px -12px 12px; border-bottom: 1px solid var(--gold-a15); }
 
 /* ===== B1: воскресный дайджест ===== */
 .digest-head { text-align: center; font-size: 18px; color: var(--gold-bright); margin-bottom: 14px; letter-spacing: 1px; }
@@ -1184,7 +1199,7 @@ body::before {
 .hero-avatar { box-shadow: 0 0 24px var(--gold-a40), inset 0 0 34px var(--scrim-55) !important; }
 .hero-avatar::after {
   content: ''; position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(circle at 32% 26%, rgba(255, 232, 180, 0.22), transparent 55%);
+  background: radial-gradient(circle at 32% 26%, var(--rgba-255-232-180-22), transparent 55%);
   pointer-events: none; z-index: var(--z-lift);
 }
 .hero-path { font-size: 76px !important; text-shadow: 0 2px 10px color-mix(in srgb, var(--ink-black) 75%, transparent), 0 0 22px var(--amber-a25); }
@@ -1202,7 +1217,7 @@ body::before {
 /* стекло: blur 12px + затемнение .92 + hairline-рамка */
 .modal-overlay { background: color-mix(in srgb, var(--ink-black) 92%, transparent) !important; backdrop-filter: blur(12px) !important; -webkit-backdrop-filter: blur(12px) !important; }
 .modal {
-  background: linear-gradient(180deg, rgba(30, 25, 20, 0.92), color-mix(in srgb, var(--ink-15) 92%, transparent)) !important;
+  background: linear-gradient(180deg, var(--rgba-30-25-20-92), color-mix(in srgb, var(--ink-15) 92%, transparent)) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--hairline) !important;
@@ -1238,7 +1253,7 @@ body::before {
 .km-viewport { position: relative; height: min(160vw, 660px); overflow: hidden; }
 .km-viewport svg { width: 100%; height: 100%; touch-action: none; }
 .km-cam-reset { position: absolute; top: 8px; right: 8px; z-index: var(--z-lift2); width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--hairline); background: color-mix(in srgb, var(--ink-12) 85%, transparent); color: var(--gold); font-size: 16px; cursor: pointer; }
-.km-cam-reset:active { background: rgba(30, 24, 16, 0.95); }
+.km-cam-reset:active { background: var(--rgba-30-24-16-95); }
 .km-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; font-size: 11px; color: var(--text-dim); letter-spacing: 1px; }
 .km-legend span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; background: color-mix(in srgb, var(--ink-12) 78%, transparent); border: 1px solid var(--hairline); border-radius: 8px; }
 .km-lg { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -1256,31 +1271,31 @@ body::before {
 .km-corner path { fill: none; stroke: color-mix(in srgb, var(--gold) 55%, transparent); stroke-width: 2; }
 .km-zone { fill: color-mix(in srgb, var(--gold) 60%, transparent); font-size: 20px; letter-spacing: 5px; font-family: var(--font-display); }
 /* Г3: море/река/декор */
-.km-sea { fill: rgba(20, 42, 62, 0.4); stroke: color-mix(in srgb, var(--steel-mist) 30%, transparent); stroke-width: 1.5; }
-.km-wave { fill: none; stroke: rgba(150, 190, 220, 0.22); stroke-width: 2.5; stroke-linecap: round; }
+.km-sea { fill: var(--rgba-20-42-62-4); stroke: color-mix(in srgb, var(--steel-mist) 30%, transparent); stroke-width: 1.5; }
+.km-wave { fill: none; stroke: var(--rgba-150-190-220-22); stroke-width: 2.5; stroke-linecap: round; }
 /* Г3.5: биомная подложка + рельеф (стиль souls-like: no flat colors) */
 .km-biome { stroke: var(--gold-a20); stroke-width: 2; }
-.km-ridge { fill: none; stroke: rgba(200, 175, 130, 0.3); stroke-width: 3; }
-.km-ridge.km-ember { stroke: rgba(255, 130, 60, 0.4); }
-.km-trees circle { fill: rgba(96, 112, 62, 0.3); }
-.km-marsh path { fill: none; stroke: rgba(110, 130, 80, 0.4); stroke-width: 2.5; }
-.km-marsh circle { fill: rgba(140, 150, 90, 0.3); }
-.km-dune path { fill: none; stroke: rgba(210, 180, 120, 0.3); stroke-width: 2.5; }
-.km-coastwave { fill: none; stroke: rgba(140, 170, 190, 0.3); stroke-width: 2.5; }
+.km-ridge { fill: none; stroke: var(--rgba-200-175-130-3); stroke-width: 3; }
+.km-ridge.km-ember { stroke: var(--rgba-255-130-60-4); }
+.km-trees circle { fill: var(--rgba-96-112-62-3); }
+.km-marsh path { fill: none; stroke: var(--rgba-110-130-80-4); stroke-width: 2.5; }
+.km-marsh circle { fill: var(--rgba-140-150-90-3); }
+.km-dune path { fill: none; stroke: var(--rgba-210-180-120-3); stroke-width: 2.5; }
+.km-coastwave { fill: none; stroke: var(--rgba-140-170-190-3); stroke-width: 2.5; }
 /* Г3.5: воды */
 .km-river { fill: none; stroke: color-mix(in srgb, var(--steel-mist) 50%, transparent); stroke-width: 8; stroke-linecap: round; }
-.km-pond { fill: color-mix(in srgb, var(--steel-mist) 35%, transparent); stroke: rgba(150, 190, 220, 0.25); stroke-width: 1.5; }
+.km-pond { fill: color-mix(in srgb, var(--steel-mist) 35%, transparent); stroke: var(--rgba-150-190-220-25); stroke-width: 1.5; }
 .km-river.km-estuary { stroke-width: 14; }
-.km-bridge line { stroke: rgba(146, 120, 74, 0.9); stroke-width: 4; stroke-linecap: round; }
-.km-deco { stroke: rgba(180, 150, 100, 0.34); stroke-width: 2.5; fill: none; }
-.km-deco.km-trees circle { fill: rgba(96, 112, 62, 0.26); stroke: none; }
+.km-bridge line { stroke: var(--rgba-146-120-74-9); stroke-width: 4; stroke-linecap: round; }
+.km-deco { stroke: var(--rgba-180-150-100-34); stroke-width: 2.5; fill: none; }
+.km-deco.km-trees circle { fill: var(--rgba-96-112-62-26); stroke: none; }
 .km-cross rect { fill: color-mix(in srgb, var(--gold) 85%, transparent); stroke: var(--scrim-50); stroke-width: 1.5; }
 .km-zone { fill: color-mix(in srgb, var(--gold) 85%, transparent); font-size: 44px; letter-spacing: 10px; font-family: var(--font-display); }
 .km-zone-sub { fill: var(--gold-a50); font-size: 22px; letter-spacing: 8px; }
 /* дороги: тёмный корпус + золотое полотно (захвачено) / пунктир (заперто) */
 .km-road-case { fill: none; stroke: var(--scrim-60); stroke-width: 8; stroke-linecap: round; }
 .km-road-glow { fill: none; stroke: color-mix(in srgb, var(--yellow) 16%, transparent); stroke-width: 9; stroke-linecap: round; }
-.km-connector { fill: none; stroke: rgba(190, 170, 130, 0.32); stroke-width: 2.25; stroke-dasharray: 1 7; stroke-linecap: round; }
+.km-connector { fill: none; stroke: var(--rgba-190-170-130-32); stroke-width: 2.25; stroke-dasharray: 1 7; stroke-linecap: round; }
 /* Campaign 2.0 C2: ребро развилки красится типом ветки ЦЕЛИ (owned ниже — захваченный маршрут перекрашивает в золото) */
 .km-connector.km-branch-war { stroke: color-mix(in srgb, var(--blood-drop) 80%, transparent); stroke-width: 2.75; }
 .km-connector.km-branch-safe { stroke: color-mix(in srgb, var(--green) 75%, transparent); stroke-width: 2.75; }
@@ -1295,7 +1310,7 @@ body::before {
 .km-dia { fill: var(--gold-3); font-size: 18px; }
 .km-town { pointer-events: none; }
 .km-compass { opacity: 0.9; }
-.km-compass-ring { fill: rgba(10, 8, 6, 0.5); stroke: var(--gold-a35); stroke-width: 1; }
+.km-compass-ring { fill: var(--rgba-10-8-6-5); stroke: var(--gold-a35); stroke-width: 1; }
 .km-compass-hub { fill: color-mix(in srgb, var(--gold) 65%, transparent); }
 .km-star { fill: color-mix(in srgb, var(--gold) 42%, transparent); }
 .km-compass-n { fill: color-mix(in srgb, var(--gold) 65%, transparent); font-size: 9px; font-family: var(--font-display); }
@@ -1312,7 +1327,7 @@ body::before {
 .km-hit { fill: transparent; stroke: none; }
 .km-node { cursor: pointer; }
 .km-tower { fill: var(--km-tower); stroke: var(--gold-a50); stroke-width: 1.5; }
-.km-pole { stroke: rgba(146, 120, 74, 0.9); stroke-width: 1.5; }
+.km-pole { stroke: var(--rgba-146-120-74-9); stroke-width: 1.5; }
 .km-flag { fill: var(--blood-2); stroke: var(--scrim-50); stroke-width: 0.75; }
 .km-node.km-captured .km-flag { fill: var(--km-flag-cap); }
 .km-node.km-captured .km-tower { stroke: var(--gold-3); }
@@ -1326,13 +1341,13 @@ body::before {
 .km-node.km-locked .km-ring { stroke: var(--border); }
 .km-node.km-locked:hover .km-ring { stroke: var(--border-hi); }
 .km-lockglyph { font-size: 26px; opacity: 0.85; pointer-events: none; }
-.km-emoji circle { fill: rgba(10, 8, 6, 0.85); stroke: color-mix(in srgb, var(--gold) 45%, transparent); stroke-width: 1.5; }
+.km-emoji circle { fill: var(--rgba-10-8-6-85); stroke: color-mix(in srgb, var(--gold) 45%, transparent); stroke-width: 1.5; }
 .km-emoji text { font-size: 19px; pointer-events: none; }
 .km-corrupt { fill: none; stroke: var(--blood-1); stroke-width: 5; pointer-events: none; }
 .km-badge circle { fill: var(--blood-2); stroke: var(--blood-3); stroke-width: 2.5; }
 .km-badge text { font-size: 24px; fill: var(--white); font-weight: bold; }
 /* таблички имён */
-.km-plaque rect { fill: rgba(8, 6, 4, 0.85); stroke: var(--gold-a30); stroke-width: 1; }
+.km-plaque rect { fill: var(--rgba-8-6-4-85); stroke: var(--gold-a30); stroke-width: 1; }
 .km-plaque.km-captured rect, .km-plaque:not(.dim) rect { stroke: color-mix(in srgb, var(--gold) 45%, transparent); }
 .km-name { font-size: 19px; fill: var(--text); letter-spacing: 2px; font-family: var(--font-display); pointer-events: none; }
 .km-name.dim { fill: var(--text-dim); opacity: 0.55; }
@@ -1393,8 +1408,8 @@ body::before {
 }
 
 /* ===================== Г2-1: Поверенные Тьмы — боссы провинций ===================== */
-.km-boss-crown { fill: var(--gold-bright); font-size: 30px; filter: drop-shadow(0 0 3px rgba(255, 200, 100, 0.8)); pointer-events: none; }
-.boss-card { border: 1px solid rgba(255, 200, 100, 0.35); background: color-mix(in srgb, var(--gold) 7%, transparent); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.km-boss-crown { fill: var(--gold-bright); font-size: 30px; filter: drop-shadow(0 0 3px var(--rgba-255-200-100-8)); pointer-events: none; }
+.boss-card { border: 1px solid var(--rgba-255-200-100-35); background: color-mix(in srgb, var(--gold) 7%, transparent); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
 .boss-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .boss-card-icon { font-size: 22px; }
 .boss-card-name { font-weight: 700; color: var(--gold-bright); font-size: 14px; }
@@ -1433,19 +1448,19 @@ body::before {
 .km-wi-drought { fill: var(--wi-drought); }
 .km-wi-fog { fill: var(--wi-fog); }
 /* Г2-3: лазутчик */
-.sh-scout-btn { flex-shrink: 0; margin-left: 6px; background: rgba(60, 50, 90, 0.25); border: 1px solid var(--border); color: var(--text-dim); border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
-.sh-scout { border: 1px solid var(--border); border-left: 3px solid var(--scout-indigo); border-radius: 8px; background: rgba(60, 50, 90, 0.12); padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+.sh-scout-btn { flex-shrink: 0; margin-left: 6px; background: var(--rgba-60-50-90-25); border: 1px solid var(--border); color: var(--text-dim); border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+.sh-scout { border: 1px solid var(--border); border-left: 3px solid var(--scout-indigo); border-radius: 8px; background: var(--rgba-60-50-90-12); padding: 8px 10px; font-size: 13px; margin-top: 8px; }
 /* Г2-2/Г2-3 конец */
 
 /* Г2-2 Глазами ворона: погода + лазутчик */
 
 /* Г2-4 Комбо-гримуар: найденные связи vs силуэты */
-.grimoire-box { margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(30, 24, 20, 0.45); padding: 10px 12px; }
+.grimoire-box { margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--rgba-30-24-20-45); padding: 10px 12px; }
 .grimoire-head { font-size: 14px; color: var(--gold-bright); letter-spacing: 0.5px; margin-bottom: 8px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .grimoire-count { color: var(--text-dim); font-size: 12px; }
 .grimoire-hint { color: var(--text-dim); font-size: 11px; font-weight: normal; }
 .grimoire-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-.grimoire-cell { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: rgba(20, 16, 14, 0.5); }
+.grimoire-cell { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--rgba-20-16-14-5); }
 .grimoire-cell.found { border-color: color-mix(in srgb, var(--gold) 55%, transparent); background: var(--gold-a08); }
 .grimoire-icon { font-size: 20px; }
 .grimoire-name { font-size: 13px; color: var(--text-bright); margin-top: 2px; }
@@ -1524,7 +1539,7 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 .task-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-card); }
 .task-card .task-tier { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--tier-color, var(--gold)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tier-color, var(--gold)) 45%, transparent); font-size: 16px; }
 .task-card.done { border-color: var(--gold); box-shadow: inset 0 0 18px var(--gold-a08), 0 0 10px var(--gold-a10); }
-.task-card.ghost { border-left-color: var(--text-dim); opacity: 0.75; background: linear-gradient(135deg, rgba(30,30,40,0.4), color-mix(in srgb, var(--bg-deep) 30%, transparent)); box-shadow: inset 0 0 24px var(--scrim-50); }
+.task-card.ghost { border-left-color: var(--text-dim); opacity: 0.75; background: linear-gradient(135deg, var(--rgba-30-30-40-4), color-mix(in srgb, var(--bg-deep) 30%, transparent)); box-shadow: inset 0 0 24px var(--scrim-50); }
 .task-card .task-btn .icn { width: 15px; height: 15px; }
 .task-meta .icn { width: 12px; height: 12px; opacity: 0.8; }
 .task-deadline-soon { color: var(--gold-bright); font-weight: bold; }
@@ -1577,7 +1592,7 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 }
 
 /* --- DS2.0 / G2: испытания сезона --- */
-.trials-panel { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-card); background: linear-gradient(160deg, rgba(139, 92, 246, 0.07), var(--scrim-20)); }
+.trials-panel { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-card); background: linear-gradient(160deg, var(--rgba-139-92-246-07), var(--scrim-20)); }
 .trials-head { font-size: var(--fs-secondary); letter-spacing: 1.5px; color: var(--gold-bright); margin-bottom: 8px; text-transform: uppercase; }
 .trials-count { float: right; color: var(--text-dim); text-transform: none; letter-spacing: 0.5px; }
 .trial-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: var(--fs-secondary); }
@@ -1648,7 +1663,7 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 :root.perf-eco .mannequin { filter: none; }
 
 /* --- Карточка реликвии (превью предмета) --- */
-.item-panel { background: linear-gradient(172deg, rgba(30, 22, 15, 0.95), rgba(13, 10, 7, 0.97)); border: 1px solid var(--gold-a35); border-radius: var(--radius-modal);
+.item-panel { background: linear-gradient(172deg, var(--rgba-30-22-15-95), var(--rgba-13-10-7-97)); border: 1px solid var(--gold-a35); border-radius: var(--radius-modal);
   box-shadow: 0 12px 34px var(--scrim-55), inset 0 1px 0 color-mix(in srgb, var(--gold-bright) 10%, transparent), 0 0 30px var(--panel-glow, transparent); position: relative; }
 .item-panel::before { content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold-bright) 55%, transparent), transparent); }
 .item-preview { border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 34px;
@@ -1724,7 +1739,7 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 /* --- Погодные слои провинций --- */
 .km-wx-layer { pointer-events: none; }
 .km-wx-tint { pointer-events: none; }
-.km-snow circle { fill: rgba(235, 242, 255, 0.85); animation: kmSnowFall 4.5s linear infinite; }
+.km-snow circle { fill: var(--rgba-235-242-255-85); animation: kmSnowFall 4.5s linear infinite; }
 @keyframes kmSnowFall { 0% { transform: translateY(-8px); opacity: 0; } 12% { opacity: 0.9; } 88% { opacity: 0.8; } 100% { transform: translateY(34px); opacity: 0; } }
 .km-mist ellipse { animation: kmMistDrift 9s ease-in-out infinite alternate; }
 @keyframes kmMistDrift { from { transform: translateX(-14px); opacity: 0.55; } to { transform: translateX(14px); opacity: 1; } }
@@ -1750,9 +1765,9 @@ body.asc-3 { --gold: var(--violet-400); --gold-bright: var(--violet-300); --gold
 @keyframes kmShipBob { 0%, 100% { transform: translateY(0) rotate(-1.4deg); } 50% { transform: translateY(-2.5px) rotate(1.4deg); } }
 .km-ship-hull { fill: var(--parch-1); stroke: color-mix(in srgb, var(--gold) 55%, transparent); stroke-width: 1; }
 .km-ship-mast { stroke: var(--mast-wood); stroke-width: 1.4; }
-.km-ship-sail { fill: rgba(236, 210, 140, 0.88); }
-.km-ship-sail.km-s2 { fill: rgba(236, 210, 140, 0.55); }
-.km-ship-wake { stroke: rgba(210, 230, 255, 0.35); stroke-width: 1.2; }
+.km-ship-sail { fill: var(--rgba-236-210-140-88); }
+.km-ship-sail.km-s2 { fill: var(--rgba-236-210-140-55); }
+.km-ship-wake { stroke: var(--rgba-210-230-255-35); stroke-width: 1.2; }
 
 /* --- Гейты: eco и reduced-motion гасят всё живое --- */
 :root.perf-eco .km-snow circle, :root.perf-eco .km-mist ellipse, :root.perf-eco .km-cloud,

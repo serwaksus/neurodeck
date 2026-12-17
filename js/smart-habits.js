@@ -672,6 +672,14 @@
             .replace(/'/g, '&#39;');
     }
 
+    function pluralRu(n, one, few, many) {
+        var a = Math.abs(Math.round(Number(n) || 0));
+        var m10 = a % 10, m100 = a % 100;
+        if (m10 === 1 && m100 !== 11) return one;
+        if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+        return many;
+    }
+
     function buildInsightsHtml(cards, hero, sched, escFn, hasPomo, nowMs) {
         var safeEsc = typeof escFn === 'function' ? escFn : escHtml;
         var list = Array.isArray(cards) ? cards : [];
@@ -721,10 +729,16 @@
             }
         }
         var dayNames = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
-        if (bestDay >= 0 && bestDay !== worstDay) insights.push('📅 Лучший день — <b>' + dayNames[bestDay] + '</b> (' + Math.round(bestDayRate) + ' карточек в среднем)');
-        if (worstDay >= 0 && worstDay !== bestDay) insights.push('📅 Худший день — <b>' + dayNames[worstDay] + '</b> (' + Math.round(worstDayRate) + ' карточек в среднем)');
+        if (bestDay >= 0 && bestDay !== worstDay) {
+            var bAvg = Math.round(bestDayRate);
+            insights.push('📅 Лучший день — <b>' + dayNames[bestDay] + '</b> (' + bAvg + ' ' + pluralRu(bAvg, 'карточка', 'карточки', 'карточек') + ' в среднем)');
+        }
+        if (worstDay >= 0 && worstDay !== bestDay) {
+            var wAvg = Math.round(worstDayRate);
+            insights.push('📅 Худший день — <b>' + dayNames[worstDay] + '</b> (' + wAvg + ' ' + pluralRu(wAvg, 'карточка', 'карточки', 'карточек') + ' в среднем)');
+        }
         var bestStreak = list.reduce(function(m, c) { return Math.max(m, (c && c.streak) || 0); }, 0);
-        if (bestStreak >= 7) insights.push('🔥 Текущий рекорд стрика: <b>' + bestStreak + ' дней</b>');
+        if (bestStreak >= 7) insights.push('🔥 Текущий рекорд стрика: <b>' + bestStreak + ' ' + pluralRu(bestStreak, 'день', 'дня', 'дней') + '</b>');
         var chainStats = (pm && pm.chains) || buildChainStats(list, hero, now, sched);
         if (chainStats && chainStats.chainsCount > 0) {
             if (chainStats.bestLink) {
@@ -1007,12 +1021,13 @@
             html += '<td class="hm-day' + (weekends[idx] ? ' is-we' : '') + '">' + dayNames[idx] + '</td>';
         });
         html += '</tr>';
-        cards.forEach(function(card) {
+        cards.filter(function(c) { return c && !c.trad; }).forEach(function(card) {
             html += '<tr><td class="hm-name">' + esc(String(card.name || '').substring(0, 12)) + '</td>';
             keys.forEach(function(k) {
                 var dayData = history[k];
-                var done = dayData && dayData[card.id];
-                html += '<td class="hm-cell' + (done ? ' is-done' : '') + '">' + (done ? '✓' : '') + '</td>';
+                var done = Boolean(dayData && dayData[card.id]);
+                var spk = !done && isCardSparkedOnDay(card, k, history);
+                html += '<td class="hm-cell' + (done ? ' is-done' : '') + '">' + (done ? '✓' : (spk ? '⚡' : '')) + '</td>';
             });
             html += '</tr>';
         });

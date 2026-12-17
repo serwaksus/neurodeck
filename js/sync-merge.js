@@ -542,6 +542,16 @@
             if (lh.bosses.activeNum && lh.bosses.activeNum === rh.bosses.activeNum) {
                 mh.bosses.phase = Math.max(Number(lh.bosses.phase) || 0, Number(rh.bosses.phase) || 0);
             }
+            if (mh.bosses.activeNum != null && mh.bosses.defeated.indexOf(mh.bosses.activeNum) !== -1) {
+                mh.bosses.activeNum = null;
+                mh.bosses.phase = 0;
+            }
+            var candPend = [mh.bosses.pendingReward, lh.bosses.pendingReward, rh.bosses.pendingReward].find(function(n) {
+                return Number.isInteger(n) && mh.bosses.defeated.indexOf(n) !== -1 && !mh.bosses.rewardChoice[String(n)];
+            });
+            mh.bosses.pendingReward = candPend !== undefined ? candPend : null;
+        } else if (lh.bosses || rh.bosses) {
+            mh.bosses = clone(lh.bosses || rh.bosses);
         }
         mh.cardHistory = mergeCardHistory(lh.cardHistory, rh.cardHistory);
         if (Array.isArray(lh.combosFound) || Array.isArray(rh.combosFound)) {
@@ -728,7 +738,14 @@
                             if (Array.isArray(merged.c3.apDay)) {
                                 merged.c3.apDay[hi] = Math.min(6, (Number(merged.c3.apDay[hi]) || 0) + 1);
                             }
+                            if (Array.isArray(merged.c3.apWeek)) {
+                                merged.c3.apWeek[hi] = (Number(merged.c3.apWeek[hi]) || 0) + 1;
+                            }
                         }
+                        if (Array.isArray(merged.c3.dc)) {
+                            merged.c3.dc[hi] = (Number(merged.c3.dc[hi]) || 0) + 1;
+                        }
+                        merged.c3.deedsToday = (Number(merged.c3.deedsToday) || 0) + 1;
                     }
                 });
             }

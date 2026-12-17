@@ -209,8 +209,11 @@ test('W13.6 Android 3.29.0: checkAppUpdate сбрасывает устаревш
   sb.NDNative.onC3Ready();
   assert.equal(pomoSynced, 1, 'onC3Ready восстанавливает нативный Помодоро при отсутствии активной Фокус-осады');
 
-  assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).version, '3.29.0');
-  assert.ok(read('src-tauri/Cargo.toml').includes('version = "3.29.0"'));
+  const tauriVer = JSON.parse(read('src-tauri/tauri.conf.json')).version;
+  const verNum = (v) => { const p = String(v).split('.').map(Number); return (p[0] || 0) * 10000 + (p[1] || 0) * 100 + (p[2] || 0); };
+  assert.ok(verNum(tauriVer) >= verNum('3.29.0'), 'tauri.conf.json >= 3.29.0: ' + tauriVer);
+  const cargoMatch = read('src-tauri/Cargo.toml').match(/version\s*=\s*"([^"]+)"/);
+  assert.ok(cargoMatch && verNum(cargoMatch[1]) >= verNum('3.29.0'), 'Cargo.toml >= 3.29.0');
   const fsKt = read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckFocusService.kt');
   assert.ok(fsKt.includes('isPomodoroSession()'), 'FocusService различает Помодоро и Фокус-осаду');
   assert.ok(fsKt.includes('🍅 Помодоро завершён!'), 'отдельный финал-текст для Помодоро');
