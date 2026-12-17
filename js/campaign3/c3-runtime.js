@@ -56,7 +56,10 @@
           var today = w.getMSKDayKey(), schedule = w.NeuroDeckSchedule;
           var history = typeof HERO !== 'undefined' && HERO ? HERO.cardHistory : {};
           return (typeof FORGED !== 'undefined' && Array.isArray(FORGED) ? FORGED : []).filter(function(c) { return c && !c.trad; }).map(function(c) {
-            var pending = c.lastFailDay !== today && !(c.lastCompletedAt && w.getMSKDayKey(c.lastCompletedAt) === today);
+            var sparked = (w.NDSmart && typeof w.NDSmart.isCardSparkedOnDay === 'function')
+              ? w.NDSmart.isCardSparkedOnDay(c, today)
+              : Boolean(c.spk && c.spk.d === today);
+            var pending = c.lastFailDay !== today && !sparked && !(c.lastCompletedAt && w.getMSKDayKey(c.lastCompletedAt) === today);
             return { id: c.id, name: c.name, stat: c.stat, rank: c.rank, cue: c.cue || '', streak: c.streak || 0,
               totalCompletions: c.totalCompletions || 0,
               due: pending && (!schedule || schedule.isPlannedToday(c, today, history)),
@@ -253,7 +256,8 @@
           });
         }
       } else if (typeof window.NDNative.stopFocusTimer === 'function') {
-        window.NDNative.stopFocusTimer();
+        var hasStandalonePomo = (typeof window.activePomodoro === 'function') && Boolean(window.activePomodoro());
+        if (!hasStandalonePomo) window.NDNative.stopFocusTimer();
       }
     }
     var api = {
@@ -312,10 +316,12 @@
       onCardMiss: function(cardId) { if (!ensure() || typeof M.onOathCardMiss !== 'function') return null; var r = M.onOathCardMiss(state, cardId); undoMiss = r && r.undo; if (r) { env.save(); env.render(); } return r; },
       onCardDelete: function(cardId) {
         if (!ensure()) return;
+        var numCid = Number(cardId);
         undoMiss = null;
-        if (state.po && state.po.cid === cardId) M.clearRegimentOath(state);
-        if (state.trzn && state.trzn.cid === cardId) state.trzn.cid = 0;
-        (state.nr || []).forEach(function(r) { if (r.cid === cardId) delete r.cid; });
+        if (state.po && Number(state.po.cid) === numCid) M.clearRegimentOath(state);
+        if (state.trzn && Number(state.trzn.cid) === numCid) state.trzn.cid = 0;
+        if (state.fs && Number(state.fs.cid) === numCid) state.fs.cid = 0;
+        (state.nr || []).forEach(function(r) { if (Number(r.cid) === numCid) delete r.cid; });
         env.save(); env.render();
       },
       setTraditions: function(arr) { if (!ensure() || !M.setTraditions) return; M.setTraditions(state, arr); env.save(); env.render(); },
@@ -423,12 +429,14 @@
           if (rp.length) extra += '<div class="c3-chron-line"><b>🏅 Личные рекорды:</b> ' + rp.join(' · ') + '</div>';
         }
         var aiChron = (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.chronicleHtml === 'function') ? window.NDAI.chronicleHtml() : '';
+        var wkNum = (state.wk || 0) + 1;
+        var wkTxt = wkNum <= D.C.SEASON_WEEKS ? (wkNum + '/' + D.C.SEASON_WEEKS) : (wkNum + ' · после Срока');
         return '<div class="st-panel c3-chron-panel">' +
           '<div class="st-panel-title">⚔ Военная Летопись Королевства</div>' +
           '<div class="c3-chron-sub">' + metaLine + '</div>' +
           '<div class="c3-chron-grid">' +
             '<div class="c3-chron-tile"><span>Логова</span><b>' + lairs + '/5</b></div>' +
-            '<div class="c3-chron-tile"><span>Неделя</span><b>' + Math.min((state.wk || 0) + 1, D.C.SEASON_WEEKS) + '/' + D.C.SEASON_WEEKS + '</b></div>' +
+            '<div class="c3-chron-tile"><span>Неделя</span><b>' + wkTxt + '</b></div>' +
             '<div class="c3-chron-tile"><span>4 Армии vs Пороки</span><b>' + totalArmy + ' / ' + totalVice + '</b></div>' +
             '<div class="c3-chron-tile"><span>Немезиды ☠</span><b>' + (state.nemk || 0) + '</b></div>' +
           '</div>' + extra + aiChron + '</div>';
@@ -544,7 +552,8 @@
       dayEnd: function(todayKey) {
         if (!ensure()) return { days: 0 };
         var gap = daysBetween(state.day, todayKey), closed = 0;
-        if (gap <= 0) return { days: 0 };
+        if (!(gap > 0)) return { days: 0 };
+        undoMiss = null;
         if (gap > MAX_CATCHUP_DAYS) state.day = dayDiffAdd(todayKey, -MAX_CATCHUP_DAYS);
         var weekly = null, events = [], hadPendSilent = state.pend.s.some(Boolean);
         while (state.day < todayKey) {
@@ -853,7 +862,7 @@
           if (!ensure() || !M.seasonOver(state)) return null;
           var fCards = (env && typeof env.forgedCards === 'function') ? env.forgedCards() : [];
           var topC = fCards.slice().sort(function(a, b) { return (b.totalCompletions || 0) - (a.totalCompletions || 0); })[0];
-          state = M.newMap(state, pactId, topC ? topC.name : ''); env.save(); env.render();
+          state = M.newMap(state, pactId, topC ? topC.name : ''); syncNativeFocusTimer(state); env.save(); env.render();
           env.toast('🗺 Карта ' + state.mp, state.cyc > 0 ? 'Пороки сильнее на ' + Math.round(D.C.CYC_K * 100 * state.cyc) + '%: перенесено наследие прошлой карты' : 'Новый сезон: перенесено наследие прошлой карты');
           return { ok: true };
         },
@@ -932,9 +941,7 @@
           if (!ensure() || typeof M.startFocusSiege !== 'function') return null;
           var r = M.startFocusSiege(state, h, nodeId, cardInfo, Date.now(), durSecs);
           if (r && r.ok) {
-            if (typeof window !== 'undefined' && window.NDNative && typeof window.NDNative.startFocusTimer === 'function') {
-              window.NDNative.startFocusTimer({ label: (cardInfo && cardInfo.name) || 'Фокус-осада', target: D.NODES[nodeId].name, durationSecs: r.siege.dur, startedAtMs: r.siege.at });
-            }
+            syncNativeFocusTimer(state);
             env.save(); env.render(); env.toast('🔥 Фокус-осада началась', '«' + D.NODES[nodeId].name + '»: выдержи ' + Math.round(r.siege.dur / 60) + ' мин до прорыва!', 'save');
           }
           return r;
@@ -947,7 +954,7 @@
             if (r.done && r.freedCaptive && capHFs >= 0 && typeof window !== 'undefined' && window.NDAI && window.NDAI.onCaptivityResolved) window.NDAI.onCaptivityResolved('intercept', capHFs, r.hero);
             env.save(); env.render();
             if (r.done) {
-              if (typeof window !== 'undefined' && window.NDNative && typeof window.NDNative.stopFocusTimer === 'function') window.NDNative.stopFocusTimer();
+              syncNativeFocusTimer(state);
               var capNote = (r.freedCaptive && capHFs >= 0) ? (' · ⛓ ' + D.HERO_NAME[D.SPHERES[capHFs]] + ' освобождён!') : '';
               env.toast('⚡ Боевой прорыв Фокус-осады!', '«' + D.NODES[r.node].name + '»: гарнизон −' + r.drop + ', стены пробиты, +15 духа в штурме!' + capNote, 'crit');
               if (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.triggerSpirit === 'function') {
@@ -963,13 +970,14 @@
           if (!ensure() || typeof M.abortFocusSiege !== 'function') return null;
           var r = M.abortFocusSiege(state);
           if (r && r.ok) {
-            if (typeof window !== 'undefined' && window.NDNative && typeof window.NDNative.stopFocusTimer === 'function') window.NDNative.stopFocusTimer();
+            syncNativeFocusTimer(state);
             env.save(); env.render(); env.toast('💢 Бегство с осады', 'Полк дрогнул: +' + r.shadow + ' тени «' + D.FACTIONS[r.faction].name + '»', 'blood');
           }
           return r;
         },
         abortFocusSiegeIfCard: function(cardId) {
-          if (!ensure() || !state.fs || !cardId || state.fs.cid !== cardId) return null;
+          var numCid = Number(cardId);
+          if (!ensure() || !state.fs || !(numCid > 0) || Number(state.fs.cid) !== numCid) return null;
           return api.act.abortFocusSiege();
         },
         resolveGhostDuel: function(h, manualOut, isExternal) {

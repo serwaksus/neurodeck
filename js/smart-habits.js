@@ -865,6 +865,161 @@
         return chips.join('');
     }
 
+    function hfMirror(d, cls, extra) {
+        return '<path class="' + cls + '" d="' + d + '"' + (extra || '') + '/><path class="' + cls + '" d="' + d + '" transform="matrix(-1 0 0 1 120 0)"' + (extra || '') + '/>';
+    }
+    function heroFigureParts(kind, tier) {
+        var n = parseInt(String(tier).slice(1), 10) || 1;
+        var cape = '<path class="pf pf-cape" d="M44 56 L76 56 C92 110 98 190 112 262 L8 262 C22 190 28 110 44 56 Z"/>' +
+            '<path class="pf-line" d="M60 70 L60 262 M46 74 C40 140 30 200 18 258 M74 74 C80 140 90 200 102 258"/>';
+        var legs = hfMirror('M61 128 L78 128 L80 176 L77 224 L74 262 L61 262 Z', 'pf pf-legs') + '<path class="pf-line" d="M70 176 L70 214 M50 176 L50 214"/>';
+        var boots = hfMirror('M59 254 L76 254 L79 272 L88 280 L88 290 L59 290 Z', 'pf pf-boots') + '<path class="pf-line" d="M62 276 L84 276 M36 276 L58 276"/>';
+        var tasset = '<path class="pf pf-tasset" d="M42 122 L78 122 L83 160 L60 172 L37 160 Z"/>';
+        var torso = '<path class="pf pf-torso" d="M42 58 C50 52 70 52 78 58 L83 84 L79 112 L76 128 L44 128 L41 112 L37 84 Z"/>' +
+            '<path class="pf-line" d="M60 58 L60 124 M46 74 C54 80 66 80 74 74 M45 98 C54 104 66 104 75 98"/>' +
+            '<path class="pf pf-belt" d="M42 122 L78 122 L78 130 L42 130 Z"/><circle class="pf-buckle" cx="60" cy="126" r="3.4"/>';
+        var arms = hfMirror('M85 70 L99 74 L102 118 L101 150 L91 150 L90 118 Z', 'pf pf-arms') + hfMirror('M88 112 L102 114 L101 140 L90 140 Z', 'pf pf-bracer') +
+            hfMirror('M95.5 150.5 m-5.5 0 a5.5 5.5 0 1 0 11 0 a5.5 5.5 0 1 0 -11 0', 'pf pf-hand');
+        var pauld = n >= 4 ? hfMirror('M65 55 C78 48 96 52 102 66 C104 78 98 88 88 90 L72 78 Z', 'pf pf-pauld') + hfMirror('M70 60 C80 56 92 58 97 66', 'pf-trim')
+            : hfMirror('M65 55 C78 49 95 53 100 66 C102 76 97 85 88 87 L72 77 Z', 'pf pf-pauld');
+        var spike = (kind === 'warrior' && n >= 3) ? hfMirror('M92 56 L100 40 L98 60 Z', 'pf pf-spike') : '';
+        var neck = '<rect class="pf pf-neck" x="54" y="42" width="12" height="16" rx="3"/>';
+        var head, crest = '';
+        if (kind === 'guard') {
+            head = '<path class="pf pf-head" d="M46 42 L46 12 L74 12 L74 42 L70 50 L50 50 Z"/><path class="pf-slit" d="M50 26 L70 26 L70 31 L50 31 Z M58 14 L62 14 L62 48 L58 48 Z"/><path class="pf-line" d="M46 20 L74 20"/>';
+            if (n >= 3) crest = '<path class="pf pf-plume" d="M54 12 L60 2 L66 12 Z"/>';
+        } else if (kind === 'ranger') {
+            head = '<path class="pf pf-head" d="M43 52 C41 28 49 8 60 2 C71 8 79 28 77 52 L69 46 L51 46 Z"/><path class="pf-slit" d="M51 26 C51 19 69 19 69 26 L68 40 L52 40 Z"/><circle class="pf-eye" cx="55.5" cy="30" r="1.8"/><circle class="pf-eye" cx="64.5" cy="30" r="1.8"/>';
+            if (n >= 3) crest = '<path class="pf-trim" d="M46 40 C44 26 50 12 60 6 C70 12 76 26 74 40"/>';
+        } else {
+            head = '<path class="pf pf-head" d="M47 36 C47 18 53 10 60 10 C67 10 73 18 73 36 L72 46 L66 50 L54 50 L48 46 Z"/><path class="pf-slit" d="M50 30 L70 30 L70 35 L50 35 Z"/><path class="pf-line" d="M60 10 L60 30"/>';
+            if (n >= 3) crest = '<path class="pf pf-plume" d="M60 10 C56 -2 66 -6 76 2 C69 3 64 6 62 12 Z"/>';
+        }
+        var crown = n >= 6 ? '<path class="pf-crown" d="M48 16 L50 5 L55 12 L60 3 L65 12 L70 5 L72 16 Z"/>' : '';
+        var amulet = '<path class="pf-chain" d="M50 60 C54 76 66 76 70 60"/><path class="pf pf-amulet" d="M60 72 L65 79 L60 88 L55 79 Z"/>';
+        var weapon, shield, rings = '<circle class="pf-ring pf-ring1" cx="101" cy="157" r="3.4"/><circle class="pf-ring pf-ring2" cx="19" cy="157" r="3.4"/>';
+        if (kind === 'guard') {
+            weapon = '<path class="pf pf-weapon" d="M97 150 L100 150 L100 236 L97 236 Z M93 190 L104 190 L106 206 L102 214 L95 214 L91 206 Z"/>';
+            shield = '<path class="pf pf-shield" d="M4 110 L38 110 L38 162 C38 184 24 196 21 200 C18 196 4 184 4 162 Z"/><circle class="pf-buckle" cx="21" cy="146" r="6"/><path class="pf-line" d="M21 112 L21 196 M6 140 L36 140"/>';
+        } else if (kind === 'ranger') {
+            weapon = '<path class="pf pf-weapon" d="M102 110 C122 146 122 196 102 232 L100 230 C116 194 116 148 100 112 Z"/><path class="pf-line" d="M102 111 L101 231"/>';
+            shield = '<path class="pf pf-shield" d="M14 112 L36 112 L36 150 L14 150 Z"/><path class="pf-line" d="M18 116 L18 146 M25 116 L25 146 M32 116 L32 146"/>';
+        } else {
+            weapon = '<path class="pf pf-weapon" d="M96 160 L101 160 L101 238 L98.5 244 L96 238 Z M88 158 L109 158 L109 164 L88 164 Z"/><path class="pf-line" d="M98.5 166 L98.5 234"/>';
+            shield = '<path class="pf pf-shield" d="M8 114 L36 114 L36 160 C36 178 22 190 22 190 C22 190 8 178 8 160 Z"/><circle class="pf-buckle" cx="22" cy="146" r="5"/>';
+        }
+        return { cape: cape, legs: legs, boots: boots, tasset: tasset, torso: torso, arms: arms, pauld: pauld, spike: spike, neck: neck, head: head, crest: crest, crown: crown, amulet: amulet, weapon: weapon, shield: shield, rings: rings };
+    }
+    function heroFigureDefs(pre) {
+        return '<defs><linearGradient id="' + pre + '-steel" x1="0" y1="0" x2="1" y2="1"><stop class="hf-s0" offset="0"/><stop class="hf-s1" offset="0.55"/><stop class="hf-s2" offset="1"/></linearGradient>' +
+            '<linearGradient id="' + pre + '-cloth" x1="0" y1="0" x2="0" y2="1"><stop class="hf-c0" offset="0"/><stop class="hf-c1" offset="1"/></linearGradient>' +
+            '<radialGradient id="' + pre + '-aura" cx="50%" cy="42%" r="60%"><stop class="hf-a0" offset="0"/><stop class="hf-a1" offset="0.6"/><stop class="hf-a2" offset="1"/></radialGradient></defs>';
+    }
+    function championSvg(tier, kind) {
+        var P = heroFigureParts(kind, tier);
+        return '<svg class="champion hf hf-av hf-' + kind + ' hf-' + tier + '" data-hf="' + kind + '-' + tier + '" viewBox="6 -2 108 108" aria-hidden="true">' + heroFigureDefs('hfa') +
+            '<circle class="hf-halo" cx="60" cy="52" r="56" fill="url(#hfa-aura)"/>' +
+            '<g class="champion-breathe">' + P.cape + P.arms + P.weapon + P.torso + P.pauld + P.spike + P.neck + P.amulet + P.crest + P.head + P.crown + P.shield + '</g></svg>';
+    }
+
+    function buildAchievementsHtml(ctx) {
+        var forged = Array.isArray(ctx.forged) ? ctx.forged : [];
+        var hero = ctx.hero || {};
+        var inv = ctx.inventory || { equipped: {} };
+        var ranks = Array.isArray(ctx.rankProgression) ? ctx.rankProgression : ['C', 'B', 'A', 'S', 'SS', 'SSS'];
+        var escFn = typeof ctx.esc === 'function' ? ctx.esc : function(v) { return String(v == null ? '' : v); };
+        var iconFn = typeof ctx.ndIcon === 'function' ? ctx.ndIcon : function() { return ''; };
+        var medalFn = typeof ctx.ndMedal === 'function' ? ctx.ndMedal : function() { return ''; };
+        var c3State = ctx.c3State || null;
+        var c3Model = ctx.c3Model || null;
+        var totalCompletions = forged.reduce(function(a, c) { return a + (c.totalCompletions || 0); }, 0);
+        var cardsN = forged.length;
+        var rankReached = function(minRank) {
+            var mi = ranks.indexOf(minRank);
+            return forged.some(function(c) { return ranks.indexOf(c.rank) >= mi; });
+        };
+        var bestStreakN = forged.reduce(function(m, c) { return Math.max(m, c.streak || 0); }, 0);
+        var equippedN = Object.values(inv.equipped || {}).filter(function(e) { return e; }).length;
+        var fmt = function(n) { return n.toLocaleString('ru-RU'); };
+        var all = [
+            { art: 'anvil', tone: 'iron', name: 'Первая ковка', desc: 'Выковать первую карточку', cur: Math.min(cardsN, 1), max: 1 },
+            { art: 'bookshelf', tone: 'iron', name: 'Коллекционер', desc: 'Карточек в колоде', cur: cardsN, max: 10 },
+            { art: 'book-pile', tone: 'steel', name: 'Архивариус', desc: 'Карточек в колоде', cur: cardsN, max: 25 },
+            { art: 'bordered-shield', tone: 'steel', name: 'Воин', desc: 'Карточка ранга B', cur: rankReached('B') ? 1 : 0, max: 1 },
+            { art: 'crossed-swords', tone: 'arcane', name: 'Мастер', desc: 'Карточка ранга A', cur: rankReached('A') ? 1 : 0, max: 1 },
+            { art: 'crown', tone: 'gilded', name: 'Легенда', desc: 'Карточка ранга S', cur: rankReached('S') ? 1 : 0, max: 1 },
+            { art: 'boots', tone: 'iron', name: 'Искатель', desc: 'Уровень героя', cur: hero.level || 1, max: 5 },
+            { art: 'visored-helm', tone: 'steel', name: 'Страж', desc: 'Уровень героя', cur: hero.level || 1, max: 10 },
+            { art: 'imperial-crown', tone: 'arcane', name: 'Архонт', desc: 'Уровень героя', cur: hero.level || 1, max: 15 },
+            { art: 'sparkles', tone: 'iron', name: 'Первая тысяча', desc: 'Набрать XP', cur: hero.totalXp || 0, max: 1000 },
+            { art: 'cut-diamond', tone: 'steel', name: 'Десять тысяч', desc: 'Набрать XP', cur: hero.totalXp || 0, max: 10000 },
+            { art: 'star-medal', tone: 'gilded', name: 'Сто тысяч', desc: 'Набрать XP', cur: hero.totalXp || 0, max: 100000 },
+            { art: 'chest-armor', tone: 'steel', name: 'Полный комплект', desc: 'Слотов экипировки', cur: equippedN, max: 9 },
+            { art: 'castle', tone: 'arcane', name: 'Полкоролевства', desc: 'Узлов под твоим флагом на карте', cur: (c3State && typeof c3State.own === 'string') ? (c3State.own.split('1').length - 1) : 0, max: 15 },
+            { art: 'laurels', tone: 'gilded', name: 'Владыка Королевства', desc: 'Победить все логова пороков на карте', cur: (c3State && c3Model && typeof c3Model.lairsLeft === 'function') ? (5 - c3Model.lairsLeft(c3State)) : 0, max: 5 },
+            { art: 'flame', tone: 'iron', name: 'Неделя дисциплины', desc: 'Стрик на карточке', cur: bestStreakN, max: 7 },
+            { art: 'fire-ring', tone: 'arcane', name: 'Месяц железа', desc: 'Стрик на карточке', cur: bestStreakN, max: 30 },
+            { art: 'trophy-cup', tone: 'steel', name: 'Сотня', desc: 'Выполнений карточек', cur: totalCompletions, max: 100 }
+        ];
+        var unlocked = all.filter(function(a) { return a.cur >= a.max; }).length;
+        var html = '<div class="ach-wrap">';
+        var crowns = (ctx.season && ctx.season.crownBonus) || 0;
+        html += '<div class="ach-head"><div class="ach-title">' + iconFn('medal') + ' Галерея трофеев</div><div class="ach-count">' + unlocked + '/' + all.length + (crowns > 0 ? ' · 👑 ' + crowns + ' (+2% налогов)' : '') + '</div></div>';
+        html += '<div class="ach-overall"><div class="ach-overall-fill" style="width:' + Math.round(unlocked / all.length * 100) + '%;"></div></div>';
+        html += '<div class="ach-grid">';
+        all.forEach(function(a) {
+            var done = a.cur >= a.max;
+            var pct = Math.min(100, Math.round(a.cur / a.max * 100));
+            html += '<div class="ach-card' + (done ? ' unlocked' : '') + '" title="' + escFn(a.name) + ' — ' + escFn(a.desc) + (a.max > 1 ? ' (' + fmt(Math.min(a.cur, a.max)) + ' / ' + fmt(a.max) + ')' : '') + '">' +
+                '<div class="ach-icon">' + medalFn(a.art, done ? a.tone : 'iron') + '</div>' +
+                '<div class="ach-name">' + a.name + '</div>' +
+                '<div class="ach-desc">' + a.desc + '</div>' +
+                (a.max > 1
+                    ? '<div class="ach-prog"><div class="ach-prog-fill" style="width:' + pct + '%;"></div></div><div class="ach-prog-text">' + fmt(Math.min(a.cur, a.max)) + ' / ' + fmt(a.max) + '</div>'
+                    : '<div class="ach-prog-text">' + (done ? 'получено' : 'не получено') + '</div>') +
+                '</div>';
+        });
+        html += '</div></div>';
+        return html;
+    }
+
+    function buildCardHeatmapHtml(forged, hero, escFn, nowMs) {
+        var cards = Array.isArray(forged) ? forged : [];
+        var history = (hero && hero.cardHistory) || {};
+        var esc = typeof escFn === 'function' ? escFn : function(v) { return String(v == null ? '' : v); };
+        var baseNow = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+        var days = 28;
+        var keys = [], dayNames = [], weekends = [];
+        for (var i = days - 1; i >= 0; i--) {
+            var d = new Date(baseNow + 3 * 3600000);
+            d.setUTCDate(d.getUTCDate() - i);
+            var key = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+            var dow = d.getUTCDay();
+            keys.push(key);
+            dayNames.push(['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][dow]);
+            weekends.push(dow === 0 || dow === 6);
+        }
+        var html = '<div class="hm-card">' +
+            '<div class="hm-head">📊 Карточки × Дни (4 недели)</div>' +
+            '<div class="hm-wrap"><table class="hm-tbl">';
+        html += '<tr><td class="hm-name"></td>';
+        keys.forEach(function(k, idx) {
+            html += '<td class="hm-day' + (weekends[idx] ? ' is-we' : '') + '">' + dayNames[idx] + '</td>';
+        });
+        html += '</tr>';
+        cards.forEach(function(card) {
+            html += '<tr><td class="hm-name">' + esc(String(card.name || '').substring(0, 12)) + '</td>';
+            keys.forEach(function(k) {
+                var dayData = history[k];
+                var done = dayData && dayData[card.id];
+                html += '<td class="hm-cell' + (done ? ' is-done' : '') + '">' + (done ? '✓' : '') + '</td>';
+            });
+            html += '</tr>';
+        });
+        html += '</table></div></div>';
+        return html;
+    }
+
     return {
         SPARK_WEEK_LIMIT: SPARK_WEEK_LIMIT,
         SLOT_LABELS: SLOT_LABELS,
@@ -881,6 +1036,11 @@
         buildInsightsHtml: buildInsightsHtml,
         buildDayRitualHtml: buildDayRitualHtml,
         buildTaskNlpPreviewHtml: buildTaskNlpPreviewHtml,
+        heroFigureParts: heroFigureParts,
+        heroFigureDefs: heroFigureDefs,
+        championSvg: championSvg,
+        buildAchievementsHtml: buildAchievementsHtml,
+        buildCardHeatmapHtml: buildCardHeatmapHtml,
         formatDayDigestText: formatDayDigestText,
         resolveHotkey: resolveHotkey,
         parseVoiceTask: parseVoiceTask,
