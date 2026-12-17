@@ -240,6 +240,22 @@
     function pingBeacon() {
       try { if (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.maybeSendBeacon === 'function') window.NDAI.maybeSendBeacon(); } catch (e) {}
     }
+    function syncNativeFocusTimer(s) {
+      if (typeof window === 'undefined' || !window.NDNative) return;
+      if (s && s.fs && Number(s.fs.end) > Date.now() && Number(s.fs.dur) > 0) {
+        if (typeof window.NDNative.startFocusTimer === 'function') {
+          var tName = (D.NODES && D.NODES[s.fs.n] && D.NODES[s.fs.n].name) || 'Оплот Порока';
+          window.NDNative.startFocusTimer({
+            label: s.fs.cname || 'Фокус-осада',
+            target: tName,
+            durationSecs: Number(s.fs.dur),
+            startedAtMs: Number(s.fs.at) || (Number(s.fs.end) - Number(s.fs.dur) * 1000)
+          });
+        }
+      } else if (typeof window.NDNative.stopFocusTimer === 'function') {
+        window.NDNative.stopFocusTimer();
+      }
+    }
     var api = {
       enabled: enabled,
       getState: function() { loadFromStash(); return state; },
@@ -247,11 +263,12 @@
       serialize: function() { loadFromStash(); return state || undefined; },
       load: function(raw) {
         var s = env.sanitize(raw);
-        if (s) { undoMiss = null; state = M.ensurePlans(s); migrated = false; stashedPending = false; return true; }
+        if (s) { undoMiss = null; state = M.ensurePlans(s); migrated = false; stashedPending = false; syncNativeFocusTimer(state); return true; }
         if (raw && typeof raw === 'object' && typeof raw.v === 'number' && raw.v < 7) {
           if (env.backup) env.backup(raw);
           state = null; migrated = true; stashedPending = false;
         }
+        syncNativeFocusTimer(null);
         return false;
       },
       reset: function() {
@@ -261,6 +278,7 @@
         if (env.takeEarly) env.takeEarly();
         if (env.clearLastWk) env.clearLastWk();
         if (typeof window !== 'undefined' && window.NDAI && window.NDAI.resetCampaignStory) window.NDAI.resetCampaignStory();
+        syncNativeFocusTimer(null);
         syncRelics(false);
       },
       syncRelics: syncRelics,

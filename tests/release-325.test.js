@@ -385,6 +385,7 @@ test('3.25 SOCKS5 RFC 1928 multi-chunk parser (1-byte fragmented replies + pipel
     function startMockSocks5(replyBytes, trailingBytes) {
         return new Promise((resolve) => {
             const srv = net.createServer((sock) => {
+                sock.on('error', () => {});
                 let stage = 0;
                 sock.on('data', () => {
                     if (stage === 0) {
