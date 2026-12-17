@@ -141,9 +141,11 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
 
         private fun scheduleNext(context: Context, hour: Int, min: Int) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val safeHour = hour.coerceIn(0, 23)
+            val safeMin = min.coerceIn(0, 59)
             val cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow")).apply {
-                set(Calendar.HOUR_OF_DAY, hour)
-                set(Calendar.MINUTE, min)
+                set(Calendar.HOUR_OF_DAY, safeHour)
+                set(Calendar.MINUTE, safeMin)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
                 if (timeInMillis <= System.currentTimeMillis() + 10_000L) {

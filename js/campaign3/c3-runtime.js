@@ -56,11 +56,11 @@
           var today = w.getMSKDayKey(), schedule = w.NeuroDeckSchedule;
           var history = typeof HERO !== 'undefined' && HERO ? HERO.cardHistory : {};
           return (typeof FORGED !== 'undefined' && Array.isArray(FORGED) ? FORGED : []).filter(function(c) { return c && !c.trad; }).map(function(c) {
-            var sparked = (w.NDSmart && typeof w.NDSmart.isCardSparkedOnDay === 'function')
-              ? w.NDSmart.isCardSparkedOnDay(c, today, history)
-              : Boolean(c.spk && (c.spk.d === today || (c.spk.n === 2 && c.spk.p === today)));
             var hDay = history && history[today] && typeof history[today] === 'object' ? history[today] : null;
             var hVal = hDay && Object.prototype.hasOwnProperty.call(hDay, String(c.id)) ? hDay[String(c.id)] : null;
+            var sparked = (w.NDSmart && typeof w.NDSmart.isCardSparkedOnDay === 'function')
+              ? w.NDSmart.isCardSparkedOnDay(c, today, history)
+              : Boolean(hVal === 'spark' || (c.spk && (c.spk.d === today || (c.spk.n === 2 && c.spk.p === today))));
             var doneToday = (w.NDSmart && typeof w.NDSmart.isCardDoneOnDay === 'function')
               ? w.NDSmart.isCardDoneOnDay(c, today, w.getMSKDayKey, history)
               : Boolean((c.lastCompletedAt && w.getMSKDayKey(c.lastCompletedAt) === today) || hVal === true || hVal === 1 || hVal === 'done');

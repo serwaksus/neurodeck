@@ -71,9 +71,10 @@ class NeuroDeckFocusService : Service() {
         label = intent.getStringExtra(EXTRA_LABEL)?.takeIf { it.isNotBlank() } ?: "Фокус-осада"
         target = intent.getStringExtra(EXTRA_TARGET)?.takeIf { it.isNotBlank() } ?: "Оплот Порока"
         durationSecs = intent.getIntExtra(EXTRA_DURATION, 1500).coerceIn(60, 7200)
+        val nowMs = System.currentTimeMillis()
         val rawStart = intent.getLongExtra(EXTRA_STARTED_AT, 0L)
-        startedAtMs = if (rawStart > 0L) rawStart else System.currentTimeMillis()
-        val elapsed = ((System.currentTimeMillis() - startedAtMs) / 1000L).coerceIn(0L, durationSecs.toLong()).toInt()
+        startedAtMs = if (rawStart > 0L) rawStart.coerceAtMost(nowMs) else nowMs
+        val elapsed = ((nowMs - startedAtMs) / 1000L).coerceIn(0L, durationSecs.toLong()).toInt()
         val initPct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
         lastMilestone = when {
             initPct >= 60 -> 2
@@ -83,6 +84,7 @@ class NeuroDeckFocusService : Service() {
         running = true
 
         ensureChannels()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIF_DONE_ID)
         val notif = buildProgressNotification(elapsed, (durationSecs - elapsed).coerceAtLeast(0))
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

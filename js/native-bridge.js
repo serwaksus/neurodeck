@@ -53,6 +53,9 @@
             return root.NDSmart.isCardSparkedOnDay(card, dayKey, hist);
         }
         if (card.spk && (card.spk.d === dayKey || (card.spk.n === 2 && card.spk.p === dayKey))) return true;
+        if (hist && typeof hist === 'object' && hist[dayKey] && typeof hist[dayKey] === 'object' && card.id != null) {
+            if (hist[dayKey][card.id] === 'spark') return true;
+        }
         return false;
     }
 
@@ -392,14 +395,15 @@
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         return invoke('get_native_info').then(function(info) {
             var liveCur = (info && typeof info.version === 'string' && info.version) ? info.version : null;
-            var cur = liveCur || '3.53.0';
+            var cur = liveCur || '3.54.0';
             if (!force) {
                 try {
                     var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');
                     if (c && now - (Number(c.checkedAt) || 0) < 86400000) {
                         if (!liveCur || !c.current || c.current === liveCur) {
-                            renderUpdateStatus(c);
-                            return c;
+                            var cachedOut = c.current ? c : Object.assign({}, c, { current: cur });
+                            renderUpdateStatus(cachedOut);
+                            return cachedOut;
                         }
                         var updatedCache = {
                             current: liveCur,

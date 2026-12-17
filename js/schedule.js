@@ -187,15 +187,23 @@
 
     // Одна дата защищает серию один раз. Полное дело после Искры расходует
     // заряд, но не закрывает ещё один день недельной нормы.
-    function hasSpark(card, day) {
+    function hasSpark(card, day, cardHistory) {
+        if (!card || !day) return false;
         var sp = card.spk;
-        return !!(sp && sp.w === mondayOf(day) && (sp.d === day || (sp.n === 2 && sp.p === day)));
+        if (sp && sp.w === mondayOf(day) && (sp.d === day || (sp.n === 2 && sp.p === day))) return true;
+        return Boolean(cardHistory && cardHistory[day] && typeof cardHistory[day] === 'object' && cardHistory[day][card.id] === 'spark');
     }
     function protectedWeekCount(card, day, history) {
         var done = weekDoneDays(card, day, history), sp = card.spk;
         var mon = mondayOf(day);
         var dates = Array.isArray(card.guardDays) ? card.guardDays.slice() : [];
         if (sp && sp.w === mon) dates.push(sp.d, sp.n === 2 && sp.p);
+        if (history && typeof history === 'object') {
+            for (var sd = 0; sd < 7; sd++) {
+                var sk = shiftDayKey(mon, sd);
+                if (history[sk] && typeof history[sk] === 'object' && history[sk][card.id] === 'spark') dates.push(sk);
+            }
+        }
         dates.forEach(function(k) {
             if (k && mondayOf(k) === mon && done.indexOf(isoWeekday(k)) < 0) done.push(isoWeekday(k));
         });
@@ -210,7 +218,7 @@
         if (s.type === 'daily') {
             if (firstKey && firstKey > dayKey) return false;
             if (card.lastFailDay === dayKey) return false;
-            if (hasSpark(card, dayKey)) return false;
+            if (hasSpark(card, dayKey, cardHistory)) return false;
             if (Array.isArray(card.guardDays) && card.guardDays.indexOf(dayKey) !== -1) return false;
             if (isDoneOnDay(card, dayKey, cardHistory)) return false;
             return true;
@@ -219,7 +227,7 @@
             if (firstKey && firstKey > dayKey) return false;
             if (s.days.indexOf(isoWeekday(dayKey)) === -1) return false;
             if (card.lastFailDay === dayKey) return false;
-            if (hasSpark(card, dayKey)) return false;
+            if (hasSpark(card, dayKey, cardHistory)) return false;
             if (Array.isArray(card.guardDays) && card.guardDays.indexOf(dayKey) !== -1) return false;
             if (isDoneOnDay(card, dayKey, cardHistory)) return false;
             return true;
@@ -257,7 +265,7 @@
         if (!lastKey) return true;
         if (lastKey >= todayKey) return false;
         var spkDay = (card.spk && DAY_RE.test(card.spk.d || '')) ? card.spk.d : null;
-        var effLast = (spkDay && hasSpark(card, spkDay) && spkDay > lastKey && spkDay < todayKey) ? spkDay : lastKey;
+        var effLast = (spkDay && hasSpark(card, spkDay, cardHistory) && spkDay > lastKey && spkDay < todayKey) ? spkDay : lastKey;
         var s = normalize(card);
         if (s.type !== 'weekly') {
             // Отсутствие до Искры тоже важно. Не переносим последнюю дату
@@ -267,7 +275,7 @@
             for (var i = 1; i < gap; i++) {
                 var dk = shiftDayKey(lastKey, i);
                 if (s.type === 'days' && s.days.indexOf(isoWeekday(dk)) < 0) continue;
-                if (!isDoneOnDay(card, dk, cardHistory) && !hasSpark(card, dk) && !(Array.isArray(card.guardDays) && card.guardDays.indexOf(dk) !== -1)) return true;
+                if (!isDoneOnDay(card, dk, cardHistory) && !hasSpark(card, dk, cardHistory) && !(Array.isArray(card.guardDays) && card.guardDays.indexOf(dk) !== -1)) return true;
             }
             return false;
         }
@@ -276,8 +284,7 @@
         if (effLast >= thisMon) return false;
         var prevMon = shiftDayKey(thisMon, -7);
         var prevSun = shiftDayKey(thisMon, -1);
-        if (effLast < prevMon && !(Array.isArray(card.guardDays) &&
-            card.guardDays.some(function(k) { return k >= prevMon && k <= prevSun; }))) return true;
+        if (effLast < prevMon && protectedWeekCount(card, prevSun, cardHistory) === 0) return true;
         return protectedWeekCount(card, prevSun, cardHistory) < effectiveWeeklyTarget(card, prevSun);
     }
 
@@ -303,7 +310,7 @@
     // Проверка для Клятвы на крови: была ли карточка обязана выполняться в yesterdayKey
     function isRequiredForOath(card, yesterdayKey, cardHistory) {
         if (!card || card.trad) return false;
-        if (hasSpark(card, yesterdayKey)) return false;
+        if (hasSpark(card, yesterdayKey, cardHistory)) return false;
         if (Array.isArray(card.guardDays) && card.guardDays.indexOf(yesterdayKey) !== -1) return false;
         var s = normalize(card);
         if (s.type === 'daily') return true;

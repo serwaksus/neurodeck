@@ -155,7 +155,7 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                 if (storedDay.isNotEmpty() && storedDay != today) {
                     state.put("day", today)
                     state.put("done", 0)
-                    if (total > 0) state.put("pending", total)
+                    state.put("pending", total.coerceAtLeast(0))
                     for (i in 0 until items.length()) {
                         val it = items.optJSONObject(i) ?: continue
                         it.put("done", false)
