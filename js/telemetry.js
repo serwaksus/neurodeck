@@ -65,13 +65,15 @@
         var out = {};
         var keys = Object.keys(data).slice(0, 8);
         for (var i = 0; i < keys.length; i++) {
-            var v = data[keys[i]];
+            var k = keys[i];
+            if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+            var v = data[k];
             if (v === undefined) continue; // undefined не создаёт поле в событии
-            if (v === null || typeof v === 'number' || typeof v === 'boolean') out[keys[i]] = v;
-            else if (typeof v === 'string') out[keys[i]] = v.slice(0, 200);
+            if (v === null || typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+            else if (typeof v === 'string') out[k] = v.slice(0, 200);
             else {
-                try { out[keys[i]] = JSON.stringify(v).slice(0, 60); }
-                catch (e2) { out[keys[i]] = String(v).slice(0, 60); }
+                try { out[k] = JSON.stringify(v).slice(0, 60); }
+                catch (e2) { out[k] = String(v).slice(0, 60); }
             }
         }
         return out;
@@ -115,7 +117,11 @@
                 var data = { code: code, message: String(message || '').slice(0, 200) };
                 if (detail && typeof detail === 'object') {
                     var dkeys = Object.keys(detail).slice(0, 6);
-                    for (var i = 0; i < dkeys.length; i++) data[dkeys[i]] = detail[dkeys[i]]; // плоско: detail.src, detail.line читаются напрямую
+                    for (var i = 0; i < dkeys.length; i++) {
+                        var dk = dkeys[i];
+                        if (dk === '__proto__' || dk === 'constructor' || dk === 'prototype') continue;
+                        data[dk] = detail[dk]; // плоско: detail.src, detail.line читаются напрямую
+                    }
                 } else if (detail !== undefined && detail !== null) {
                     data.detail = detail;
                 }

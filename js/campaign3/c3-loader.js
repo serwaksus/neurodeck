@@ -63,19 +63,32 @@
         try { if (dmData && window.NDAI && window.NDAI.setDmLore) window.NDAI.setDmLore(dmData); } catch (e) {}
         try { if (window.NDC3 && NDC3.boot) NDC3.boot(); } catch (e) { console.warn('[c3] boot', e); }
     }
+    function fetchConfigJson(url, onDone) {
+        var settled = false;
+        var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+        var finish = function(d) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            onDone(d);
+        };
+        var timer = setTimeout(function() {
+            if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+            finish(null);
+        }, 8000);
+        try {
+            var opts = { credentials: 'same-origin' };
+            if (ctrl) opts.signal = ctrl.signal;
+            fetch(url, opts)
+                .then(function(r) { return r && r.ok ? r.json() : null; })
+                .then(function(d) { finish(d); })
+                .catch(function() { finish(null); });
+        } catch (e) { finish(null); }
+    }
     if (typeof fetch === 'function') {
-        fetch('config/c3-world.v1.json', { credentials: 'same-origin' })
-            .then(function(r) { return r && r.ok ? r.json() : null; })
-            .then(function(d) { worldData = d; worldReady = true; hydrateWorld(); boot(); })
-            .catch(function() { worldReady = true; boot(); });
-        fetch('config/c3-events.v1.json', { credentials: 'same-origin' })
-            .then(function(r) { return r && r.ok ? r.json() : null; })
-            .then(function(d) { catData = d; catReady = true; boot(); })
-            .catch(function() { catReady = true; boot(); });
-        fetch('config/c3-dm-lore.v1.json', { credentials: 'same-origin' })
-            .then(function(r) { return r && r.ok ? r.json() : null; })
-            .then(function(d) { dmData = d; dmReady = true; boot(); })
-            .catch(function() { dmReady = true; boot(); });
+        fetchConfigJson('config/c3-world.v1.json', function(d) { worldData = d; worldReady = true; hydrateWorld(); boot(); });
+        fetchConfigJson('config/c3-events.v1.json', function(d) { catData = d; catReady = true; boot(); });
+        fetchConfigJson('config/c3-dm-lore.v1.json', function(d) { dmData = d; dmReady = true; boot(); });
     } else { catReady = true; worldReady = true; dmReady = true; }
     if (!domReady) document.addEventListener('DOMContentLoaded', function() { domReady = true; boot(); });
     function showLoadError(failedFile, failedIdx) {
