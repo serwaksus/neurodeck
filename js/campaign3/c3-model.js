@@ -234,22 +234,28 @@
     }
     function bastionTraitActive(s, f) { return !!(s && (s.mp || 1) >= 2 && f >= 0 && f < 4 && s.fac && s.fac[f] && !s.fac[f].dead && s.own.charAt(FAC[f].bastion) === facCode(f)); }
     function pactPowerMult(s) { return activePact(s) === 'frost' ? C.PACT_FROST_MULT : 1; }
-    function nodeCost(s, id, h) {
+    function hasOneShotStepDiscount(s, h) {
+        return !!(s && typeof h === 'number' && h >= 0 && h < 4 && (hasPerk(s, h, 'log') || (_rb.living && _rb.living.bootsWanderer)));
+    }
+    function nodeStepMeta(s, id, h, hpdUsed) {
         var n = NODES[id];
-        if (!n) return 1;
+        if (!n) return { cost: 1, usedDiscount: false };
         var w = (typeof h === 'number' && h >= 0 && h < 4) ? heroWound(s, h) : null;
         var lame = !!(w && w.id === 'lame');
-        if (!lame && (activePact(s) === 'frost' || currentSeason(s).id === 'winter') && n.type === 'swamp') return 1;
+        if (!lame && (activePact(s) === 'frost' || currentSeason(s).id === 'winter') && n.type === 'swamp') return { cost: 1, usedDiscount: false };
         var base = n.cost;
         if (id === 13 && s && s.ob && s.ob[1] === 2) base = 1;
-        if (borderPactBonus(s, h, id) && BORDER_NODES[s.bp.p].indexOf(id) >= 0) return 1;
+        if (borderPactBonus(s, h, id) && BORDER_NODES[s.bp.p].indexOf(id) >= 0) return { cost: 1, usedDiscount: false };
         if (id === 5 && bastionTraitActive(s, 0)) base += 1;
-        if (!lame && typeof h === 'number' && hasHaste(s, h) && base > 1) return 1;
-        if (!lame && typeof h === 'number' && h >= 0 && h < 4 && base > 1 && !((s.hpd || 0) & (1 << h)) &&
-            (hasPerk(s, h, 'log') || (_rb.living && _rb.living.bootsWanderer))) {
-            base = Math.max(1, base - 1);
+        if (!lame && typeof h === 'number' && hasHaste(s, h) && base > 1) return { cost: 1, usedDiscount: false };
+        var spent = typeof hpdUsed === 'boolean' ? hpdUsed : Boolean(s && ((s.hpd || 0) & (1 << h)));
+        if (!lame && typeof h === 'number' && h >= 0 && h < 4 && base > 1 && !spent && hasOneShotStepDiscount(s, h)) {
+            return { cost: Math.max(1, base - 1), usedDiscount: true };
         }
-        return base;
+        return { cost: base, usedDiscount: false };
+    }
+    function nodeCost(s, id, h, hpdUsed) {
+        return nodeStepMeta(s, id, h, hpdUsed).cost;
     }
     function planFxDef(s) { return Math.round((C.NODE_DEF + C.PLAN_FX_DEF) * cycMult(s) - C.NODE_DEF); }
     function choosePact(s, pactId) {
@@ -559,6 +565,50 @@
 
     function shortestPath(from, to, s, h) {
         var roads = Number.isInteger(h) && h >= 0 && h < 4 ? royalRoads(s) : [];
+        var trackOneShot = Boolean(s && Number.isInteger(h) && h >= 0 && h < 4 && !((s.hpd || 0) & (1 << h)) && hasOneShotStepDiscount(s, h));
+        if (trackOneShot) {
+            var states = N * 2, dist2 = new Array(states), prev2 = new Array(states), done2 = new Array(states);
+            for (var si = 0; si < states; si++) { dist2[si] = Infinity; prev2[si] = -1; done2[si] = false; }
+            dist2[from * 2] = 0;
+            for (;;) {
+                var u2 = -1, best2 = Infinity;
+                for (var idx2 = 0; idx2 < states; idx2++) if (!done2[idx2] && dist2[idx2] < best2) { best2 = dist2[idx2]; u2 = idx2; }
+                if (u2 < 0) break;
+                var uNode = u2 >> 1, uUsed = (u2 & 1) === 1;
+                if (uNode === to) break;
+                done2[u2] = true;
+                var next2 = ADJ[uNode];
+                if (roads.length) {
+                    next2 = next2.slice();
+                    roads.forEach(function(r) {
+                        if (r[0] === uNode) next2.push(r[1]);
+                        if (r[1] === uNode) next2.push(r[0]);
+                    });
+                }
+                for (var ni = 0; ni < next2.length; ni++) {
+                    var v2 = next2[ni];
+                    if (v2 === LAIR && v2 !== to && isHostile(s, v2)) continue;
+                    var det2 = (v2 !== to && isHostile(s, v2)) ? HOSTILE_DETOUR : 0;
+                    var sm2 = nodeStepMeta(s, v2, h, uUsed);
+                    var nUsed = (uUsed || (sm2.usedDiscount && !det2)) ? 1 : 0;
+                    var vState = v2 * 2 + nUsed;
+                    var nd2 = dist2[u2] + sm2.cost + det2;
+                    if (nd2 < dist2[vState]) { dist2[vState] = nd2; prev2[vState] = u2; }
+                }
+            }
+            var end0 = to * 2, end1 = to * 2 + 1;
+            var cur2 = dist2[end0] <= dist2[end1] ? end0 : end1;
+            if (dist2[cur2] === Infinity) return null;
+            var path2 = [];
+            while (cur2 !== from * 2 && cur2 >= 0) { path2.unshift(cur2 >> 1); cur2 = prev2[cur2]; }
+            var real2 = 0, usedSim = false;
+            for (var pi2 = 0; pi2 < path2.length; pi2++) {
+                var smSim = nodeStepMeta(s, path2[pi2], h, usedSim);
+                real2 += smSim.cost;
+                if (smSim.usedDiscount) usedSim = true;
+            }
+            return { path: path2, cost: real2 };
+        }
         var dist = NODES.map(function() { return Infinity; }), prev = NODES.map(function() { return -1; }), done = {};
         dist[from] = 0;
         for (;;) {
@@ -590,14 +640,17 @@
     function route(s, h, to) {
         var sp = shortestPath(s.heroes[h].node, to, s, h);
         if (!sp) return null;
-        var steps = [], cost = 0, battleNode = null, eventNode = null;
+        var steps = [], stepCosts = [], cost = 0, battleNode = null, battleCost = 0, eventNode = null;
+        var hpdUsed = Boolean(s && ((s.hpd || 0) & (1 << h)));
         for (var i = 0; i < sp.path.length; i++) {
             var id = sp.path[i];
-            if (isHostile(s, id)) { battleNode = id; break; }
-            steps.push(id); cost += nodeCost(s, id, h);
+            var sm = nodeStepMeta(s, id, h, hpdUsed);
+            if (isHostile(s, id)) { battleNode = id; battleCost = sm.cost; break; }
+            steps.push(id); stepCosts.push(sm.cost); cost += sm.cost;
+            if (sm.usedDiscount) hpdUsed = true;
             if (eventAt(s, id)) { eventNode = id; break; }
         }
-        return { steps: steps, cost: cost, battleNode: battleNode, eventNode: eventNode, total: sp.cost };
+        return { steps: steps, stepCosts: stepCosts, cost: cost, battleNode: battleNode, battleCost: battleCost, eventNode: eventNode, total: sp.cost };
     }
     function travel(s, h, to) {
         if (!s || s.done) return { moved: [], stopped: 'done', battleNode: null, eventNode: null };
@@ -607,13 +660,9 @@
         if (!r) return { moved: [], stopped: 'noroute', battleNode: null, eventNode: null };
         var moved = [], hero = s.heroes[h];
         for (var i = 0; i < r.steps.length; i++) {
-            var id = r.steps[i], c = nodeCost(s, id, h);
+            var id = r.steps[i], sm = nodeStepMeta(s, id, h), c = sm.cost;
             if (s.ap[h] < c) { markSeen(s); refreshCounters(s, moved); if (moved.length) onHeroMoved(s, h); return { moved: moved, stopped: 'ap', battleNode: null, eventNode: null }; }
-            var rawCost = (NODES[id] ? NODES[id].cost : 1) + (id === 5 && bastionTraitActive(s, 0) ? 1 : 0);
-            if (rawCost > 1 && c < rawCost && !hasHaste(s, h) && !((s.hpd || 0) & (1 << h)) &&
-                (hasPerk(s, h, 'log') || (_rb.living && _rb.living.bootsWanderer))) {
-                s.hpd = (s.hpd || 0) | (1 << h);
-            }
+            if (sm.usedDiscount) s.hpd = (s.hpd || 0) | (1 << h);
             s.ap[h] -= c; hero.node = id; moved.push(id);
             // Ушедшая фракция оставляет мирный город, шахту или заставу.
             // Занятие требует обычного шага, но не даёт боевой добычи и XP.
@@ -644,14 +693,14 @@
         if (!r) return null;
         var ap = (s.ap && s.ap[h]) || 0, camp = heroStance(s, h) === 'camp', cs = [], cc = 0;
         for (var i = 0; i < r.steps.length; i++) {
-            var id = r.steps[i], c = nodeCost(s, id, h);
+            var id = r.steps[i], c = r.stepCosts[i];
             if (cc + c > ap) break;
             cs.push(id); cc += c;
         }
         var fId = r.steps.length ? r.steps[0] : null;
         return {
-            steps: r.steps, cost: r.cost, total: r.total, battleNode: r.battleNode, eventNode: r.eventNode,
-            firstId: fId, firstCost: fId !== null ? nodeCost(s, fId, h) : 0,
+            steps: r.steps, stepCosts: r.stepCosts, battleCost: r.battleCost, cost: r.cost, total: r.total, battleNode: r.battleNode, eventNode: r.eventNode,
+            firstId: fId, firstCost: fId !== null ? r.stepCosts[0] : 0,
             clickSteps: cs, clickCost: cc, clickDest: cs.length ? cs[cs.length - 1] : null,
             routeDest: r.steps.length ? r.steps[r.steps.length - 1] : null,
             canMove: cs.length > 0 && !camp, partial: cs.length > 0 && cs.length < r.steps.length, camp: camp
@@ -1428,6 +1477,17 @@
             if (preOk && !nextOpen) nextOpen = id;
         }
         return nextOpen;
+    }
+    function clearEmptyTierMeta(s, h, tier, dropOath) {
+        setUnitXp(s, h, tier, 0);
+        if (dropOath && s.po && s.po.h === h && s.po.tier === tier) delete s.po;
+        if (Array.isArray(s.nr)) {
+            var nr = namedRegimentOf(s, h, tier);
+            if (nr) {
+                s.nr = s.nr.filter(function(r) { return r !== nr; });
+                if (!s.nr.length) delete s.nr;
+            }
+        }
     }
     function migrateTierMeta(s, from, to, tier) {
         if (s.po && s.po.h === from && s.po.tier === tier) s.po.h = to;
@@ -3036,7 +3096,7 @@
                 }
                 if (bestH >= 0) {
                     s.heroes[bestH].army[tk]--;
-                    if (s.heroes[bestH].army[tk] <= 0) setUnitXp(s, bestH, tk, 0);
+                    if (s.heroes[bestH].army[tk] <= 0) clearEmptyTierMeta(s, bestH, tk, true);
                     deserted = { hero: bestH, tier: tk };
                     pushLog(s, '💸 Казна пуста (' + s.deb + ' дн.): дезертировал ' + D.UNITS[tk].name + ' (' + D.HERO_NAME[SPHERES[bestH]] + ')');
                 }
@@ -3111,6 +3171,7 @@
                         var tk = D.UNIT_KEYS[ki];
                         if ((army[tk] || 0) > (tk === 't1' && total === (army.t1 || 0) ? 1 : 0)) {
                             army[tk]--;
+                            if (army[tk] <= 0) clearEmptyTierMeta(s, h, tk, true);
                             pushLog(s, '❄ Зима и голод: «' + D.HERO_NAME[SPHERES[h]] + '» потерял 1 ' + D.UNITS[tk].name);
                             break;
                         }
@@ -3161,7 +3222,7 @@
             if (maxMove <= 0) return { ok: false, reason: (isOathTier && tot > 1) ? 'oath' : 'last' };
             var mv = Math.min(qty, maxMove);
             army[tier] = have - mv;
-            if (army[tier] <= 0) setUnitXp(s, h, tier, 0);
+            if (army[tier] <= 0) clearEmptyTierMeta(s, h, tier, false);
             if (!Array.isArray(s.tg)) s.tg = [null, null, null, null];
             if (!s.tg[ti]) s.tg[ti] = {};
             s.tg[ti][tier] = (s.tg[ti][tier] || 0) + mv;
@@ -3354,6 +3415,7 @@
     function regimentOath(s) { return (s && s.po && s.po.cid > 0) ? s.po : null; }
     function swearRegimentOath(s, h, tier, cardId, cardName) {
         if (!s || s.done || !(h >= 0 && h < 4) || !D.UNITS[tier]) return { ok: false, reason: 'arg' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var cid = Math.floor(Number(cardId));
         if (!(cid > 0)) return { ok: false, reason: 'card' };
         if (!((s.heroes[h].army[tier] || 0) > 0)) return { ok: false, reason: 'empty' };
@@ -3392,7 +3454,7 @@
             if (cnt > 1 || (cnt === 1 && po.tier !== 't1' && po.tier !== 't2')) {
                 s.heroes[po.h].army[po.tier] = cnt - 1;
                 deserted = true;
-                if (s.heroes[po.h].army[po.tier] <= 0) { setUnitXp(s, po.h, po.tier, 0); delete s.po; }
+                if (s.heroes[po.h].army[po.tier] <= 0) clearEmptyTierMeta(s, po.h, po.tier, true);
             }
             pushLog(s, '💔 Нарушена присяга «' + po.cname + '»: полк ' + uName + ' потерял опыт' + (deserted ? ' и −1 боец дезертировал!' : '!'));
         } else {
