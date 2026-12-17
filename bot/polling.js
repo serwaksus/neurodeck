@@ -322,10 +322,11 @@ async function schedulerTick(now = Date.now()) {
 
 const C3_TEXT = '\n\n🕯 Тени пороков растут от срывов: отметь дела сфер или честно пропусти (✕) — удар в понедельник будет слабее. Лазарет и обет перемирия — на вкладке «Королевство».';
 const HELP_TEXT = [
-  '🗺 NeuroDeck — напоминания.',
+  '🗺 NeuroDeck — напоминания и сводка.',
   '/start — напоминание каждый день в 21:30 МСК',
   '/start daily | sunday | off — режим: каждый день / только по воскресеньям, перед ходом пороков / выключить',
   '/start ЧЧ:ММ — время напоминания в МСК, например /start 20:00',
+  '/today — живая сводка дня из Королевства',
   '/stop — выключить, /status — текущие настройки, /help — это меню',
   '/beta3 on | off — воскресная строка-подсказка про тени пороков'
 ].join('\n');
@@ -372,11 +373,43 @@ async function handleMessage(msg) {
     db[chatId] = cur;
     saveChats(db);
     await api('sendMessage', { chat_id: chatId, text: '🔕 Напоминания выключены. /start — включить обратно.', reply_markup: kb });
+  } else if (text === '/today') {
+    let beacon = null;
+    try { beacon = await fetchBeacon(chatId); } catch (e) { beacon = null; }
+    if (beacon && beacon.fresh && Array.isArray(beacon.lines) && beacon.lines.length > 0) {
+      const cleanLines = beacon.lines.slice(0, 3)
+        .map((s) => String(s || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90))
+        .filter(Boolean);
+      const out = cleanLines.length > 0
+        ? ('🗺 NeuroDeck · Сводка дня\n' + cleanLines.join('\n'))
+        : '🗺 NeuroDeck · Сводка дня\nОткрой приложение, чтобы отметить дела и сделать ход в Королевстве.';
+      await api('sendMessage', { chat_id: chatId, text: out, reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' }) });
+    } else if (beacon && !beacon.fresh && Number(beacon.idleDays) >= 3) {
+      await api('sendMessage', {
+        chat_id: chatId,
+        text: '🗺 NeuroDeck · Возвращение\n⚡ Перерыв ' + Math.round(Number(beacon.idleDays)) + ' дн.: первое дело сегодня даст ×2 хода герою — города ждут приказа.',
+        reply_markup: keyboard({ label: '⚔ Вернуться в строй', startapp: 'deck' })
+      });
+    } else {
+      await api('sendMessage', {
+        chat_id: chatId,
+        text: '🗺 NeuroDeck · Сводка дня\nСвежей депеши пока нет — открой NeuroDeck, чтобы синхронизировать прогресс дня.',
+        reply_markup: kb
+      });
+    }
   } else if (text === '/status') {
     const db = loadChats();
     const cur = normEntry(db[chatId]);
     const state = cur.mode === 'off' ? '🔕 ВЫКЛ' : '🔔 ВКЛ (' + (cur.mode === 'sunday' ? 'по воскресеньям' : 'каждый день') + ', ' + hhmm(cur) + ' МСК)';
-    await api('sendMessage', { chat_id: chatId, text: 'Напоминания: ' + state + '. /help — все команды.', reply_markup: kb });
+    let extra = '';
+    try {
+      const beacon = await fetchBeacon(chatId);
+      if (beacon && beacon.fresh && Array.isArray(beacon.lines) && beacon.lines[0]) {
+        const line0 = String(beacon.lines[0] || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
+        if (line0) extra = '\n🗺 ' + line0;
+      }
+    } catch (e) {}
+    await api('sendMessage', { chat_id: chatId, text: 'Напоминания: ' + state + '. /today — сводка дня, /help — все команды.' + extra, reply_markup: kb });
   } else if (text === '/beta3 on' || text === '/beta3 off' || text === '/beta3') {
     const db = loadChats();
     const cur = normEntry(db[chatId]);

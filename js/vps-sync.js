@@ -312,14 +312,19 @@
         }
         if (box) {
             if (lastPairCode && Date.now() < lastPairExp) {
+                box.hidden = false;
                 box.style.display = 'flex';
                 var codeEl = document.getElementById('vpsPairCodeVal');
                 if (codeEl) codeEl.textContent = lastPairCode;
             } else {
+                box.hidden = true;
                 box.style.display = 'none';
             }
         }
-        if (unlinkBtn) unlinkBtn.style.display = isLinked() ? '' : 'none';
+        if (unlinkBtn) {
+            unlinkBtn.hidden = !isLinked();
+            unlinkBtn.style.display = isLinked() ? '' : 'none';
+        }
     }
 
     return {

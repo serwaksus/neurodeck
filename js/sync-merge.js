@@ -587,7 +587,27 @@
                 c3Side = 'remote';
                 extraCardsForC3 = extraLocalDayDone;
             }
-            if (merged.c3 && Array.isArray(merged.c3.ap) && extraCardsForC3.length > 0 && merged.c3.day === todayKey) {
+            var c3Day = (merged.c3 && typeof merged.c3.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(merged.c3.day)) ? merged.c3.day : '';
+            var c3DayDiffMs = (c3Day && todayKey) ? Math.abs(Date.parse(todayKey + 'T12:00:00Z') - Date.parse(c3Day + 'T12:00:00Z')) : Infinity;
+            if (c3Day && c3Day !== todayKey && c3DayDiffMs <= 86400000) {
+                // Midnight-boundary race: picked C3 state is from yesterday while the non-picked device completed extra cards on that same c3Day
+                var pickedSrc = c3Side === 'local' ? local : remote;
+                var otherSrc = c3Side === 'local' ? remote : local;
+                var pickedHistDay = (pickedSrc.hero && pickedSrc.hero.cardHistory && pickedSrc.hero.cardHistory[c3Day]) || {};
+                var otherHistDay = (otherSrc.hero && otherSrc.hero.cardHistory && otherSrc.hero.cardHistory[c3Day]) || {};
+                var pickedCardMap = Object.create(null);
+                (Array.isArray(pickedSrc.forged) ? pickedSrc.forged : []).forEach(function(c) { if (c && c.id != null) pickedCardMap[String(c.id)] = c; });
+                extraCardsForC3 = [];
+                (Array.isArray(otherSrc.forged) ? otherSrc.forged : []).forEach(function(oc) {
+                    if (!oc || oc.id == null) return;
+                    var cid = String(oc.id);
+                    var pc = pickedCardMap[cid];
+                    var otherDoneOnC3Day = (oc.lastCompletedAt && mskDayKey(oc.lastCompletedAt) === c3Day) || Boolean(otherHistDay[cid]);
+                    var pickedDoneOnC3Day = (pc && pc.lastCompletedAt && mskDayKey(pc.lastCompletedAt) === c3Day) || Boolean(pickedHistDay[cid]);
+                    if (otherDoneOnC3Day && !pickedDoneOnC3Day) extraCardsForC3.push(oc);
+                });
+            }
+            if (merged.c3 && Array.isArray(merged.c3.ap) && extraCardsForC3.length > 0 && c3Day && c3DayDiffMs <= 86400000) {
                 var statToSphere = { str: 0, agi: 0, end: 0, int: 1, wil: 2, cha: 3 };
                 extraCardsForC3.forEach(function(card) {
                     var hi = statToSphere[card.stat];

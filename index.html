@@ -15,10 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=208" />
-    <link rel="stylesheet" href="css/style.css?v=208" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=208" />
-    <link rel="stylesheet" href="css/ai-oracle.css?v=208" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=209" />
+    <link rel="stylesheet" href="css/style.css?v=209" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=209" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=209" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -497,29 +497,29 @@
               <div class="sync-section-desc" id="vpsSyncStatus">
                 Не подключён — получи код в Telegram и введи его на Android (или наоборот).
               </div>
-              <div id="vpsPairCodeBox" style="display: none; gap: 8px; align-items: center; margin-bottom: 10px">
-                <strong id="vpsPairCodeVal" style="font-size: 18px; letter-spacing: 2px"></strong>
+              <div id="vpsPairCodeBox" class="sync-code-box" hidden>
+                <strong id="vpsPairCodeVal" class="sync-code-val"></strong>
                 <button class="demo-btn" data-action="vps-copy-code">📋 Копировать</button>
               </div>
-              <div style="display: flex; gap: 8px; margin-bottom: 8px">
-                <button class="demo-btn primary" data-action="vps-pair" style="flex: 1">🔑 Получить код</button>
-                <button class="demo-btn" id="vpsUnlinkBtn" data-action="vps-unlink" style="display: none">Отключить</button>
+              <div class="sync-row sync-row-mb">
+                <button class="demo-btn primary sync-grow" data-action="vps-pair">🔑 Получить код</button>
+                <button class="demo-btn" id="vpsUnlinkBtn" data-action="vps-unlink" hidden>Отключить</button>
               </div>
-              <div style="display: flex; gap: 8px">
-                <input type="text" id="vpsPairInput" class="form-input" placeholder="Код 6 знаков" aria-label="Код синхронизации из 6 знаков" maxlength="7" autocomplete="off" style="flex: 1" />
+              <div class="sync-row">
+                <input type="text" id="vpsPairInput" class="form-input sync-grow" placeholder="Код 6 знаков" aria-label="Код синхронизации из 6 знаков" maxlength="7" autocomplete="off" />
                 <button class="demo-btn" data-action="vps-claim">🔗 Подключить</button>
               </div>
             </div>
-            <div class="sync-section" id="nativeRemSection" style="display: none">
+            <div class="sync-section" id="nativeRemSection" hidden>
               <div class="sync-section-title">🔔 Напоминания Android</div>
               <div class="sync-section-desc">
                 Ежедневное нативное напоминание с прогрессом Королевства (работает офлайн).
               </div>
-              <div style="display: flex; gap: 8px; align-items: center">
-                <label style="display: flex; gap: 6px; align-items: center; min-height: 44px">
+              <div class="sync-row sync-row-center">
+                <label class="sync-rem-lbl">
                   <input type="checkbox" id="nativeRemEnabled" checked /> Вкл
                 </label>
-                <input type="time" id="nativeRemTime" class="form-input" aria-label="Время ежедневного напоминания" value="21:00" style="flex: 1" />
+                <input type="time" id="nativeRemTime" class="form-input sync-grow" aria-label="Время ежедневного напоминания" value="21:00" />
                 <button class="demo-btn primary" data-action="native-rem-save">Сохранить</button>
               </div>
               <div class="native-upd-row">
@@ -1058,6 +1058,7 @@
               />
               <button type="button" class="task-voice-btn" id="taskVoiceBtn" data-action="voice-task" title="Надиктовать задачу голосом" aria-label="Голосовой ввод задачи">🎤</button>
             </div>
+            <div class="task-voice-preview" id="taskVoicePreview" hidden></div>
           </div>
           <div class="form-row">
             <label class="form-label">Сложность</label>
@@ -1593,24 +1594,24 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=208" defer></script>
-    <script src="js/perf-compat.js?v=208" defer></script>
-    <script src="js/event-bus.js?v=208" defer></script>
-    <script src="js/audio.js?v=208" defer></script>
-    <script src="js/telemetry.js?v=208" defer></script>
-    <script src="js/bosses-data.js?v=208" defer></script>
-    <script src="js/schedule.js?v=208" defer></script>
-    <script src="js/state-guards.js?v=208" defer></script>
-    <script src="js/sync-merge.js?v=208" defer></script>
-    <script src="js/smart-habits.js?v=208" defer></script>
-    <script src="js/vps-sync.js?v=208" defer></script>
-    <script src="js/storage.js?v=208" defer></script>
-    <script src="js/art.js?v=208" defer></script>
-    <script src="js/armory.js?v=208" defer></script>
-    <script src="js/icons.js?v=208" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=208" defer></script>
-    <script src="js/ai-oracle.js?v=208" defer></script>
-    <script src="js/native-bridge.js?v=208" defer></script>
-    <script src="js/app.js?v=208" defer></script>
+    <script src="js/perf.js?v=209" defer></script>
+    <script src="js/perf-compat.js?v=209" defer></script>
+    <script src="js/event-bus.js?v=209" defer></script>
+    <script src="js/audio.js?v=209" defer></script>
+    <script src="js/telemetry.js?v=209" defer></script>
+    <script src="js/bosses-data.js?v=209" defer></script>
+    <script src="js/schedule.js?v=209" defer></script>
+    <script src="js/state-guards.js?v=209" defer></script>
+    <script src="js/sync-merge.js?v=209" defer></script>
+    <script src="js/smart-habits.js?v=209" defer></script>
+    <script src="js/vps-sync.js?v=209" defer></script>
+    <script src="js/storage.js?v=209" defer></script>
+    <script src="js/art.js?v=209" defer></script>
+    <script src="js/armory.js?v=209" defer></script>
+    <script src="js/icons.js?v=209" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=209" defer></script>
+    <script src="js/ai-oracle.js?v=209" defer></script>
+    <script src="js/native-bridge.js?v=209" defer></script>
+    <script src="js/app.js?v=209" defer></script>
   </body>
 </html>

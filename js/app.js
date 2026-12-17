@@ -258,7 +258,8 @@ break;
 case 'open-task-modal': openTaskModal(); break;
 case 'close-task-modal': closeTaskModal(); break;
 case 'select-task-tier': selectedTaskTier = el.dataset.tier; updateTaskTierSelection(); break;
-case 'select-task-sphere': selectedTaskSphere = el.dataset.sphere; updateTaskSphereSelection(); break; // кампания 3.0
+case 'select-task-sphere': selectedTaskSphere = el.dataset.sphere; _voiceAutoSphere = false; updateTaskSphereSelection(); break; // кампания 3.0
+case 'apply-task-nlp': applyTypedTaskNlp(); break;
 case 'create-task': createTask(); break;
 case 'complete-task': completeTask(parseInt(el.dataset.id)); break;
 case 'claim-task-gold': claimTaskChest(parseInt(el.dataset.id), 'gold'); break;
@@ -453,6 +454,32 @@ function openDayRitual() {
         if (ok && rec && rec.action !== 'go-deck') switchView('strongholds');
     });
 }
+let _voiceAutoSphere = false;
+function renderTaskNlpPreview(parsed, showApplyBtn) {
+    var box = document.getElementById('taskVoicePreview');
+    if (!box) return;
+    if (!parsed) { box.hidden = true; box.innerHTML = ''; return; }
+    var chips = [];
+    if (parsed.deadline) {
+        var md = getMSKDate(parsed.deadline);
+        var dd = String(md.getUTCDate()).padStart(2, '0') + '.' + String(md.getUTCMonth() + 1).padStart(2, '0');
+        var hh = String(md.getUTCHours()).padStart(2, '0') + ':' + String(md.getUTCMinutes()).padStart(2, '0');
+        chips.push('<span class="tvp-chip">📅 ' + dd + ' ' + hh + '</span>');
+    }
+    if (parsed.tier === 'urgent') chips.push('<span class="tvp-chip is-urgent">🔥 Срочная</span>');
+    else if (parsed.tier === 'light') chips.push('<span class="tvp-chip">🌿 Лёгкая</span>');
+    var spNames = { body: '💪 Тело', mind: '🧠 Разум', spirit: '🕯 Дух', ties: '🤝 Связи' };
+    if (parsed.sphere && spNames[parsed.sphere]) chips.push('<span class="tvp-chip">' + spNames[parsed.sphere] + '</span>');
+    if (chips.length === 0) { box.hidden = true; box.innerHTML = ''; return; }
+    if (showApplyBtn) chips.push('<button type="button" class="tvp-apply" data-action="apply-task-nlp">✨ Применить</button>');
+    box.innerHTML = chips.join('');
+    box.hidden = false;
+}
+function applyTypedTaskNlp() {
+    var nameEl = document.getElementById('taskName');
+    if (!nameEl || !nameEl.value.trim()) return;
+    applyVoiceTranscript(nameEl.value);
+}
 function applyVoiceTranscript(text) {
     if (!text || !window.NDSmart) return;
     var parsed = NDSmart.parseVoiceTask(text);
@@ -461,8 +488,15 @@ function applyVoiceTranscript(text) {
     if (nameEl) nameEl.value = parsed.name;
     selectedTaskTier = parsed.tier || 'normal';
     updateTaskTierSelection();
-    selectedTaskSphere = parsed.sphere || 'mind';
-    updateTaskSphereSelection();
+    if (parsed.sphere) {
+        selectedTaskSphere = parsed.sphere;
+        _voiceAutoSphere = true;
+        updateTaskSphereSelection();
+    } else if (_voiceAutoSphere) {
+        selectedTaskSphere = 'mind';
+        _voiceAutoSphere = false;
+        updateTaskSphereSelection();
+    }
     var dEl = document.getElementById('taskDeadline');
     var tEl = document.getElementById('taskDeadlineTime');
     if (parsed.deadline) {
@@ -473,6 +507,7 @@ function applyVoiceTranscript(text) {
         if (dEl) dEl.value = '';
         if (tEl) tEl.value = '';
     }
+    renderTaskNlpPreview(parsed, false);
     showToast('🎤 Распознано', parsed.name, 'save');
 }
 function voiceFillTask() {
@@ -2925,6 +2960,8 @@ function countGhostTasks() { return TASKS.filter(function(t) { return t.status =
 function updateTaskTierSelection() { document.querySelectorAll('#taskTierChips .stat-chip').forEach(function(c) { c.classList.toggle('selected', c.dataset.tier === selectedTaskTier); }); }
 function openTaskModal() {
 document.getElementById('taskModal').classList.add('show');
+_voiceAutoSphere = false;
+renderTaskNlpPreview(null, false);
 var d = getMSKDate();
 document.getElementById('taskDeadline').value = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
 document.getElementById('taskDeadlineTime').value = '19:00';
@@ -2934,6 +2971,8 @@ setTimeout(function() { document.getElementById('taskName').focus(); }, 100);
 function closeTaskModal() {
 document.getElementById('taskModal').classList.remove('show');
 document.getElementById('taskName').value = '';
+_voiceAutoSphere = false;
+renderTaskNlpPreview(null, false);
 selectedTaskTier = 'normal'; selectedTaskSphere = 'mind';
 updateTaskTierSelection(); updateTaskSphereSelection();
 }
@@ -2942,13 +2981,14 @@ var name = validDisplayText(document.getElementById('taskName').value, 120);
 if (!name) { showToast('⚠ Ошибка', 'Название задачи: добавь буквы или цифры', 'blood'); sfxError(); return; }
 var dateVal = document.getElementById('taskDeadline').value;
 var timeVal = document.getElementById('taskDeadlineTime').value || '19:00';
-var deadline = dateVal ? new Date(dateVal + 'T' + timeVal + ':00').getTime() : null;
+var deadline = dateVal ? new Date(dateVal + 'T' + timeVal + ':00+03:00').getTime() : null;
 if (deadline && isNaN(deadline)) deadline = null;
-TASKS.unshift({ id: taskIdCounter++, name: name, tier: selectedTaskTier, deadline: deadline, status: 'active', createdAt: Date.now(), doneAt: null, ghostSince: null });
+var createdTier = selectedTaskTier;
+TASKS.unshift({ id: taskIdCounter++, name: name, tier: createdTier, deadline: deadline, status: 'active', createdAt: Date.now(), doneAt: null, ghostSince: null });
 if (window.NDC3 && NDC3.enabled()) TASKS[0].sphere = selectedTaskSphere; // кампания 3.0: задача идёт герою своей сферы
 closeTaskModal(); renderTasks(); renderDashboard(); saveGameState();
 sfxForge(); haptic('medium');
-showToast('📋 Задача поставлена', TASK_TIERS[selectedTaskTier].name + ': ' + name, 'save');
+showToast('📋 Задача поставлена', TASK_TIERS[createdTier].name + ': ' + name, 'save');
 }
 function completeTask(id) {
 var t = findTask(id);
@@ -3838,34 +3878,40 @@ function renderSphereRadar() { // Ф11: Роза 4 сфер за 28 дней + �
 
 function renderInsights() {
     var history = HERO.cardHistory || {};
-    var keys = Object.keys(history).sort().slice(-28);
-    if (keys.length < 7) return '';
-    var cardStats = {};
-    var dayStats = {};
-    var bestCard = null, bestCardRate = 0;
-    var worstCard = null, worstCardRate = 1;
+    var keys = Object.keys(history).filter(function(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k); }).sort().slice(-30);
     var S = ndSched();
-    FORGED.forEach(function(card) {
-        var done = 0;
-        keys.forEach(function(k) {
-            if (history[k] && history[k][card.id]) done++;
+    var pm = (window.NDSmart && typeof NDSmart.buildPatternMatrix === 'function')
+        ? NDSmart.buildPatternMatrix(FORGED, HERO, Date.now(), S)
+        : null;
+    var hasMatrix = Boolean(pm && pm.daysTracked >= 3 && pm.totalEntries > 0);
+    if (!hasMatrix && keys.length < 7) return '';
+
+    var bestCard = null, bestCardRate = -1;
+    var worstCard = null, worstCardRate = 2;
+    if (keys.length >= 3) {
+        FORGED.forEach(function(card) {
+            if (!card.firstCompletedAt && !card.lastCompletedAt && !(card.totalCompletions > 0)) return;
+            var done = 0;
+            keys.forEach(function(k) {
+                if (history[k] && history[k][card.id]) done++;
+            });
+            var expected = S ? Math.max(1, S.expectedInDays(card, keys)) : keys.length;
+            var rate = Math.min(1, done / expected);
+            if (rate > bestCardRate) { bestCardRate = rate; bestCard = card; }
+            if (rate < worstCardRate) { worstCardRate = rate; worstCard = card; }
         });
-        var expected = S ? Math.max(1, S.expectedInDays(card, keys)) : keys.length;
-        var rate = Math.min(1, done / expected);
-        cardStats[card.id] = rate;
-        if (rate > bestCardRate) { bestCardRate = rate; bestCard = card; }
-        if (rate < worstCardRate) { worstCardRate = rate; worstCard = card; }
-    });
+    }
     var insights = [];
     if (bestCard) insights.push('🔥 Лучше всего идёт <b class="ins-good">' + esc(bestCard.name) + '</b> — ' + Math.round(bestCardRate * 100) + '% выполнения');
     if (worstCard && worstCard !== bestCard) insights.push('⚠ Хуже всего <b class="ins-bad">' + esc(worstCard.name) + '</b> — ' + Math.round(worstCardRate * 100) + '% выполнения');
+
     var dayRates = [0,0,0,0,0,0,0];
     var dayCounts = [0,0,0,0,0,0,0];
     keys.forEach(function(k) {
-        var d = new Date(k + 'T00:00:00+03:00');
-        var dow = d.getUTCDay();
+        // Noon UTC avoids any TZ shift so YYYY-MM-DD maps to its exact MSK weekday
+        var dow = new Date(k + 'T12:00:00Z').getUTCDay();
         var dayData = history[k];
-        if (dayData) {
+        if (dayData && typeof dayData === 'object') {
             dayCounts[dow]++;
             dayRates[dow] += Object.values(dayData).filter(function(v) { return v; }).length;
         }
@@ -3883,10 +3929,48 @@ function renderInsights() {
     if (worstDay >= 0 && worstDay !== bestDay) insights.push('📅 Худший день — <b>' + dayNames[worstDay] + '</b> (' + Math.round(worstDayRate) + ' карточек в среднем)');
     var bestStreak = FORGED.reduce(function(m, c) { return Math.max(m, c.streak || 0); }, 0);
     if (bestStreak >= 7) insights.push('🔥 Текущий рекорд стрика: <b>' + bestStreak + ' дней</b>');
-    if (insights.length === 0) return '';
+
+    // 30-day offline pattern matrix bars (DOW + time slots + spark KPI)
+    var matrixHtml = '';
+    if (hasMatrix) {
+        var dowOrder = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+        var dowKeys = dowOrder.filter(function(k) { return typeof pm.byDow[k] === 'number'; });
+        var dowSvg = '';
+        if (dowKeys.length >= 2) {
+            var W = 280, H = 74, padT = 16, padB = 18, innerH = H - padT - padB, bw = W / 7;
+            var bestDowPct = -1, weakDowName = pm.weakestDow ? pm.weakestDow.dow : '';
+            dowKeys.forEach(function(k) { if (pm.byDow[k] > bestDowPct) bestDowPct = pm.byDow[k]; });
+            var bars = dowOrder.map(function(label, idx) {
+                var has = typeof pm.byDow[label] === 'number';
+                var pct = has ? pm.byDow[label] : 0;
+                var bh = has ? Math.max(3, Math.round((pct / 100) * innerH)) : 2;
+                var x = Math.round(idx * bw + bw * 0.2), w = Math.round(bw * 0.6), y = padT + innerH - bh;
+                var cls = !has ? 'ins-bar is-empty' : (label === weakDowName ? 'ins-bar is-weak' : (pct === bestDowPct && pct > 0 ? 'ins-bar is-strong' : 'ins-bar'));
+                return '<rect class="' + cls + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + bh + '" rx="3"><title>' + label + ': ' + (has ? pct + '%' : 'нет данных') + '</title></rect>' +
+                    (has ? '<text class="ins-bar-val" x="' + Math.round(idx * bw + bw / 2) + '" y="' + (y - 3) + '" text-anchor="middle">' + pct + '%</text>' : '') +
+                    '<text class="ins-bar-lbl" x="' + Math.round(idx * bw + bw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + label + '</text>';
+            }).join('');
+            dowSvg = '<svg class="ins-dow-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Выполнение привычек по дням недели за 30 дней">' + bars + '</svg>';
+        }
+        var slotMap = [{ k: 'morning', l: '🌅 Утро' }, { k: 'day', l: '☀ День' }, { k: 'evening', l: '🌙 Вечер' }];
+        var slotChips = slotMap.filter(function(sl) { return typeof pm.bySlot[sl.k] === 'number'; }).map(function(sl) {
+            var isWeak = pm.weakestSlot && pm.weakestSlot.slot === sl.k;
+            return '<span class="ins-slot-pill' + (isWeak ? ' is-weak' : '') + '">' + sl.l + ' <b>' + pm.bySlot[sl.k] + '%</b></span>';
+        }).join('');
+        matrixHtml = '<div class="ins-matrix">' +
+            '<div class="ins-kpi-row">' +
+                '<span class="ins-kpi-pill">📊 30д: <b>' + pm.overallPct + '%</b> (' + pm.daysTracked + ' дн.)</span>' +
+                (pm.sparkRate > 0 ? '<span class="ins-kpi-pill">⚡ Искры: <b>' + pm.sparkRate + '%</b></span>' : '') +
+            '</div>' +
+            dowSvg +
+            (slotChips ? '<div class="ins-slot-row">' + slotChips + '</div>' : '') +
+        '</div>';
+    }
+
+    if (!matrixHtml && insights.length === 0) return '';
     var _challenge = '';
     if (bestCard && !activePomodoro()) _challenge = '<button class="demo-btn ins-cta" data-action="pomodoro-toggle" data-id="' + bestCard.id + '">🍅 Вызов: 25 минут на «' + esc(bestCard.name) + '» (+5 XP)</button>'; // G1: инсайт → действие
-    var html = '<div class="ins-card"><div class="ins-head">🧠 Инсайты (анализ паттернов)</div>';
+    var html = '<div class="ins-card"><div class="ins-head">🧠 Инсайты · 30 дней</div>' + matrixHtml;
     insights.forEach(function(ins) {
         html += '<div class="ins-row">• ' + ins + '</div>';
     });
@@ -4230,8 +4314,16 @@ function resetAudioMixer() { // P21: сброс к дефолтам (музык�
 }
 function initAudioSettings() {
     renderAudioSettings();
-    document.addEventListener('input', function(e) { // P21: слайдер громкости (input = живой drag, change его не покрывает)
+    document.addEventListener('input', function(e) { // P21: слайдер громкости + живое превью NLP задачи
         var t = e.target;
+        if (t && t.id === 'taskName' && window.NDSmart && typeof NDSmart.parseVoiceTask === 'function') {
+            var val = String(t.value || '').trim();
+            if (!val) { renderTaskNlpPreview(null, false); return; }
+            var p = NDSmart.parseVoiceTask(val);
+            if (p && (p.deadline || p.tier !== 'normal' || p.sphere)) renderTaskNlpPreview(p, true);
+            else renderTaskNlpPreview(null, false);
+            return;
+        }
         if (!t || !t.classList || !t.classList.contains('audio-vol') || !t.dataset.cat) return;
         if (typeof NDAudio === 'undefined' || !NDAudio.setVol) return;
         NDAudio.setVol(t.dataset.cat, (parseInt(t.value, 10) || 0) / 100);
