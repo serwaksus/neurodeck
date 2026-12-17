@@ -16,7 +16,7 @@ pub struct WidgetPayload {
     pub streak: u32,
     pub done: u32,
     pub total: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<u32>,
     pub kingdom: String,
     pub items: Vec<WidgetItem>,

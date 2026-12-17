@@ -30,6 +30,7 @@ pub fn sanitize_text(input: &str, max_chars: usize) -> String {
 pub fn normalize_widget_payload(mut payload: WidgetPayload) -> WidgetPayload {
     payload.day = sanitize_text(&payload.day, 16);
     payload.kingdom = sanitize_text(&payload.kingdom, 64);
+    payload.pending = payload.pending.map(|p| p.min(payload.total));
     payload.items.truncate(3);
     payload.items = payload
         .items
@@ -194,6 +195,7 @@ mod tests {
             streak: 12,
             done: 1,
             total: 4,
+            pending: Some(9),
             kingdom: "Нед. 3/12\t·\nЛогова 2/5".into(),
             items: (1..=5)
                 .map(|i| WidgetItem {
@@ -207,6 +209,7 @@ mod tests {
         let clean = normalize_widget_payload(p);
         assert_eq!(clean.day, "2026-12-14");
         assert_eq!(clean.kingdom, "Нед. 3/12 · Логова 2/5");
+        assert_eq!(clean.pending, Some(4));
         assert_eq!(clean.items.len(), 3);
         assert!(clean.items[0].name.chars().count() <= 36);
     }

@@ -170,7 +170,7 @@ test('Wave 9 Android 3.27.0 Contracts & Double-Escape / Battle UI / Storage Hard
     assert.ok(modelsRs.includes('pub pending: Option<u32>'), 'Rust WidgetPayload supports pending count');
 
     const pluginKt = read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckPlugin.kt');
-    assert.ok(pluginKt.includes('var pending: Int = -1') && pluginKt.includes('root.put("pending"'), 'Kotlin plugin persists pending count');
+    assert.ok(pluginKt.includes('var pending: Int? = null') && pluginKt.includes('root.put("pending"'), 'Kotlin plugin persists pending count safely');
 
     const widgetKt = read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckWidgetProvider.kt');
     assert.ok(widgetKt.includes('stripTransientPrefix'), 'widget strips stale ✕/⛓ prefixes on midnight rollover');
