@@ -206,5 +206,6 @@ test('W17.5 Android Kotlin: midnight-будильник не вешается п
   assert.ok(verNum(tauriConf.version) >= verNum('3.31.0'), 'tauri.conf.json >= 3.31.0');
   const cargoM = cargoToml.match(/^version\s*=\s*"([^"]+)"/m);
   assert.ok(cargoM && verNum(cargoM[1]) >= verNum('3.31.0'), 'Cargo.toml >= 3.31.0');
-  assert.ok(nbSrc.includes("'3.31.0'"), 'native-bridge.js fallback === 3.31.0');
+  const nbM = nbSrc.match(/var cur = liveCur \|\| '([^']+)'/);
+  assert.ok(nbM && verNum(nbM[1]) >= verNum('3.31.0'), 'native-bridge.js fallback >= 3.31.0');
 });
