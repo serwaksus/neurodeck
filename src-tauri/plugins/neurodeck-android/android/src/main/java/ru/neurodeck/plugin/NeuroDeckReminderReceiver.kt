@@ -32,6 +32,7 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                 return
             }
         }
+        val isSnoozeFire = intent.action == ACTION_SNOOZE_FIRE
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_ENABLED, false)) return
 
@@ -40,22 +41,40 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
         val hour = prefs.getInt(KEY_HOUR, 21)
         val min = prefs.getInt(KEY_MIN, 0)
 
-        // If widget state is from a previous day, don't repeat yesterday's stale task count
+        // Sync live widget state: avoid stale yesterday counts OR stale "remaining" after 1-tap widget completions
         try {
             val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
             val wRaw = wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
             if (!wRaw.isNullOrBlank()) {
-                val wDay = JSONObject(wRaw).optString("day", "")
-                if (wDay.isNotEmpty() && wDay != NeuroDeckWidgetProvider.mskToday()) {
+                val wObj = JSONObject(wRaw)
+                val wDay = wObj.optString("day", "")
+                val today = NeuroDeckWidgetProvider.mskToday()
+                if (wDay.isNotEmpty() && wDay != today) {
                     title = "⚔ NeuroDeck · Новый день Королевства"
                     body = "Отметь привычки дня, чтобы усилить Королевство"
+                } else if (wDay == today) {
+                    val total = wObj.optInt("total", 0)
+                    val done = wObj.optInt("done", 0)
+                    val kingdom = wObj.optString("kingdom", "")
+                    if (total > 0) {
+                        val left = (total - done).coerceAtLeast(0)
+                        if (left == 0) {
+                            title = "⚔ NeuroDeck · Все дела закрыты! ✓"
+                            body = if (kingdom.isNotBlank()) "$kingdom · Отличный день!" else "Отличный день — проверь ходы героев в Королевстве"
+                        } else {
+                            title = "⚔ NeuroDeck · Осталось дел: $left"
+                            if (kingdom.isNotBlank()) body = "$kingdom · Отметь привычки дня"
+                        }
+                    }
                 }
             }
         } catch (_: Exception) {
         }
 
         showNotification(context, title, body)
-        scheduleNext(context, hour, min)
+        if (!isSnoozeFire) {
+            scheduleNext(context, hour, min)
+        }
     }
 
     companion object {
@@ -69,7 +88,9 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
         private const val REQ_CODE = 4401
         private const val REQ_SNOOZE = 4402
         private const val REQ_COMPLETE = 4403
+        private const val REQ_SNOOZE_ALARM = 4404
         const val ACTION_SNOOZE_1H = "ru.neurodeck.action.SNOOZE_1H"
+        const val ACTION_SNOOZE_FIRE = "ru.neurodeck.action.SNOOZE_FIRE"
         const val ACTION_COMPLETE_FROM_NOTIF = "ru.neurodeck.action.COMPLETE_FROM_NOTIF"
 
         fun saveAndSchedule(
@@ -124,16 +145,30 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
         }
 
+        private fun snoozeAlarmIntent(context: Context): PendingIntent {
+            val intent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {
+                action = ACTION_SNOOZE_FIRE
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                REQ_SNOOZE_ALARM,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
         private fun scheduleSnooze(context: Context, mins: Int) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val triggerAt = System.currentTimeMillis() + mins * 60_000L
-            val pi = alarmIntent(context)
+            val pi = snoozeAlarmIntent(context)
+            am.cancel(pi)
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
         }
 
         private fun cancel(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             am.cancel(alarmIntent(context))
+            am.cancel(snoozeAlarmIntent(context))
         }
 
         private fun showNotification(context: Context, title: String, body: String) {

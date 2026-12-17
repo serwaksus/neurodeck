@@ -3206,7 +3206,11 @@ function taskCard(t) {
 var tier = TASK_TIERS[t.tier] || TASK_TIERS.normal;
 var todayKey = getMSKDayKey();
 var overdue = t.status === 'active' && t.deadline && getMSKDayKey(t.deadline) < todayKey;
-var dl = t.deadline ? new Date(t.deadline).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'без срока';
+var dl = 'без срока';
+if (t.deadline) {
+    try { dl = new Date(t.deadline).toLocaleString('ru', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { dl = new Date(t.deadline).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+}
 var cls = t.status === 'ghost' ? 'ghost' : t.status === 'done' ? 'done' : overdue ? 'overdue' : '';
 var actions;
 if (t.status === 'active') {
