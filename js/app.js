@@ -2728,7 +2728,8 @@ function requestBossChallenge(num) {
     if (typeof renderStrongholds === 'function') renderStrongholds();
 }
 function bossTodayStats() { // статы дня для фаз боссов
-    var prog = (dailyQuests && dailyQuests.progress) || {};
+    var isTodayDq = Boolean(dailyQuests && (!dailyQuests.day || dailyQuests.day === getMSKDayKey()));
+    var prog = (isTodayDq && dailyQuests.progress) || {};
     var questsAll = false, questsDone = 0, questsTotal = 0;
     if (dailyQuests && dailyQuests.day === getMSKDayKey() && (dailyQuests.quests || []).length > 0) {
         questsTotal = dailyQuests.quests.length;
@@ -2933,10 +2934,11 @@ function dayFlags() {
 }
 var TASK_CHEST_DAILY_CAP = 5; // Ф0.2: сундуков с наградой в сутки; сверх — только XP (иначе «создал-выполнил» = бесконечное золото)
 function checkDailyGoldGoal() { // #71: однократный бонус за цель дня — флаг дня в сейве (+ зеркало в localStorage для старых сейвов)
+    var tk = getMSKDayKey();
+    if (dailyQuests && dailyQuests.day && dailyQuests.day !== tk) return;
     var goal = dailyGoldGoal();
     var p = ((dailyQuests && dailyQuests.progress) || {})['gold'] || 0;
     if (p < goal) return;
-    var tk = getMSKDayKey();
     var _df = dayFlags();
     if (_df.goal) return;
     try {
@@ -2961,7 +2963,8 @@ function dqQuestById(qid) {
     return q;
 }
 function completeDailyQuest(qid) { // Ф0.4: награда — из каталога DQ_POOL по id; значение из DOM (data-reward) не принимается, его можно подделать в DevTools
-if (dailyQuests.done[qid]) return;
+if (!dailyQuests || !dailyQuests.done || dailyQuests.done[qid]) return;
+if (dailyQuests.day && dailyQuests.day !== getMSKDayKey()) { if (typeof checkDailyReset === 'function') checkDailyReset(); return; }
 var _q = dqQuestById(qid);
 if (!_q) return;
 var _cat = null; DQ_POOL.forEach(function(x) { if (x.id === qid) _cat = x; });
@@ -3186,7 +3189,10 @@ showToast('👻 Призрак ушёл', '«' + t.name + '» растворил
 });
 TASKS = TASKS.filter(function(t) { return t.status !== 'gone' && t.status !== 'chest_open'; });
 if (newGhosts > 0) ndC3Pend('onTaskOverdue', [ghostSph.body, ghostSph.mind, ghostSph.spirit, ghostSph.ties]); // кампания 3.0: просрочка = тень фракции сферы задачи
-if (ghostFree) return { ghostNights: 0, free: true }; // «Духи дремлют»: переходы и уходы работают, списаний нет
+if (ghostFree) {
+if (changed || newGhosts > 0) { renderTasks(); renderDashboard(); updateHeroUI(); saveSoon(); }
+return { ghostNights: 0, free: true }; // «Духи дремлют»: переходы и уходы работают, списаний нет
+}
 var ghostNights = 0;
 TASKS.forEach(function(t) { if (t.status === 'ghost') ghostNights++; });
 if (ghostNights > 0) {
