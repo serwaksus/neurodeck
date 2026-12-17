@@ -111,6 +111,10 @@
       var cleanCue = card.cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (cleanCue) out.cue = cleanCue;
     }
+    if (card.afterCardId != null) {
+      var afterId = Math.round(Number(card.afterCardId));
+      if (Number.isFinite(afterId) && afterId > 0 && afterId !== out.id) out.afterCardId = afterId;
+    }
     if (card.trad && typeof card.trad === 'object' && typeof card.trad.s === 'string' && DAY_KEY_RE.test(card.trad.s)) {
       out.trad = { s: card.trad.s };
     }

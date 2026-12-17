@@ -68,14 +68,42 @@
         return false;
     }
 
-    function sortCardsForNow(cards, slot, dayKey, getDayKeyFn) {
+    function wouldCreateChainCycle(cards, cardId, candidateParentId) {
+        var cid = Number(cardId);
+        var pid = Number(candidateParentId);
+        if (!Number.isFinite(cid) || !Number.isFinite(pid) || pid <= 0) return false;
+        if (cid === pid) return true;
+        var byId = Object.create(null);
+        (Array.isArray(cards) ? cards : []).forEach(function(c) {
+            if (c && c.id != null) byId[String(c.id)] = c;
+        });
+        var cur = pid;
+        var steps = 0;
+        while (cur && steps < 32) {
+            if (cur === cid) return true;
+            var node = byId[String(cur)];
+            if (!node || node.afterCardId == null) return false;
+            cur = Number(node.afterCardId);
+            steps++;
+        }
+        return steps >= 32;
+    }
+
+    function sortCardsForNow(cards, slot, dayKey, getDayKeyFn, allCardsRef) {
         var list = Array.isArray(cards) ? cards.slice() : [];
         var curSlot = slot || getTimeSlot();
+        var doneIds = Object.create(null);
+        (Array.isArray(allCardsRef) ? allCardsRef : list).forEach(function(c) {
+            if (c && c.id != null && c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey) {
+                doneIds[String(c.id)] = true;
+            }
+        });
         var score = function(c) {
             if (!c) return 99;
             var done = Boolean(c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey);
             if (done) return 50;
             if (isCardSparkedOnDay(c, dayKey) || (dayKey && c.lastFailDay === dayKey)) return 40;
+            if (c.afterCardId != null && doneIds[String(c.afterCardId)]) return 0;
             var cs = cardTimeSlot(c);
             if (cs === curSlot) return 1;
             if (cs === 'any') return 2;
@@ -101,7 +129,10 @@
             return true;
         });
         if (!pending.length) return null;
-        // Prefer another unfinished card in the same time-of-day slot, then any-time
+        // 1. Explicit user-linked habit chain (afterCardId === completedCard.id)
+        var linked = pending.find(function(c) { return c.afterCardId != null && Number(c.afterCardId) === Number(completedCard.id); });
+        if (linked) return linked;
+        // 2. Prefer another unfinished card in the same time-of-day slot, then any-time
         var sameSlot = pending.find(function(c) { return cardTimeSlot(c) === slot && slot !== 'any'; });
         return sameSlot || pending[0];
     }
@@ -435,7 +466,14 @@
                 pending.push(c);
             }
         });
-        var sortedPending = sortCardsForNow(pending, slot, dayKey, getDayKeyFn);
+        var sortedPending = sortCardsForNow(pending, slot, dayKey, getDayKeyFn, active);
+        var doneSet = Object.create(null);
+        active.forEach(function(c) {
+            if (c && c.id != null && c.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(c.lastCompletedAt) === dayKey) {
+                doneSet[String(c.id)] = true;
+            }
+        });
+        var nextChainCard = sortedPending.find(function(c) { return c && c.afterCardId != null && doneSet[String(c.afterCardId)]; }) || null;
         var mode = (slot === 'morning' && doneCount === 0 && sparkCount === 0) ? 'morning' : 'evening';
         var patterns = buildPatternMatrix(cards, hero, now, sched);
         var apTotal = (c3State && Array.isArray(c3State.ap))
@@ -455,6 +493,7 @@
             totalPlanned: active.length,
             pendingCount: pending.length,
             topPending: sortedPending.slice(0, 3),
+            nextChainCard: nextChainCard,
             apTotal: apTotal,
             streak: Number(hero && hero.dayStreak) || 0,
             patterns: patterns,
@@ -470,6 +509,7 @@
         isCardSparkedOnDay: isCardSparkedOnDay,
         canSpark: canSpark,
         recordSpark: recordSpark,
+        wouldCreateChainCycle: wouldCreateChainCycle,
         sortCardsForNow: sortCardsForNow,
         nextStackedCard: nextStackedCard,
         buildPatternMatrix: buildPatternMatrix,
