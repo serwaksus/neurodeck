@@ -169,7 +169,19 @@
         delete reqOpts.timeoutMs;
         var clear = function() { if (timer) { clearTimeout(timer); timer = null; } };
         return Promise.resolve().then(function() { return fn(getBaseUrl() + path, reqOpts); }).then(function(res) {
-            return res.json().catch(function() { return {}; }).then(function(data) {
+            return res.json().catch(function(je) {
+                if (controller && controller.signal && controller.signal.aborted) {
+                    var bErr = new Error('sync_timeout');
+                    bErr.status = 408;
+                    throw bErr;
+                }
+                if (je && je.name === 'AbortError') {
+                    var aErr = new Error('sync_timeout');
+                    aErr.status = 408;
+                    throw aErr;
+                }
+                return {};
+            }).then(function(data) {
                 clear();
                 if (!res.ok) {
                     var err = new Error((data && data.error) || ('http_' + res.status));
@@ -177,6 +189,9 @@
                     throw err;
                 }
                 return data;
+            }, function(err) {
+                clear();
+                throw err;
             });
         }, function(err) {
             clear();

@@ -1,6 +1,6 @@
 [package]
 name = "neurodeck"
-version = "3.39.0"
+version = "3.40.0"
 description = "NeuroDeck — dark-fantasy habit tracker & kingdom strategy"
 authors = ["Sniper"]
 edition = "2021"

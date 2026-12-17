@@ -67,7 +67,7 @@
     function delta(previous, next) {
         var out = {};
         [previous, next].forEach(function(it, i) {
-            if (it) it.bonuses.forEach(function(b) {
+            if (it && Array.isArray(it.bonuses)) it.bonuses.forEach(function(b) {
                 out[b.stat] = (out[b.stat] || 0) + (i ? b.value : -b.value);
             });
         });
@@ -179,7 +179,7 @@
     function thumbs(host) {
         if (!host) return;
         host.querySelectorAll('canvas[data-sprite]').forEach(function(c) {
-            var id = c.dataset.sprite, src = crop[id];
+            var id = c.dataset.sprite, src = (id && Object.prototype.hasOwnProperty.call(crop, id)) ? crop[id] : null;
             if (!src) return;
             var size = Math.max(src[3],src[4]) * 1.09;
             var l = layer(id, -src[3]/2,-src[4]/2,src[3],src[4]);
