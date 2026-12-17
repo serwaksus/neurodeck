@@ -4335,7 +4335,7 @@
         }
         return {
             mp: Math.max(1, Math.min(99, Math.floor(Number(s.mp) || 1))),
-            wk: Math.max(0, Math.min(999, Math.floor(Number(s.wk) || 0))),
+            wk: Math.max(1, Math.min(999, Math.floor(Number(s.wk) || 0) + 1)),
             lairs: Math.max(0, Math.min(5, 5 - lairsLeft(s))),
             towns: Math.max(0, Math.min(4, townsOwned(s))),
             g: Math.max(0, Math.min(999999, Math.round(Number(s.res && s.res.g) || 0))),

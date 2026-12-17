@@ -72,6 +72,7 @@
             ? root.NDSmart.sortCardsForNow(plannedCards, null, dayKey, getDayKeyFn, list)
             : plannedCards.slice();
         var planned = [];
+        var pendingCount = 0;
         for (var j = 0; j < ordered.length; j++) {
             var oc = ordered[j];
             var doneFull = Boolean(oc.lastCompletedAt && typeof getDayKeyFn === 'function' && getDayKeyFn(oc.lastCompletedAt) === dayKey);
@@ -79,15 +80,21 @@
             var failed = Boolean(dayKey && oc.lastFailDay === dayKey);
             var handled = doneFull || sparked || failed;
             if (doneFull || sparked) doneCount++;
+            if (!handled) pendingCount++;
             var chainReady = !handled && oc.afterCardId != null && Boolean(doneIds[String(oc.afterCardId)]);
+            var prefix = chainReady ? '⛓ ' : (failed && !doneFull && !sparked ? '✕ ' : '');
             planned.push({
                 id: Number(oc.id) || 0,
-                name: trunc((chainReady ? '⛓ ' : '') + String(oc.name || ''), 34),
+                name: trunc(prefix + String(oc.name || ''), 34),
                 icon: STAT_ICONS[oc.stat] || '⚔',
-                done: handled
+                done: handled,
+                _prio: !handled ? 0 : ((doneFull || sparked) ? 1 : 2)
             });
         }
-        planned.sort(function(a, b) { return (a.done === b.done) ? 0 : (a.done ? 1 : -1); });
+        planned.sort(function(a, b) { return a._prio - b._prio; });
+        var itemsOut = planned.slice(0, 3).map(function(it) {
+            return { id: it.id, name: it.name, icon: it.icon, done: it.done };
+        });
         var kingdom = '';
         if (c3State && typeof c3State === 'object') {
             var mp = Math.max(1, Math.floor(Number(c3State.mp) || 1));
@@ -103,8 +110,9 @@
             streak: Number(hero && hero.dayStreak) || 0,
             done: doneCount,
             total: planned.length,
+            pending: pendingCount,
             kingdom: kingdom,
-            items: planned.slice(0, 3)
+            items: itemsOut
         };
     }
 
@@ -219,7 +227,7 @@
             hooks.getDayKey,
             hooks.getSched ? hooks.getSched() : null
         ) : { done: 0, total: 0, kingdom: '' };
-        var left = Math.max(0, payload.total - payload.done);
+        var left = typeof payload.pending === 'number' ? payload.pending : Math.max(0, payload.total - payload.done);
         var title = left > 0 ? ('⚔ NeuroDeck · Осталось дел: ' + left) : '⚔ NeuroDeck · Королевство ждёт';
         var body = payload.kingdom ? (payload.kingdom + ' · Отметь привычки дня') : 'Отметь привычки дня, чтобы усилить Королевство';
         return invoke('schedule_reminders', {

@@ -416,8 +416,9 @@ async function handleMessage(msg) {
     const m = beacon && beacon.meta && typeof beacon.meta === 'object' ? beacon.meta : null;
     if (m && typeof m.mp === 'number') {
       const stale = !beacon.fresh && Number(beacon.idleDays) > 0 ? (' · данные ' + Math.round(Number(beacon.idleDays)) + ' дн. назад') : '';
+      const wkDisp = Math.max(1, Number(m.wk) || 1);
       const rows = [
-        '🗺 NeuroDeck · Королевство (Карта ' + m.mp + ' · Неделя ' + (Number(m.wk) || 0) + stale + ')',
+        '🗺 NeuroDeck · Королевство (Карта ' + m.mp + ' · Неделя ' + wkDisp + stale + ')',
         '🏰 Города: ' + (Number(m.towns) || 0) + '/4 · 🏴 Логова: ' + (Number(m.lairs) || 0) + '/5',
         '⚔ Армия: ' + (Number(m.pow) || 0) + ' · 💰 Казна: ' + (Number(m.g) || 0) + ' · 👣 Ходы: ' + (Number(m.ap) || 0)
       ];

@@ -663,6 +663,161 @@
         };
     }
 
+    function escHtml(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function buildInsightsHtml(cards, hero, sched, escFn, hasPomo, nowMs) {
+        var safeEsc = typeof escFn === 'function' ? escFn : escHtml;
+        var list = Array.isArray(cards) ? cards : [];
+        var history = (hero && hero.cardHistory && typeof hero.cardHistory === 'object') ? hero.cardHistory : {};
+        var keys = Object.keys(history).filter(function(k) { return DAY_KEY_RE.test(k); }).sort().slice(-30);
+        var now = Number(nowMs) || Date.now();
+        var pm = buildPatternMatrix(list, hero, now, sched);
+        var hasMatrix = Boolean(pm && pm.daysTracked >= 3 && pm.totalEntries > 0);
+        if (!hasMatrix && keys.length < 7) return '';
+
+        var bestCard = null, bestCardRate = -1;
+        var worstCard = null, worstCardRate = 2;
+        if (keys.length >= 3) {
+            list.forEach(function(card) {
+                if (!card || card.trad) return;
+                if (!card.firstCompletedAt && !card.lastCompletedAt && !(card.totalCompletions > 0)) return;
+                var done = 0;
+                keys.forEach(function(k) {
+                    if (history[k] && history[k][card.id]) done++;
+                });
+                var expected = sched ? Math.max(1, sched.expectedInDays(card, keys)) : keys.length;
+                var rate = Math.min(1, done / expected);
+                if (rate > bestCardRate) { bestCardRate = rate; bestCard = card; }
+                if (rate < worstCardRate) { worstCardRate = rate; worstCard = card; }
+            });
+        }
+        var insights = [];
+        if (bestCard) insights.push('🔥 Лучше всего идёт <b class="ins-good">' + safeEsc(bestCard.name) + '</b> — ' + Math.round(bestCardRate * 100) + '% выполнения');
+        if (worstCard && worstCard !== bestCard) insights.push('⚠ Хуже всего <b class="ins-bad">' + safeEsc(worstCard.name) + '</b> — ' + Math.round(worstCardRate * 100) + '% выполнения');
+
+        var dayRates = [0, 0, 0, 0, 0, 0, 0];
+        var dayCounts = [0, 0, 0, 0, 0, 0, 0];
+        keys.forEach(function(k) {
+            var dow = new Date(k + 'T12:00:00Z').getUTCDay();
+            var dayData = history[k];
+            if (dayData && typeof dayData === 'object') {
+                dayCounts[dow]++;
+                dayRates[dow] += Object.values(dayData).filter(function(v) { return v; }).length;
+            }
+        });
+        var bestDay = -1, bestDayRate = 0, worstDay = -1, worstDayRate = 999;
+        for (var i = 0; i < 7; i++) {
+            if (dayCounts[i] > 0) {
+                var avg = dayRates[i] / dayCounts[i];
+                if (avg > bestDayRate) { bestDayRate = avg; bestDay = i; }
+                if (avg < worstDayRate) { worstDayRate = avg; worstDay = i; }
+            }
+        }
+        var dayNames = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+        if (bestDay >= 0 && bestDay !== worstDay) insights.push('📅 Лучший день — <b>' + dayNames[bestDay] + '</b> (' + Math.round(bestDayRate) + ' карточек в среднем)');
+        if (worstDay >= 0 && worstDay !== bestDay) insights.push('📅 Худший день — <b>' + dayNames[worstDay] + '</b> (' + Math.round(worstDayRate) + ' карточек в среднем)');
+        var bestStreak = list.reduce(function(m, c) { return Math.max(m, (c && c.streak) || 0); }, 0);
+        if (bestStreak >= 7) insights.push('🔥 Текущий рекорд стрика: <b>' + bestStreak + ' дней</b>');
+        var chainStats = (pm && pm.chains) || buildChainStats(list, hero, now, sched);
+        if (chainStats && chainStats.chainsCount > 0) {
+            if (chainStats.bestLink) {
+                insights.push('⛓ Крепкая связка: <b class="ins-good">' + safeEsc(chainStats.bestLink.parentName) + ' → ' + safeEsc(chainStats.bestLink.childName) + '</b> — ' + chainStats.bestLink.pct + '% (' + chainStats.bestLink.bothDays + '/' + chainStats.bestLink.parentDays + ')');
+            }
+            if (chainStats.weakestLink && chainStats.weakestLink !== chainStats.bestLink && chainStats.weakestLink.pct < 70) {
+                insights.push('⛓ Рвётся связка: <b class="ins-bad">' + safeEsc(chainStats.weakestLink.parentName) + ' → ' + safeEsc(chainStats.weakestLink.childName) + '</b> — ' + chainStats.weakestLink.pct + '%');
+            } else if (!chainStats.bestLink && chainStats.followRate !== null) {
+                insights.push('⛓ Цепочки привычек (' + chainStats.chainsCount + '): доведение <b>' + chainStats.followRate + '%</b>');
+            }
+        }
+
+        var matrixHtml = '';
+        if (hasMatrix) {
+            var dowOrder = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+            var dowKeys = dowOrder.filter(function(k) { return typeof pm.byDow[k] === 'number'; });
+            var dowSvg = '';
+            if (dowKeys.length >= 2) {
+                var W = 280, H = 74, padT = 16, padB = 18, innerH = H - padT - padB, bw = W / 7;
+                var bestDowPct = -1, weakDowName = pm.weakestDow ? pm.weakestDow.dow : '';
+                dowKeys.forEach(function(k) { if (pm.byDow[k] > bestDowPct) bestDowPct = pm.byDow[k]; });
+                var bars = dowOrder.map(function(label, idx) {
+                    var has = typeof pm.byDow[label] === 'number';
+                    var pct = has ? pm.byDow[label] : 0;
+                    var bh = has ? Math.max(3, Math.round((pct / 100) * innerH)) : 2;
+                    var x = Math.round(idx * bw + bw * 0.2), w = Math.round(bw * 0.6), y = padT + innerH - bh;
+                    var cls = !has ? 'ins-bar is-empty' : (label === weakDowName ? 'ins-bar is-weak' : (pct === bestDowPct && pct > 0 ? 'ins-bar is-strong' : 'ins-bar'));
+                    return '<rect class="' + cls + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + bh + '" rx="3"><title>' + label + ': ' + (has ? pct + '%' : 'нет данных') + '</title></rect>' +
+                        (has ? '<text class="ins-bar-val" x="' + Math.round(idx * bw + bw / 2) + '" y="' + (y - 3) + '" text-anchor="middle">' + pct + '%</text>' : '') +
+                        '<text class="ins-bar-lbl" x="' + Math.round(idx * bw + bw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + label + '</text>';
+                }).join('');
+                dowSvg = '<svg class="ins-dow-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Выполнение привычек по дням недели за 30 дней">' + bars + '</svg>';
+            }
+            var slotMap = [{ k: 'morning', l: '🌅 Утро' }, { k: 'day', l: '☀ День' }, { k: 'evening', l: '🌙 Вечер' }];
+            var slotChips = slotMap.filter(function(sl) { return typeof pm.bySlot[sl.k] === 'number'; }).map(function(sl) {
+                var isWeak = pm.weakestSlot && pm.weakestSlot.slot === sl.k;
+                return '<span class="ins-slot-pill' + (isWeak ? ' is-weak' : '') + '">' + sl.l + ' <b>' + pm.bySlot[sl.k] + '%</b></span>';
+            }).join('');
+            var chainPill = (chainStats && chainStats.chainsCount > 0)
+                ? '<span class="ins-kpi-pill">⛓ Цепочки: <b>' + (chainStats.followRate !== null ? (chainStats.followRate + '%') : chainStats.chainsCount) + '</b>' + (chainStats.followRate !== null ? (' (' + chainStats.chainsCount + ')') : '') + '</span>'
+                : '';
+            matrixHtml = '<div class="ins-matrix">' +
+                '<div class="ins-kpi-row">' +
+                    '<span class="ins-kpi-pill">📊 30д: <b>' + pm.overallPct + '%</b> (' + pm.daysTracked + ' дн.)</span>' +
+                    (pm.sparkRate > 0 ? '<span class="ins-kpi-pill">⚡ Искры: <b>' + pm.sparkRate + '%</b></span>' : '') +
+                    chainPill +
+                '</div>' +
+                dowSvg +
+                (slotChips ? '<div class="ins-slot-row">' + slotChips + '</div>' : '') +
+            '</div>';
+        }
+
+        if (!matrixHtml && insights.length === 0) return '';
+        var challenge = '';
+        if (bestCard && !hasPomo) challenge = '<button class="demo-btn ins-cta" data-action="pomodoro-toggle" data-id="' + bestCard.id + '">🍅 Вызов: 25 минут на «' + safeEsc(bestCard.name) + '» (+5 XP)</button>';
+        var html = '<div class="ins-card"><div class="ins-head">🧠 Инсайты · 30 дней</div>' + matrixHtml;
+        insights.forEach(function(ins) {
+            html += '<div class="ins-row">• ' + ins + '</div>';
+        });
+        html += '</div>' + challenge;
+        return html;
+    }
+
+    function buildDayRitualHtml(rit, rec, activeFs, fsTarget, fsMins, escFn) {
+        var safeEsc = typeof escFn === 'function' ? escFn : escHtml;
+        return '<div class="ritual-summary">' +
+            '<div class="ritual-row"><b>Привычки:</b> ' + rit.doneCount + ' / ' + rit.totalPlanned + (rit.sparkCount ? (' · ⚡ Искр: ' + rit.sparkCount) : '') + ' · 🔥 ' + rit.streak + ' дн.</div>' +
+            (rit.nextChainCard ? ('<div class="ritual-row"><b>⛓ По цепочке сейчас:</b> ' + safeEsc(rit.nextChainCard.name) + '</div>') : '') +
+            (rit.topPending.length ? ('<div class="ritual-row"><b>Ближайшие (' + safeEsc(rit.slotLabel) + '):</b> ' + rit.topPending.map(function(c) { return safeEsc(c.name); }).join(' · ') + '</div>') : '<div class="ritual-row">Все запланированные привычки закрыты.</div>') +
+            (activeFs ? ('<div class="ritual-row"><b>⏱ Идёт Фокус-осада:</b> ' + safeEsc(fsTarget) + ' (~' + fsMins + ' мин)</div>') : '') +
+            (rec ? ('<div class="ritual-row"><b>🎯 Королевство:</b> ' + safeEsc(rec.title) + ' — ' + safeEsc(rec.text) + '</div>') : '') +
+            (rit.patterns && rit.patterns.summary ? ('<div class="ritual-dim">📊 ' + safeEsc(rit.patterns.summary) + '</div>') : '') +
+            '</div>';
+    }
+
+    function buildTaskNlpPreviewHtml(parsed, showApplyBtn) {
+        if (!parsed) return '';
+        var chips = [];
+        if (parsed.deadline) {
+            var md = mskDate(parsed.deadline);
+            var dd = String(md.getUTCDate()).padStart(2, '0') + '.' + String(md.getUTCMonth() + 1).padStart(2, '0');
+            var hh = String(md.getUTCHours()).padStart(2, '0') + ':' + String(md.getUTCMinutes()).padStart(2, '0');
+            chips.push('<span class="tvp-chip">📅 ' + dd + ' ' + hh + '</span>');
+        }
+        if (parsed.tier === 'urgent') chips.push('<span class="tvp-chip is-urgent">🔥 Срочная</span>');
+        else if (parsed.tier === 'light') chips.push('<span class="tvp-chip">🌿 Лёгкая</span>');
+        var spNames = { body: '💪 Тело', mind: '🧠 Разум', spirit: '🕯 Дух', ties: '🤝 Связи' };
+        if (parsed.sphere && spNames[parsed.sphere]) chips.push('<span class="tvp-chip">' + spNames[parsed.sphere] + '</span>');
+        if (chips.length === 0) return '';
+        if (showApplyBtn) chips.push('<button type="button" class="tvp-apply" data-action="apply-task-nlp">✨ Применить</button>');
+        return chips.join('');
+    }
+
     return {
         SPARK_WEEK_LIMIT: SPARK_WEEK_LIMIT,
         SLOT_LABELS: SLOT_LABELS,
@@ -676,6 +831,9 @@
         nextStackedCard: nextStackedCard,
         buildPatternMatrix: buildPatternMatrix,
         buildChainStats: buildChainStats,
+        buildInsightsHtml: buildInsightsHtml,
+        buildDayRitualHtml: buildDayRitualHtml,
+        buildTaskNlpPreviewHtml: buildTaskNlpPreviewHtml,
         parseVoiceTask: parseVoiceTask,
         buildDayRitual: buildDayRitual
     };
