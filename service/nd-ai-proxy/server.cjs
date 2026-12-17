@@ -1031,6 +1031,40 @@ function createHandler(userCfg) {
             return sendJson(res, 200, { ok: true, syncToken: entry.token });
         }
 
+        if (urlPath === '/v1/sync/info' && req.method === 'GET') {
+            const now = nowMs();
+            const ip = clientIp(req);
+            if (!takeWindowRate(syncVaultRate, ip, 120, 60 * 1000, now)) {
+                return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+            }
+            const tok = String(req.headers['x-nd-sync-token'] || '').trim();
+            if (!SYNC_TOKEN_RE.test(tok)) {
+                return sendJson(res, 401, { ok: false, error: 'invalid_sync_token' });
+            }
+            if (!isKnownSyncToken(tok)) {
+                return sendJson(res, 401, { ok: false, error: 'unknown_sync_token' });
+            }
+            const rec = readSyncVault(tok);
+            if (!rec) {
+                return sendJson(res, 200, { ok: true, exists: false, bytes: 0, chunks: 0, updatedAt: 0, encrypted: false });
+            }
+            const chunksArr = Array.isArray(rec.chunks) ? rec.chunks : [];
+            let payloadBytes = Buffer.byteLength(String(rec.meta || ''), 'utf8');
+            for (let i = 0; i < chunksArr.length; i++) payloadBytes += Buffer.byteLength(String(chunksArr[i] || ''), 'utf8');
+            const isEnc = Boolean(
+                (typeof rec.meta === 'string' && rec.meta.indexOf('"e2ee":1') !== -1) ||
+                (chunksArr[0] && String(chunksArr[0]).indexOf('e2ee_v1:') === 0)
+            );
+            return sendJson(res, 200, {
+                ok: true,
+                exists: true,
+                bytes: payloadBytes,
+                chunks: chunksArr.length,
+                updatedAt: rec.updatedAt || 0,
+                encrypted: isEnc
+            });
+        }
+
         if (urlPath === '/v1/sync' && (req.method === 'GET' || req.method === 'PUT' || req.method === 'DELETE')) {
             const now = nowMs();
             const ip = clientIp(req);

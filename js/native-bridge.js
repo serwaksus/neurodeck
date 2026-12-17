@@ -345,6 +345,7 @@
         if (typeof document === 'undefined') return;
         var sec = document.getElementById('nativeRemSection');
         if (!sec) return;
+        sec.hidden = !isTauri();
         sec.style.display = isTauri() ? '' : 'none';
         if (!isTauri()) return;
         var cfg = getReminderConfig();
