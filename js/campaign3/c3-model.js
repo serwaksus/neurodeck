@@ -1361,6 +1361,7 @@
         return { ok: true };
     }
     function buildDwelling(s, h, tier) {
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var t = townAt(s, h);
         if (t < 0) return { ok: false, reason: 'away' };
         return buildDwellingAt(s, t, tier);
@@ -1379,6 +1380,7 @@
         return { ok: true, cost: c };
     }
     function buyHall(s, h) {
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var t = townAt(s, h);
         if (t < 0) return { ok: false, reason: 'away' };
         return buyHallAt(s, t);
@@ -1417,7 +1419,22 @@
         }
         return nextOpen;
     }
+    function migrateTierMeta(s, from, to, tier) {
+        if (s.po && s.po.h === from && s.po.tier === tier) s.po.h = to;
+        if (Array.isArray(s.nr)) {
+            var nr = namedRegimentOf(s, from, tier);
+            if (nr) {
+                if (!namedRegimentOf(s, to, tier)) nr.h = to;
+                else {
+                    s.nr = s.nr.filter(function(r) { return r !== nr; });
+                    if (!s.nr.length) delete s.nr;
+                }
+            }
+        }
+    }
     function transfer(s, from, to, tier, n) {
+        if (!s || s.done) return { ok: false, reason: 'done' };
+        if (!(from >= 0 && from < 4) || !(to >= 0 && to < 4)) return { ok: false, reason: 'arg' };
         if (isHeroCaptive(s, from) || isHeroCaptive(s, to)) return { ok: false, reason: 'captive' };
         n = Math.floor(Number(n));
         if (from === to || !(n >= 1) || !D.UNITS[tier]) return { ok: false, reason: 'arg' };
@@ -1427,10 +1444,15 @@
         var fromXp = unitXp(s, from, tier), toHave = s.heroes[to].army[tier] || 0;
         s.heroes[from].army[tier] = have - n; s.heroes[to].army[tier] = toHave + n;
         blendUnitXp(s, to, tier, toHave, n, fromXp);
-        if (have - n <= 0) setUnitXp(s, from, tier, 0);
+        if (have - n <= 0) {
+            setUnitXp(s, from, tier, 0);
+            migrateTierMeta(s, from, to, tier);
+        }
         return { ok: true };
     }
     function transferAll(s, from, to) {
+        if (!s || s.done) return { ok: false, reason: 'done' };
+        if (!(from >= 0 && from < 4) || !(to >= 0 && to < 4)) return { ok: false, reason: 'arg' };
         if (isHeroCaptive(s, from) || isHeroCaptive(s, to)) return { ok: false, reason: 'captive' };
         if (from === to || s.heroes[from].node !== s.heroes[to].node) return { ok: false, reason: 'apart' };
         D.UNIT_KEYS.forEach(function(k) {
@@ -1440,6 +1462,7 @@
                 s.heroes[from].army[k] = 0; s.heroes[to].army[k] = toHave + n;
                 blendUnitXp(s, to, k, toHave, n, fromXp);
                 setUnitXp(s, from, k, 0);
+                migrateTierMeta(s, from, to, k);
             }
         });
         return { ok: true };
@@ -1630,7 +1653,7 @@
         s.fac[f].truce = 1; pushLog(s, 'Обет перемирия с «' + FAC[f].name + '»: неделя без срывов в сфере «' + D.SPHERE_NAME[FAC[f].sphere] + '»');
         return { ok: true };
     }
-    function revokeTruce(s, f) { if (!s.fac[f].truce) return { ok: false, reason: 'none' }; s.fac[f].truce = 0; return { ok: true }; }
+    function revokeTruce(s, f) { if (!(f >= 0 && f < 4)) return { ok: false, reason: 'arg' }; if (!s.fac[f].truce) return { ok: false, reason: 'none' }; s.fac[f].truce = 0; return { ok: true }; }
 
     var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
     function msOfDay(day) { return Date.parse(day + 'T00:00:00Z'); }
@@ -3121,8 +3144,10 @@
             var have = army[tier] || 0;
             if (have <= 0) return { ok: false, reason: 'empty' };
             var tot = 0; D.UNIT_KEYS.forEach(function(k) { tot += (army[k] || 0); });
+            var isOathTier = !!(s.po && s.po.h === h && s.po.tier === tier);
             var maxMove = Math.min(have, Math.max(0, tot - 1));
-            if (maxMove <= 0) return { ok: false, reason: 'last' };
+            if (isOathTier) maxMove = Math.min(maxMove, Math.max(0, have - 1));
+            if (maxMove <= 0) return { ok: false, reason: (isOathTier && tot > 1) ? 'oath' : 'last' };
             var mv = Math.min(qty, maxMove);
             army[tier] = have - mv;
             if (army[tier] <= 0) setUnitXp(s, h, tier, 0);
@@ -3138,7 +3163,9 @@
             if (s.tg[ti][tier] <= 0) delete s.tg[ti][tier];
             var gLeft = 0; D.UNIT_KEYS.forEach(function(k) { gLeft += (s.tg[ti][k] || 0); });
             if (gLeft <= 0) { s.tg[ti] = null; if (s.tg.every(function(x) { return !x; })) delete s.tg; }
-            army[tier] = (army[tier] || 0) + mv2;
+            var prevHave = army[tier] || 0;
+            army[tier] = prevHave + mv2;
+            blendUnitXp(s, h, tier, prevHave, mv2, 0);
             return { ok: true, moved: mv2 };
         }
         return { ok: false, reason: 'dir' };
@@ -3605,6 +3632,13 @@
         }
         return { ok: true, node: id, hero: h, drop: drop, resKey: rk, breach: firstToday, capped: !firstToday, freedCaptive: freedCap };
     }
+    function addFacShadow(s, f, amt) {
+        if (!s || !(f >= 0 && f < 4) || !s.fac || !s.fac[f] || s.fac[f].dead || !(amt > 0)) return;
+        var a = s.fac[f].sh;
+        if (!Array.isArray(a)) { s.fac[f].sh = [Math.round(amt * 100) / 100]; return; }
+        if (a.length) a[a.length - 1] = Math.round(((Number(a[a.length - 1]) || 0) + amt) * 100) / 100;
+        else a.push(Math.round(amt * 100) / 100);
+    }
     function abortFocusSiege(s) {
         var fs = focusSiege(s);
         if (!fs) return { ok: false, reason: 'none' };
@@ -3612,7 +3646,7 @@
         var tgtF = (pf >= 0 && !s.fac[pf].dead) ? pf : h;
         delete s.fs;
         var pen = C.FOCUS_SIEGE_ABORT_SH || 0.5;
-        if (!s.fac[tgtF].dead) s.fac[tgtF].sh[s.fac[tgtF].sh.length - 1] += pen;
+        addFacShadow(s, tgtF, pen);
         pushLog(s, '💢 Бегство с Фокус-осады «' + NODES[id].name + '»: полк дрогнул, +' + pen + ' тени «' + FAC[tgtF].name + '»!');
         return { ok: true, node: id, faction: tgtF, shadow: pen };
     }
@@ -3650,10 +3684,12 @@
     }
     function resolveGhostDuel(s, h, manualOut, isExternal) {
         if (!s || s.done || !(h >= 0 && h < 4)) return { ok: false, reason: 'none' };
+        if (isHeroCaptive(s, h)) return { ok: false, reason: 'captive' };
         var win = !!(manualOut && manualOut.win);
+        var retreated = !!(manualOut && manualOut.retreated);
         if (isExternal) {
-            pushLog(s, '👤 Дуэль Чести по Печати Призрака: ' + (win ? 'победа!' : 'враг устоял'));
-            return { ok: true, win: win, external: true, loot: { g: 0 }, effects: [win ? '👑 Победа в Дуэли по Печати Призрака (0 ОД, 0 потерь)' : '👤 Печать Призрака выстояла'] };
+            pushLog(s, '👤 Дуэль Чести по Печати Призрака: ' + (win ? 'победа!' : (retreated ? 'отход (0 потерь)' : 'враг устоял')));
+            return { ok: true, win: win, external: true, loot: { g: 0 }, effects: [win ? '👑 Победа в Дуэли по Печати Призрака (0 ОД, 0 потерь)' : (retreated ? '🏳 Отход из Дуэли Чести (0 ОД, 0 потерь)' : '👤 Печать Призрака выстояла')] };
         }
         if (!s.gh || s.gh.beaten) return { ok: false, reason: 'none' };
         if (win) {
@@ -3665,7 +3701,7 @@
             pushLog(s, '👑 Призрак Прошлого Себя (Карта ' + s.gh.mp + ') повержен! +' + gRew + ' 💰, +' + xpRew + ' XP полкам!');
             return { ok: true, win: true, loot: { g: gRew }, effects: ['👑 Титул «Превзошёл Себя» · +' + xpRew + ' XP полкам'] };
         }
-        pushLog(s, '👤 Призрак Прошлого Себя выстоял — вернись в Дуэль Чести, когда армия окрепнет!');
+        pushLog(s, retreated ? '🏳 Дуэль Чести прервана (0 ОД, 0 потерь) — Призрак ждёт нового вызова!' : '👤 Призрак Прошлого Себя выстоял — вернись в Дуэль Чести, когда армия окрепнет!');
         return { ok: true, win: false, loot: { g: 0 }, effects: [] };
     }
 
@@ -3959,7 +3995,7 @@
         s.ult.left = (s.ult.left || 1) - 1;
         if (s.ult.left <= 0) {
             var uh = s.ult.h; delete s.ult;
-            if (!s.fac[uh].dead) { var a = s.fac[uh].sh; a[a.length - 1] = Math.round((a[a.length - 1] + 0.5) * 10) / 10; }
+            addFacShadow(s, uh, 0.5);
             pushLog(s, '⚠ Ультиматум «' + D.HERO_NAME[SPHERES[uh]] + '» истёк: +0,5 тени в его регионе');
         }
     }
@@ -3985,7 +4021,7 @@
             if (s.deb > 0) delete s.deb; else s.res.g += 40;
             if (Array.isArray(s.wn)) for (var i = 0; i < 4; i++) if (s.wn[i]) { s.wn[i] = null; break; }
             if (Array.isArray(s.wn) && s.wn.every(function(x) { return !x; })) delete s.wn;
-            if (!s.fac[0].dead) { var a0 = s.fac[0].sh; a0[a0.length - 1] = Math.round((a0[a0.length - 1] + 2.5) * 10) / 10; }
+            addFacShadow(s, 0, 2.5);
             s.brg = { id: 'sloth', left: 5 };
         } else if (bid === 'distract') {
             var tgt = -1;
@@ -4007,7 +4043,7 @@
         return { ok: true, id: bid, bargain: s.brg };
     }
     function repayBargain(s) {
-        if (!s || !s.brg || s.brg.id !== 'estrange') return { ok: false, reason: 'none' };
+        if (!s || s.done || !s.brg || s.brg.id !== 'estrange') return { ok: false, reason: 'none' };
         var due = s.brg.due || 100;
         if (s.res.g < due) return { ok: false, reason: 'gold', need: due };
         s.res.g -= due; delete s.brg;
@@ -4023,7 +4059,7 @@
             var due = s.brg.due || 100;
             if (s.res.g >= due) { s.res.g -= due; pushLog(s, '💰 Кровавый заём списан в срок (−' + due + ' 💰)'); }
             else {
-                if (!protectedDay && !s.fac[3].dead) { var a3 = s.fac[3].sh; a3[a3.length - 1] = Math.round((a3[a3.length - 1] + 2) * 10) / 10; }
+                if (!protectedDay) addFacShadow(s, 3, 2);
                 s.brgp = 1;
                 pushLog(s, '🩸 Просрочен Кровавый заём: +2 тени Отчуждения и +10% жалования до понедельника!');
             }
@@ -4033,7 +4069,7 @@
     function resolveBargainWeekEnd(s) {
         if (!s || !s.brg) return;
         if (s.brg.id === 'distract') {
-            if (!s.fac[1].dead) { var a1 = s.fac[1].sh; a1[a1.length - 1] = Math.round((a1[a1.length - 1] + 3) * 10) / 10; }
+            addFacShadow(s, 1, 3);
             pushLog(s, '🔥 «Десять огней» не закрыты Фокус-осадой: +3 тени Рассеянности!');
             delete s.brg;
         }
@@ -4665,7 +4701,10 @@
             s.heroes[from].army[k] = Math.max(0, (s.heroes[from].army[k] || 0) - mv);
             s.heroes[to].army[k] = toHave + mv;
             blendUnitXp(s, to, k, toHave, mv, fromXp);
-            if (s.heroes[from].army[k] <= 0) setUnitXp(s, from, k, 0);
+            if (s.heroes[from].army[k] <= 0) {
+                setUnitXp(s, from, k, 0);
+                migrateTierMeta(s, from, to, k);
+            }
         });
         s.rly = (s.rly || 0) | (1 << from);
         pushLog(s, '🐎 Эстафета: ' + D.HERO_NAME[SPHERES[from]] + ' → ' + D.HERO_NAME[SPHERES[to]] + ' (+' + p.powerMoved + ' силы)');

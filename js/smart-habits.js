@@ -141,6 +141,8 @@
         var now = Number(nowMs) || Date.now();
         var hist = (hero && hero.cardHistory && typeof hero.cardHistory === 'object') ? hero.cardHistory : {};
         var activeCards = (Array.isArray(cards) ? cards : []).filter(function(c) { return c && !c.trad && c.id != null; });
+        var tradIds = Object.create(null);
+        (Array.isArray(cards) ? cards : []).forEach(function(c) { if (c && c.trad && c.id != null) tradIds[String(c.id)] = true; });
         var cardById = Object.create(null);
         activeCards.forEach(function(c) { cardById[String(c.id)] = c; });
 
@@ -188,6 +190,7 @@
                 });
             } else {
                 // Legacy / inverted schema: hist[cardId][dayKey]
+                if (tradIds[ok]) return;
                 Object.keys(val).forEach(function(dk) {
                     var m = DAY_KEY_RE.exec(dk);
                     if (!m) return;
@@ -739,7 +742,7 @@
             var wAvg = Math.round(worstDayRate);
             insights.push('📅 Худший день — <b>' + dayNames[worstDay] + '</b> (' + wAvg + ' ' + pluralRu(wAvg, 'карточка', 'карточки', 'карточек') + ' в среднем)');
         }
-        var bestStreak = list.reduce(function(m, c) { return Math.max(m, (c && c.streak) || 0); }, 0);
+        var bestStreak = list.reduce(function(m, c) { return (!c || c.trad) ? m : Math.max(m, c.streak || 0); }, 0);
         if (bestStreak >= 7) insights.push('🔥 Текущий рекорд стрика: <b>' + bestStreak + ' ' + pluralRu(bestStreak, 'день', 'дня', 'дней') + '</b>');
         var chainStats = (pm && pm.chains) || buildChainStats(list, hero, now, sched);
         if (chainStats && chainStats.chainsCount > 0) {

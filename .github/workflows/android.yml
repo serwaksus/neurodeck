@@ -39,6 +39,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Cache Gradle dependencies & wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-gradle-${{ runner.os }}-${{ hashFiles('src-tauri/plugins/**/build.gradle.kts', 'src-tauri/Cargo.lock') }}
+          restore-keys: |
+            android-gradle-${{ runner.os }}-
+
       - name: Install Rust & Android target
         uses: dtolnay/rust-toolchain@stable
         with:

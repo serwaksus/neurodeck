@@ -103,7 +103,9 @@
     function unlock() {
         _unlocked = true;
         var ctx = ensureCtx();
-        if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
+        if (ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted')) {
+            try { var up = ctx.resume(); if (up && typeof up.catch === 'function') up.catch(function() {}); } catch (e) {}
+        }
     }
 
     function attachUnlock() {

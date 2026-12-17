@@ -142,7 +142,8 @@
     var list = bt.bannersUnlocked || [];
     if (!list.length) return '';
     var targetId = pickedReg || (bt.bannerPick && bt.bannerPick.regId) || (bt.pRegs[0] && bt.pRegs[0].id) || '';
-    var tgtReg = bt.pRegs.filter(function(r) { return r.id === targetId; })[0];
+    var allPRegs = bt.pRegs.concat(bt.reserve ? [bt.reserve] : []);
+    var tgtReg = allPRegs.filter(function(r) { return r.id === targetId; })[0];
     var btns = list.map(function(bn) {
       var on = !!(bt.bannerPick && bt.bannerPick.bannerId === bn.id);
       return '<button type="button" class="c3tw-bbtn' + (on ? ' is-on' : '') + '" data-tw="banner" data-bn="' + bn.id + '" title="' + e(bn.desc) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +

@@ -1055,7 +1055,7 @@
     if (selN === null || !visible(s, selN)) return '<div class="c3-detail c3-hint">Выбери узел на карте: путь, бой, найм в городе. Каждый герой ходит на свои очки движения.</div>';
     var n = D.NODES[selN], html = '<div class="c3-detail"><div class="c3-dname">' + e(n.name) + ' <span class="c3-dtype">' + e(TYPE_NAME[n.type] || '') + (n.sphere ? ' · ' + e(D.SPHERE_NAME[n.sphere]) : '') + '</span></div>' + seasonLineHtml(s), acts = '';
     html += planExpHtml(s,h,selN);
-    var hereOthers = []; s.heroes.forEach(function(o, i) { if (i !== h && o.node === selN) hereOthers.push(i); });
+    var hereOthers = []; s.heroes.forEach(function(o, i) { if (i !== h && o.node === selN && !(M.isHeroCaptive && M.isHeroCaptive(s, i))) hereOthers.push(i); });
     if (hero.node === selN) {
       var motivTxt = (M.heroMotivated && M.heroMotivated(s, h)) ? '<div class="c3-dline c3-ok">🔥 Боевой настрой дня (+5 духа, +5% Фаза 1)</div>' : '';
       html += '<div class="c3-dline">' + e(D.HERO_NAME[SPH[h]]) + ' здесь.' + traitChips(s, h) + heroSupplyChip(s, h) + heroSuppliesChips(s, h) + heroRpgChips(s, h) + '</div>' + motivTxt;
@@ -1159,7 +1159,7 @@
     if (hero.node === selN && M.relayPlan && !s.done) {
       var adjList = M.ADJ[selN] || [];
       for (var rh = 0; rh < 4; rh++) {
-        if (rh === h || adjList.indexOf(s.heroes[rh].node) < 0) continue;
+        if (rh === h || adjList.indexOf(s.heroes[rh].node) < 0 || (M.isHeroCaptive && M.isHeroCaptive(s, rh))) continue;
         var rpIn = M.relayPlan(s, rh, h);
         if (rpIn.totalCount > 0) {
           var whyIn = rpIn.usedToday ? 'Эстафета уже проведена сегодня' : ('Закрой дело сферы «' + D.SPHERE_NAME[SPH[rh]] + '» сегодня, чтобы передать полки');
@@ -1212,12 +1212,13 @@
     for (var i = 1; i <= D.C.REST_AHEAD; i++) {
       var dk = nextDayKey(s.day, i), wd = WD_SHORT[new Date(Date.parse(dk + 'T00:00:00Z')).getUTCDay()];
       var isOn = M.isRestDay(s, dk), can = isOn || M.restLeft(s, dk) > 0;
-      days7.push('<button type="button" class="c3-rday' + (isOn ? ' is-on' : '') + '" data-c3="rest-day" data-day="' + dk + '" data-on="' + (isOn ? 1 : 0) + '"' + (can ? '' : ' disabled title="Лимит недели 2/2"') + ' aria-pressed="' + (isOn ? 'true' : 'false') + '"><span>' + wd + '</span><b>' + Number(dk.slice(8)) + '</b></button>');
+      days7.push('<button type="button" class="c3-rday' + (isOn ? ' is-on' : '') + '" data-c3="rest-day" data-day="' + dk + '" data-on="' + (isOn ? 1 : 0) + '"' + (can ? '' : ' disabled title="Лимит недели ' + D.C.REST_PER_WEEK + '/' + D.C.REST_PER_WEEK + '"') + ' aria-pressed="' + (isOn ? 'true' : 'false') + '"><span>' + wd + '</span><b>' + Number(dk.slice(8)) + '</b></button>');
     }
     var restCnt = Array.isArray(s.rest) ? s.rest.filter(function(k) { return k > s.day; }).length : 0;
+    var leftToday = M.restLeft(s, s.day);
     var strip = '<div class="c3-restdays" role="group" aria-label="Планирование отдыха на 7 дней">' + days7.join('') + '</div>';
     var lz = '<div class="c3-lz">' + artImg('scene-lazaret', 'c3-miniimg') + '🏥 Лазарет: ' + (s.lz.on ? '<b>идёт</b>, осталось ' + s.lz.left + ' дн.' : 'запас <b>' + s.lz.left + '</b> дн. за сезон') + ' <button type="button" class="c3-mini" data-c3="lazaret" data-on="' + (s.lz.on ? 0 : 1) + '"' + (!s.lz.on && s.lz.left <= 0 ? ' disabled' : '') + ' title="Болезнь или отпуск: тени не копятся, фракции не ходят">' + (s.lz.on ? 'Выйти' : 'Объявить') + '</button></div>';
-    return det('rest', '🌙 Отдых и лазарет' + (s.lz.on ? ' · лазарет идёт' : (restCnt > 0 ? ' · отдых: ' + restCnt + ' дн.' : '')), '<div class="c3-lz">' + artImg('scene-rest', 'c3-miniimg') + '🌙 Отдых: объявлено <b>' + (D.C.REST_PER_WEEK - left) + '</b> из ' + D.C.REST_PER_WEEK + ' на этой неделе · ' + b + '</div>' + strip + lz, openK.rest);
+    return det('rest', '🌙 Отдых и лазарет' + (s.lz.on ? ' · лазарет идёт' : (restCnt > 0 ? ' · отдых: ' + restCnt + ' дн.' : '')), '<div class="c3-lz">' + artImg('scene-rest', 'c3-miniimg') + '🌙 Отдых: объявлено <b>' + (D.C.REST_PER_WEEK - leftToday) + '</b> из ' + D.C.REST_PER_WEEK + ' на этой неделе · ' + b + '</div>' + strip + lz, openK.rest);
   }
   var VICE_ART = ['hooded-figure', 'masked-spider', 'reaper-scythe', 'drama-masks'];
   var SHORT = { mine: 'шахта', path: 'дорога', obelisk: 'обелиск', camp: 'застава', swamp: 'топь', cache: 'святилище', bastion: 'оплот' };
@@ -2096,7 +2097,7 @@
     } else if (s.dom && !s.dom.ok && D.FACTIONS[s.dom.f]) {
       items.push('<li><span>🛡 Домино «' + e(D.FACTIONS[s.dom.f].name) + '»: удержи строй сегодня → −1 тень, +15💰</span></li>');
     }
-    var cueCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return c.cue && D.SPHERE_OF_STAT[c.stat] === SPH[selH]; });
+    var cueCards = (typeof NDC3.forgedCards === 'function' ? NDC3.forgedCards() : []).filter(function(c) { return c && !c.trad && c.cue && D.SPHERE_OF_STAT[c.stat] === SPH[selH]; });
     if (cueCards.length) {
       items.push('<li><span>⚓ Якорь «' + e(cueCards[0].name) + '»: ' + e(cueCards[0].cue) + '</span></li>');
     }
@@ -2209,9 +2210,10 @@
     var gp = M.ghostPace ? M.ghostPace(s) : null;
     if (!gp) return '';
     var paceTxt = gp.diff > 0 ? ('<span class="c3-ok">опережаешь на +' + gp.diff + '</span>') : (gp.diff < 0 ? ('<span class="c3-bad">отстаёшь на ' + Math.abs(gp.diff) + '</span>') : 'идёте вровень');
+    var selCap = Boolean(M.isHeroCaptive && M.isHeroCaptive(s, selH));
     var actBtn = gp.beaten
       ? '<span class="c3-ok">👑 Превзошёл себя ✓</span>'
-      : '<button type="button" class="c3-mini" data-c3="ghost-duel">⚔ Дуэль Чести (0 ОД)</button>';
+      : '<button type="button" class="c3-mini" data-c3="ghost-duel"' + (selCap ? ' disabled title="Герой в плену"' : '') + '>⚔ Дуэль Чести (0 ОД)</button>';
     return '<div class="c3-ghostbar" role="region" aria-label="Призрак Прошлого Себя">' +
       '<span>👤 <b>Призрак Карты ' + gp.mp + '</b> (сила ' + gp.pow + '): темп ' + gp.cur + ' vs ' + gp.ghost + ' · ' + paceTxt + '</span>' +
       '<span class="c3-fsbar-acts">' + actBtn + ' <button type="button" class="c3-mini" data-c3="ghost-copy" title="Скопировать код Печати Призрака">📋</button><button type="button" class="c3-mini" data-c3="ghost-paste" title="Дуэль по Печати друга">⚔ Код</button></span></div>';
@@ -2219,7 +2221,7 @@
   function triznaStripHtml(s) {
     var tz = M.triznaInfo ? M.triznaInfo(s) : null;
     if (!tz || s.done) return '';
-    var linked = tz.cid && NDC3.forgedCards().find(function(c) { return c.id === tz.cid; });
+    var linked = tz.cid && NDC3.forgedCards().find(function(c) { return c && !c.trad && c.id === tz.cid; });
     var need = linked ? '«' + e(linked.name) + '»' : 'дело сферы «' + e(D.SPHERE_NAME[SPH[tz.h]]) + '»';
     return '<div class="c3-pact-bar" role="status">🕯 <b>Тризна «' + e(tz.name) + '» (' + tz.left + ' дн.)</b> · Выполни ' + need + ', чтобы вернуть ветерана ★' + missionLink(tz.h, tz.cid) + '</div>';
   }
