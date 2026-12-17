@@ -1099,7 +1099,7 @@ function ndCanCrownTradition(card, todayKey) {
     var exp28 = S ? S.expectedInDays(card, keys) : 28;
     if (exp28 <= 0) return false;
     var hist = HERO.cardHistory || {};
-    var done = keys.filter(function(k) { var v = hist[k] && hist[k][card.id]; return v === true || v === 'done'; });
+    var done = keys.filter(function(k) { var v = hist[k] && hist[k][card.id]; return v === true || v === 1 || v === 'done'; });
     // Внеплановые дела дают обычный опыт, но не закрывают пропуски других недель.
     var done28 = S ? S.expectedInDays(card, done) : done.length;
     return (done28 / exp28) >= 0.8;
@@ -1158,7 +1158,7 @@ var oathBreak = bloodOath && bloodOath.status === 'active' && bloodOath.cardId =
  HERO.dailySkips++;
  ndC3Pend('onHonestSkip', card.stat); // кампания 3.0: 0.5 тени фракции сферы дела
  ndC3Pend('onCardMiss', card.id); // 3.10: присяга ветеранского полка к карточке
- var hadShield = (HERO.streakShields || 0) > 0;
+ var hadShield = !oathBreak && (HERO.streakShields || 0) > 0;
  if (hadShield) {
 ndGuardDay(card, card.lastFailDay, card.lastFailDay);
 HERO.streakShields--;
@@ -3150,7 +3150,8 @@ renderTasks(); renderDashboard(); saveGameState();
 function expireGhostTasks(yesterdayKey) {
 var changed = false;
 var newGhosts = 0, ghostSph = { body: 0, mind: 0, spirit: 0, ties: 0 };
-var ghostFree = !!(holidayBonus() && holidayBonus().ghostsFree); // #8: Хэллоуин — призраки праздникуют (C3: событие ghostfree удалено)
+var _yHol = holidayBonus(yesterdayKey);
+var ghostFree = !!(_yHol && _yHol.ghostsFree); // #8: Хэллоуин — призраки праздникуют (C3: событие ghostfree удалено)
 TASKS.forEach(function(t) {
 var tier = TASK_TIERS[t.tier] || TASK_TIERS.normal;
 if (t.status === 'active' && t.deadline && getMSKDayKey(t.deadline) <= yesterdayKey) {
@@ -3533,7 +3534,7 @@ function showReturnScreen() {
         var totalDone = 0, totalPossible = 0;
         recent.forEach(function(k) {
             var dayData = HERO.cardHistory[k];
-            if (dayData) totalDone += Object.values(dayData).filter(function(v) { return v === true || v === 'done'; }).length;
+            if (dayData) totalDone += Object.values(dayData).filter(function(v) { return v === true || v === 1 || v === 'done'; }).length;
         });
         if (S && FORGED.length) {
             FORGED.forEach(function(c) { if (!c.trad) totalPossible += S.expectedInDays(c, recent); });
@@ -4008,7 +4009,7 @@ function showWeeklyReport() {
         if (k > todayKey) { weekDays.push(-1); continue; } // будущие дни недели — призрачные колонки (V-8)
         elapsedKeys.push(k);
         var dayData = HERO.cardHistory && HERO.cardHistory[k];
-        var dayDone = dayData ? Object.values(dayData).filter(function(v) { return v === true || v === 'done'; }).length : 0;
+        var dayDone = dayData ? Object.values(dayData).filter(function(v) { return v === true || v === 1 || v === 'done'; }).length : 0;
         doneCount += dayDone;
         weekDays.push(dayDone);
     }
@@ -4175,6 +4176,7 @@ if (goal.completed || goal.failed || !goal.deadline) return;
         if (now >= goal.deadline) {
             if (_goalCompleteTimers[goal.id]) { clearTimeout(_goalCompleteTimers[goal.id]); delete _goalCompleteTimers[goal.id]; }
             goal.failed = true;
+            goal.lastStepAt = now;
             changed = true;
             ndGold(-(goal.gold || 0));
             screenShake(10, 600);
@@ -4397,9 +4399,9 @@ document.getElementById('syncFileInput').addEventListener('change', importSyncFi
 document.getElementById('taskName').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); createTask(); } }); // QA1-M4: Enter сабмитит форму задачи
 // ===================== Модалки: очередь, a11y-хром, фокус-ловушка, BackButton (QA1-M2/M7, QA5-H1) =====================
 var _pendingModal = null;
-var _modalTimer = null;
-function scheduleModal(fn, ms) { _modalTimer = setTimeout(function() { _modalTimer = null; enqueueModal(fn); }, ms); } // Г5-Ф: отслеживаемый таймер
-function cancelPendingModal() { if (_modalTimer) { clearTimeout(_modalTimer); _modalTimer = null; } _pendingModal = null; } // Г5-Ф: полная отмена (таймер + очередь)
+var _modalTimers = [];
+function scheduleModal(fn, ms) { var t = setTimeout(function() { _modalTimers = _modalTimers.filter(function(x) { return x !== t; }); enqueueModal(fn); }, ms); _modalTimers.push(t); } // Г5-Ф: отслеживаемые таймеры
+function cancelPendingModal() { while (_modalTimers.length) clearTimeout(_modalTimers.pop()); _pendingModal = null; } // Г5-Ф: полная отмена (все таймеры + очередь)
 /* ===================== Г5-Ф: хроника кампании (localStorage, cap 50 — вне сейва: байт-стабильность) ===================== */
 function addChronicle(icon, text) {
   try {
@@ -4450,18 +4452,42 @@ function activeViewName() {
     var el = document.querySelector('.view.active');
     return el ? el.id.replace('view-', '') : 'deck';
 }
-function updateBackButton(shown) { // QA1-M7 + волна 2: модалка → закрыть верхнюю; иначе вкладка → «домой»; иначе скрыть
+var C3_SHEET_STACK = [
+    ['#c3PromptSheet', '[data-pr="cancel"]'],
+    ['#c3TwBattle', '[data-tw="x"], [data-tw="close"]'],
+    ['#c3Battle', '[data-c3="battle-close"]'],
+    ['#c3FocusSiege', '[data-c3="fs-close"]'],
+    ['#c3Dossier', '[data-dos="close"]'],
+    ['#c3Town', '[data-c3="town-close"]'],
+    ['#c3Chronicle', '[data-c3="chron-close"]'],
+    ['.ndai-modal.is-open', '[data-ndai="forge-close"], [data-evo="close"], .ndai-close']
+];
+function closeTopC3Sheet() {
+    for (var ci = 0; ci < C3_SHEET_STACK.length; ci++) {
+        var sheet = document.querySelector(C3_SHEET_STACK[ci][0]);
+        if (sheet) {
+            var btn = sheet.querySelector(C3_SHEET_STACK[ci][1]);
+            if (btn) btn.click(); else sheet.click();
+            return true;
+        }
+    }
+    return false;
+}
+function updateBackButton(shown) { // QA1-M7 + волна 2: модалка/C3-лист → закрыть верхний; иначе вкладка → «домой»; иначе скрыть
     try {
         var tg = window.Telegram && window.Telegram.WebApp;
         if (!tg || !tg.BackButton) return;
         var vis = shown || document.querySelectorAll('.modal-overlay.show');
-        var onlyConfirm = vis.length === 1 && vis[0].id === 'confirmOverlay';
-        var needBack = vis.length > 0 ? !onlyConfirm : (activeViewName() !== 'deck');
+        var hasSheet = C3_SHEET_STACK.some(function(p) { return Boolean(document.querySelector(p[0])); });
+        var onlyConfirm = vis.length === 1 && vis[0].id === 'confirmOverlay' && !hasSheet;
+        var needBack = (vis.length > 0 || hasSheet) ? !onlyConfirm : (activeViewName() !== 'deck');
         if (needBack) {
             tg.BackButton.show();
             if (!tg.BackButton._ndBound) {
                 tg.BackButton._ndBound = true;
                 tg.BackButton.onClick(function() {
+                    if (document.querySelector('#confirmOverlay.show')) return;
+                    if (closeTopC3Sheet()) return;
                     var list = document.querySelectorAll('.modal-overlay.show');
                     if (list.length > 0) {
                         var t = list[list.length - 1];
@@ -4526,25 +4552,10 @@ else overlay.classList.remove('show');
 document.addEventListener('keydown', function(e) {
 if (e.key === 'Escape') {
     if (document.querySelector('#confirmOverlay.show')) return;
-    var c3Stack = [
-        ['#c3PromptSheet', '[data-pr="cancel"]'],
-        ['#c3TwBattle', '[data-tw="x"], [data-tw="close"]'],
-        ['#c3Battle', '[data-c3="battle-close"]'],
-        ['#c3FocusSiege', '[data-c3="fs-close"]'],
-        ['#c3Dossier', '[data-dos="close"]'],
-        ['#c3Town', '[data-c3="town-close"]'],
-        ['#c3Chronicle', '[data-c3="chron-close"]'],
-        ['.ndai-modal.is-open', '[data-ndai="forge-close"], [data-evo="close"], .ndai-close']
-    ];
-    for (var ci = 0; ci < c3Stack.length; ci++) {
-        var sheet = document.querySelector(c3Stack[ci][0]);
-        if (sheet) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            var btn = sheet.querySelector(c3Stack[ci][1]);
-            if (btn) btn.click(); else sheet.click();
-            return;
-        }
+    if (closeTopC3Sheet()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
     }
     var visible = document.querySelectorAll('.modal-overlay.show');
     var top = visible[visible.length - 1];
@@ -4677,7 +4688,9 @@ function ndGoldNow() { var s = window.NDC3 && NDC3.getState(); return s ? s.res.
 function ndDeedGoldLeft() { var s = window.NDC3 && NDC3.getState(); return s ? Math.max(0, 10 - (s.gd || 0)) : 10; }
 function ndGoldCredit(n, src) { var b = ndGoldNow(); goldGain(n, src); return Math.max(0, ndGoldNow() - b); }
 function ndT(a, k) { return window.ndKt ? ndKt(k) : ''; }
+var _confirmCleanup = null;
 function dungeonConfirm(title, body, yesLabel, noLabel) {
+if (typeof _confirmCleanup === 'function') _confirmCleanup(false);
 return new Promise(function(resolve) {
 var overlay = document.getElementById('confirmOverlay');
 document.getElementById('confirmTitle').textContent = title;
@@ -4688,6 +4701,7 @@ if (yesLabel) yesBtn.textContent = yesLabel;
 if (noLabel) noBtn.textContent = noLabel;
 overlay.classList.add('show');
 function cleanup(result) {
+if (_confirmCleanup === cleanup) _confirmCleanup = null;
 overlay.classList.remove('show');
 yesBtn.onclick = null;
 noBtn.onclick = null;
@@ -4695,6 +4709,7 @@ yesBtn.textContent = yesWas;
 noBtn.textContent = noWas;
 resolve(result);
 }
+_confirmCleanup = cleanup;
 yesBtn.onclick = function() { cleanup(true); };
 noBtn.onclick = function() { cleanup(false); };
 });
@@ -4832,7 +4847,8 @@ if (window.NDAI && typeof NDAI.resetDm === 'function') NDAI.resetDm();
 syncNativePomodoroTimer();
 ndC3SyncRelics(false);
 if (window.NDC3 && NDC3.enabled()) NDC3.ensure(); // аудит 2026-12-07 P1: «Новая игра» сбрасывает и Королевство (чистая карта, неделя 0, 40 💰, без старого наследия)
-localStorage.removeItem('neurodeck_onboarding_done');
+if (window.NDC3 && typeof NDC3.setTraditions === 'function') NDC3.setTraditions(ndTraditionsBySphere(), true);
+try { localStorage.removeItem('neurodeck_onboarding_done'); } catch(e) {}
 var isVpsNg = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.isLinked === 'function' && NDVpsSync.isLinked();
 if (!isVpsNg) {
 try { var csR = getCloudStorage(); if (csR) { csR.removeItem(CLOUD_META_KEY, function(){}); } } catch(e) {}

@@ -614,7 +614,7 @@ html.has-art .c3-road.is-own { stroke: var(--mat-gilded-edge); stroke-opacity: 0
   display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:left;
   min-height:44px; min-width:0; padding:7px 10px; border:1px solid var(--filigree);
   border-radius:var(--r-md); background:var(--slate); color:var(--ivory);
-  font:500 .78rem/1.25 var(--font-ui); cursor:pointer; overflow-wrap:anywhere;
+  font:500 .78rem/1.25 var(--font-body); cursor:pointer; overflow-wrap:anywhere;
 }
 .c3tw-spbtn > span { font-size:.72rem; color:var(--silver); }
 .c3tw-spbtn:hover:not(:disabled) { border-color:var(--gilt); }
