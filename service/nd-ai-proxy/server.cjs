@@ -110,6 +110,26 @@ function sanitizeBeaconLines(raw) {
     return out;
 }
 
+const BEACON_META_BOUNDS = {
+    mp: [1, 99], wk: [0, 999], lairs: [0, 5], towns: [0, 4],
+    g: [0, 999999], pow: [0, 999999], ap: [0, 24], apDay: [0, 24], dtw: [1, 7],
+    streak: [0, 9999], doneToday: [0, 99], plannedToday: [0, 99], wkDeeds: [0, 999], chains: [0, 99]
+};
+function sanitizeBeaconMeta(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const out = {};
+    let count = 0;
+    for (const k of Object.keys(BEACON_META_BOUNDS)) {
+        if (!Object.prototype.hasOwnProperty.call(raw, k)) continue;
+        const n = Number(raw[k]);
+        if (!Number.isFinite(n)) continue;
+        const [lo, hi] = BEACON_META_BOUNDS[k];
+        out[k] = Math.max(lo, Math.min(hi, Math.round(n)));
+        count++;
+    }
+    return count > 0 ? out : null;
+}
+
 function isLoopbackReq(req) {
     if (!req || req.headers['x-forwarded-for'] || req.headers['x-real-ip']) return false;
     const addr = String((req.socket && req.socket.remoteAddress) || '').trim();
@@ -777,7 +797,10 @@ function createHandler(userCfg) {
                 Object.keys(loaded).forEach((k) => {
                     const r = loaded[k];
                     if (/^\d{1,20}$/.test(k) && r && typeof r === 'object' && Number.isFinite(r.at)) {
-                        beaconStore.set(k, { lines: sanitizeBeaconLines(r.lines), day: typeof r.day === 'string' ? r.day : '', at: r.at });
+                        const meta = sanitizeBeaconMeta(r.meta);
+                        const rec = { lines: sanitizeBeaconLines(r.lines), day: typeof r.day === 'string' ? r.day : '', at: r.at };
+                        if (meta) rec.meta = meta;
+                        beaconStore.set(k, rec);
                     }
                 });
             }
@@ -952,10 +975,13 @@ function createHandler(userCfg) {
             }
             const lines = sanitizeBeaconLines(bBody.lines);
             const day = (typeof bBody.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(bBody.day)) ? bBody.day : '';
-            beaconStore.set(tgCheck.userId, { lines, day, at: now });
+            const meta = sanitizeBeaconMeta(bBody.meta);
+            const rec = { lines, day, at: now };
+            if (meta) rec.meta = meta;
+            beaconStore.set(tgCheck.userId, rec);
             pruneBeacons(now);
             persistBeacons();
-            return sendJson(res, 200, { ok: true, stored: lines.length, ttlHours: 48 });
+            return sendJson(res, 200, { ok: true, stored: lines.length, hasMeta: Boolean(meta), ttlHours: 48 });
         }
 
         const mBeacon = req.method === 'GET' ? urlPath.match(/^\/v1\/beacon\/(\d{1,20})$/) : null;
@@ -979,6 +1005,7 @@ function createHandler(userCfg) {
             return sendJson(res, 200, {
                 ok: true,
                 lines: fresh ? rec.lines.slice() : [],
+                meta: rec.meta || null,
                 fresh,
                 idleDays,
                 at: rec.at,
@@ -1210,6 +1237,7 @@ module.exports = {
     buildRolePrompt,
     sanitizeRoleOutput,
     sanitizeBeaconLines,
+    sanitizeBeaconMeta,
     socks5Connect,
     LEGAL_ORDERS
 };

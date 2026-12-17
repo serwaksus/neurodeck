@@ -545,6 +545,7 @@ function smartCloudSync() {
             if (!diverged && typeof localEpoch !== 'undefined' && localEpoch !== myEpoch) return; // пока летали — локально изменилось
             var isVps = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.isLinked === 'function' && NDVpsSync.isLinked();
             if (diverged && isVps && typeof NDMerge !== 'undefined' && typeof NDMerge.mergeSaves === 'function') {
+                if (data && !data.savedAt && meta && meta.t > 0) data.savedAt = Number(meta.t);
                 var mg = NDMerge.mergeSaves(buildLocalMergeSnap(localTime), data);
                 if (mg && mg.ok && mg.merged) {
                     ndSnapshotBeforeImport();
@@ -646,6 +647,7 @@ function syncAfterVpsClaim() {
                 return;
             }
             if (typeof NDMerge !== 'undefined' && typeof NDMerge.mergeSaves === 'function') {
+                if (data && !data.savedAt && meta && meta.t > 0) data.savedAt = Number(meta.t);
                 var mgClaim = NDMerge.mergeSaves(buildLocalMergeSnap(), data);
                 if (mgClaim && mgClaim.ok && mgClaim.merged) {
                     ndSnapshotBeforeImport();

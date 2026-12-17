@@ -327,13 +327,28 @@ const HELP_TEXT = [
   '/start daily | sunday | off — режим: каждый день / только по воскресеньям, перед ходом пороков / выключить',
   '/start ЧЧ:ММ — время напоминания в МСК, например /start 20:00',
   '/today — живая сводка дня из Королевства',
+  '/week — итоги дисциплины за 7 дней и стрик',
+  '/kingdom — обстановка в Королевстве (города, логова, армия, казна)',
   '/stop — выключить, /status — текущие настройки, /help — это меню',
   '/beta3 on | off — воскресная строка-подсказка про тени пороков'
 ].join('\n');
 
+function normalizeCommand(rawText) {
+  const t = String(rawText || '').trim();
+  // Telegram appends @BotUsername to menu/group commands: "/today@NeuroDeckBot" -> "/today"
+  return t.replace(/^(\/[a-z0-9_]+)@[a-z0-9_]{3,64}(?=\s|$)/i, '$1');
+}
+
+function cleanBeaconLines(lines, limit) {
+  if (!Array.isArray(lines)) return [];
+  return lines.slice(0, limit || 2)
+    .map((s) => String(s || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90))
+    .filter(Boolean);
+}
+
 async function handleMessage(msg) {
   const chatId = String(msg.chat.id);
-  const text = (msg.text || '').trim();
+  const text = normalizeCommand(msg.text);
   const kb = { inline_keyboard: [[webAppButton()]] };
   if (text === '/start' || text.startsWith('/start ')) {
     const db = loadChats();
@@ -377,9 +392,7 @@ async function handleMessage(msg) {
     let beacon = null;
     try { beacon = await fetchBeacon(chatId); } catch (e) { beacon = null; }
     if (beacon && beacon.fresh && Array.isArray(beacon.lines) && beacon.lines.length > 0) {
-      const cleanLines = beacon.lines.slice(0, 3)
-        .map((s) => String(s || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90))
-        .filter(Boolean);
+      const cleanLines = cleanBeaconLines(beacon.lines, 3);
       const out = cleanLines.length > 0
         ? ('🗺 NeuroDeck · Сводка дня\n' + cleanLines.join('\n'))
         : '🗺 NeuroDeck · Сводка дня\nОткрой приложение, чтобы отметить дела и сделать ход в Королевстве.';
@@ -395,6 +408,77 @@ async function handleMessage(msg) {
         chat_id: chatId,
         text: '🗺 NeuroDeck · Сводка дня\nСвежей депеши пока нет — открой NeuroDeck, чтобы синхронизировать прогресс дня.',
         reply_markup: kb
+      });
+    }
+  } else if (text === '/kingdom') {
+    let beacon = null;
+    try { beacon = await fetchBeacon(chatId); } catch (e) { beacon = null; }
+    const m = beacon && beacon.meta && typeof beacon.meta === 'object' ? beacon.meta : null;
+    if (m && typeof m.mp === 'number') {
+      const stale = !beacon.fresh && Number(beacon.idleDays) > 0 ? (' · данные ' + Math.round(Number(beacon.idleDays)) + ' дн. назад') : '';
+      const rows = [
+        '🗺 NeuroDeck · Королевство (Карта ' + m.mp + ' · Неделя ' + (Number(m.wk) || 0) + stale + ')',
+        '🏰 Города: ' + (Number(m.towns) || 0) + '/4 · 🏴 Логова: ' + (Number(m.lairs) || 0) + '/5',
+        '⚔ Армия: ' + (Number(m.pow) || 0) + ' · 💰 Казна: ' + (Number(m.g) || 0) + ' · 👣 Ходы: ' + (Number(m.ap) || 0)
+      ];
+      if (Number(m.dtw) >= 1) rows.push('🌑 До хода пороков: ' + m.dtw + ' дн.');
+      if (beacon.fresh) {
+        const lines = cleanBeaconLines(beacon.lines, 2);
+        lines.forEach((l) => rows.push(l));
+      }
+      await api('sendMessage', {
+        chat_id: chatId,
+        text: rows.join('\n'),
+        reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' })
+      });
+    } else if (beacon && beacon.fresh && Array.isArray(beacon.lines) && beacon.lines.length > 0) {
+      const lines = cleanBeaconLines(beacon.lines, 2);
+      await api('sendMessage', {
+        chat_id: chatId,
+        text: '🗺 NeuroDeck · Королевство\n' + lines.join('\n'),
+        reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' })
+      });
+    } else {
+      await api('sendMessage', {
+        chat_id: chatId,
+        text: '🗺 NeuroDeck · Королевство\nСвежей сводки карты пока нет — открой NeuroDeck, чтобы обновить депешу Королевства.',
+        reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' })
+      });
+    }
+  } else if (text === '/week') {
+    let beacon = null;
+    try { beacon = await fetchBeacon(chatId); } catch (e) { beacon = null; }
+    const m = beacon && beacon.meta && typeof beacon.meta === 'object' ? beacon.meta : null;
+    if (m && (typeof m.wkDeeds === 'number' || typeof m.streak === 'number' || typeof m.doneToday === 'number')) {
+      const stale = !beacon.fresh && Number(beacon.idleDays) > 0 ? (' · ' + Math.round(Number(beacon.idleDays)) + ' дн. назад') : '';
+      const rows = ['📊 NeuroDeck · Итоги 7 дней' + stale];
+      const todayPart = typeof m.plannedToday === 'number' && m.plannedToday > 0
+        ? (' · Сегодня: ' + (Number(m.doneToday) || 0) + '/' + m.plannedToday)
+        : '';
+      rows.push('✅ Дел за 7 дней: ' + (Number(m.wkDeeds) || 0) + todayPart);
+      const chainPart = Number(m.chains) > 0 ? (' · ⛓ Цепочек: ' + m.chains) : '';
+      rows.push('🔥 Серия: ' + (Number(m.streak) || 0) + ' дн.' + chainPart);
+      if (typeof m.mp === 'number') {
+        rows.push('🏴 Карта ' + m.mp + ' · Логова ' + (Number(m.lairs) || 0) + '/5' + (Number(m.dtw) >= 1 ? (' · до хода пороков ' + m.dtw + ' дн.') : ''));
+      }
+      const isIdle = !beacon.fresh && Number(beacon.idleDays) >= 3;
+      if (isIdle) rows.push('⚡ Возвращение: первое дело сегодня даст ×2 хода герою.');
+      await api('sendMessage', {
+        chat_id: chatId,
+        text: rows.join('\n'),
+        reply_markup: keyboard(isIdle ? { label: '⚔ Вернуться в строй', startapp: 'deck' } : { label: '📊 Открыть статистику', startapp: 'stats' })
+      });
+    } else if (beacon && !beacon.fresh && Number(beacon.idleDays) >= 3) {
+      await api('sendMessage', {
+        chat_id: chatId,
+        text: '📊 NeuroDeck · Итоги 7 дней\n⚡ Перерыв ' + Math.round(Number(beacon.idleDays)) + ' дн.: первое дело сегодня даст ×2 хода герою.',
+        reply_markup: keyboard({ label: '⚔ Вернуться в строй', startapp: 'deck' })
+      });
+    } else {
+      await api('sendMessage', {
+        chat_id: chatId,
+        text: '📊 NeuroDeck · Итоги 7 дней\nОткрой NeuroDeck, чтобы синхронизировать статистику недели и увидеть 30-дневную матрицу паттернов.',
+        reply_markup: keyboard({ label: '📊 Открыть статистику', startapp: 'stats' })
       });
     }
   } else if (text === '/status') {
@@ -453,4 +537,4 @@ async function main() {
 if (require.main === module) {
   main().catch((e) => { console.error('[bot] fatal:', e.message); process.exit(1); });
 }
-module.exports = { loadChats, saveChats, isPermanentSendError, mskParts, schedulerTick, handleMessage, pollOnce, setApiForTests, setBeaconFetcherForTests, fetchBeacon, socks5Connect, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };
+module.exports = { loadChats, saveChats, isPermanentSendError, mskParts, schedulerTick, handleMessage, normalizeCommand, pollOnce, setApiForTests, setBeaconFetcherForTests, fetchBeacon, socks5Connect, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };
