@@ -54,6 +54,14 @@
         return typeof k === 'string' && k.length > 0 && !UNSAFE_KEYS[k];
     }
 
+    function isHistDoneVal(v) {
+        return v === true || v === 1 || v === 'done';
+    }
+
+    function isHistDoneOrSparkVal(v) {
+        return isHistDoneVal(v) || v === 'spark';
+    }
+
     function mergeCardHistory(ha, hb) {
         var out = {};
         var mergeOne = function(src) {
@@ -161,6 +169,10 @@
         var extraRemoteDayDone = [];
         var maxSaveTs = Math.max(lTs, rTs);
         var todayKey = mskDayKey(maxSaveTs || Date.now());
+        var lHistAll = (local.hero && local.hero.cardHistory && typeof local.hero.cardHistory === 'object') ? local.hero.cardHistory : null;
+        var rHistAll = (remote.hero && remote.hero.cardHistory && typeof remote.hero.cardHistory === 'object') ? remote.hero.cardHistory : null;
+        var lHistToday = (lHistAll && lHistAll[todayKey] && typeof lHistAll[todayKey] === 'object') ? lHistAll[todayKey] : null;
+        var rHistToday = (rHistAll && rHistAll[todayKey] && typeof rHistAll[todayKey] === 'object') ? rHistAll[todayKey] : null;
 
         var mergedCards = [];
         var afterFromNewer = Object.create(null);
@@ -171,7 +183,8 @@
                 if (rTs >= lTs && rClone.afterCardId != null) afterFromNewer[String(rClone.id)] = true;
                 mergedCards.push(rClone);
                 addedCards++;
-                if (!rc.trad && rc.lastCompletedAt && mskDayKey(rc.lastCompletedAt) === todayKey) extraRemoteDayDone.push(rc);
+                var rOnlyDone = (rc.lastCompletedAt && mskDayKey(rc.lastCompletedAt) === todayKey) || (rHistToday && Object.prototype.hasOwnProperty.call(rHistToday, k) && isHistDoneVal(rHistToday[k]));
+                if (!rc.trad && rOnlyDone) extraRemoteDayDone.push(rc);
                 return;
             }
             if (!rc) {
@@ -179,7 +192,8 @@
                 if (lTs > rTs && lClone.afterCardId != null) afterFromNewer[String(lClone.id)] = true;
                 mergedCards.push(lClone);
                 addedCards++;
-                if (!lc.trad && lc.lastCompletedAt && mskDayKey(lc.lastCompletedAt) === todayKey) extraLocalDayDone.push(lc);
+                var lOnlyDone = (lc.lastCompletedAt && mskDayKey(lc.lastCompletedAt) === todayKey) || (lHistToday && Object.prototype.hasOwnProperty.call(lHistToday, k) && isHistDoneVal(lHistToday[k]));
+                if (!lc.trad && lOnlyDone) extraLocalDayDone.push(lc);
                 return;
             }
             if (lc.name && rc.name && lc.name !== rc.name) nameConflicts++;
@@ -188,8 +202,10 @@
             var rDone = Number(rc.lastCompletedAt) || 0;
             if (lDone !== rDone) mergedCompletions++;
             var isTradAny = Boolean(lc.trad || rc.trad);
-            if (!isTradAny && lDone > rDone && mskDayKey(lDone) === todayKey && mskDayKey(rDone) !== todayKey) extraLocalDayDone.push(lc);
-            if (!isTradAny && rDone > lDone && mskDayKey(rDone) === todayKey && mskDayKey(lDone) !== todayKey) extraRemoteDayDone.push(rc);
+            var lDoneToday = Boolean((lDone && mskDayKey(lDone) === todayKey) || (lHistToday && Object.prototype.hasOwnProperty.call(lHistToday, k) && isHistDoneVal(lHistToday[k])));
+            var rDoneToday = Boolean((rDone && mskDayKey(rDone) === todayKey) || (rHistToday && Object.prototype.hasOwnProperty.call(rHistToday, k) && isHistDoneVal(rHistToday[k])));
+            if (!isTradAny && lDoneToday && !rDoneToday) extraLocalDayDone.push(lc);
+            if (!isTradAny && rDoneToday && !lDoneToday) extraRemoteDayDone.push(rc);
 
             baseC.lastCompletedAt = Math.max(lDone, rDone) || null;
             baseC.xp = Math.max(Number(lc.xp) || 0, Number(rc.xp) || 0);
@@ -300,9 +316,14 @@
                     if (Array.isArray(rc.wkDays)) baseC.wkDays = rc.wkDays.slice();
                 }
             }
-            // Don't keep lastFailDay if card was completed or sparked on that same day on the other device
-            var spkOnFail = Boolean(baseC.lastFailDay && baseC.spk && (baseC.spk.d === baseC.lastFailDay || (baseC.spk.n === 2 && baseC.spk.p === baseC.lastFailDay)));
-            if (baseC.lastFailDay && (spkOnFail || (baseC.lastCompletedAt && mskDayKey(baseC.lastCompletedAt) === baseC.lastFailDay))) {
+            // Don't keep lastFailDay if card was completed or sparked on that same day on either device (including via cardHistory)
+            var failDay = baseC.lastFailDay;
+            var spkOnFail = Boolean(failDay && baseC.spk && (baseC.spk.d === failDay || (baseC.spk.n === 2 && baseC.spk.p === failDay)));
+            var histOnFail = Boolean(failDay && (
+                (lHistAll && lHistAll[failDay] && Object.prototype.hasOwnProperty.call(lHistAll[failDay], k) && isHistDoneOrSparkVal(lHistAll[failDay][k])) ||
+                (rHistAll && rHistAll[failDay] && Object.prototype.hasOwnProperty.call(rHistAll[failDay], k) && isHistDoneOrSparkVal(rHistAll[failDay][k]))
+            ));
+            if (failDay && (spkOnFail || histOnFail || (baseC.lastCompletedAt && mskDayKey(baseC.lastCompletedAt) === failDay))) {
                 baseC.lastFailDay = null;
             }
             // Preserve explicit habit chain link (afterCardId) from newer, falling back to older
@@ -747,8 +768,8 @@
                     var cid = String(oc.id);
                     var pc = pickedCardMap[cid];
                     if (pc && pc.trad) return;
-                    var otherDoneOnC3Day = (oc.lastCompletedAt && mskDayKey(oc.lastCompletedAt) === c3Day) || otherHistDay[cid] === true || otherHistDay[cid] === 'done';
-                    var pickedDoneOnC3Day = (pc && pc.lastCompletedAt && mskDayKey(pc.lastCompletedAt) === c3Day) || pickedHistDay[cid] === true || pickedHistDay[cid] === 'done';
+                    var otherDoneOnC3Day = (oc.lastCompletedAt && mskDayKey(oc.lastCompletedAt) === c3Day) || (Object.prototype.hasOwnProperty.call(otherHistDay, cid) && isHistDoneVal(otherHistDay[cid]));
+                    var pickedDoneOnC3Day = (pc && pc.lastCompletedAt && mskDayKey(pc.lastCompletedAt) === c3Day) || (Object.prototype.hasOwnProperty.call(pickedHistDay, cid) && isHistDoneVal(pickedHistDay[cid]));
                     if (otherDoneOnC3Day && !pickedDoneOnC3Day) extraCardsForC3.push(oc);
                 });
             }
