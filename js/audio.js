@@ -123,16 +123,20 @@
         } catch (e) {}
     }
 
+    function hasCat(cat) {
+        return typeof cat === 'string' && Object.prototype.hasOwnProperty.call(state, cat);
+    }
+
     // Эффективный множитель категории (чистая функция от state — тестится без WebAudio).
     function mix(cat) {
-        if (!state[cat] || !state.master) return 0;
+        if (!hasCat(cat) || !state.master) return 0;
         if (state[cat].muted || state.master.muted) return 0;
         return state[cat].vol * state.master.vol;
     }
 
     function tone(cat, freq, duration, type, vol, slide) {
         if (!_unlocked) return; // правило 20: тишина до первого взаимодействия
-        if (!state[cat]) cat = 'ui';
+        if (!hasCat(cat)) cat = 'ui';
         if (mix(cat) <= 0) return; // мьют/нулевая громкость — даже не строим граф
         var ctx = ensureCtx();
         if (!ctx) return;
@@ -206,25 +210,25 @@
         LS_KEY: LS_KEY,
         DEFAULTS: DEFAULTS,
         // состояние (копия для чтения UI/тестами)
-        get: function(cat) { return cat ? state[cat] : state; },
+        get: function(cat) { return cat ? (hasCat(cat) ? state[cat] : undefined) : state; },
         unlocked: function() { return _unlocked; },
         mix: mix,
         load: load,
         battleSfx: battleSfx,
         setVol: function(cat, v) {
-            if (!state[cat] || !isFinite(+v)) return false;
+            if (!hasCat(cat) || !isFinite(+v)) return false;
             state[cat].vol = quant(+v);
             applyGains(); save();
             return true;
         },
         setMuted: function(cat, m) {
-            if (!state[cat]) return false;
+            if (!hasCat(cat)) return false;
             state[cat].muted = !!m;
             applyGains(); save();
             return true;
         },
         toggleMute: function(cat) {
-            if (!state[cat]) return null;
+            if (!hasCat(cat)) return null;
             state[cat].muted = !state[cat].muted;
             applyGains(); save();
             return state[cat].muted;
