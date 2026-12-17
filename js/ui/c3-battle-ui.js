@@ -343,6 +343,7 @@
     var n = D.NODES[bt.node], sp = SPH[bt.hero], isDeploy = bt.phase === 0;
     var canManeuver = (bt.phase === 2 && !bt.reserve && bt.maneuverLeft > 0);
     var canPickRegs = isDeploy || canManeuver;
+    if (!canPickRegs) pickedReg = null;
     var bgId = bt.node === D.LAIR ? 'battle-lair' : ('battle-' + (n.sphere || sp));
     var bgImg = artImg(bgId, 'c3tw-bg');
     var bop = B.balancePct(bt), assess = B.flankAssess(bt), ph = B.PHASE_INFO[bt.phase] || { title: 'Итог боя', sub: '' };
@@ -514,6 +515,7 @@
     if (act === 'stay') { confirmExit = false; render(); return; }
     if (act === 'force-retreat') {
       confirmExit = false;
+      pickedReg = null;
       bt.phase = 3;
       B.stepPhase(bt, 'retreat');
       finishAndCommit();
@@ -570,7 +572,7 @@
       if (!abRes || !abRes.ok) return;
       confirmExit = false;
       triggerClash();
-      if (abRes.done) finishAndCommit();
+      if (abRes.done) { pickedReg = null; finishAndCommit(); }
       else { sfx('rally'); tapHaptic('heavy'); }
       render(); return;
     }
@@ -588,7 +590,7 @@
       if (!spRes || !spRes.ok) return;
       confirmExit = false;
       triggerClash();
-      if (spRes.done) finishAndCommit();
+      if (spRes.done) { pickedReg = null; finishAndCommit(); }
       else { sfx('rally'); tapHaptic('heavy'); }
       render(); return;
     }
@@ -601,9 +603,14 @@
       var h = bt.hero, nid = bt.node, tac = bt.tactic, mode = bt.mode, fac = bt.faction, cb = onAutoCb;
       close();
       if (mode === 'ghost') return;
-      if (mode === 'convoy') { NDC3.act.interceptCaptive(h); return; }
+      if (mode === 'convoy') {
+        var rConv = NDC3.act.interceptCaptive(h);
+        if (rConv && rConv.ok) { sfx(rConv.win ? 'win' : 'lose'); tapHaptic(rConv.win ? 'heavy' : 'light'); }
+        return;
+      }
       if (mode === 'defense') {
-        NDC3.act.engageDefense(h, fac, null);
+        var rDef = NDC3.act.engageDefense(h, fac, null);
+        if (rDef && rDef.ok) { sfx(rDef.win ? 'win' : 'lose'); tapHaptic(rDef.win ? 'heavy' : 'light'); }
         return;
       }
       var res = NDC3.act.engage(h, nid, tac);
@@ -633,6 +640,7 @@
       var step = B.stepPhase(bt, ord, B.volleyTarget(bt));
       if (!step || !step.ok) return;
       confirmExit = false;
+      pickedReg = null;
       if (impact) {
         bt.pressImpact = impact;
         bt.log.push(impactText(impact));
