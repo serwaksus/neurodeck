@@ -370,7 +370,7 @@
         SPHERE_ORDER.forEach(function(sp) { spheres[sp] = { pct: null, done: 0, expected: 0, cards: 0 }; });
         var keys = Array.isArray(dayKeys) ? dayKeys : [];
         (Array.isArray(cards) ? cards : []).forEach(function(card) {
-            if (!card) return;
+            if (!card || card.trad) return;
             var sp = SPHERE_BY_STAT[card.stat] || 'body';
             var b = spheres[sp];
             b.cards++;

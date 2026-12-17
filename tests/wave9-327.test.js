@@ -182,7 +182,7 @@ test('Wave 9 Android 3.27+ Contracts & Double-Escape / Battle UI / Storage Harde
     const remKt = read('src-tauri/plugins/neurodeck-android/android/src/main/java/ru/neurodeck/plugin/NeuroDeckReminderReceiver.kt');
     assert.ok(remKt.includes('wObj.has("pending")'), 'reminder receiver honors pending count excluding honest skips');
     assert.ok(remKt.includes('if (hasRemaining)'), 'reminder omits +1h snooze button when all habits are already done');
-    assert.ok(remKt.includes('removePrefix("✕ ").removePrefix("⛓ ")'), 'reminder quick-action strips stale prefixes');
+    assert.ok(remKt.includes('stripTransientPrefix(') || remKt.includes('removePrefix("✕ ").removePrefix("⛓ ")'), 'reminder quick-action strips stale prefixes');
 
     const appSrc = read('js/app.js');
     assert.ok(appSrc.includes("if (document.querySelector('#confirmOverlay.show')) return;"), 'Escape respects active confirmOverlay');

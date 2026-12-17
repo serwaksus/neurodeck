@@ -596,6 +596,7 @@
     if (act === 'auto' && bt.phase === 0) {
       var h = bt.hero, nid = bt.node, tac = bt.tactic, mode = bt.mode, fac = bt.faction, cb = onAutoCb;
       close();
+      if (mode === 'ghost') return;
       if (mode === 'convoy') { NDC3.act.interceptCaptive(h); return; }
       if (mode === 'defense') {
         NDC3.act.engageDefense(h, fac, null);

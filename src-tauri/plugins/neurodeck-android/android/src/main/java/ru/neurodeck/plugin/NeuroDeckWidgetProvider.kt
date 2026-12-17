@@ -47,7 +47,6 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
             }
             ACTION_MIDNIGHT_REFRESH -> {
                 refreshAll(context)
-                scheduleMidnightRefresh(context)
             }
         }
     }
@@ -74,7 +73,10 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
         fun refreshAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, NeuroDeckWidgetProvider::class.java))
-            if (ids.isEmpty()) return
+            if (ids.isEmpty()) {
+                cancelMidnightRefresh(context)
+                return
+            }
             for (id in ids) {
                 updateSingleWidget(context, mgr, id)
             }
@@ -88,6 +90,12 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
         }
 
         fun scheduleMidnightRefresh(context: Context) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, NeuroDeckWidgetProvider::class.java))
+            if (ids.isEmpty()) {
+                cancelMidnightRefresh(context)
+                return
+            }
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow")).apply {
                 add(Calendar.DAY_OF_YEAR, 1)
@@ -123,7 +131,7 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
             am.cancel(pi)
         }
 
-        private fun stripTransientPrefix(name: String): String {
+        internal fun stripTransientPrefix(name: String): String {
             var cur = name
             while (cur.startsWith("✕ ") || cur.startsWith("⛓ ")) {
                 cur = when {

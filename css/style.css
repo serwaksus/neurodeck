@@ -1125,7 +1125,8 @@ body::before {
 .digest-chart { display: flex; gap: 8px; align-items: flex-end; height: 116px; margin-bottom: 16px; padding: 0 4px; }
 .digest-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 3px; }
 .digest-bar { width: 100%; max-width: 26px; background: linear-gradient(to top, var(--gold), var(--gold-bright)); border-radius: 3px 3px 0 0; box-shadow: 0 0 8px var(--gold-a25); }
-.digest-col.today .digest-bar { background: linear-gradient(to top, var(--yellow), var(--mat-gilded-text)); box-shadow: 0 0 12px color-mix(in srgb, var(--yellow) 45%, transparent); }
+.digest-col.is-today .digest-bar { background: linear-gradient(to top, var(--yellow), var(--mat-gilded-text)); box-shadow: 0 0 12px color-mix(in srgb, var(--yellow) 45%, transparent); }
+.digest-col.is-today .digest-day { color: var(--gold-bright); font-weight: 700; }
 .digest-val { font-size: 11px; color: var(--gold-bright); min-height: 14px; }
 .digest-day { font-size: 12px; color: var(--text-dim); }
 .digest-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
