@@ -145,25 +145,33 @@ function extractJsonObject(raw) {
         const parsed = JSON.parse(s);
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
     } catch (e) {}
-    const start = s.indexOf('{');
-    if (start < 0) return null;
-    let depth = 0, inStr = false, esc = false;
-    for (let i = start; i < s.length; i++) {
-        const ch = s[i];
-        if (esc) { esc = false; continue; }
-        if (ch === '\\') { esc = true; continue; }
-        if (ch === '"') { inStr = !inStr; continue; }
-        if (inStr) continue;
-        if (ch === '{') depth++;
-        else if (ch === '}') {
-            depth--;
-            if (depth === 0) {
-                try {
-                    const obj = JSON.parse(s.slice(start, i + 1));
-                    if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
-                } catch (e2) { return null; }
+    let pos = 0;
+    let attempts = 0;
+    while (pos < s.length && attempts++ < 32) {
+        const start = s.indexOf('{', pos);
+        if (start < 0) return null;
+        let depth = 0, inStr = false, esc = false, matched = false;
+        for (let i = start; i < s.length; i++) {
+            const ch = s[i];
+            if (esc) { esc = false; continue; }
+            if (ch === '\\') { esc = true; continue; }
+            if (ch === '"') { inStr = !inStr; continue; }
+            if (inStr) continue;
+            if (ch === '{') depth++;
+            else if (ch === '}') {
+                depth--;
+                if (depth === 0) {
+                    matched = true;
+                    try {
+                        const obj = JSON.parse(s.slice(start, i + 1));
+                        if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
+                    } catch (e2) {}
+                    pos = i + 1;
+                    break;
+                }
             }
         }
+        if (!matched) pos = start + 1;
     }
     return null;
 }
@@ -391,6 +399,7 @@ function sanitizeRoleOutput(role, obj, rawText, payload) {
             for (const [cid, note] of Object.entries(obj.choiceNotes)) {
                 const k = String(cid).trim();
                 if (!/^[a-z0-9_-]{1,32}$/i.test(k)) continue;
+                if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
                 if (allowedChoices && !allowedChoices.has(k)) continue;
                 const val = clipStr(note, 120);
                 if (val) choiceNotes[k] = val;
