@@ -283,8 +283,9 @@
                     if (Array.isArray(rc.wkDays)) baseC.wkDays = rc.wkDays.slice();
                 }
             }
-            // Don't keep lastFailDay if card was completed on that same day on the other device
-            if (baseC.lastFailDay && baseC.lastCompletedAt && mskDayKey(baseC.lastCompletedAt) === baseC.lastFailDay) {
+            // Don't keep lastFailDay if card was completed or sparked on that same day on the other device
+            var spkOnFail = Boolean(baseC.lastFailDay && baseC.spk && (baseC.spk.d === baseC.lastFailDay || (baseC.spk.n === 2 && baseC.spk.p === baseC.lastFailDay)));
+            if (baseC.lastFailDay && (spkOnFail || (baseC.lastCompletedAt && mskDayKey(baseC.lastCompletedAt) === baseC.lastFailDay))) {
                 baseC.lastFailDay = null;
             }
             // Preserve explicit habit chain link (afterCardId) from newer, falling back to older
@@ -343,8 +344,8 @@
             mergedCards.reduce(function(m, c) { return Math.max(m, Number(c.id) || 0); }, 0) + 1
         );
 
-        // 2. Merge tasks by id (prefer done > active/ghost)
-        var tPrio = { active: 1, ghost: 2, chest_open: 3, done: 4 };
+        // 2. Merge tasks by id (strict lifecycle order: active -> ghost -> done -> chest_open)
+        var tPrio = { active: 1, ghost: 2, done: 3, chest_open: 4 };
         var tMap = Object.create(null);
         var mergedTasks = 0;
         var addTask = function(t, isSecond) {
@@ -387,6 +388,16 @@
             } else {
                 var dst = gMap[k];
                 if (g.done && !dst.done) { dst.done = true; dst.doneAt = g.doneAt || dst.doneAt; mergedGoals++; }
+                if (g.completed && !dst.completed) {
+                    dst.completed = true;
+                    dst.failed = false;
+                    if (Number(dst.totalSteps) > 0) dst.currentStep = dst.totalSteps;
+                    if (Array.isArray(dst.steps)) dst.steps.forEach(function(st) { if (st) st.done = true; });
+                    mergedGoals++;
+                } else if (g.failed && !dst.completed && !dst.failed) {
+                    dst.failed = true;
+                    mergedGoals++;
+                }
                 if (Array.isArray(dst.steps) && Array.isArray(g.steps)) {
                     for (var si = 0; si < Math.min(dst.steps.length, g.steps.length); si++) {
                         if (g.steps[si] && g.steps[si].done && dst.steps[si] && !dst.steps[si].done) {
@@ -394,7 +405,13 @@
                             mergedGoals++;
                         }
                     }
+                    var stepDoneCnt = dst.steps.filter(function(st) { return st && st.done; }).length;
+                    if (stepDoneCnt > (Number(dst.currentStep) || 0)) dst.currentStep = stepDoneCnt;
+                } else if (Number(g.currentStep) > (Number(dst.currentStep) || 0)) {
+                    dst.currentStep = Number(g.currentStep);
+                    mergedGoals++;
                 }
+                if (Number(g.lastStepAt) > (Number(dst.lastStepAt) || 0)) dst.lastStepAt = Number(g.lastStepAt);
             }
         });
         merged.goals = Object.keys(gMap).map(function(k) { return gMap[k]; });
@@ -505,6 +522,23 @@
             var introSet = Object.create(null);
             (lh.bosses.introSeen || []).concat(rh.bosses.introSeen || []).forEach(function(n) { if (Number.isInteger(n)) introSet[n] = true; });
             mh.bosses.introSeen = Object.keys(introSet).map(Number).sort(function(a, b) { return a - b; });
+            var rcOut = Object.assign({}, (older.hero && older.hero.bosses && older.hero.bosses.rewardChoice) || {}, (newer.hero && newer.hero.bosses && newer.hero.bosses.rewardChoice) || {});
+            mh.bosses.rewardChoice = {};
+            Object.keys(rcOut).forEach(function(k) {
+                if (/^\d+$/.test(k) && ['artifact', 'crown', 'ruin'].indexOf(rcOut[k]) !== -1) mh.bosses.rewardChoice[k] = rcOut[k];
+            });
+            var lCd = typeof lh.bosses.closedDay === 'string' ? lh.bosses.closedDay : '';
+            var rCd = typeof rh.bosses.closedDay === 'string' ? rh.bosses.closedDay : '';
+            if (lCd && rCd && lCd === rCd) {
+                mh.bosses.closedDay = lCd;
+                mh.bosses.closedCount = Math.max(Number(lh.bosses.closedCount) || 0, Number(rh.bosses.closedCount) || 0);
+            } else if (lCd > rCd) {
+                mh.bosses.closedDay = lCd;
+                mh.bosses.closedCount = Number(lh.bosses.closedCount) || 0;
+            } else if (rCd > lCd) {
+                mh.bosses.closedDay = rCd;
+                mh.bosses.closedCount = Number(rh.bosses.closedCount) || 0;
+            }
             if (lh.bosses.activeNum && lh.bosses.activeNum === rh.bosses.activeNum) {
                 mh.bosses.phase = Math.max(Number(lh.bosses.phase) || 0, Number(rh.bosses.phase) || 0);
             }
@@ -549,6 +583,32 @@
             } else if (rswWk > lswWk) {
                 mh.sparkWeek = clone(rsw);
             }
+        }
+        if (lh.pomodoro || rh.pomodoro) {
+            var lp = lh.pomodoro && typeof lh.pomodoro === 'object' ? lh.pomodoro : {};
+            var rp = rh.pomodoro && typeof rh.pomodoro === 'object' ? rh.pomodoro : {};
+            var pDone = {};
+            [lp.done, rp.done].forEach(function(src) {
+                if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+                Object.keys(src).forEach(function(dk) {
+                    if (!isSafeKey(dk) || typeof src[dk] !== 'string') return;
+                    if (!todayKey || src[dk] === todayKey) pDone[dk] = src[dk];
+                });
+            });
+            var pAct = {};
+            var nowPomo = maxSaveTs || Date.now();
+            [lp.active, rp.active].forEach(function(src) {
+                if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+                Object.keys(src).forEach(function(cid) {
+                    if (!isSafeKey(cid)) return;
+                    if (todayKey && pDone[cid + '_' + todayKey] === todayKey) return;
+                    var endTs = Number(src[cid]);
+                    if (Number.isFinite(endTs) && endTs > nowPomo) {
+                        pAct[cid] = Math.max(Number(pAct[cid]) || 0, Math.round(endTs));
+                    }
+                });
+            });
+            mh.pomodoro = { active: pAct, done: pDone };
         }
 
         // 5. Merge STATS monotonically

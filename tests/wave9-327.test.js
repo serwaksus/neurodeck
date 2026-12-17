@@ -160,10 +160,12 @@ test('Wave 9 C3 Battle maneuverUsed & VPS Sync fetchSyncInfo + keyCache wipe', a
     assert.ok(read('js/vps-sync.js').includes('keyCache = Object.create(null)'), 'setToken/unlink clear keyCache');
 });
 
-test('Wave 9 Android 3.27.0 Contracts & Double-Escape / Battle UI / Storage Hardening', () => {
-    assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).version, '3.27.0');
-    assert.ok(read('src-tauri/Cargo.toml').includes('version = "3.27.0"'));
-    assert.ok(read('js/native-bridge.js').includes("'3.27.0'"));
+test('Wave 9 Android 3.27+ Contracts & Double-Escape / Battle UI / Storage Hardening', () => {
+    const tauriVer = JSON.parse(read('src-tauri/tauri.conf.json')).version;
+    const parts = String(tauriVer).split('.').map(Number);
+    assert.ok(parts[0] > 3 || (parts[0] === 3 && parts[1] >= 27), 'tauri.conf.json version >= 3.27.0');
+    assert.ok(read('src-tauri/Cargo.toml').includes(`version = "${tauriVer}"`));
+    assert.ok(read('js/native-bridge.js').includes(`'${tauriVer}'`));
     assert.ok(read('js/native-bridge.js').includes('native-upd-link'), 'clickable APK download link rendered');
 
     const modelsRs = read('src-tauri/plugins/neurodeck-android/src/models.rs');
