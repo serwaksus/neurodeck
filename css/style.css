@@ -2711,3 +2711,23 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .nd-em[data-tone="blood"] { color: var(--rose); }
 .nd-em[data-tone="fern"] { color: var(--fern); }
 .c3-bad .nd-em, .txt-blood .nd-em, .c3-ok .nd-em, .c3-sbadge .nd-em, .c3-mbadge .nd-em, .c3-nembadge .nd-em, .c3-fbadge .nd-em { color: currentColor; }
+
+/* AAA Wave 5: Language/Social settings & Desktop War Room hotkey bar (token-only) */
+.soc-sub-title { margin-top: var(--sp-3); }
+.soc-toggle-btn { width: 100%; margin-bottom: var(--sp-2); }
+.soc-callsign-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }
+.nd-warroom-bar { display: none; }
+@media (min-width: 1101px) and (hover: hover) {
+  .nd-warroom-bar {
+    display: flex; align-items: center; justify-content: center; gap: var(--sp-4);
+    margin: var(--sp-3) auto var(--sp-2); padding: var(--sp-1) var(--sp-3);
+    font-size: var(--t-xs); color: var(--tx-3);
+    background: var(--s1); border: 1px solid var(--hairline); border-radius: var(--r-pill);
+    max-width: max-content;
+  }
+  .nd-kbd {
+    display: inline-block; padding: 1px var(--sp-1); margin-right: var(--sp-1);
+    font-family: var(--font-display); font-size: var(--t-xs); color: var(--gold-bright);
+    background: var(--s2); border: 1px solid var(--border-hi); border-radius: var(--r-sm);
+  }
+}

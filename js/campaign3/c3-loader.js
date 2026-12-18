@@ -22,6 +22,7 @@
         onb: 'Каждое дело даёт <b>ход герою</b> его сферы: Тело, Разум, Дух или Связи.<br><br>На карте Королевства герои берут <b>логова пороков</b>; пороки ходят по понедельникам.<br><br>'
     };
     window.ndKt = function(k) {
+        try { if (window.NDI18n && NDI18n.isEn && NDI18n.isEn() && NDI18n.kt) { var en = NDI18n.kt(k); if (en) return en; } } catch (e) {}
         var v = '';
         try { if (window.NDC3 && NDC3.txt) v = NDC3.txt(k) || ''; } catch (e) {}
         return v || T[k] || '';
@@ -49,7 +50,7 @@
     ['css/campaign3.css', 'css/c3-battle.css'].forEach(function(href) {
         var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = href + q; document.head.appendChild(link);
     });
-    var files = ['c3-data.js', 'c3-model.js', 'c3-battle.js', 'c3-runtime.js', '../ui/c3-battle-ui.js', '../ui/campaign3.js'], i = 0;
+    var files = ['c3-data.js', 'c3-model.js', 'c3-battle.js', 'c3-runtime.js', '../social.js', '../i18n.js', '../ui/c3-battle-ui.js', '../ui/campaign3.js'], i = 0;
     // 3.5 Э4: каталог приказов и событий (config/c3-events.v1.json) грузим параллельно скриптам — до boot()
     var domReady = document.readyState !== 'loading', loaded = false, booted = false, catReady = false, catData = null, worldReady = false, worldData = null, dmReady = false, dmData = null, worldHydrated = false;
     function hydrateWorld() {

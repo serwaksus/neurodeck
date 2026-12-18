@@ -15,10 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=253" />
-    <link rel="stylesheet" href="css/style.css?v=253" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=253" />
-    <link rel="stylesheet" href="css/ai-oracle.css?v=253" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=254" />
+    <link rel="stylesheet" href="css/style.css?v=254" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=254" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=254" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -868,6 +868,23 @@
               </div>
               <div class="tz-status-note" id="tzStatusNote"></div>
             </div>
+            <div class="sync-section" id="langSocialSection">
+              <div class="sync-section-title">🌐 Язык интерфейса / Language</div>
+              <div class="tz-mode-row" role="group" aria-label="Язык интерфейса">
+                <button type="button" class="demo-btn tz-mode-btn active" id="langRuBtn" data-lang="ru" aria-pressed="true">Русский (RU)</button>
+                <button type="button" class="demo-btn tz-mode-btn" id="langEnBtn" data-lang="en" aria-pressed="false">English (EN)</button>
+              </div>
+              <div class="sync-section-title soc-sub-title">🤝 Общий фронт (кооп без PvP)</div>
+              <div class="sync-section-desc">
+                По желанию: общая цель недели и коды «Подмоги» без рейтингов, чата и PvP. По умолчанию выключено.
+              </div>
+              <button type="button" class="demo-btn soc-toggle-btn" id="socToggleBtn" data-soc="toggle" aria-pressed="false">🤝 Общий фронт: Выкл</button>
+              <div class="soc-callsign-row">
+                <input class="form-input" id="socCallsignInput" type="text" maxlength="16" placeholder="Позывной (3–16 симв.)" aria-label="Позывной" />
+                <button type="button" class="demo-btn" id="socCallsignBtn" data-soc="save-callsign">Сохранить</button>
+              </div>
+              <div class="tz-status-note" id="socStatusNote">По умолчанию выключено — 0 сетевых запросов, без PvP.</div>
+            </div>
             <div class="sync-danger-title">⚠ Опасная зона</div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px">
               <button
@@ -1663,24 +1680,24 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=253" defer></script>
-    <script src="js/perf-compat.js?v=253" defer></script>
-    <script src="js/event-bus.js?v=253" defer></script>
-    <script src="js/audio.js?v=253" defer></script>
-    <script src="js/telemetry.js?v=253" defer></script>
-    <script src="js/bosses-data.js?v=253" defer></script>
-    <script src="js/schedule.js?v=253" defer></script>
-    <script src="js/state-guards.js?v=253" defer></script>
-    <script src="js/sync-merge.js?v=253" defer></script>
-    <script src="js/smart-habits.js?v=253" defer></script>
-    <script src="js/vps-sync.js?v=253" defer></script>
-    <script src="js/storage.js?v=253" defer></script>
-    <script src="js/art.js?v=253" defer></script>
-    <script src="js/armory.js?v=253" defer></script>
-    <script src="js/icons.js?v=253" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=253" defer></script>
-    <script src="js/ai-oracle.js?v=253" defer></script>
-    <script src="js/native-bridge.js?v=253" defer></script>
-    <script src="js/app.js?v=253" defer></script>
+    <script src="js/perf.js?v=254" defer></script>
+    <script src="js/perf-compat.js?v=254" defer></script>
+    <script src="js/event-bus.js?v=254" defer></script>
+    <script src="js/audio.js?v=254" defer></script>
+    <script src="js/telemetry.js?v=254" defer></script>
+    <script src="js/bosses-data.js?v=254" defer></script>
+    <script src="js/schedule.js?v=254" defer></script>
+    <script src="js/state-guards.js?v=254" defer></script>
+    <script src="js/sync-merge.js?v=254" defer></script>
+    <script src="js/smart-habits.js?v=254" defer></script>
+    <script src="js/vps-sync.js?v=254" defer></script>
+    <script src="js/storage.js?v=254" defer></script>
+    <script src="js/art.js?v=254" defer></script>
+    <script src="js/armory.js?v=254" defer></script>
+    <script src="js/icons.js?v=254" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=254" defer></script>
+    <script src="js/ai-oracle.js?v=254" defer></script>
+    <script src="js/native-bridge.js?v=254" defer></script>
+    <script src="js/app.js?v=254" defer></script>
   </body>
 </html>

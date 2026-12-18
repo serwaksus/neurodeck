@@ -1,5 +1,5 @@
 /* Кампания 3.0 / 3.5 — панель «Королевство» */
-.c3 { --sp-body: #60a5fa; --sp-mind: #c084fc; --sp-spirit: #fbbf24; --sp-ties: #34d399; --sp-vice: #da5565; margin: 0 0 var(--sp-4); padding: var(--sp-3); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--border-hi); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
+.c3 { container: realm / inline-size; --sp-body: #60a5fa; --sp-mind: #c084fc; --sp-spirit: #fbbf24; --sp-ties: #34d399; --sp-vice: #da5565; margin: 0 0 var(--sp-4); padding: var(--sp-3); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--border-hi); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
 .c3-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .c3-head-r { display: inline-flex; align-items: center; gap: 6px; }
 .c3-fs-btn { position: relative; min-width: 32px; min-height: 32px; padding: 0 6px; border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--s2); color: var(--tx-1); font: inherit; font-size: var(--t-sm); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
@@ -738,3 +738,19 @@ details.c3-front[open] { padding-bottom:var(--sp-2); }
   font-size:var(--t-xs); font-weight:700; vertical-align:middle;
 }
 .c3-unf-now { color:var(--gilt); }
+
+/* AAA Wave 5: Shared Front co-op panel & Desktop War Room (>= 1101px) */
+.c3-soc-body { padding:0 var(--sp-3) var(--sp-3); }
+.c3-soc-bar { height:8px; margin:var(--sp-2) 0; background:var(--s0); border:1px solid var(--hairline); border-radius:var(--r-pill); overflow:hidden; }
+.c3-soc-fill { display:block; height:100%; background:linear-gradient(90deg, var(--ac-info), var(--gilt)); border-radius:var(--r-pill); }
+.c3-soc-tiers { display:flex; flex-wrap:wrap; gap:var(--sp-2); align-items:center; margin-bottom:var(--sp-2); }
+.c3-soc-tier { padding:3px var(--sp-2); font-size:var(--t-xs); color:var(--tx-2); background:var(--s2); border:1px solid var(--hairline); border-radius:var(--r-sm); }
+.c3-soc-tier.is-done { color:var(--ac-success); border-color:var(--ac-success); }
+.c3-soc-sub { margin:var(--sp-2) 0 var(--sp-1); font-size:var(--t-xs); font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--gilt); }
+.c3-soc-chron { margin-bottom:var(--sp-2); }
+@media (min-width:1101px) {
+  #c3Root .c3 { padding:var(--sp-4); }
+  #c3Root .c3-stage { display:grid; grid-template-columns:minmax(420px,1.2fr) minmax(360px,1fr); gap:var(--sp-4); align-items:start; }
+  #c3Root .c3-map { max-width:540px; }
+  #c3Root .c3-inspector { position:sticky; top:var(--sp-3); }
+}

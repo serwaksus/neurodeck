@@ -796,6 +796,24 @@
           if (r && r.ok) { env.save(); env.render(); }
           return r;
         },
+        socialClaimTier: function(tierId) {
+          if (!ensure() || typeof window === 'undefined' || !window.NDSocial || !window.NDSocial.claimFrontTier) return null;
+          var r = window.NDSocial.claimFrontTier(state, tierId);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        socialIssueAid: function(recipeId) {
+          if (!ensure() || typeof window === 'undefined' || !window.NDSocial || !window.NDSocial.issueAid) return null;
+          var r = window.NDSocial.issueAid(state, recipeId, state.day);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        socialRedeemAid: function(code, heroIdx) {
+          if (!ensure() || typeof window === 'undefined' || !window.NDSocial || !window.NDSocial.redeemAid) return null;
+          var r = window.NDSocial.redeemAid(state, code, heroIdx, state.day);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
         hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); if (r.ok && env.quest) env.quest('hire', n); env.save(); env.render(); return r; },
         hireAll: function(h) { if (!ensure()) return null; var r = M.hireAll(state, h); if (r.ok && env.quest) env.quest('hire', r.total); env.save(); env.render(); return r; },
         order: function(idx) {

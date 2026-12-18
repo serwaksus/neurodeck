@@ -5,7 +5,7 @@
   if (!D || !M) return;
   var selH = 0, selN = null, tacOpen = null, evSnooze = null, walkT = null;
   var townTab = 'all', modalTownTab = 'army'; // 3.11: вкладки Штаба города (inline default='all', modal default='army')
-  var openK = { fac: false, rest: false, log: false, note: false, brief: false, herald: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
+  var openK = { fac: false, rest: false, log: false, note: false, brief: false, herald: false, social: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
   var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, townEl = null, townModal = null, fsEl = null, fsTimer = null, promptEl = null, promptCfg = null, tvSlot = null, tvSlotTown = null, townTreeOpen = false, justBuilt = null, justBuiltT = null, FCS = [];
   var TOWN_SLOTS = {
     body:   [['t7', 24, 46, 24], ['t6', 77, 48, 20], ['hall', 44, 50, 23], ['th', 61, 54, 20], ['t4', 35, 61, 18], ['t5', 73, 62, 20], ['t3', 23, 68, 17], ['t2', 53, 67, 18]],
@@ -2528,6 +2528,7 @@
       eotPanel(s) +
       restPanel(s) +
       facPanel(s) +
+      (window.NDSocial && typeof NDSocial.panelHtml === 'function' ? NDSocial.panelHtml(s, openK.social) : '') +
       relicsPanel() +
       '<div class="c3-shadow">🌑 Тени пороков за 7 дней: <b>' + (Math.round(sum * 10) / 10) + '</b> → сила цитадели ×' + M.lairMult(s).toFixed(2) + '</div>' +
       (s.log.length ? det('log', '📖 Журнал (' + s.log.length + ')', '<ul class="c3-log">' + s.log.slice().reverse().map(function(l) { return '<li><i>' + e(l.d.slice(5)) + '</i> ' + e(l.t) + '</li>'; }).join('') + '</ul>', openK.log) : '') +
@@ -2934,6 +2935,61 @@
           if (!seal) return '⚠ Неверная Печать: код повреждён или неполный';
           chronicle(false); openTown(null);
           if (window.NDC3BattleUI && typeof NDC3BattleUI.openGhost === 'function' && NDC3BattleUI.openGhost(selH, seal)) tapHaptic('medium');
+          return '';
+        }
+      });
+      return;
+    }
+    if (act === 'soc-claim') {
+      var scrT = NDC3.act.socialClaimTier && NDC3.act.socialClaimTier(el.dataset.tier);
+      if (scrT && scrT.ok) {
+        tapHaptic('success');
+        if (window.NDAudio && NDAudio.foley) NDAudio.foley('coin');
+        if (typeof showToast === 'function') showToast('🎁 Награда Фронта', '+' + scrT.rewardG + ' 💰 в казну Королевства (0 ОД)', 'save');
+      }
+      return;
+    }
+    if (act === 'soc-issue') {
+      var sir = NDC3.act.socialIssueAid && NDC3.act.socialIssueAid(el.dataset.recipe);
+      if (!sir || !sir.ok) {
+        var whyS = (sir && sir.reason === 'daily_cap') ? 'Одна посылка Подмоги в день' : ((sir && sir.reason === 'gold') ? 'Нужно 15 💰 в казне' : 'Не удалось снарядить Подмогу');
+        if (typeof showToast === 'function') showToast('📦 Подмога', whyS, 'blood');
+        return;
+      }
+      tapHaptic('medium');
+      if (window.NDAudio && NDAudio.foley) NDAudio.foley('seal');
+      openPrompt({
+        title: '📦 Код Подмоги',
+        sub: sir.recipe.nameRu + ' — передай код союзнику (действует 7 дней, 0 ОД).',
+        value: sir.code,
+        readonly: true,
+        cancelLbl: 'Закрыть',
+        okLbl: '📋 Скопировать',
+        onSubmit: function(v, _m, inp) {
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).catch(function() {});
+          else if (inp && inp.select) { try { inp.select(); document.execCommand('copy'); } catch (e0) {} }
+          if (typeof showToast === 'function') showToast('📋 Код скопирован', 'Передай код Подмоги союзнику', 'save');
+          return '';
+        }
+      });
+      return;
+    }
+    if (act === 'soc-redeem') {
+      openPrompt({
+        title: '🤝 Принять Подмогу',
+        sub: 'Вставь код союзника (NDS1.…) — до 3 посылок в неделю, без повтора типа (0 ОД).',
+        placeholder: 'NDS1.…',
+        max: 512,
+        okLbl: '🤝 Принять (0 ОД)',
+        onSubmit: function(raw) {
+          var srr = NDC3.act.socialRedeemAid && NDC3.act.socialRedeemAid(raw, selH);
+          if (!srr || !srr.ok) {
+            var mapErr = { self: 'Свой код нельзя принять повторно', expired: 'Срок кода истёк (7 дней)', duplicate: 'Этот код уже принят', weekly_cap: 'Достигнут лимит недели (3/3)', recipe_cap: 'Такой тип Подмоги уже принят на этой неделе' };
+            return '⚠ ' + ((srr && mapErr[srr.reason]) || 'Неверный или повреждённый код NDS1');
+          }
+          tapHaptic('success');
+          if (window.NDAudio && NDAudio.foley) NDAudio.foley('coin');
+          if (typeof showToast === 'function') showToast('🤝 Подмога принята', srr.recipe.nameRu + ' от ' + srr.packet.c, 'save');
           return '';
         }
       });
