@@ -26,9 +26,20 @@
         'Герой': 'Hero',
         'Дневник': 'Journal',
         'Карточки': 'Cards',
+        'Привычки': 'Habits',
         'Задания и цели': 'Quests & Goals',
+        'Задачи и цели': 'Tasks & Goals',
+        'Задачи дня': 'Daily Tasks',
         'Персонаж': 'Character',
         'Оружейная': 'Armory',
+        'Синхра': 'Sync',
+        'Выковать карточку': 'Forge Card',
+        'Выполнить': 'Complete',
+        'Выполнено': 'Done',
+        'Снаряжение ›': 'Equipment ›',
+        'Рюкзак': 'Backpack',
+        'Бонусы надетых вещей': 'Equipped Bonuses',
+        'Фракции пороков: планы недели · затихли': 'Vice Factions: Weekly Plans · Quiet',
         // Topbar & Dashboard
         'Золото': 'Gold',
         'Пыль': 'Dust',
@@ -359,7 +370,7 @@
             if (doc.querySelector('.modal-overlay.show, .c3-sheet, #c3TwBattle')) return;
 
             var k = String(ev.key || '').toLowerCase();
-            var tabMap = { '1': 'deck', '2': 'strongholds', '3': 'stats', '4': 'journal' };
+            var tabMap = { '1': 'deck', '2': 'strongholds', '3': 'hero', '4': 'stats' };
             if (tabMap[k] && root && typeof root.switchView === 'function') {
                 root.switchView(tabMap[k]);
                 return;

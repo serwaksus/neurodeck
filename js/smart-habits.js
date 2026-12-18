@@ -1189,10 +1189,20 @@
         }
     }
 
+    function parseDeadlineMs(dateVal, timeVal) {
+        if (!dateVal) return null;
+        var t = String(timeVal || '19:00');
+        var cfg = getTzCfg();
+        var iso = cfg.mode === 'local' ? (dateVal + 'T' + t + ':00') : (dateVal + 'T' + t + ':00+03:00');
+        var ms = new Date(iso).getTime();
+        return isNaN(ms) ? null : ms;
+    }
+
     return {
         SPARK_WEEK_LIMIT: SPARK_WEEK_LIMIT,
         SLOT_LABELS: SLOT_LABELS,
         mskDayKey: mskDayKey,
+        parseDeadlineMs: parseDeadlineMs,
         getTzCfg: getTzCfg,
         saveTzCfg: saveTzCfg,
         formatUtcOffset: formatUtcOffset,

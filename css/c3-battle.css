@@ -380,3 +380,12 @@ body.tg-fullscreen .c3tw-card { padding-bottom:calc(var(--sp-3) + var(--tg-safe-
 :root.perf-eco .c3tw-vfx, :root.perf-eco .c3tw-reg[data-delta]::after, :root.perf-eco .c3tw-grade { animation:none; }
 :root.perf-eco .c3tw-field[data-stage="hitstop"] { filter:none; }
 :root.perf-eco .c3tw-field[data-stage="lunge"] .c3tw-reg { transform:none; transition:none; }
+
+/* AAA Waves 8-9: Boss Showdown banner, Arena terrain strip, MVP Regiment & Rematch Coach */
+.c3tw-boss-banner { display:flex; align-items:center; gap:var(--sp-2); margin:var(--sp-2) 0; padding:var(--sp-2); border:1px solid var(--ac-threat); border-radius:var(--r-md); background:color-mix(in srgb,var(--ac-threat) 10%,var(--s1)); }
+.c3tw-boss-pic { width:48px; height:48px; border-radius:var(--r-sm); object-fit:cover; border:1px solid var(--gilt); flex:0 0 auto; }
+.c3tw-boss-line { font-size:var(--t-xs); font-style:italic; color:var(--silver); margin-top:2px; }
+.c3tw-arena-strip { display:flex; flex-wrap:wrap; gap:var(--sp-1); margin:0 0 var(--sp-2); }
+.c3tw-tchip { padding:2px var(--sp-2); font-size:var(--t-xs); color:var(--tx-2); background:var(--s2); border:1px solid var(--hairline); border-radius:var(--r-pill); }
+.c3tw-mvp { margin:var(--sp-2) 0; padding:var(--sp-2) var(--sp-3); border:1px solid var(--gilt); border-radius:var(--r-md); background:color-mix(in srgb,var(--gilt) 10%,var(--s1)); font-size:var(--t-sm); color:var(--tx-1); }
+.c3tw-coach { margin:var(--sp-2) 0; padding:var(--sp-2) var(--sp-3); border-left:3px solid var(--ac-info); border-radius:var(--r-sm); background:var(--s2); font-size:var(--t-xs); color:var(--tx-2); }

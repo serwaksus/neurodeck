@@ -363,13 +363,61 @@
       repairBtn = '<button type="button" class="demo-btn" data-tw="forge-repair">⚒ Перековать привычку с ИИ</button>';
     }
     var decHtml = M.decisiveFactor ? ('<div class="c3-bline c3-decisive"><b>Решающий фактор:</b> ' + e(M.decisiveFactor(Object.assign({}, out, { stance: bt.stance, countered: bt.countered, tactic: bt.tactic, focusBreach: bt.focusBreach, atk: bt.pStartPower, def: bt.eStartPower }))) + '</div>') : '';
+    var mvp = pickMvpRegiment(bt);
+    var mvpHtml = mvp ? ('<div class="c3tw-mvp">🏅 <b>MVP схватки:</b> ' + (mvp.tier ? unitIcon(mvp.tier) + ' ' : '') + '<b>' + e(mvp.name) + '</b>' +
+      (mvp.vetStars ? ' <span class="c3-vet v-' + mvp.vetRank + '">' + e(mvp.vetStars) + '</span>' : '') +
+      ' · ' + mvp.hp + '/' + mvp.maxHp + ' сил' +
+      (mvp.motto ? ' · <i>«' + e(mvp.motto) + '»</i>' : '') + '</div>') : '';
+    var coachHtml = (!out.win && !out.retreated) ? rematchCoachHtml(bt) : '';
+    var bossWinHtml = (bt.bossDuel && out.win) ? ('<div class="c3tw-savebadge">👑 Гвардия «' + e(bt.bossDuel.name) + '» разбита! Награда за первую победу: +20 💰 (0 ОД)</div>') : '';
     return '<div class="c3tw-grade ' + gm.cls + '">' + gm.title + '</div>' +
+      bossWinHtml +
       bonusBadge +
+      mvpHtml +
       decHtml +
+      coachHtml +
       '<div class="c3-bline"><b>Потери:</b> ' + lossLine + (out.routCount > 0 ? ' · <span class="c3-ok">обращено в бегство полков врага: ' + out.routCount + '</span>' : '') + '</div>' +
       breakHtml +
       extra +
       '<div class="c3tw-foot">' + repairBtn + '<button type="button" class="demo-btn primary" data-tw="close">🗺 На карту</button></div>';
+  }
+
+  function pickMvpRegiment(b) {
+    if (!b || !Array.isArray(b.pRegs) || !b.pRegs.length) return null;
+    var best = null, bestSc = -1;
+    b.pRegs.forEach(function(r) {
+      if (!r || r.hp <= 0 || r.routed) return;
+      var sc = r.hp + (r.maxHp || 0) * 0.5 + (r.motto ? 5 : 0) + (r.vetRank || 0) * 4;
+      if (sc > bestSc) { bestSc = sc; best = r; }
+    });
+    return best || b.pRegs[0];
+  }
+
+  function rematchCoachHtml(b) {
+    if (!b) return '';
+    var tip = 'Усиль армию в городе или подведи соседнего героя для подкрепления во 2-й фазе.';
+    if (b.terrains && b.terrains[1] === 'walls' && !b.hasRam && !b.focusBreach) {
+      tip = 'Стены дали врагу +25% защиты — начни осадный Таран или Фокус-осаду для пролома.';
+    } else if (b.stance && !b.countered && D.STANCES && D.STANCES[b.stance]) {
+      var st = D.STANCES[b.stance];
+      var cntNm = (st.counter && D.TACTICS && D.TACTICS[st.counter]) ? D.TACTICS[st.counter].name : 'контр-тактику';
+      tip = 'Враг держал «' + st.name + '» — выбери тактику «' + cntNm + '» (×2) перед штурмом.';
+    } else if (b.starving) {
+      tip = 'Армия шла с голодом (−10 духа) — снабди героя в городе или возьми Обоз.';
+    }
+    return '<div class="c3tw-coach">💡 <b>Совет реванша:</b> ' + e(tip) + '</div>';
+  }
+
+  function arenaStripHtml(b) {
+    if (!b || !Array.isArray(b.terrains)) return '';
+    var seen = {}, chips = [];
+    b.terrains.forEach(function(tk) {
+      if (seen[tk]) return;
+      seen[tk] = true;
+      var t = B.TERRAIN[tk];
+      if (t) chips.push('<span class="c3tw-tchip" title="' + e(t.desc) + '">' + t.icon + ' ' + e(t.name) + ': ' + e(t.desc) + '</span>');
+    });
+    return chips.length ? ('<div class="c3tw-arena-strip" aria-label="Рельеф флангов">' + chips.join('') + '</div>') : '';
   }
 
   function render() {
@@ -486,7 +534,9 @@
       eOrdHtml +
       '<div class="c3tw-phase"><b>' + e(ph.title) + '</b><span>' + e(pickedReg ? 'Выбери фланг ↪ куда перенести полк' : ph.sub) + '</span></div>' +
       (isDeploy ? '<div class="c3tw-intent">👁 Разведка: ' + e(bt.enemyIntent) + '</div>' : '') +
+      (bt.bossDuel ? ('<div class="c3tw-boss-banner">' + artImg('boss-' + bt.bossDuel.pad, 'c3tw-boss-pic') + '<div><b>👑 ' + e(bt.bossDuel.name) + '</b><div class="c3tw-boss-line">«' + e(bt.bossDuel.intro) + '»</div></div></div>') : '') +
       (bt.aiPlan && bt.aiPlan.taunt && bt.phase < 4 ? '<div class="c3tw-ai-taunt"><b>🧠 ' + e(bt.nemesis ? bt.nemesis.name : bt.enemyProfile) + ':</b> «' + e(bt.aiPlan.taunt) + '»</div>' : '') +
+      arenaStripHtml(bt) +
       '<div class="c3tw-field' + (clashFx ? ' is-clash' : '') + '"' + (choreo ? (' data-choreo="' + e(choreo.kind) + '" data-stage="' + e(choreo.stage) + '" data-tone="' + e(choreo.tone) + '"') : '') + '>' + bgImg + '<div class="c3tw-cols">' + cols + '</div></div>' +
       reserveBoxHtml() +
       logHtml +
@@ -496,7 +546,18 @@
 
   function finishAndCommit() {
     if (!bt || !bt.outcome || commitRes) return;
-    if (bt.mode === 'ghost') commitRes = NDC3.act.resolveGhostDuel(bt.hero, bt.outcome, !!bt.externalGhost);
+    if (bt.mode === 'ghost') {
+      if (bt.bossDuel) {
+        commitRes = { ok: true, win: Boolean(bt.outcome.win), losses: {}, attritionPct: 0 };
+        if (bt.outcome.win && window.NDHorizon2 && typeof NDHorizon2.recordBossDuelWin === 'function') {
+          var bdw = NDHorizon2.recordBossDuelWin(bt.bossDuel.num, NDC3.getState());
+          if (bdw && bdw.firstWin && NDC3.save) NDC3.save();
+          if (window.NDAudio && NDAudio.foley) NDAudio.foley('horn');
+        }
+      } else {
+        commitRes = NDC3.act.resolveGhostDuel(bt.hero, bt.outcome, !!bt.externalGhost);
+      }
+    }
     else if (bt.mode === 'convoy') commitRes = NDC3.act.resolveCaptiveManual(bt.hero, bt.outcome);
     else if (bt.mode === 'defense') commitRes = NDC3.act.engageDefense(bt.hero, bt.faction, bt.outcome);
     else commitRes = NDC3.act.engageManual(bt.hero, bt.node, bt.tactic, bt.outcome);
@@ -834,11 +895,36 @@
     if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('camp');
   }
 
+  function openBossShowdown(h, bossNum) {
+    var s = NDC3.getState(); if (!s || s.done || !s.heroes[h]) return false;
+    if (M.isHeroCaptive && M.isHeroCaptive(s, h)) return false;
+    if (!window.NDHorizon2 || typeof NDHorizon2.getBossGuardSeal !== 'function') return false;
+    var seal = NDHorizon2.getBossGuardSeal(bossNum, s);
+    var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
+    bt = B.createBattle(s, h, s.heroes[h].node, null, [], { mode: 'ghost', externalGhost: seal, bossCount: bossCount });
+    if (Array.isArray(seal.terrains) && seal.terrains.length === 3) bt.terrains = seal.terrains.slice();
+    var bd = window.BossesData && Array.isArray(window.BossesData.BOSSES) ? window.BossesData.BOSSES.filter(function(x) { return x.num === Number(bossNum); })[0] : null;
+    bt.bossDuel = {
+      num: Number(bossNum) || 1,
+      name: (bd && bd.name) || seal.pillar || 'Поверенный Тьмы',
+      pad: (Number(bossNum) < 10 ? '0' : '') + Number(bossNum),
+      intro: (bd && bd.dialogues && bd.dialogues.intro) || 'Покажи, чего стоит твоё войско!'
+    };
+    bt.enemyProfile = seal.pillar || bt.bossDuel.name;
+    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; choreo = null; clearChoreoTimers(); onAutoCb = null;
+    mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
+    render();
+    return true;
+  }
+
   window.NDC3BattleUI = {
     open: open,
     openDefense: openDefense,
     openConvoy: openConvoy,
     openGhost: openGhost,
+    openBossShowdown: openBossShowdown,
+    pickMvpRegiment: pickMvpRegiment,
     close: close,
     syncFullscreen: function() { if (bt && el) render(); },
     isOpen: function() { return !!el; },

@@ -2731,3 +2731,37 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
     background: var(--s2); border: 1px solid var(--border-hi); border-radius: var(--r-sm);
   }
 }
+
+/* AAA Waves 7 & 10: Card v4 ADSR Seal Stamp, Soul-Spark Arc & Journal 2.0 Seal Panel (token-only) */
+.card-seal.is-stamped { animation: ndSealStamp 480ms var(--ease-out); }
+@keyframes ndSealStamp {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.24); box-shadow: 0 0 18px var(--gold-bright); }
+  65% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+.nd-soul-spark {
+  position: fixed; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  border-radius: var(--r-pill); pointer-events: none;
+  background: var(--gold-bright); box-shadow: 0 0 14px var(--gold-bright);
+  z-index: var(--z-toast);
+  animation: ndSoulFly 380ms var(--ease-out) forwards;
+}
+.nd-soul-spark[data-sphere="body"] { background: var(--mat-steel-edge); box-shadow: 0 0 14px var(--mat-steel-edge); }
+.nd-soul-spark[data-sphere="mind"] { background: var(--mat-arcane-edge); box-shadow: 0 0 14px var(--mat-arcane-edge); }
+.nd-soul-spark[data-sphere="spirit"] { background: var(--mat-gilded-edge); box-shadow: 0 0 14px var(--mat-gilded-edge); }
+.nd-soul-spark[data-sphere="ties"] { background: var(--ac-success); box-shadow: 0 0 14px var(--ac-success); }
+@keyframes ndSoulFly {
+  0% { transform: translate3d(0, 0, 0) scale(1.1); opacity: 1; }
+  75% { transform: translate3d(calc(var(--dx, 0px) * 0.85), calc(var(--dy, 0px) * 0.85 - 24px), 0) scale(1.25); opacity: 0.95; }
+  100% { transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0) scale(0.4); opacity: 0; }
+}
+.c3-mvsp.is-charged { border-color: var(--gold-bright); box-shadow: 0 0 12px var(--mat-gilded-glow); }
+.nd-seal-panel { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px dashed var(--hairline); display: flex; flex-direction: column; gap: var(--sp-2); }
+.nd-seal-meta { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); font-size: var(--t-xs); color: var(--tx-2); }
+.nd-seal-meta b { color: var(--gold-bright); }
+.nd-seal-btn { align-self: flex-start; }
+:root.perf-eco .nd-soul-spark, :root.perf-eco .card-seal.is-stamped { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .nd-soul-spark, .card-seal.is-stamped { animation: none; }
+}

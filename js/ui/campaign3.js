@@ -1439,9 +1439,12 @@
       return '<li class="c3-bph' + (i < phI ? ' is-done' : (i === phI ? ' is-now' : '')) + '">' + (i < phI ? '✅' : (i === phI ? '🎯' : '🔒')) + ' Фаза ' + (i + 1) + '/3: ' + e(t) + pTag + '</li>';
     }).join('');
     var hintHtml = (curProg && curProg.hint) ? ('<div class="c3-dline">ℹ ' + e(curProg.hint) + '</div>') : '', foot;
-    if (bi.accepted) foot = hintHtml + '<div class="c3-dline c3-ok">⚔ Вызов принят — фаза ' + (phI + 1) + '/3' + (curProg && curProg.text ? (' (' + e(curProg.text) + ')') : '') + '. Условие считается по делам сегодня.</div>';
-    else if (!bi.canToday) foot = hintHtml + '<div class="c3-dline">⚔ Попытка сегодня использована — возвращайся завтра.</div>';
-    else foot = hintHtml + '<div class="c3-acts"><button type="button" class="demo-btn primary" data-c3="boss">⚔ ' + (bi.active ? 'Продолжить вызов' : 'Бросить вызов (−1 🗝)') + '</button></div>';
+    var duelDone = Boolean(window.NDHorizon2 && typeof NDHorizon2.canBossDuel === 'function' && !NDHorizon2.canBossDuel(b.num));
+    var duelBtn = (window.NDC3BattleUI && typeof NDC3BattleUI.openBossShowdown === 'function' && !s.done)
+      ? ('<button type="button" class="c3-mini" data-c3="boss-duel" data-bnum="' + b.num + '">' + (duelDone ? '✓ Гвардия разбита (реванш · 0 ОД)' : '⚔ Штурм Гвардии (0 ОД · +20💰)') + '</button>') : '';
+    if (bi.accepted) foot = hintHtml + '<div class="c3-dline c3-ok">⚔ Вызов принят — фаза ' + (phI + 1) + '/3' + (curProg && curProg.text ? (' (' + e(curProg.text) + ')') : '') + '. Условие считается по делам сегодня.</div>' + (duelBtn ? '<div class="c3-acts">' + duelBtn + '</div>' : '');
+    else if (!bi.canToday) foot = hintHtml + '<div class="c3-dline">⚔ Попытка сегодня использована — возвращайся завтра.</div>' + (duelBtn ? '<div class="c3-acts">' + duelBtn + '</div>' : '');
+    else foot = hintHtml + '<div class="c3-acts"><button type="button" class="demo-btn primary" data-c3="boss">⚔ ' + (bi.active ? 'Продолжить вызов' : 'Бросить вызов (−1 🗝)') + '</button>' + duelBtn + '</div>';
     var pad = bossPad(b.num), bpic = artImg('boss-' + pad, 'c3-boss-art'), rpic = b.relic ? artImg('relic-boss-' + pad, 'c3-relic-sm') : '';
     var head = '<div class="c3-boss-h">👑 Поверенный Тьмы: ' + (bi.active ? e(b.name) : 'бросить вызов') + '</div>' +
       '<div class="c3-dline">' + (bi.active ? '' : e(b.icon) + ' <b>' + e(b.name) + '</b> · ') + 'ключей вызова: <b>' + (s.bk || 0) + '</b> 🗝 · повержено ' + bi.defeated.length + '/' + bi.total + (b.relic ? ' · ' + rpic + ' реликвия: ' + e(b.relic) + (b.kDesc ? ' (' + e(b.kDesc) + ')' : '') : '') + '</div>';
@@ -2010,7 +2013,7 @@
       s.op && s.op.h, s.op && s.op.a, s.opd].join('|');
     if (lastChrome.g !== s.res.g || lastChrome.left !== mv.left || lastChrome.quote !== quoteKey) {
       lastChrome.g = s.res.g; lastChrome.left = mv.left; lastChrome.quote = quoteKey;
-      try { if (typeof updateHeroUI === 'function') updateHeroUI(); if (typeof renderDashboard === 'function') renderDashboard(); } catch (err) {}
+      try { if (typeof updateHeroUI === 'function') updateHeroUI(); if (typeof renderDashboard === 'function') renderDashboard(); if (typeof updateStrongholdProgress === 'function') updateStrongholdProgress(); } catch (err) {}
     }
   }
   function hook() {
@@ -2471,6 +2474,8 @@
     if (!root) return;
     if (!window.NDC3 || !NDC3.enabled()) { root.innerHTML = ''; root.hidden = true; return; }
     var s = NDC3.ensure(); if (!s) return;
+    NDC3.openFocusSiege = openFocusSiege;
+    if (s.done && !s.imfail && window.NDHorizon2 && typeof NDHorizon2.onMapVictory === 'function') NDHorizon2.onMapVictory(s);
     hook();
     root.hidden = false;
     FCS = M.planForecasts(s);
@@ -2520,6 +2525,7 @@
       heraldStrip +
       (pactIsBar ? '' : pactStr) +
       iron.btn +
+      (window.NDHorizon2 && typeof NDHorizon2.vowsPanelHtml === 'function' ? NDHorizon2.vowsPanelHtml(s) : '') +
       ftueHtml(s) +
       (ordIsBar ? '' : ordStr) +
       councilHtml +
@@ -2773,6 +2779,22 @@
     if (act === 'boss') {
       var br = NDC3.act.boss();
       if (br && !br.ok && typeof showToast === 'function') showToast('⚔ Вызов недоступен', br.reason === 'day' ? 'Один вызов в день — возвращайся завтра' : (br.reason === 'nokey' ? 'Нужен ключ вызова: возьми оплот порока или Цитадель' : 'Все Поверенные Тьмы повержены'), 'blood');
+      return;
+    }
+    if (act === 'boss-duel') {
+      var bNum = parseInt(el.dataset.bnum, 10) || 1;
+      if (window.NDC3BattleUI && typeof NDC3BattleUI.openBossShowdown === 'function' && NDC3BattleUI.openBossShowdown(selH, bNum)) tapHaptic('medium');
+      return;
+    }
+    if (act === 'crown-vow') {
+      if (window.NDHorizon2 && typeof NDHorizon2.toggleVow === 'function') {
+        var cv = NDHorizon2.toggleVow(s.mp, el.dataset.vow, s);
+        if (cv && cv.ok) {
+          tapHaptic('medium');
+          if (NDC3.save) NDC3.save();
+          else renderCampaign3();
+        }
+      }
       return;
     }
     if (act === 'select') { if (s && !visible(s, n)) return; stopWalk(); selN = (selN === n) ? null : n; tacOpen = null; evSnooze = null; renderCampaign3(); return; }

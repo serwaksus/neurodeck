@@ -218,5 +218,5 @@ test('AAA-5.6 Desktop War Room CSS, PWA manifest & verify-release.cjs gate', () 
   assert.ok(Array.isArray(manifest.display_override) && manifest.display_override.includes('standalone'));
 
   const out = execFileSync(process.execPath, [path.join(ROOT, 'tools/verify-release.cjs')], { encoding: 'utf8' });
-  assert.ok(out.includes('RELEASE READY v3.56.0'), `verify-release output: ${out}`);
+  assert.ok(/RELEASE READY v3\.5\d+\.\d+/.test(out), `verify-release output: ${out}`);
 });

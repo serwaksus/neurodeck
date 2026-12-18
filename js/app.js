@@ -2885,15 +2885,16 @@ function bossRewardOptionHtml(key, emoji, title, desc, enabled, reason) {
         '<span class="boss-reward-text"><b>' + title + '</b><span>' + desc + '</span>' +
         (enabled ? '' : '<em>' + reason + '</em>') + '</span></button>';
 }
-function showBossRewardChoice(b) { // модалка итогов Поверенного Тьмы: получение трофея для Королевства
+function showBossRewardChoice(b) {
     ensureBossesState();
     var modal = document.getElementById('bossRewardModal');
     if (!b || !modal) return;
-    var _artDesc = (typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 Королевство: ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
-    modal.querySelector('.modal-body').innerHTML =
-    '<div class="digest-head">🏆 ' + b.name + ' повержен</div>' +
-    bossRewardOptionHtml('artifact', '🏆', 'Трофей: ' + b.artifact.name, _artDesc, true, '') +
-    '<div class="boss-reward-note">Трофей навсегда усилит Королевство (0 ОД). Закроешь сейчас — награда вернётся во вкладке «Королевство».</div>';
+    var _ad = (typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
+    modal.querySelector('.modal-body').innerHTML = '<div class="digest-head">🏆 ' + b.name + ' повержен</div>' +
+        bossRewardOptionHtml('artifact', '🏆', 'Трофей: ' + b.artifact.name, _ad, true, '') +
+        bossRewardOptionHtml('tribute', '💰', 'Контрибуция', '+60 💰 и +2 рес. (0 ОД)', true, '') +
+        bossRewardOptionHtml('insight', '🎖', 'Венец Полководца', '+150 XP и +30 💰 (0 ОД)', true, '') +
+        '<div class="boss-reward-note">Выбери 1 из 3 (0 ОД). Закроешь — вернётся в «Королевстве».</div>';
     modal.classList.add('show');
     if (typeof ndMotionOk === 'function' && ndMotionOk()) {
         modal.classList.add('reveal');
@@ -2903,24 +2904,26 @@ function showBossRewardChoice(b) { // модалка итогов Поверен
         if (typeof hapticFor === 'function') hapticFor('boss.reward.reveal');
     }
 }
-function closeBossRewardModal() {
-    var modal = document.getElementById('bossRewardModal');
-    if (modal) modal.classList.remove('show');
-}
+function closeBossRewardModal() { var m = document.getElementById('bossRewardModal'); if (m) m.classList.remove('show'); }
 function chooseBossReward(choice) {
     ensureBossesState();
     var num = HERO.bosses.pendingReward;
     if (num === null) { closeBossRewardModal(); return; }
     var b = bossOf(num);
     if (!b) { HERO.bosses.pendingReward = null; closeBossRewardModal(); return; }
-    if (choice !== 'artifact') return;
-    HERO.bosses.rewardChoice[num] = 'artifact';
+    if (choice !== 'artifact' && choice !== 'tribute' && choice !== 'insight') return;
+    HERO.bosses.rewardChoice[num] = choice;
     HERO.bosses.pendingReward = null;
-    var _tDesc = (typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
-    showToast('🏆 Трофей твой: ' + b.artifact.name, _tDesc, 'save');
-    if (typeof addChronicle === 'function') addChronicle('🏆', 'Награда за ' + b.name + ': трофей «' + b.artifact.name + '»');
-    closeBossRewardModal();
-    sfxGoalComplete();
+    var _tt = '🏆 Трофей твой: ' + b.artifact.name;
+    var _td = (typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
+    if (choice !== 'artifact') {
+        if (typeof window !== 'undefined' && window.NDHorizon2 && window.NDHorizon2.grantBossSpoil) window.NDHorizon2.grantBossSpoil(choice, num);
+        _tt = choice === 'tribute' ? '💰 Контрибуция' : '🎖 Венец Полководца';
+        _td = choice === 'tribute' ? '+60 💰 и +2 рес. (0 ОД)' : '+150 XP и +30 💰 (0 ОД)';
+    }
+    showToast(_tt, _td, 'save');
+    if (typeof addChronicle === 'function') addChronicle('🏆', b.name + ': ' + _tt);
+    closeBossRewardModal(); sfxGoalComplete();
     if (typeof hapticFor === 'function') hapticFor('boss.reward.claim'); else haptic('success');
     if (typeof renderStrongholds === 'function') renderStrongholds();
     if (typeof ndC3SyncRelics === 'function') ndC3SyncRelics(true);
@@ -3086,7 +3089,7 @@ function updateHeroAvatarSprites() {
         var mp = mini && mini.querySelector('.arm-portrait'); if (mp) mp.remove();
     }
 }
-function capturedCount() { ensureStrongholdState(); return strongholds.filter(function(s) { return s && s.captured; }).length; }
+function capturedCount() { ensureStrongholdState(); var c = strongholds.filter(function(s) { return s && s.captured; }).length; var k = (typeof window !== 'undefined' && window.NDC3 && typeof window.NDC3.worldLightCount === 'function') ? window.NDC3.worldLightCount() : 0; return Math.max(c, k); }
 function applyKingdomAtmosphere(n) {
     try {
         var f = Math.max(0, Math.min(1, (n || 0) / 20)), r = document.documentElement.style;
@@ -3146,7 +3149,7 @@ var name = validDisplayText(document.getElementById('taskName').value, 120);
 if (!name) { showToast('⚠ Ошибка', 'Название задачи: добавь буквы или цифры', 'blood'); sfxError(); return; }
 var dateVal = document.getElementById('taskDeadline').value;
 var timeVal = document.getElementById('taskDeadlineTime').value || '19:00';
-var deadline = dateVal ? new Date(dateVal + 'T' + timeVal + ':00+03:00').getTime() : null;
+var deadline = dateVal ? ((typeof window !== 'undefined' && window.NDSmart && typeof window.NDSmart.parseDeadlineMs === 'function') ? window.NDSmart.parseDeadlineMs(dateVal, timeVal) : new Date(dateVal + 'T' + timeVal + ':00+03:00').getTime()) : null;
 if (deadline && isNaN(deadline)) deadline = null;
 var createdTier = selectedTaskTier;
 TASKS.unshift({ id: taskIdCounter++, name: name, tier: createdTier, deadline: deadline, status: 'active', createdAt: Date.now(), doneAt: null, ghostSince: null });
@@ -3634,49 +3637,20 @@ function toggleHelp(e) {
     if (e) e.stopPropagation();
     var btn = (e && e.currentTarget) || document.querySelector('[data-action="toggle-help"]');
     if (tooltipEl && tooltipEl.classList.contains('show') && btn && btn.dataset.helpOpen === '1') {
-        hideTextTooltip();
-        if (btn) { btn.dataset.helpOpen = '0'; btn.classList.remove('active'); }
-        return;
+        hideTextTooltip(); btn.dataset.helpOpen = '0'; btn.classList.remove('active'); return;
     }
-    if (btn && btn.getBoundingClientRect) {
-        var r = btn.getBoundingClientRect();
-        showTextTooltip(
-            '📖 Награды и риски',
-            'Что получишь и чем рискуешь',
-            [
-                '✅ За выполнение: +15 XP, +1 💰, +1 очко атрибута',
-                ndT('✅ За ранг-ап: карточка растёт, +1 очко атрибута, +1 к побегу', 'hlp_rank'),
-                '⚠️ За пропуск: −1 💰 и стрик сбрасывается',
-                '🔥 Стрик: каждый день делает карточку сильнее (макс ×2)',
-                ndT('💰 Золото трать на Твердыни: постройки и наём армии', 'h1'),
-                ndT('🏰 Каждая захваченная твердыня платит золото каждый день', 'h2')
-            ],
-            { color: '#fbbf24', rect: r }
-        );
-        btn.dataset.helpOpen = '1';
-        btn.classList.add('active');
+    var lines = ['✅ За выполнение: +15 XP, +1 💰, +1 очко атрибута', ndT('✅ За ранг-ап: карточка растёт, +1 очко атрибута, +1 к побегу', 'hlp_rank'), '⚠️ За пропуск: −1 💰 и стрик сбрасывается', '🔥 Стрик: каждый день делает карточку сильнее (макс ×2)', ndT('💰 Золото трать на Твердыни: постройки и наём армии', 'h1'), ndT('🏰 Каждая захваченная твердыня платит золото каждый день', 'h2')];
+    var anchor = (btn && btn.getBoundingClientRect) ? { color: '#fbbf24', rect: btn.getBoundingClientRect() } : null;
+    showTextTooltip('📖 Награды и риски', 'Что получишь и чем рискуешь', lines, anchor);
+    if (anchor && btn) {
+        btn.dataset.helpOpen = '1'; btn.classList.add('active');
         setTimeout(function() {
             document.addEventListener('click', function closeHelp(ev) {
                 if (!ev.target.closest('[data-action="toggle-help"]') && !ev.target.closest('#tooltip')) {
-                    hideTextTooltip();
-                    if (btn) { btn.dataset.helpOpen = '0'; btn.classList.remove('active'); }
-                    document.removeEventListener('click', closeHelp);
+                    hideTextTooltip(); btn.dataset.helpOpen = '0'; btn.classList.remove('active'); document.removeEventListener('click', closeHelp);
                 }
             });
         }, 50);
-    } else {
-        showTextTooltip(
-            '📖 Награды и риски',
-            'Что получишь и чем рискуешь',
-            [
-                '✅ За выполнение: +15 XP, +1 💰, +1 очко атрибута',
-                '✅ За ранг-ап: +1 очко атрибута, +1 к побегу',
-                '⚠️ За пропуск: −1 💰 и стрик сбрасывается',
-                '🔥 Стрик: каждый день делает карточку сильнее (макс ×2)',
-                ndT('💰 Золото — крепи Твердыни. 🏰 Налог платят ежедневно.', 'h3')
-            ],
-            null
-        );
     }
 }
 

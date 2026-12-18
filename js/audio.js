@@ -12,7 +12,7 @@
     var LS_KEY = 'neurodeck_audio';
     var LS_VER = 1;
     var CATS = ['master', 'music', 'ui', 'siege', 'reward'];
-    var SCENES = ['camp', 'town', 'battle'];
+    var SCENES = ['camp', 'town', 'battle', 'hearth'];
     var DEFAULTS = {
         master: { vol: 0.5, muted: false },
         music:  { vol: 0.5, muted: true  }, // правило 20: музыка выключена по умолчанию
@@ -204,7 +204,8 @@
     var SCENE_CFG = {
         camp:   { fA: 73.42, fB: 110.0, fSub: 36.71, cut: 270, lfoHz: 0.11, wind: 0.025, tickMs: 3200, notes: [293.66, 349.23, 392.0, 440.0, 523.25, 220.0] },
         town:   { fA: 73.42, fB: 110.0, fSub: 146.83, cut: 350, lfoHz: 0.08, wind: 0.015, tickMs: 3800, notes: [587.33, 440.0, 392.0, 523.25] },
-        battle: { fA: 73.42, fB: 103.83, fSub: 36.71, cut: 420, lfoHz: 0.22, wind: 0.030, tickMs: 1760, notes: [88.0, 73.42] }
+        battle: { fA: 73.42, fB: 103.83, fSub: 36.71, cut: 420, lfoHz: 0.22, wind: 0.030, tickMs: 1760, notes: [88.0, 73.42] },
+        hearth: { fA: 110.0, fB: 164.81, fSub: 55.0, cut: 340, lfoHz: 0.09, wind: 0.018, tickMs: 3600, notes: [220.0, 261.63, 293.66, 329.63, 246.94] }
     };
 
     function playAmbientPulse() {
@@ -491,6 +492,10 @@
             at(90, function() { tone('reward', 440.0, 0.38, 'sine', 0.09); });
             at(140, function() { tone('reward', 659.25, 0.42, 'sine', 0.075); });
             noiseBurst('reward', 0.18, 'bandpass', 1800, 3400, 2.2, 0.045, true);
+        } else if (kind === 'horn') {
+            tone('reward', 146.83, 0.42, 'triangle', 0.11, 147.5);
+            tone('reward', 220.0, 0.38, 'triangle', 0.10, 221.0);
+            at(120, function() { tone('reward', 293.66, 0.36, 'sine', 0.09); });
         } else {
             tone('ui', 260, 0.08, 'triangle', 0.08, 180);
         }

@@ -754,3 +754,10 @@ details.c3-front[open] { padding-bottom:var(--sp-2); }
   #c3Root .c3-map { max-width:540px; }
   #c3Root .c3-inspector { position:sticky; top:var(--sp-3); }
 }
+
+/* AAA Wave 10: Endgame Crown Shards Vows (Map 2+) */
+.c3-vows-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:var(--sp-2); margin-top:var(--sp-1); }
+.c3-vow-btn { display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:left; min-height:44px; padding:var(--sp-2); border:1px solid var(--glass-edge); border-radius:var(--r-md); background:var(--slate); color:var(--ivory); font:inherit; font-size:var(--t-xs); cursor:pointer; }
+.c3-vow-btn.is-on { border-color:var(--gilt); background:color-mix(in srgb,var(--gilt) 14%,var(--slate)); }
+.c3-vow-btn:disabled { opacity:.6; cursor:default; }
+.c3-vow-sh { color:var(--gilt); font-weight:700; margin-left:4px; }

@@ -32,7 +32,7 @@ const tauri = JSON.parse(read('src-tauri/tauri.conf.json'));
 const nb = read('js/native-bridge.js');
 const cargoVer = (cargo.match(/^version\s*=\s*"([^"]+)"/m) || [])[1];
 const nbVer = (nb.match(/liveCur\s*\|\|\s*'([^']+)'/) || [])[1];
-check(Boolean(cargoVer) && cmpSemver(cargoVer, '3.56.0') >= 0, `Cargo.toml version ${cargoVer} >= 3.56.0`);
+check(Boolean(cargoVer) && cmpSemver(cargoVer, '3.57.0') >= 0, `Cargo.toml version ${cargoVer} >= 3.57.0`);
 check(tauri.version === cargoVer, `tauri.conf.json version (${tauri.version}) === Cargo.toml (${cargoVer})`);
 check(nbVer === cargoVer, `native-bridge.js version (${nbVer}) === Cargo.toml (${cargoVer})`);
 check(
@@ -48,7 +48,7 @@ const htmlPins = html.match(/v=\d+/g) || [];
 const swPin = Number((sw.match(/nd-shell-v(\d+)/) || [])[1]);
 const swUrlPins = [...sw.matchAll(/\?v=(\d+)/g)].map((m) => Number(m[1]));
 check(htmlPins.length === 23 && new Set(htmlPins).size === 1, `index.html pins x${htmlPins.length}/23 uniform`);
-check(swPin >= 254, `sw.js VERSION pin (${swPin}) >= 254`);
+check(swPin >= 259, `sw.js VERSION pin (${swPin}) >= 259`);
 check(swUrlPins.length >= 20 && new Set(swUrlPins).size === 1 && swUrlPins[0] === swPin, `sw.js SHELL pins uniform (${swUrlPins[0]}) === VERSION (${swPin})`);
 check(htmlPins[0] === `v=${swPin}`, `index.html pin (${htmlPins[0]}) === sw.js (v=${swPin})`);
 
@@ -66,7 +66,7 @@ const shellBlock = (sw.match(/const SHELL = \[([\s\S]*?)\];/) || [])[1] || '';
 const shellEntries = [...shellBlock.matchAll(/'([^']+)'/g)].map((m) => m[1].split('?')[0]);
 const missingShell = shellEntries.filter((u) => u !== './' && !fs.existsSync(path.join(ROOT, u)));
 check(missingShell.length === 0, `sw.js SHELL files on disk (${shellEntries.length} checked, missing=${missingShell.length})`);
-check(shellEntries.includes('js/social.js') && shellEntries.includes('js/i18n.js') && shellEntries.includes('config/social-front.v1.json'), 'sw.js SHELL includes Wave AAA-5 social/i18n/front files');
+check(shellEntries.includes('js/social.js') && shellEntries.includes('js/i18n.js') && shellEntries.includes('js/aaa-horizon2.js') && shellEntries.includes('config/social-front.v1.json'), 'sw.js SHELL includes Wave AAA-5..10 modules');
 
 // 5. Social Front artifact checksum & schema validation
 const NDSocial = require('../js/social.js');

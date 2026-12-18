@@ -36,6 +36,13 @@
       "name": "Герой",
       "short_name": "Герой",
       "description": "Статы героя и Оружейная",
+      "url": "./#hero",
+      "icons": [{ "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Дневник",
+      "short_name": "Дневник",
+      "description": "Боевой дневник, роза сфер и печать сезона",
       "url": "./#stats",
       "icons": [{ "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }

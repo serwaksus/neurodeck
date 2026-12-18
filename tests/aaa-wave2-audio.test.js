@@ -129,7 +129,7 @@ function freshAudio(seed, mockStats) {
 test('AAA-2: SCENES & setScene/getScene contract', () => {
     const { A, cleanup } = freshAudio();
     try {
-        assert.deepEqual(A.SCENES, ['camp', 'town', 'battle']);
+        assert.deepEqual(A.SCENES, ['camp', 'town', 'battle', 'hearth']);
         assert.equal(A.getScene(), 'camp');
         assert.equal(A.setScene('town'), true);
         assert.equal(A.getScene(), 'town');
