@@ -1012,7 +1012,7 @@ var _chainAct = (_nextStackCard && _nextStackCard.afterCardId != null && Number(
     ? { label: '⛓ ' + String(_nextStackCard.name || 'Дальше').slice(0, 16), fn: (function(nid) { return function() { scrollToCard(nid); }; })(_nextStackCard.id) }
     : null;
 showToast('✅ Выполнено', '+' + finalXp + ' XP' + streakBonusTxt + ' · +' + dayMult + ' 💰 · 🔥 ' + card.streak + _wkTxt + (dayMult > 1 ? ' · ✨ Карта дня' : ''), 'save', _chainAct);
-sfxHit(); haptic('light');
+sfxHit(); if (typeof NDAudio !== 'undefined' && NDAudio.foley) NDAudio.foley('seal'); haptic('light');
 }
 saveGameState();
 onBloodOathComplete(id);
@@ -2684,6 +2684,7 @@ if (bnavEl) { bnavEl.classList.add('active'); bnavEl.setAttribute('aria-current'
 var _dsTarget = document.getElementById('view-' + view);
 _dsTarget.classList.add('active');
 try { document.body.dataset.view = view; } catch (e) {} // свет по вкладкам (CSS body[data-view])
+if (typeof NDAudio !== 'undefined' && NDAudio.setScene) NDAudio.setScene(view === 'inv' ? 'town' : 'camp');
 try {
     var _dsTo = VIEW_ORDER.indexOf(view);
     if (_dsFrom > -1 && _dsTo !== _dsFrom) {

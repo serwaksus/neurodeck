@@ -231,7 +231,9 @@
   }
   function townSfx(kind) {
     try {
-      var A = window.NDAudio; if (!A || typeof A.tone !== 'function') return;
+      var A = window.NDAudio; if (!A) return;
+      if (typeof A.foley === 'function') { A.foley(kind === 'build' ? 'anvil' : 'coin'); return; }
+      if (typeof A.tone !== 'function') return;
       if (kind === 'build') {
         A.tone('reward', 196, 0.14, 'triangle', 0.14, 140);
         setTimeout(function() { A.tone('reward', 392, 0.16, 'triangle', 0.14); }, 85);
@@ -431,6 +433,7 @@
     if (t === null || t === undefined) {
       townModal = null;
       if (townEl) { townEl.remove(); townEl = null; }
+      if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('camp');
       return;
     }
     var s = NDC3.getState(); if (!s || !M.townOwned(s, t)) { openTown(null); return; }
@@ -444,6 +447,7 @@
         onClick(ev);
       });
       document.body.appendChild(townEl);
+      if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('town');
     }
     townEl.innerHTML = townModalHtml(s, t);
     if (keepScroll > 0) townEl.scrollTop = keepScroll;
@@ -2331,7 +2335,10 @@
     if (miles[2]) miles[2].classList.toggle('is-done', pct >= 100);
   }
   function openFocusSiege(open) {
-    if (!open) { if (fsEl) { fsEl.remove(); fsEl = null; } return; }
+    if (!open) {
+      if (fsEl) { fsEl.remove(); fsEl = null; if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('camp'); }
+      return;
+    }
     var s = NDC3.getState(); var fs = (s && M.focusSiege) ? M.focusSiege(s) : null;
     if (!fs) { openFocusSiege(false); return; }
     if (!fsEl) {
@@ -2342,6 +2349,7 @@
         onClick(ev);
       });
       document.body.appendChild(fsEl);
+      if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
       fsEl.dataset.fsKey = String(fs.n) + ':' + String(fs.cid || '');
       fsEl.innerHTML = focusSiegeModalHtml(s);
     } else {
@@ -2815,7 +2823,7 @@
     if (act === 'scout') { var scr = NDC3.act.scout(n); if (scr && scr.ok) tapHaptic('light'); return; }
     if (act === 'spell-map') {
       var spId = el.dataset.sp, spRes = NDC3.act.castSpell && NDC3.act.castSpell(selH, spId, spId === 'vision' ? n : undefined);
-      if (spRes && spRes.ok) tapHaptic('medium');
+      if (spRes && spRes.ok) { tapHaptic('medium'); if (window.NDAudio && NDAudio.foley) NDAudio.foley('spell'); }
       return;
     }
     if (act === 'ch1-pick') {
@@ -2992,9 +3000,9 @@
       renderCampaign3(); return;
     }
     if (act === 'tv-slot-close') { tvSlot = null; tvSlotTown = null; renderCampaign3(); return; }
-    if (act === 'ord') { var or = NDC3.act.order(parseInt(el.dataset.i, 10)); if (or && or.ok) tapHaptic('medium'); return; }
+    if (act === 'ord') { var or = NDC3.act.order(parseInt(el.dataset.i, 10)); if (or && or.ok) { tapHaptic('medium'); if (window.NDAudio && NDAudio.foley) NDAudio.foley('parchment'); } return; }
     if (act === 'pact') { var pr = NDC3.act.pact(el.dataset.p); if (pr && pr.ok) tapHaptic('success'); return; }
-    if (act === 'ev') { var er = NDC3.act.event(selH, el.dataset.c); if (er && er.ok) tapHaptic('medium'); return; }
+    if (act === 'ev') { var er = NDC3.act.event(selH, el.dataset.c); if (er && er.ok) { tapHaptic('medium'); if (window.NDAudio && NDAudio.foley) NDAudio.foley('parchment'); } return; }
     if (act === 'ev-later') { evSnooze = selN; renderCampaign3(); return; }
     if (act === 'ev-open') { evSnooze = null; renderCampaign3(); return; }
     if (act === 'dw') { var dr = NDC3.act.dwelling(selH, el.dataset.t); if (dr && dr.ok) tapHaptic('medium'); return; }

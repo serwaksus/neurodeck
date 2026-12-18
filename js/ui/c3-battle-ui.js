@@ -591,7 +591,7 @@
       confirmExit = false;
       triggerClash();
       if (spRes.done) { pickedReg = null; finishAndCommit(); }
-      else { sfx('rally'); tapHaptic('heavy'); }
+      else { sfx('spell'); tapHaptic('heavy'); }
       render(); return;
     }
     if (act === 'tac' && bt.phase === 0) {
@@ -680,6 +680,7 @@
     bt = B.createBattle(s, h, nodeId, defTac, offer, { mode: 'assault', bossCount: bossCount });
     pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = onAuto || null;
     mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
     render();
     if (window.NDAI && typeof NDAI.requestCommanderPlan === 'function') {
       var curBt = bt;
@@ -703,6 +704,7 @@
     bt = B.createBattle(s, h, tgtNode, null, [], { mode: 'defense', defenseFac: f, bossCount: bossCount });
     pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
     mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
     render();
     if (window.NDAI && typeof NDAI.requestCommanderPlan === 'function') {
       var curDef = bt;
@@ -725,6 +727,7 @@
     bt = B.createBattle(s, h, s.heroes[h].node, null, [], { mode: 'ghost', externalGhost: externalGhost || null, bossCount: bossCount });
     pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
     mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
     render();
     return true;
   }
@@ -737,6 +740,7 @@
     bt = B.createBattle(s, h, chk.node, null, [], { mode: 'convoy', bossCount: bossCount });
     pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
     mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
     render();
     return true;
   }
@@ -745,6 +749,7 @@
     bt = null; pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
     if (clashT) { clearTimeout(clashT); clashT = null; }
     if (el) { el.remove(); el = null; }
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('camp');
   }
 
   window.NDC3BattleUI = {
