@@ -699,3 +699,27 @@ details.c3-front[open] { padding-bottom:var(--sp-2); }
 .c3-dos-slot b { display:block; color:var(--ivory); margin-bottom:2px; }
 .c3-dos-acts { display:flex; flex-wrap:wrap; gap:var(--sp-1); margin-top:var(--sp-2); }
 .c3-dos-acts .c3-mini { min-height:44px; }
+
+/* AAA Wave 3: Living Kingdom Map atmosphere (drifting mist, lair aura & marching routes) */
+.c3-map::before {
+  content:''; position:absolute; inset:-8%;
+  background:url('../assets/art/fog.webp') center / cover no-repeat;
+  opacity:.16; mix-blend-mode:screen; pointer-events:none;
+  animation:c3MapMist 34s ease-in-out infinite alternate;
+}
+.c3-map[data-crisis="black_winter"]::before, .c3-map[data-biome="frost_march"]::before { opacity:.26; }
+.c3-map::after {
+  content:''; position:absolute; inset:0;
+  background:radial-gradient(circle at 50% 50%, transparent 54%, color-mix(in srgb,var(--s0) 62%,transparent) 100%);
+  pointer-events:none;
+}
+.c3-node.t-lair:not(.is-own) .nd-medal { animation:c3LairPulse 4.2s ease-in-out infinite; }
+.c3-route { animation:c3RouteMarch 1.8s linear infinite; }
+@keyframes c3MapMist { from { transform:translate3d(-3%,-1%,0) scale(1.03); } to { transform:translate3d(3%,2%,0) scale(1.08); } }
+@keyframes c3LairPulse { 0%, 100% { filter:brightness(1); } 50% { filter:brightness(1.16); } }
+@keyframes c3RouteMarch { to { stroke-dashoffset:-18; } }
+@media (prefers-reduced-motion: reduce) {
+  .c3-map::before, .c3-node.t-lair:not(.is-own) .nd-medal, .c3-route { animation:none; }
+}
+:root.perf-eco .c3-map::before { display:none; animation:none; }
+:root.perf-eco .c3-node.t-lair:not(.is-own) .nd-medal, :root.perf-eco .c3-route { animation:none; }

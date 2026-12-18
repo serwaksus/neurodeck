@@ -334,3 +334,49 @@ body.tg-fullscreen .c3tw-card { padding-bottom:calc(var(--sp-3) + var(--tg-safe-
 .c3tw-fhead.is-sptgt { border-color:var(--fern); }
 .c3tw-spbtn.is-res { border-color:color-mix(in srgb,var(--fern) 55%,var(--glass-edge)); }
 .c3tw-spbtn s { opacity:.6; }
+
+/* AAA Wave 3: Phased Total War battle choreography & battlefield atmosphere */
+.c3tw-field::before {
+  content:''; position:absolute; inset:-6%;
+  background:
+    radial-gradient(ellipse at 50% 105%, color-mix(in srgb,var(--gold) 18%,transparent), transparent 64%),
+    url('../assets/art/fog.webp') center / cover no-repeat;
+  opacity:.24; mix-blend-mode:screen; pointer-events:none;
+  animation:c3twMistDrift 26s ease-in-out infinite alternate;
+}
+.c3tw-field[data-stage="hitstop"] { filter:contrast(1.14) brightness(1.12); }
+.c3tw-field[data-stage="lunge"] .c3tw-reg.is-player.is-lunge { transform:translateY(-4px); transition:transform .18s cubic-bezier(.2,.9,.3,1); }
+.c3tw-field[data-stage="lunge"] .c3tw-reg.is-enemy.is-lunge { transform:translateY(4px); transition:transform .18s cubic-bezier(.2,.9,.3,1); }
+.c3tw-mid { position:relative; }
+.c3tw-vfx {
+  position:absolute; inset:-4px 0; width:100%; height:calc(100% + 8px);
+  pointer-events:none; fill:none; stroke:var(--gilt); stroke-width:2;
+  stroke-linecap:round; stroke-linejoin:round; opacity:.92;
+  animation:c3twVfxSweep .65s ease-out forwards;
+}
+.c3tw-field[data-tone="arcane"] .c3tw-vfx { stroke:var(--ac-info); }
+.c3tw-field[data-tone="blood"] .c3tw-vfx { stroke:var(--rose); }
+.c3tw-field[data-tone="fern"] .c3tw-vfx { stroke:var(--fern); }
+.c3tw-reg { position:relative; }
+.c3tw-reg[data-delta]::after {
+  content:attr(data-delta); position:absolute; right:4px; top:-6px;
+  padding:1px 5px; border-radius:var(--r-pill); font-size:var(--t-xs); font-weight:700;
+  font-variant-numeric:tabular-nums; line-height:1.2;
+  background:var(--ink); border:1px solid var(--rose); color:var(--rose);
+  pointer-events:none; animation:c3twDeltaFloat .72s ease-out forwards;
+}
+.c3tw-reg[data-delta-kind="heal"]::after { border-color:var(--fern); color:var(--fern); }
+.c3tw-grade { animation:c3twGradeReveal .38s cubic-bezier(.2,.85,.3,1); }
+@keyframes c3twMistDrift { from { transform:translate3d(-3%,0,0) scale(1.02); } to { transform:translate3d(3%,-2%,0) scale(1.06); } }
+@keyframes c3twVfxSweep { 0% { opacity:0; transform:scale(.72); } 25% { opacity:1; transform:scale(1.04); } 100% { opacity:0; transform:scale(1.12); } }
+@keyframes c3twDeltaFloat { 0% { opacity:0; transform:translate3d(0,4px,0) scale(.86); } 22% { opacity:1; transform:translate3d(0,-3px,0) scale(1.04); } 100% { opacity:0; transform:translate3d(0,-14px,0) scale(.96); } }
+@keyframes c3twGradeReveal { from { opacity:0; transform:scale(.94); } to { opacity:1; transform:scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .c3tw-field::before, .c3tw-vfx, .c3tw-reg[data-delta]::after, .c3tw-grade { animation:none; }
+  .c3tw-field[data-stage="hitstop"] { filter:none; }
+  .c3tw-field[data-stage="lunge"] .c3tw-reg { transform:none; transition:none; }
+}
+:root.perf-eco .c3tw-field::before { display:none; animation:none; }
+:root.perf-eco .c3tw-vfx, :root.perf-eco .c3tw-reg[data-delta]::after, :root.perf-eco .c3tw-grade { animation:none; }
+:root.perf-eco .c3tw-field[data-stage="hitstop"] { filter:none; }
+:root.perf-eco .c3tw-field[data-stage="lunge"] .c3tw-reg { transform:none; transition:none; }
