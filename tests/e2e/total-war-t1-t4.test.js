@@ -453,8 +453,9 @@ test('Королевство 3.12: перековка реликвий 3→1, с
         renderCampaign3();
     });
 
-    // 1. Кузница Реликвий (3×A → S за 30💰 3⚒) и Сет Осадника во вкладке Реликвии
-    await page.locator('.bnav-btn[data-view="inv"]').click();
+    // 1. Кузница Реликвий (3×A → S за 30💰 3⚒) и Сет Осадника во вкладке Оружейная
+    await page.locator('.bnav-btn[data-view="hero"]').click();
+    await page.locator('#view-hero .nd-subtab[data-view="inv"]').click();
     await expect(page.locator('.c3-setpill')).toContainText('Сет Осадника');
     await expect(page.locator('[data-action="reforge-relics"][data-rank="A"]')).toBeVisible();
     await page.locator('[data-action="reforge-relics"][data-rank="A"]').click();

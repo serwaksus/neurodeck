@@ -65,7 +65,7 @@ test('Э2.5: manifest.json загружается, арт горит на все
     await expect(page.locator('#totemCard img.totem-art-img')).toHaveCount(3);
 
     // Инвентарь: экипированный слот + рюкзак + превью предмета
-    await page.locator('.bnav-btn[data-view="inv"]').click();
+    await page.locator('#view-hero .nd-subtab[data-view="inv"]').click();
     await expect(page.locator('.slot[data-slot="head"] img.slot-art-img')).toHaveAttribute('src', /relic-crownArchon\.webp/);
     await expect(page.locator('.bp-cell.has-item img.bp-art-img')).toHaveAttribute('src', /relic-amuletFocus\.webp/);
     await page.locator('.bp-cell.has-item').first().click();

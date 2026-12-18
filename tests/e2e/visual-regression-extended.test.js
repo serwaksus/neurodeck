@@ -43,7 +43,15 @@ for (const [vpName, viewport] of VIEWPORTS) {
         await page.waitForSelector('.app-wrap', { timeout: 5000 });
         await page.waitForTimeout(2300); // Г5-Ф: понедельничная стена модалок (siege+weekly report) успевает показаться — как в acceptance-симе
         await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((m) => m.classList.remove('show')); }); // закрыть как реальный пользователь перед навигацией
-        await page.locator(`.bnav-btn[data-view="${view}"]`).click();
+        if (view === 'inv') {
+          await page.locator('.bnav-btn[data-view="hero"]').click();
+          await page.locator('#view-hero .nd-subtab[data-view="inv"]').click();
+        } else if (view === 'quests') {
+          await page.locator('.bnav-btn[data-view="deck"]').click();
+          await page.locator('#view-deck .nd-subtab[data-view="quests"]').click();
+        } else {
+          await page.locator(`.bnav-btn[data-view="${view}"]`).click();
+        }
         await page.waitForTimeout(400);
         // Г5-Ф: чанкованный renderCards (кампания-2) асинхронен — ждём двух одинаковых кадров DOM вместо фиксированной паузы (флап tab-deck)
         await page.waitForFunction((sel) => {

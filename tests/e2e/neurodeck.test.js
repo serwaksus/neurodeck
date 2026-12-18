@@ -43,8 +43,16 @@ test('tab navigation switches views', async ({ page }) => {
   const closeBtn = page.locator('#starterDeckModal .modal-close');
   if (await closeBtn.isVisible()) await closeBtn.click();
   await page.waitForTimeout(500);
-  for (const v of ['deck', 'hero', 'inv', 'strongholds', 'stats']) {
-    await page.locator(`.bnav-btn[data-view="${v}"]`).click();
+  for (const v of ['deck', 'quests', 'hero', 'inv', 'strongholds', 'stats']) {
+    if (v === 'inv') {
+      await page.locator('.bnav-btn[data-view="hero"]').click();
+      await page.locator('#view-hero .nd-subtab[data-view="inv"]').click();
+    } else if (v === 'quests') {
+      await page.locator('.bnav-btn[data-view="deck"]').click();
+      await page.locator('#view-deck .nd-subtab[data-view="quests"]').click();
+    } else {
+      await page.locator(`.bnav-btn[data-view="${v}"]`).click();
+    }
     await page.waitForTimeout(300);
     await expect(page.locator(`#view-${v}`)).toBeVisible();
   }

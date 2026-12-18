@@ -82,31 +82,35 @@
       label += ' — бой' + (st ? ', стойка «' + st.name + '»' : '');
     }
     if (vis && M.eventAt(s, n.id)) { inner += '<span class="c3-evbadge" aria-hidden="true">!</span>'; label += ' — событие'; }
+    var hasTopLeft = false;
     if (vis && M.siegeAt && M.siegeAt(s, n.id)) {
       var psg = M.siegeAt(s, n.id);
       var peq = (D.SIEGE_ENGINES && D.SIEGE_ENGINES[psg.eq || 'ram']) || { icon: '💥', name: 'Таран' };
       inner += '<span class="c3-sbadge" aria-hidden="true">' + (psg.ram ? peq.icon : '⛺') + '</span>';
+      hasTopLeft = true;
       label += psg.ram ? (' — осада (' + peq.name + ' готов)') : ' — идёт осада';
     } else if (here.length && M.heroStance) {
       var topH = here.indexOf(selH) >= 0 ? selH : here[0], hst = M.heroStance(s, topH);
       if (hst !== 'normal' && D.HERO_STANCES && D.HERO_STANCES[hst]) {
         inner += '<span class="c3-sbadge" aria-hidden="true">' + D.HERO_STANCES[hst].icon + '</span>';
+        hasTopLeft = true;
         label += ' — стойка «' + D.HERO_STANCES[hst].name + '»';
       }
     }
-    if (vis && M.mercAt && M.mercAt(s, n.id)) {
-      inner += '<span class="c3-mbadge" aria-hidden="true">🪙</span>';
+    var hasReachCost = Boolean(vis && reach && reach[n.id] > 0);
+    var bcvN = vis && M.blackConvoyInfo ? M.blackConvoyInfo(s) : null;
+    var hasConvoy = Boolean(bcvN && bcvN.node === n.id);
+    if (hasConvoy) {
+      if (!hasReachCost) inner += '<span class="c3-mbadge" aria-hidden="true">🏴</span>';
+      label += ' — Чёрный обоз (' + bcvN.left + ' дн.)';
+    } else if (vis && M.mercAt && M.mercAt(s, n.id)) {
+      if (!hasReachCost) inner += '<span class="c3-mbadge" aria-hidden="true">🪙</span>';
       label += ' — полевой лагерь наёмников';
     }
     if (vis && M.nemesisAt && M.nemesisAt(s, n.id)) {
       var nemB = M.nemesisAt(s, n.id);
-      inner += '<span class="c3-nembadge" aria-hidden="true">☠</span>';
+      inner += '<span class="c3-nembadge' + (hasTopLeft ? ' is-mid' : '') + '" aria-hidden="true">☠</span>';
       label += ' — Немезида «' + nemB.name + '»';
-    }
-    var bcvN = vis && M.blackConvoyInfo ? M.blackConvoyInfo(s) : null;
-    if (bcvN && bcvN.node === n.id) {
-      inner += '<span class="c3-mbadge" aria-hidden="true">🏴</span>';
-      label += ' — Чёрный обоз (' + bcvN.left + ' дн.)';
     }
     if (here.length) {
       var wh = here.indexOf(selH) >= 0 ? selH : here[0];
@@ -1932,6 +1936,8 @@
   function chrome(s) {
     var d = document, k = 5 - M.lairsLeft(s), mv = NDC3.moves(), el;
     if ((el = d.getElementById('progressVal'))) el.textContent = k + '/5';
+    if ((el = d.getElementById('statStrongholdsLabel'))) el.textContent = 'Оплоты Королевства';
+    if ((el = d.getElementById('statStrongholds'))) el.textContent = k + ' / 5';
     if ((el = d.getElementById('progressFill'))) el.style.width = (k * 20) + '%';
     if ((el = d.getElementById('progressSlider'))) el.setAttribute('aria-valuenow', String(k * 20));
     if ((el = d.getElementById('seasonChip'))) el.textContent = weekLabel(s);
@@ -2474,13 +2480,7 @@
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
       '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-head-r"><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s) + '</span>' + recBtn + fsBtn + '</span></div>' +
-      heraldStrip +
-      (pactIsBar ? '' : pactStr) +
-      iron.btn +
-      ftueHtml(s) +
-      (ordIsBar ? '' : ordStr) +
       threatLine(s) +
-      councilHtml +
       '<div class="c3-stage"><div class="c3-canvas">' +
       '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
       (s.done ? '<div class="c3-done">' + (s.imfail ? '💀 Железный Обет нарушен — пал последний город. Карточки, ключи и Зал Славы целы!' : (artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.')) + '</div>' : '') +
@@ -2493,7 +2493,14 @@
       '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' +
         (M.heroStats ? (function() { var hs0 = M.heroStats(s, selH), p0 = M.pendingHeroChoices ? M.pendingHeroChoices(s, selH) : 0; return ' · <span class="c3-hstats">⚔' + hs0.atk + ' 🛡' + hs0.def + ' 🔮' + hs0.spwr + ' 📖' + hs0.lead + '</span> <button type="button" class="c3-mini c3-dos-btn' + (p0 > 0 ? ' is-pend' : '') + '" data-c3="dossier">🛡 Досье' + (p0 > 0 ? ' ★' + p0 : '') + '</button>'; })() : '') +
         armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + heroRpgChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
-      '</div></div>' + bossHtml(s) +
+      '</div></div>' +
+      heraldStrip +
+      (pactIsBar ? '' : pactStr) +
+      iron.btn +
+      ftueHtml(s) +
+      (ordIsBar ? '' : ordStr) +
+      councilHtml +
+      bossHtml(s) +
       questsHtml() +
       eotPanel(s) +
       restPanel(s) +

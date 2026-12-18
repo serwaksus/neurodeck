@@ -15,10 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=249" />
-    <link rel="stylesheet" href="css/style.css?v=249" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=249" />
-    <link rel="stylesheet" href="css/ai-oracle.css?v=249" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=250" />
+    <link rel="stylesheet" href="css/style.css?v=250" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=250" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=250" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -803,6 +803,28 @@
                 Настройки хранятся только на устройстве — в сейв не пишутся.
               </div>
             </div>
+            <div class="sync-section" id="tzSettingsSection">
+              <div class="sync-section-title"><svg class="icn" aria-hidden="true"><use href="#i-timer"/></svg> Часовой пояс и смена суток</div>
+              <div class="sync-section-desc">
+                Выбери локальное время устройства или МСК (UTC+3), а также час отбоя, если закрываешь дела после полуночи.
+              </div>
+              <div class="tz-mode-row" role="group" aria-label="Режим часового пояса">
+                <button type="button" class="demo-btn tz-mode-btn" id="tzModeLocalBtn" data-action="set-tz-mode" data-tz-mode="local" aria-pressed="false">Устройство (Авто)</button>
+                <button type="button" class="demo-btn tz-mode-btn" id="tzModeMskBtn" data-action="set-tz-mode" data-tz-mode="msk" aria-pressed="true">Москва (UTC+3)</button>
+              </div>
+              <div class="tz-rollover-row">
+                <label class="form-label" for="tzRolloverSelect">Смена суток (отбой)</label>
+                <select class="form-select tz-rollover-select" id="tzRolloverSelect">
+                  <option value="0">00:00 (полночь)</option>
+                  <option value="1">01:00</option>
+                  <option value="2">02:00</option>
+                  <option value="3">03:00</option>
+                  <option value="4">04:00 (отбой полуночника)</option>
+                  <option value="5">05:00</option>
+                </select>
+              </div>
+              <div class="tz-status-note" id="tzStatusNote"></div>
+            </div>
             <div class="sync-danger-title">⚠ Опасная зона</div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px">
               <button
@@ -1206,23 +1228,6 @@
             >
               <span class="icon"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg></span>Колода
             </div>
-            <div tabindex="0" class="tab" role="tab" data-action="switch-view" data-view="quests"><span class="icon"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg></span>Квесты</div>
-            <div tabindex="0"
-              class="tab"
-              role="tab"
-              data-action="switch-view"
-              data-view="hero"
-            >
-              <span class="icon"><svg class="icn" aria-hidden="true"><use href="#i-hero"/></svg></span>Герой
-            </div>
-            <div tabindex="0"
-              class="tab"
-              role="tab"
-              data-action="switch-view"
-              data-view="inv"
-            >
-              <span class="icon"><svg class="icn" aria-hidden="true"><use href="#i-inv"/></svg></span>Инвентарь
-            </div>
             <div tabindex="0"
               class="tab"
               role="tab"
@@ -1235,13 +1240,25 @@
               class="tab"
               role="tab"
               data-action="switch-view"
+              data-view="hero"
+            >
+              <span class="icon"><svg class="icn" aria-hidden="true"><use href="#i-hero"/></svg></span>Герой
+            </div>
+            <div tabindex="0"
+              class="tab"
+              role="tab"
+              data-action="switch-view"
               data-view="stats"
             >
-              <span class="icon"><svg class="icn" aria-hidden="true"><use href="#i-stats"/></svg></span>Статистика
+              <span class="icon"><svg class="icn" aria-hidden="true"><use href="#i-stats"/></svg></span>Дневник
             </div>
           </nav>
           <main class="content" tabindex="0" aria-label="Основная область прокрутки">
             <section class="view active" id="view-deck">
+              <div class="nd-subnav" role="navigation" aria-label="Разделы колоды">
+                <button type="button" class="nd-subtab active" aria-current="page" data-action="switch-view" data-view="deck"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Привычки</button>
+                <button type="button" class="nd-subtab" data-action="switch-view" data-view="quests"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg> Задачи и цели</button>
+              </div>
               <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Колода</div>
               <div class="deck-layout">
                 <div class="deck-day">
@@ -1267,11 +1284,15 @@
               </div>
             </section>
             <section class="view" id="view-quests">
-  <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg> Квесты</div>
+  <div class="nd-subnav" role="navigation" aria-label="Разделы колоды">
+    <button type="button" class="nd-subtab" data-action="switch-view" data-view="deck"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Привычки</button>
+    <button type="button" class="nd-subtab active" aria-current="page" data-action="switch-view" data-view="quests"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg> Задачи и цели</button>
+  </div>
+  <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg> Задачи и цели</div>
   <div class="view-subtitle">Дела дня: сундук за выполнение, призрак за просрочку</div>
   <div class="tasks-section">
     <div class="tasks-head">
-      <div class="goals-title"><div class="goals-title-icon">📋</div>Задачи дня</div>
+      <div class="goals-title"><div class="goals-title-icon"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg></div>Задачи дня</div>
       <button class="goals-add" data-action="open-task-modal">+ Задача</button>
     </div>
     <div class="deck-filter-bar" id="tasksFilterBar" hidden></div>
@@ -1280,6 +1301,10 @@
   </div>
 </section>
 <section class="view" id="view-hero">
+              <div class="nd-subnav" role="navigation" aria-label="Разделы героя">
+                <button type="button" class="nd-subtab active" aria-current="page" data-action="switch-view" data-view="hero"><svg class="icn" aria-hidden="true"><use href="#i-hero"/></svg> Персонаж</button>
+                <button type="button" class="nd-subtab" data-action="switch-view" data-view="inv"><svg class="icn" aria-hidden="true"><use href="#i-inv"/></svg> Оружейная</button>
+              </div>
               <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-hero"/></svg> Герой</div>
               <div class="view-subtitle">
                 Атрибуты растут только через мастерство карточек (5 очков пула =
@@ -1356,7 +1381,7 @@
                       <span>Множитель XP</span><b id="statXpMult">×1.00</b>
                     </div>
                     <div>
-                      <span>Твердынь</span><b id="statStrongholds">0 / 20</b>
+                      <span id="statStrongholdsLabel">Твердынь</span><b id="statStrongholds">0 / 20</b>
                     </div>
                   </div>
                   <div class="streak-calendar" id="streakCalendar"></div>
@@ -1369,6 +1394,10 @@
               </div>
             </section>
             <section class="view" id="view-inv">
+              <div class="nd-subnav" role="navigation" aria-label="Разделы героя">
+                <button type="button" class="nd-subtab" data-action="switch-view" data-view="hero"><svg class="icn" aria-hidden="true"><use href="#i-hero"/></svg> Персонаж</button>
+                <button type="button" class="nd-subtab active" aria-current="page" data-action="switch-view" data-view="inv"><svg class="icn" aria-hidden="true"><use href="#i-inv"/></svg> Оружейная</button>
+              </div>
               <div class="arm-heading">
                 <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-inv"/></svg> Оружейная</div>
                 <span id="armIdentity"></span>
@@ -1467,7 +1496,7 @@
               <div id="strongholdsRoot"></div>
             </section>
             <section class="view" id="view-stats">
-              <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-stats"/></svg> Статистика</div>
+              <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-stats"/></svg> Дневник</div>
               <div class="view-subtitle">
                 Дневник прогресса — отслеживай свой путь из тьмы
               </div>
@@ -1484,19 +1513,15 @@
           >
             <span class="bnav-icon"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg></span>Колода
           </button>
-          <button class="bnav-btn" data-action="switch-view" data-view="quests"><span class="bnav-icon"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg></span>Квесты</button>
-          <button class="bnav-btn" data-action="switch-view" data-view="hero">
-            <span class="bnav-icon"><svg class="icn" aria-hidden="true"><use href="#i-hero"/></svg></span>Герой
-          </button>
-          <button class="bnav-btn" data-action="switch-view" data-view="inv">
-            <span class="bnav-icon"><svg class="icn" aria-hidden="true"><use href="#i-inv"/></svg></span>Реликвии
-          </button>
           <button
             class="bnav-btn"
             data-action="switch-view"
             data-view="strongholds"
           >
             <span class="bnav-icon"><svg class="icn" aria-hidden="true"><use href="#i-strongholds"/></svg></span>Твердыни
+          </button>
+          <button class="bnav-btn" data-action="switch-view" data-view="hero">
+            <span class="bnav-icon"><svg class="icn" aria-hidden="true"><use href="#i-hero"/></svg></span>Герой
           </button>
           <button class="bnav-btn" data-action="switch-view" data-view="stats">
             <span class="bnav-icon"><svg class="icn" aria-hidden="true"><use href="#i-stats"/></svg></span>Дневник
@@ -1565,32 +1590,24 @@
     >
       <div class="modal">
         <div class="modal-header">
-          <h3>🎴 Готовые испытания</h3>
+          <h3><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Первые обеты Королевства</h3>
           <button class="modal-close" aria-label="Закрыть" data-action="close-starter-deck">
             ✕
           </button>
         </div>
-        <div
-          class="modal-body"
-          style="
-            text-align: center;
-            font-size: 12px;
-            color: var(--text-dim);
-            margin-bottom: 10px;
-          "
-        >
-          Эти карточки работают для всех. Выбери сколько хочешь — каждая
-          стартует с ранга C.
+        <div class="modal-body starter-prologue-lead">
+          Четыре сферы питают четырёх героев Королевства. Отметь обеты для старта — каждый начинается с ранга C.
         </div>
-        <div class="modal-body" style="padding: 0 20px">
+        <div class="modal-body starter-deck-wrap">
           <div id="starterDeckList"></div>
+          <div id="starterTzHint" class="starter-tz-hint" hidden></div>
         </div>
         <div class="modal-footer">
           <button class="demo-btn" data-action="close-starter-deck">
             Пропустить
           </button>
           <button class="demo-btn primary" data-action="accept-starter-deck">
-            ⚔ Взять выбранные
+            <svg class="icn" aria-hidden="true"><use href="#i-sword"/></svg> Взять выбранные
           </button>
         </div>
       </div>
@@ -1603,24 +1620,24 @@
         });
       }
     </script>
-    <script src="js/perf.js?v=249" defer></script>
-    <script src="js/perf-compat.js?v=249" defer></script>
-    <script src="js/event-bus.js?v=249" defer></script>
-    <script src="js/audio.js?v=249" defer></script>
-    <script src="js/telemetry.js?v=249" defer></script>
-    <script src="js/bosses-data.js?v=249" defer></script>
-    <script src="js/schedule.js?v=249" defer></script>
-    <script src="js/state-guards.js?v=249" defer></script>
-    <script src="js/sync-merge.js?v=249" defer></script>
-    <script src="js/smart-habits.js?v=249" defer></script>
-    <script src="js/vps-sync.js?v=249" defer></script>
-    <script src="js/storage.js?v=249" defer></script>
-    <script src="js/art.js?v=249" defer></script>
-    <script src="js/armory.js?v=249" defer></script>
-    <script src="js/icons.js?v=249" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=249" defer></script>
-    <script src="js/ai-oracle.js?v=249" defer></script>
-    <script src="js/native-bridge.js?v=249" defer></script>
-    <script src="js/app.js?v=249" defer></script>
+    <script src="js/perf.js?v=250" defer></script>
+    <script src="js/perf-compat.js?v=250" defer></script>
+    <script src="js/event-bus.js?v=250" defer></script>
+    <script src="js/audio.js?v=250" defer></script>
+    <script src="js/telemetry.js?v=250" defer></script>
+    <script src="js/bosses-data.js?v=250" defer></script>
+    <script src="js/schedule.js?v=250" defer></script>
+    <script src="js/state-guards.js?v=250" defer></script>
+    <script src="js/sync-merge.js?v=250" defer></script>
+    <script src="js/smart-habits.js?v=250" defer></script>
+    <script src="js/vps-sync.js?v=250" defer></script>
+    <script src="js/storage.js?v=250" defer></script>
+    <script src="js/art.js?v=250" defer></script>
+    <script src="js/armory.js?v=250" defer></script>
+    <script src="js/icons.js?v=250" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=250" defer></script>
+    <script src="js/ai-oracle.js?v=250" defer></script>
+    <script src="js/native-bridge.js?v=250" defer></script>
+    <script src="js/app.js?v=250" defer></script>
   </body>
 </html>

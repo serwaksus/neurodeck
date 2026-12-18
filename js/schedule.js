@@ -30,7 +30,19 @@
     function mskDayFromTs(ts) {
         var n = Number(ts);
         if (!Number.isFinite(n)) return null;
-        return utcMsToDay(n + MSK_MS);
+        var offMs = MSK_MS;
+        try {
+            var raw = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('neurodeck_tz_cfg') : null;
+            if (raw) {
+                var cfg = JSON.parse(raw);
+                if (cfg && typeof cfg === 'object') {
+                    var rh = Math.max(0, Math.min(5, Math.floor(Number(cfg.rolloverHour) || 0)));
+                    var tzMin = cfg.mode === 'local' ? (-new Date(n).getTimezoneOffset()) : 180;
+                    offMs = (tzMin * 60 - rh * 3600) * 1000;
+                }
+            }
+        } catch (e) {}
+        return utcMsToDay(n + offMs);
     }
 
     function shiftDayKey(dayKey, delta) {

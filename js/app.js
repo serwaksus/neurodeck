@@ -121,7 +121,7 @@ const STARTER_DECK = [
     { name: 'Зарядка 10 мин',     stat: 'str', time: 'утро',  duration: 10 },
     { name: 'Читать 20 мин',      stat: 'int', time: 'вечер', duration: 20 },
     { name: 'Цифровой детокс',    stat: 'wil', time: 'утро',  duration: 0  },
-    { name: 'Прогулка 30 мин',    stat: 'end', time: 'день',  duration: 30 }
+    { name: 'Внимание близким',   stat: 'cha', time: 'вечер', duration: 15 }
 ];
 const RANK_COLORS = {
 C: { color: '#9ca3af', bg: 'rgba(156, 163, 175, 0.15)', glow: 'rgba(156, 163, 175, 0.5)' },
@@ -180,6 +180,8 @@ case 'deep-recovery': deepRecovery(); break;
 case 'set-perf': if (el.dataset.mode && window.NeuroDeckPerf) { var prevPerfMode = window.NeuroDeckPerf.getMode(); if (window.NeuroDeckPerf.setMode(el.dataset.mode) && prevPerfMode !== el.dataset.mode) { renderPerfStatus(); showToast('⚡ Режим изменён', { 'auto': 'Авто — эффекты зависят от системных настроек', 'eco': 'Эко — минимальная графика', 'performance': 'Все эффекты включены', 'low': 'Экономный режим — меньше анимаций', 'effects-off': 'Анимации отключены' }[el.dataset.mode] || el.dataset.mode); } } break;
 case 'audio-mute': toggleAudioMute(String(el.dataset.cat || '')); break; // P21: мьют категории микшера
 case 'audio-reset': resetAudioMixer(); break; // P21: вернуть громкости/мьюты по умолчанию
+case 'set-tz-mode': setTzMode(String(el.dataset.tzMode || 'msk')); break;
+case 'toggle-starter-tz': toggleStarterTz(); break;
 case 'close-return-modal': closeReturnModal(); break;
 case 'return-go-deck': closeReturnModal(); switchView('deck'); showToast('⚔ Одна карточка', 'Выполни первую попавшуюся — остальное догонит', 'save'); break; // G1: comeback-план
 case 'select-evolution': (function(sel) { document.querySelectorAll('#editEvolutionChips .stat-chip').forEach(function(c) { c.classList.toggle('selected', c === sel); }); pendingEvolutionPath = sel.dataset.path || null; })(el); break;
@@ -314,7 +316,22 @@ if (mult >= 1.2) return { label: '🔥 ×' + mult.toFixed(2) + ' (+' + pct + '%)
 return { label: '🔥 ×' + mult.toFixed(2), cls: 'streak-low' };
 }
 const MSK_OFFSET_MS = 3 * 60 * 60 * 1000;
-function getMSKDate(ts) { return new Date((ts || Date.now()) + MSK_OFFSET_MS); }
+function getMSKDate(ts) {
+    var now = (ts !== undefined && ts !== null) ? Number(ts) : Date.now();
+    var offMs = 3 * 60 * 60 * 1000;
+    try {
+        var raw = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('neurodeck_tz_cfg') : null;
+        if (raw) {
+            var cfg = JSON.parse(raw);
+            if (cfg && typeof cfg === 'object') {
+                var rh = Math.max(0, Math.min(5, Math.floor(Number(cfg.rolloverHour) || 0)));
+                var tzMin = cfg.mode === 'local' ? (-new Date(now).getTimezoneOffset()) : 180;
+                offMs = (tzMin * 60 - rh * 3600) * 1000;
+            }
+        }
+    } catch (e) {}
+    return new Date(now + offMs);
+}
 var HOLIDAYS = { // #8: календарные праздники (MSK-дата), в сейв не пишутся — детерминировано датой
     '01-01': { label: 'Новый год', tip: 'Тик казны ×1.5 сегодня', tickMult: 1.5 },
     '10-31': { label: 'Хэллоуин', tip: 'Призраки не списывают золото', ghostsFree: true },
@@ -1412,7 +1429,17 @@ const gear = getTotalGearBonuses();
 const totalInt = STATS.int.value + gear.int;
 const mult = (1 + (totalInt - 3) * 0.01).toFixed(2);
 document.getElementById('statXpMult').textContent = '×' + mult;
-document.getElementById('statStrongholds').textContent = capturedCount() + ' / 20';
+var shLbl = document.getElementById('statStrongholdsLabel');
+var shVal = document.getElementById('statStrongholds');
+if (window.NDC3 && typeof NDC3.enabled === 'function' && NDC3.enabled() && typeof NDC3.getState === 'function' && window.NeuroDeckC3Model) {
+    var _c3s = NDC3.getState();
+    var _taken = _c3s ? (5 - NeuroDeckC3Model.lairsLeft(_c3s)) : 0;
+    if (shLbl) shLbl.textContent = 'Оплоты Королевства';
+    if (shVal) shVal.textContent = _taken + ' / 5';
+} else {
+    if (shLbl) shLbl.textContent = 'Твердынь';
+    if (shVal) shVal.textContent = capturedCount() + ' / 20';
+}
 }
 function heroPathInfo() { // #55: путь героя по высшему стату (str/end/agi; ничья → end/Страж)
     var cands = [{ k: 'str', icon: '⚔', name: 'Воин' }, { k: 'end', icon: '🛡', name: 'Страж' }, { k: 'agi', icon: '🏹', name: 'Следопыт' }];
@@ -2575,21 +2602,24 @@ function makeStarterCard(spec) {
 function renderStarterDeck() {
     var list = document.getElementById('starterDeckList');
     if (!list) return;
+    var heroTag = { body: 'Тело · Воитель', mind: 'Разум · Мудрец', spirit: 'Дух · Подвижник', ties: 'Связи · Посол' };
     var html = '';
     STARTER_DECK.forEach(function(spec, idx) {
         var st = STATS[spec.stat];
         if (!st) return;
+        var sp = ND_SPHERE_OF_STAT[spec.stat];
         var checked = ' checked';
-        html += '<label class="starter-card" data-sphere="' + ND_SPHERE_OF_STAT[spec.stat] + '">' +
+        html += '<label class="starter-card" data-sphere="' + sp + '">' +
                 '<input type="checkbox" class="starter-cb" data-idx="' + idx + '"' + checked + '>' +
                 '<div class="starter-info">' +
                 '<div class="starter-icon">' + ndIcon(spec.stat) + '</div>' +
                 '<div class="starter-meta">' +
-                '<div class="starter-name">' + esc(spec.name) + '</div>' +
+                '<div class="starter-name">' + esc(spec.name) + '<span class="starter-hero-tag">' + (heroTag[sp] || '') + '</span></div>' +
                 '<div class="starter-desc">+1 к пулу ' + st.name + ' · ' + spec.duration + ' мин · ' + spec.time + '</div>' +
                 '</div></div></label>';
     });
     list.innerHTML = html;
+    renderStarterTzHint();
 }
 
 function showStarterDeck() {
@@ -2615,7 +2645,7 @@ function acceptStarterDeck() {
     if (added > 0) {
         renderCards();
         saveGameState();
-        showToast('🎴 Колода создана', added + ' ' + pluralRu(added, 'карточка добавлена', 'карточки добавлены', 'карточек добавлено') + '. Добро пожаловать в подземелье.');
+        showToast('⚔ Колода выкована', added + ' ' + pluralRu(added, 'карточка добавлена', 'карточки добавлены', 'карточек добавлено') + '. ' + ndT('Добро пожаловать в подземелье.', 'st_welcome'));
         spiritSay('«Первые испытания выкованы. Время показать, на что ты способен.»');
         sfxForge();
         burstParticles(window.innerWidth / 2, window.innerHeight / 2, 60, { color: '#d4a574', speed: 8, decay: 0.01, size: 3, shape: 'spark', gravity: 0.08 });
@@ -2633,15 +2663,22 @@ function switchView(view) {
 cancelPendingModal(); // Г5-Ф: ручная навигация отменяет отложенные модалки (гонка weeklyReport блокировала extended-e2e)
 var _wr = document.getElementById('weeklyReportModal'); // Г5-Ф: уже показанный пассивный отчёт закрывается навигацией — намерение игрока приоритетно
 if (_wr && _wr.classList.contains('show')) closeWeeklyReportModal();
+var navView = (view === 'quests') ? 'deck' : (view === 'inv' ? 'hero' : view);
 document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-document.querySelectorAll('.tab[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === view)));
+document.querySelectorAll('.tab[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === navView)));
 document.querySelectorAll('.bnav-btn').forEach(t => { t.classList.remove('active'); t.removeAttribute('aria-current'); });
+document.querySelectorAll('.nd-subtab').forEach(t => {
+    var on = t.dataset.view === view;
+    t.classList.toggle('active', on);
+    if (on) t.setAttribute('aria-current', 'page');
+    else t.removeAttribute('aria-current');
+});
 // DS2.0: направление перехода — захватить ДО снятия .active
 var _dsFrom = -1;
 try { var _dsPrev = document.querySelector('.view.active'); if (_dsPrev) _dsFrom = VIEW_ORDER.indexOf(_dsPrev.id.replace('view-', '')); } catch (e) {}
 document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-var tabEl = document.querySelector('.tab[data-view="' + view + '"]');
-var bnavEl = document.querySelector('.bnav-btn[data-view="' + view + '"]');
+var tabEl = document.querySelector('.tab[data-view="' + navView + '"]');
+var bnavEl = document.querySelector('.bnav-btn[data-view="' + navView + '"]');
 if (tabEl) tabEl.classList.add('active');
 if (bnavEl) { bnavEl.classList.add('active'); bnavEl.setAttribute('aria-current', 'page'); }
 var _dsTarget = document.getElementById('view-' + view);
@@ -2668,8 +2705,9 @@ if (view === 'stats') renderStatsView();
 if (typeof window.__ndSetCombatActive === 'function') window.__ndSetCombatActive(view === 'boss');
 if (typeof updateBackButton === 'function') updateBackButton(); // волна 2: вне «Колоды» BackButton ведёт домой
 if (typeof updateMainButton === 'function') updateMainButton(); // волна 2: CTA штурма только во вкладке Твердынь
+var skipShHint = view === 'strongholds' && window.NDC3 && typeof NDC3.enabled === 'function' && NDC3.enabled();
 var vh = view === 'strongholds' ? ndT(VIEW_HINTS.strongholds, 'vh_sh') : VIEW_HINTS[view];
-if (vh) hintOnce('view_' + view, vh);
+if (vh && !skipShHint) hintOnce('view_' + view, vh);
 haptic('light'); // QA5-M1: тактильный отклик на смену вкладки (как complete-card)
 }
 var VIEW_ORDER = ['deck', 'quests', 'strongholds', 'hero', 'inv', 'stats'];
@@ -3289,7 +3327,7 @@ if (taskFilter === 'urgent') shown = active.filter(function(t) { return t.status
 else if (taskFilter === 'chests') shown = active.filter(function(t) { return t.status === 'done'; });
 else if (taskFilter !== 'all') shown = active.filter(function(t) { return (t.sphere || 'mind') === taskFilter; });
 activeEl.innerHTML = active.length === 0
-    ? '<div class="empty-state">Задач нет. Жми «📋 Задача».</div>'
+    ? '<div class="empty-state">Задач нет. Жми «+ Задача».</div>'
     : (shown.length === 0
         ? '<div class="empty-state"><div>В этой группе задач нет</div><button type="button" class="demo-btn" data-action="set-task-filter" data-filter="all">Показать все</button></div>'
         : shown.map(taskCard).join(''));
@@ -3606,7 +3644,7 @@ function toggleHelp(e) {
             'Что получишь и чем рискуешь',
             [
                 '✅ За выполнение: +15 XP, +1 💰, +1 очко атрибута',
-                '✅ За ранг-ап: карточка растёт, +1 очко атрибута, +1 к побегу',
+                ndT('✅ За ранг-ап: карточка растёт, +1 очко атрибута, +1 к побегу', 'hlp_rank'),
                 '⚠️ За пропуск: −1 💰 и стрик сбрасывается',
                 '🔥 Стрик: каждый день делает карточку сильнее (макс ×2)',
                 ndT('💰 Золото трать на Твердыни: постройки и наём армии', 'h1'),
@@ -4402,11 +4440,42 @@ function initAudioSettings() {
     });
     try { // пере-рендер при каждом открытии модалки (как renderPerfStatus)
         var mo = new MutationObserver(function(muts){
-            for (var i=0;i<muts.length;i++) { if (muts[i].target && muts[i].target.classList && muts[i].target.classList.contains('show')) { renderAudioSettings(); break; } }
+            for (var i=0;i<muts.length;i++) { if (muts[i].target && muts[i].target.classList && muts[i].target.classList.contains('show')) { renderAudioSettings(); renderTzSettings(); break; } }
         });
         var sm = document.getElementById('syncModal');
         if (sm) mo.observe(sm, { attributes: true, attributeFilter: ['class'] });
     } catch(e) {}
+    initTzSettings();
+}
+function renderStarterTzHint() { if (window.NDSmart && NDSmart.renderStarterTzHint) NDSmart.renderStarterTzHint(document); }
+function renderTzSettings() { if (window.NDSmart && NDSmart.renderTzSettings) NDSmart.renderTzSettings(document, getMSKDayKey); }
+function applyTzCfg(patch) {
+    if (!window.NDSmart || !NDSmart.saveTzCfg) return null;
+    var next = NDSmart.saveTzCfg(Object.assign({}, NDSmart.getTzCfg(), patch));
+    renderTzSettings(); renderStarterTzHint();
+    try { renderCards(); renderDashboard(); updateHeroUI(); if (window.NDC3 && typeof renderCampaign3 === 'function') renderCampaign3(); } catch (e) {}
+    return next;
+}
+function setTzMode(mode) {
+    var next = applyTzCfg({ mode: mode });
+    if (!next) return;
+    var tzLbl = next.mode === 'local' ? ('локальный (' + NDSmart.formatUtcOffset(-new Date().getTimezoneOffset()) + ')') : 'Москва (UTC+3)';
+    showToast('⏱ Часовой пояс', tzLbl + ', отбой ' + String(next.rolloverHour).padStart(2, '0') + ':00', 'save');
+}
+function toggleStarterTz() {
+    var cur = window.NDSmart && NDSmart.getTzCfg ? NDSmart.getTzCfg() : { mode: 'msk' };
+    setTzMode(cur.mode === 'local' ? 'msk' : 'local');
+}
+function initTzSettings() {
+    renderTzSettings();
+    var sel = document.getElementById('tzRolloverSelect');
+    if (sel && !sel.dataset.bound) {
+        sel.dataset.bound = '1';
+        sel.addEventListener('change', function() {
+            var next = applyTzCfg({ rolloverHour: parseInt(sel.value, 10) || 0 });
+            if (next) showToast('⏱ Смена суток', 'Новый день начинается в ' + String(next.rolloverHour).padStart(2, '0') + ':00', 'save');
+        });
+    }
 }
 initAudioSettings();
 function initNotifs() {
