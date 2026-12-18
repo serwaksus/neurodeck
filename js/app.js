@@ -2326,8 +2326,8 @@ function createGoal() {
     const deadlineTime = document.getElementById('goalDeadlineTime').value || '23:00';
     var deadline = null;
     if (deadlineDate) {
-        deadline = new Date(deadlineDate + 'T' + deadlineTime + ':00');
-        if (deadline < new Date()) { showToast('⚠ Ошибка', 'Дедлайн не может быть в прошлом', 'blood'); return; }
+        deadline = new Date(deadlineDate + 'T' + deadlineTime + ':00+03:00');
+        if (isNaN(deadline.getTime()) || deadline < new Date()) { showToast('⚠ Ошибка', 'Дедлайн не может быть в прошлом', 'blood'); return; }
     }
     const totalSteps = Math.max(1, Math.min(50, parseInt(document.getElementById('goalSteps').value, 10) || 3));
     var steps = [];
@@ -2355,8 +2355,8 @@ const list = document.getElementById('goalsList');
 if (!list) return;
 GOALS.forEach(function(g) {
 if (typeof g.deadline === 'string' && g.deadline) {
-var dl = new Date(g.deadline + 'T23:59:59');
-g.deadline = dl.getTime();
+var dl = g.deadline.indexOf('T') !== -1 ? Date.parse(g.deadline) : Date.parse(g.deadline + 'T23:59:59+03:00');
+g.deadline = Number.isFinite(dl) ? dl : null;
 }
 });
 list.innerHTML = '';
@@ -2912,7 +2912,7 @@ var DQ_POOL = [
     { id: 'dq_assault', icon: '⚔', text: 'Штурмуй узел на карте', goal: 1, reward: 25, res: 2, counter: 'assault' }
 ];
 function dqProgress(counter, n) {
-    if (!dailyQuests) return;
+    if (!dailyQuests || (dailyQuests.day && dailyQuests.day !== getMSKDayKey())) return;
     var p = dailyQuests.progress || (dailyQuests.progress = {});
     p[counter] = (p[counter] || 0) + (n || 1);
 }
