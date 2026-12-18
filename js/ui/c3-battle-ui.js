@@ -359,7 +359,7 @@
       factors.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>';
 
     var repairBtn = '';
-    if (!out.win && !out.retreated && bt.faction >= 0 && window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') && M.facSum && M.facSum(s, bt.faction) >= 2) {
+    if (!out.win && !out.retreated && bt.faction >= 0 && window.NDAI && (typeof NDAI.canForge === 'function' ? NDAI.canForge() : (typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge'))) && M.facSum && M.facSum(s, bt.faction) >= 2) {
       repairBtn = '<button type="button" class="demo-btn" data-tw="forge-repair">⚒ Перековать привычку с ИИ</button>';
     }
     var decHtml = M.decisiveFactor ? ('<div class="c3-bline c3-decisive"><b>Решающий фактор:</b> ' + e(M.decisiveFactor(Object.assign({}, out, { stance: bt.stance, countered: bt.countered, tactic: bt.tactic, focusBreach: bt.focusBreach, atk: bt.pStartPower, def: bt.eStartPower }))) + '</div>') : '';

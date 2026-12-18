@@ -37,7 +37,10 @@
     '📋': ['clipboard', 'steel'], '🎒': ['bag', 'steel'], '📥': ['bag', 'steel'], '🗿': ['pillar', 'steel'],
     '⛰': ['mountain', 'steel'], '🌑': ['moon', 'steel'], '🌫': ['w-fog', 'steel'], '🔇': ['sound', 'steel'],
     '🎛': ['gear', 'steel'], '⚙': ['gear', 'steel'], '💾': ['save', 'steel'], '🕐': ['timer', 'steel'],
-    '⏱': ['timer', 'steel'], '✏': ['edit', 'steel'], '👣': ['map', 'steel']
+    '⏱': ['timer', 'steel'], '✏': ['edit', 'steel'], '👣': ['map', 'steel'],
+    '📱': ['clipboard', 'steel'], '🔑': ['lock', 'gilt'], '🗝': ['lock', 'gilt'], '🔗': ['chain', 'steel'],
+    '🧱': ['castle', 'gilt'], '🌾': ['tree', 'gilt'], '🏺': ['trophy', 'gilt'], '📖': ['book', 'arcane'],
+    '🎓': ['crown', 'gilt'], '🪞': ['eye', 'arcane'], '⚜': ['crown', 'gilt']
   };
   var EMOJI_KEYS = Object.keys(EMOJI_MAP).sort(function(a, b) { return b.length - a.length; });
   var escRe = function(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };

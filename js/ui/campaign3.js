@@ -1445,9 +1445,13 @@
     var pad = bossPad(b.num), bpic = artImg('boss-' + pad, 'c3-boss-art'), rpic = b.relic ? artImg('relic-boss-' + pad, 'c3-relic-sm') : '';
     var head = '<div class="c3-boss-h">👑 Поверенный Тьмы: ' + (bi.active ? e(b.name) : 'бросить вызов') + '</div>' +
       '<div class="c3-dline">' + (bi.active ? '' : e(b.icon) + ' <b>' + e(b.name) + '</b> · ') + 'ключей вызова: <b>' + (s.bk || 0) + '</b> 🗝 · повержено ' + bi.defeated.length + '/' + bi.total + (b.relic ? ' · ' + rpic + ' реликвия: ' + e(b.relic) + (b.kDesc ? ' (' + e(b.kDesc) + ')' : '') : '') + '</div>';
+    var bdObj = window.BossesData && Array.isArray(window.BossesData.BOSSES) ? window.BossesData.BOSSES.filter(function(x) { return x.num === b.num; })[0] : null;
+    var dlgKey = !bi.active ? 'intro' : (phI === 0 ? 'intro' : (phI === 1 ? 'phase2' : 'phase3'));
+    var dlgLine = bdObj && bdObj.dialogues && bdObj.dialogues[dlgKey] ? bdObj.dialogues[dlgKey] : '';
+    var dlgHtml = dlgLine ? ('<div class="c3-boss-dlg">«' + e(dlgLine) + '»' + (bdObj.dialogues.vow ? '<span class="c3-boss-vow"> — «' + e(bdObj.dialogues.vow) + '»</span>' : '') + '</div>') : '';
     var curseHtml = (M.envoyCurseActive && M.envoyCurseActive(s)) ? '<div class="c3-dline c3-bad">🌑 Тень Поверенного: +5% к натиску Пороков — победи Поверенного, чтобы снять проклятие и ударить −8% по Цитадели!</div>' : '';
     return '<div class="c3-boss">' + (bpic ? '<div class="c3-boss-top">' + bpic + '<div class="c3-boss-meta">' + head + '</div></div>' : head) +
-      curseHtml + '<ul class="c3-bphs">' + phases + '</ul>' + foot + '</div>';
+      dlgHtml + curseHtml + '<ul class="c3-bphs">' + phases + '</ul>' + foot + '</div>';
   }
   function questsToday() {
     try {
@@ -1497,9 +1501,16 @@
       if (pr.ghostWins > 0) rRows.push(row('Побед над Призраком 👤', '<b>' + pr.ghostWins + '</b>'));
       if (rRows.length) recHtml = '<div class="c3-sheet-h2">🏅 Личные рекорды</div><ul class="c3-flist">' + rRows.join('') + '</ul>';
     }
+    var unfC = M.unfoldingTier ? M.unfoldingTier(s) : null;
+    var unfHtml = unfC ? ('<div class="c3-sheet-h2">🗺 Лестница похода (' + e(unfC.title) + ')</div><ul class="c3-flist">' +
+      unfC.ladder.map(function(st) {
+        var cls = st.tier === unfC.tier ? ' class="c3-unf-now"' : '';
+        return '<li' + cls + '><b>Ступень ' + st.roman + ' · ' + e(st.name) + '</b> (' + e(st.when) + ') — ' + e(st.focus) + '</li>';
+      }).join('') + '</ul>') : '';
     return '<div class="c3-sheet-card" role="document"><div class="c3-sheet-h">📜 Летопись Твердынь</div>' +
       hofHtml +
       recHtml +
+      unfHtml +
       '<div class="c3-sheet-sub">Прежняя игра завершена и хранится здесь. Только просмотр: твердыни, осады и налоги больше не идут.</div>' +
       '<ul class="c3-flist">' + row('Взято твердынь', '<b>' + cap + '</b>/' + total) + row('Сезон', String(sn)) + row('Трон', thr > 0 ? 'ступень ' + thr : 'не занят') +
       row('Поверенные Тьмы', bi ? (bi.defeated.length ? bi.defeated.length + '/' + bi.total + ': ' + e(bi.defeated.join(', ')) : 'не повержены (0/' + bi.total + ')') : '—') +
@@ -1702,8 +1713,10 @@
     return out.join(', ');
   }
   function promiseHtml(s) {
-    if (!s.evp || !D.EVENTS[s.evp.id]) return '';
-    var ev = D.EVENTS[s.evp.id], sp = SPH[s.evp.s];
+    if (!s.evp) return '';
+    var ev = (M.activePromiseEvent ? M.activePromiseEvent(s) : null) || D.EVENTS[s.evp.id];
+    if (!ev) return '';
+    var sp = SPH[s.evp.s];
     return '<div class="c3-prom">🤝 <b>Обещание («' + e(ev.title) + '»):</b> сделай дело сферы <b>«' + e(D.SPHERE_NAME[sp]) + '»</b> сегодня → ' + e(effSummary(ev.b && ev.b.eff, sp)) + '</div>';
   }
   function eventCardHtml(s, h, found) {
@@ -1717,7 +1730,8 @@
         '<span class="c3-evlbl">' + e(fillTpl(opt.label, sp)) + '</span>' +
         '<span class="c3-evout">' + e(outTxt) + '</span></button>';
     }
-    return '<div class="c3-evcard"><div class="c3-evhead">' + pic + '<div><div class="c3-evtitle">✨ ' + e(ev.title) + '</div><div class="c3-evtext">' + e(fillTpl(ev.text, sp)) + '</div></div></div>' +
+    var chainTag = ev.chainStep ? (' <span class="c3-evchain">⛓ ' + e(ev.chain || 'Цепочка') + ' · Гл. ' + (ev.chainStep === 3 ? 'III' : 'II') + '</span>') : '';
+    return '<div class="c3-evcard"><div class="c3-evhead">' + pic + '<div><div class="c3-evtitle">✨ ' + e(ev.title) + chainTag + '</div><div class="c3-evtext">' + e(fillTpl(ev.text, sp)) + '</div></div></div>' +
       '<div class="c3-evopts">' + optBtn('a', ev.a) + optBtn('b', ev.b) + '</div>' +
       '<div class="c3-evfoot"><button type="button" class="c3-mini" data-c3="ev-later">Позже (до понедельника)</button></div></div>';
   }
@@ -2484,7 +2498,8 @@
     var councilHtml = dmHtml + advHtml + (dmHasCap || s.done ? '' : captiveHtml(s)) + rescueHtml(s);
     var fsBtn = (window.ndTgCanFullscreen && window.ndTgCanFullscreen()) ? ('<button type="button" class="c3-fs-btn" data-c3="tg-fs" aria-label="Полный экран" title="Полный экран">' + (window.ndTgIsFullscreen && window.ndTgIsFullscreen() ? '🗗' : '⛶') + '</button>') : '';
     var stg = M.chapterStage ? M.chapterStage(s) : { stage: 1, label: 'Глава I' };
-    var recBtn = (!s.done && M.recommendedMove) ? ('<button type="button" class="c3-rec-btn" data-c3="rec-move" aria-label="Совет похода" title="' + e(stg.label + ' · Совет похода') + '">🎯</button>') : '';
+    var unf = M.unfoldingTier ? M.unfoldingTier(s) : null;
+    var recBtn = (!s.done && M.recommendedMove) ? ('<button type="button" class="c3-rec-btn" data-c3="rec-move" aria-label="Совет похода" title="' + e((unf ? unf.title : stg.label) + ' · Совет похода') + '">🎯</button>') : '';
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
       '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-head-r"><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s) + '</span>' + recBtn + fsBtn + '</span></div>' +
@@ -2516,7 +2531,7 @@
       relicsPanel() +
       '<div class="c3-shadow">🌑 Тени пороков за 7 дней: <b>' + (Math.round(sum * 10) / 10) + '</b> → сила цитадели ×' + M.lairMult(s).toFixed(2) + '</div>' +
       (s.log.length ? det('log', '📖 Журнал (' + s.log.length + ')', '<ul class="c3-log">' + s.log.slice().reverse().map(function(l) { return '<li><i>' + e(l.d.slice(5)) + '</i> ' + e(l.t) + '</li>'; }).join('') + '</ul>', openK.log) : '') +
-      det('note', '❔ Как это работает', '<div class="c3-note">Ходы героя (очки движения, ОД) дают только дела его сферы (Тело: Сила/Стойкость/Ловкость · Разум: Интеллект · Дух: Воля · Связи: Харизма); задача идёт сфере, выбранной при создании. Срыв дела сферы усиливает ЕЁ фракцию порока: она ходит раз в неделю (понедельник) и берёт соседние узлы, а затем и города. Цель хода объявлена заранее — «Угрозы недели» вверху и стрелки на карте; сила растёт от срывов по дням. Ответы: укрепи узел, поставь на него героя или закрой дела сферы. Золото одно — казна Королевства: за дела и задания не больше ' + D.C.DEED_GOLD_CAP_DAY + ' 💰 в день, остальное дают города, шахты и добыча.</div>', openK.note) +
+      det('note', '❔ Как это работает' + (unf ? (' · Ступень ' + unf.roman + '/IV') : ''), '<div class="c3-note">' + (unf ? ('<b>' + e(unf.title) + ':</b> ' + e(unf.focus) + '. Далее: ' + e(unf.next) + '.<br>') : '') + 'Ходы героя (очки движения, ОД) дают только дела его сферы (Тело: Сила/Стойкость/Ловкость · Разум: Интеллект · Дух: Воля · Связи: Харизма); задача идёт сфере, выбранной при создании. Срыв дела сферы усиливает ЕЁ фракцию порока: она ходит раз в неделю (понедельник) и берёт соседние узлы, а затем и города. Цель хода объявлена заранее — «Угрозы недели» вверху и стрелки на карте; сила растёт от срывов по дням. Ответы: укрепи узел, поставь на него героя или закрой дела сферы. Золото одно — казна Королевства: за дела и задания не больше ' + D.C.DEED_GOLD_CAP_DAY + ' 💰 в день, остальное дают города, шахты и добыча.</div>', openK.note) +
       '<div class="c3-foot"><button type="button" class="demo-btn" data-c3="chron">📜 Летопись Твердынь</button></div>' +
       '</section>';
     root.innerHTML = html;

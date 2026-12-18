@@ -723,3 +723,18 @@ details.c3-front[open] { padding-bottom:var(--sp-2); }
 }
 :root.perf-eco .c3-map::before { display:none; animation:none; }
 :root.perf-eco .c3-node.t-lair:not(.is-own) .nd-medal, :root.perf-eco .c3-route { animation:none; }
+
+/* AAA Wave 4: Boss narrative dialogues, consequence chain pill & unfolding ladder */
+.c3-boss-dlg {
+  margin:var(--sp-1) 0; padding:var(--sp-1) var(--sp-2); border-left:2px solid var(--gilt);
+  background:color-mix(in srgb,var(--gilt) 8%,var(--ink)); border-radius:var(--r-sm);
+  font-size:var(--t-xs); font-style:italic; color:var(--ivory); line-height:1.35;
+}
+.c3-boss-vow { display:block; margin-top:2px; font-style:normal; color:var(--silver); }
+.c3-evchain {
+  display:inline-flex; align-items:center; gap:3px; margin-left:var(--sp-1); padding:1px 6px;
+  border-radius:var(--r-pill); border:1px solid var(--gilt);
+  background:color-mix(in srgb,var(--gilt) 16%,var(--ink)); color:var(--gilt);
+  font-size:var(--t-xs); font-weight:700; vertical-align:middle;
+}
+.c3-unf-now { color:var(--gilt); }

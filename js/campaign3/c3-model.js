@@ -2224,11 +2224,104 @@
         return false;
     }
 
+    var CHAIN_LS_KEY = 'nd_c3_chains_v1';
+    function ensureChainBag(s) {
+        if (!s) return { pending: {}, promId: '', promChoice: 'b' };
+        if (s._evc && typeof s._evc === 'object') return s._evc;
+        var sig = (s.mp || 1) + ':' + (s.cyc || 0);
+        var bag = { dayMp: sig, pending: {}, promId: '', promChoice: 'b' };
+        try {
+            if (typeof localStorage !== 'undefined' && localStorage.getItem) {
+                var raw = localStorage.getItem(CHAIN_LS_KEY);
+                if (raw) {
+                    var parsed = JSON.parse(raw);
+                    if (parsed && parsed.dayMp === sig && parsed.pending && typeof parsed.pending === 'object') {
+                        bag.pending = parsed.pending;
+                        if (typeof parsed.promId === 'string') bag.promId = parsed.promId;
+                        if (parsed.promChoice === 'a' || parsed.promChoice === 'b') bag.promChoice = parsed.promChoice;
+                    }
+                }
+            }
+        } catch (e) {}
+        try { Object.defineProperty(s, '_evc', { value: bag, enumerable: false, writable: true, configurable: true }); } catch (e) { s._evc = bag; }
+        return bag;
+    }
+    function saveChainBag(s) {
+        if (!s || !s._evc) return;
+        try {
+            if (typeof localStorage !== 'undefined' && localStorage.setItem) {
+                localStorage.setItem(CHAIN_LS_KEY, JSON.stringify({
+                    dayMp: (s.mp || 1) + ':' + (s.cyc || 0),
+                    pending: s._evc.pending || {},
+                    promId: s._evc.promId || '',
+                    promChoice: s._evc.promChoice || 'b'
+                }));
+            }
+        } catch (e) {}
+    }
+    function findAnyEventById(id) {
+        if (!id) return null;
+        if (D.CHAIN_BY_ID && D.CHAIN_BY_ID[id]) return D.CHAIN_BY_ID[id];
+        if (Array.isArray(D.CHRONICLE_EVENTS)) {
+            for (var i = 0; i < D.CHRONICLE_EVENTS.length; i++) if (D.CHRONICLE_EVENTS[i] && D.CHRONICLE_EVENTS[i].id === id) return D.CHRONICLE_EVENTS[i];
+        }
+        if (Array.isArray(D.EVENTS)) {
+            for (var j = 0; j < D.EVENTS.length; j++) if (D.EVENTS[j] && D.EVENTS[j].id === id) return D.EVENTS[j];
+        }
+        return null;
+    }
+    function activeEventFor(s, nodeId, baseIdx) {
+        var baseEv = D.EVENTS[baseIdx] || null;
+        if (!baseEv) return null;
+        var n = NODES[nodeId], sp = (n && n.sphere) || 'body';
+        var bag = ensureChainBag(s);
+        var q = bag.pending && bag.pending[sp];
+        if (q && q.id && D.CHAIN_BY_ID && D.CHAIN_BY_ID[q.id] && (s.wk || 1) >= (q.readyWk || 1)) {
+            return D.CHAIN_BY_ID[q.id];
+        }
+        if (s._forceBaseEvents || ((s.mp || 1) === 1 && (s.cyc || 0) === 0 && (s.wk || 1) <= 1)) {
+            return baseEv;
+        }
+        var ch = Array.isArray(D.CHRONICLE_EVENTS) ? D.CHRONICLE_EVENTS : [];
+        if (!ch.length) return baseEv;
+        var mp = s.mp || 1;
+        var eligible = ch.filter(function(ce) {
+            return ce && (!ce.sphere || ce.sphere === sp) && (!ce.minMap || mp >= ce.minMap);
+        });
+        if (!eligible.length) return baseEv;
+        var pool = [baseEv].concat(eligible);
+        var rnd = mulberry32(hashStr(mp + '|' + (s.cyc || 0) + '|' + (s.wk || 1) + '|' + nodeId + '|' + baseIdx + '|cev'));
+        return pool[Math.floor(rnd() * pool.length)] || baseEv;
+    }
+    function maybeQueueNextChain(s, sp, ev, choice) {
+        if (!s || !sp || !ev || !ev.id || !D.CHAIN_TRIGGERS) return null;
+        var trig = D.CHAIN_TRIGGERS[ev.id];
+        var nextId = trig && trig[choice];
+        if (!nextId || !D.CHAIN_BY_ID || !D.CHAIN_BY_ID[nextId]) return null;
+        var bag = ensureChainBag(s);
+        bag.pending[sp] = { id: nextId, readyWk: (s.wk || 1) + 1 };
+        saveChainBag(s);
+        return D.CHAIN_BY_ID[nextId];
+    }
+    function activePromiseEvent(s) {
+        if (!s || !s.evp) return null;
+        var bag = ensureChainBag(s);
+        if (bag.promId) {
+            var hit = findAnyEventById(bag.promId);
+            if (hit) return hit;
+        }
+        return D.EVENTS[s.evp.id] || null;
+    }
+    function getEventChains(s) {
+        var bag = ensureChainBag(s);
+        return Object.assign({}, bag.pending || {});
+    }
+
     function eventAt(s, nodeId) {
         if (!Array.isArray(s.ev) || !D.EVENTS.length) return null;
         for (var i = 0; i < s.ev.length; i++) {
             var p = s.ev[i];
-            if (p && p[0] === nodeId && D.EVENTS[p[1]]) return { pos: i, node: nodeId, idx: p[1], ev: D.EVENTS[p[1]] };
+            if (p && p[0] === nodeId && D.EVENTS[p[1]]) return { pos: i, node: nodeId, idx: p[1], ev: activeEventFor(s, nodeId, p[1]) };
         }
         return null;
     }
@@ -2290,21 +2383,35 @@
         if (cost.r > 0) s.res[rk] -= cost.r;
         s.ev.splice(found.pos, 1);
         if (!s.ev.length) delete s.ev;
+        var bagR = ensureChainBag(s);
+        if (bagR.pending && bagR.pending[sp] && bagR.pending[sp].id === found.ev.id) {
+            delete bagR.pending[sp];
+            saveChainBag(s);
+        }
         if (opt.promise) {
             s.evp = { s: spIdx, n: hero.node, id: found.idx };
+            bagR.promId = found.ev.id;
+            bagR.promChoice = choice;
+            saveChainBag(s);
             pushLog(s, 'Обещание «' + found.ev.title + '»: сделай дело сферы «' + D.SPHERE_NAME[sp] + '» сегодня');
             return { ok: true, promise: true, ev: found.ev, choice: choice, node: hero.node, sphere: sp };
         }
         applyEventEff(s, h, hero.node, opt.eff);
-        pushLog(s, 'Событие «' + found.ev.title + '»: ' + opt.label);
-        return { ok: true, promise: false, ev: found.ev, choice: choice, node: hero.node, eff: opt.eff, sphere: sp };
+        var nextCh = maybeQueueNextChain(s, sp, found.ev, choice);
+        pushLog(s, 'Событие «' + found.ev.title + '»: ' + opt.label + (nextCh ? ' (продолжение на след. неделе)' : ''));
+        return { ok: true, promise: false, ev: found.ev, choice: choice, node: hero.node, eff: opt.eff, sphere: sp, chainNext: nextCh ? nextCh.id : null };
     }
     function onPromiseDeed(s, spIdx) {
         if (!s.evp || s.evp.s !== spIdx) return false;
-        var ev = D.EVENTS[s.evp.id];
-        if (!ev || !ev.b || !ev.b.eff) { delete s.evp; return false; }
+        var ev = activePromiseEvent(s);
+        var bagP = ensureChainBag(s);
+        var pChoice = bagP.promChoice || 'b';
+        bagP.promId = '';
+        if (!ev || !ev.b || !ev.b.eff) { saveChainBag(s); delete s.evp; return false; }
         applyEventEff(s, spIdx, s.evp.n, ev.b.eff);
-        pushLog(s, 'Обещание выполнено: «' + ev.title + '» — награда получена');
+        var nextCh = maybeQueueNextChain(s, SPHERES[spIdx], ev, pChoice);
+        saveChainBag(s);
+        pushLog(s, 'Обещание выполнено: «' + ev.title + '» — награда получена' + (nextCh ? ' (продолжение на след. неделе)' : ''));
         delete s.evp;
         return true;
     }
@@ -5084,6 +5191,31 @@
         return { kind: 'deck', title: 'Собери ОД в Колоде', text: 'Выполни 1–2 привычки дня или запусти Фокус-осаду, чтобы двинуть армию.', action: 'go-deck' };
     }
 
+    // AAA Wave 4: Unfolding Complexity по Картам 1→4 (ступень раскрытия механик Королевства)
+    function unfoldingTier(s) {
+        var mp = (s && s.mp) || 1, cyc = (s && s.cyc) || 0, wk = (s && s.wk) || 1;
+        var lairsDone = s ? (5 - lairsLeft(s)) : 0;
+        var tier = 1;
+        if (mp >= 4 || cyc >= 1) tier = 4;
+        else if (mp === 3) tier = 3;
+        else if (mp === 2 || lairsDone >= 1 || wk >= 3) tier = 2;
+        var ladder = [
+            { tier: 1, roman: 'I', name: 'Пробуждение Рубежа', when: 'Карта 1 · старт', focus: 'Дела 4 сфер → ОД героев, шахты, Приказ дня и дорожные события' },
+            { tier: 2, roman: 'II', name: 'Война Пороков и Ледяной Марш', when: 'Оплот / Карта 2', focus: 'Поверенные Тьмы (🗝), Полевой Гримуар, Торговые тракты, Сезонный Пакт и цепочки событий' },
+            { tier: 3, roman: 'III', name: 'Расколотые Королевства', when: 'Карта 3', focus: 'Двойная Немезида, Пограничные Пакты Коалиции, Сделки в Штабе и региональные хроники' },
+            { tier: 4, roman: 'IV', name: 'Железный Бастион и Вечный Цикл', when: 'Карта 4+ / Цикл', focus: 'Гранд-штурм Цитадели с 2 подкреплениями, Призрак Прошлого Себя и Железный Обет' }
+        ];
+        var cur = ladder[tier - 1];
+        return {
+            tier: tier,
+            roman: cur.roman,
+            title: 'Ступень ' + cur.roman + ' · ' + cur.name,
+            focus: cur.focus,
+            next: tier < 4 ? ladder[tier].name + ' (' + ladder[tier].when + ')' : 'Максимальная ступень открыта',
+            ladder: ladder
+        };
+    }
+
     return {
         mulberry32: mulberry32, hashStr: hashStr, stateHash: stateHash,
         newState: newState, legacyFromV14: legacyFromV14, carryLegacy: carryLegacy, newMap: newMap, seasonOver: seasonOver, lairsLeft: lairsLeft, allLairsFallen: allLairsFallen, cycMult: cycMult,
@@ -5150,7 +5282,8 @@
         choosePlan: choosePlan, planWeek: planWeek, ensurePlans: ensurePlans, planBlock: planBlock, planForecast: planForecast, planForecasts: planForecasts, planThreshold: planThreshold, powerAt: powerAt, weekShadows: weekShadows, fortifyNode: fortifyNode, retreatNode: retreatNode, mondayRitual: mondayRitual,
         offerOrders: offerOrders, chooseOrder: chooseOrder, parseOrder: parseOrder, raidActive: raidActive,
         eventAt: eventAt, spawnEvents: spawnEvents, resolveEvent: resolveEvent,
-        chapterStage: chapterStage, recommendedMove: recommendedMove,
+        activeEventFor: activeEventFor, activePromiseEvent: activePromiseEvent, getEventChains: getEventChains,
+        chapterStage: chapterStage, recommendedMove: recommendedMove, unfoldingTier: unfoldingTier,
         PLAN: { ATK: PL_ATK, TAKE: PL_TAKE, FORT: PL_FORT, HOLD: PL_HOLD },
         ADJ: ADJ
     };
