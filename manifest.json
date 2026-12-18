@@ -1,16 +1,50 @@
 {
+  "id": "./",
   "name": "NeuroDeck — Выкуй себя. Вырвись из тьмы.",
   "short_name": "NeuroDeck",
   "description": "Игра-трекер привычек: выковывай карточки-практики, веди героев по карте Королевства и побеждай фракции пороков.",
   "lang": "ru",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "portrait",
   "background_color": "#0a0a0f",
   "theme_color": "#0a0a0f",
+  "categories": ["games", "productivity", "lifestyle"],
   "icons": [
     { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Колода",
+      "short_name": "Колода",
+      "description": "План привычек на сегодня",
+      "url": "./#deck",
+      "icons": [{ "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Королевство",
+      "short_name": "Карта",
+      "description": "Тактическая карта Королевства и ходы героев",
+      "url": "./#strongholds",
+      "icons": [{ "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Герой",
+      "short_name": "Герой",
+      "description": "Статы героя и Оружейная",
+      "url": "./#hero",
+      "icons": [{ "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Дневник",
+      "short_name": "Дневник",
+      "description": "Боевой дневник, роза сфер и печать сезона",
+      "url": "./#stats",
+      "icons": [{ "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

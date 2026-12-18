@@ -439,6 +439,8 @@
           if (rp.length) extra += '<div class="c3-chron-line"><b>🏅 Личные рекорды:</b> ' + rp.join(' · ') + '</div>';
         }
         var aiChron = (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.chronicleHtml === 'function') ? window.NDAI.chronicleHtml() : '';
+        var h2Chron = (typeof window !== 'undefined' && window.NDHorizon2 && typeof window.NDHorizon2.journalEnhancementHtml === 'function')
+          ? window.NDHorizon2.journalEnhancementHtml(state, forgedCards, typeof HERO !== 'undefined' ? HERO : null) : '';
         var wkNum = state.victory ? state.victory.wk : ((state.wk || 0) + 1);
         var wkTxt = wkNum <= D.C.SEASON_WEEKS ? (wkNum + '/' + D.C.SEASON_WEEKS) : (wkNum + ' · после Срока');
         return '<div class="st-panel c3-chron-panel">' +
@@ -449,8 +451,17 @@
             '<div class="c3-chron-tile"><span>Неделя</span><b>' + wkTxt + '</b></div>' +
             '<div class="c3-chron-tile"><span>4 Армии vs Пороки</span><b>' + totalArmy + ' / ' + totalVice + '</b></div>' +
             '<div class="c3-chron-tile"><span>Немезиды ☠</span><b>' + (state.nemk || 0) + '</b></div>' +
-          '</div>' + extra + aiChron + '</div>';
+          '</div>' + extra + aiChron + h2Chron + '</div>';
       },
+      worldLightCount: function() {
+        if (!state || typeof state.own !== 'string') return 0;
+        var lairs = Math.max(0, 5 - M.lairsLeft(state));
+        var bastions = 0, bIdx = [3, 11, 19, 27];
+        for (var bi = 0; bi < bIdx.length; bi++) if (state.own.charAt(bIdx[bi]) === '1') bastions++;
+        var cit = state.own.charAt(D.LAIR) === '1' ? 1 : 0;
+        return Math.max(0, Math.min(20, lairs * 3 + bastions + cit));
+      },
+      save: function() { if (state) { env.save(); env.render(); } },
       onUndoSkip: function(arg) {
         if (!ensure()) return;
         var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[arg && arg.stat || arg]);
@@ -793,6 +804,24 @@
         payReforge: function() {
           if (!ensure() || typeof M.payReforge !== 'function') return null;
           var r = M.payReforge(state);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        socialClaimTier: function(tierId) {
+          if (!ensure() || typeof window === 'undefined' || !window.NDSocial || !window.NDSocial.claimFrontTier) return null;
+          var r = window.NDSocial.claimFrontTier(state, tierId);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        socialIssueAid: function(recipeId) {
+          if (!ensure() || typeof window === 'undefined' || !window.NDSocial || !window.NDSocial.issueAid) return null;
+          var r = window.NDSocial.issueAid(state, recipeId, state.day);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        socialRedeemAid: function(code, heroIdx) {
+          if (!ensure() || typeof window === 'undefined' || !window.NDSocial || !window.NDSocial.redeemAid) return null;
+          var r = window.NDSocial.redeemAid(state, code, heroIdx, state.day);
           if (r && r.ok) { env.save(); env.render(); }
           return r;
         },

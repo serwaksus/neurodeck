@@ -12,6 +12,204 @@
 "ringing-bell":"M254.125 26.188c-17.377-.003-31.66 14.28-31.656 31.656 0 7.617 2.733 14.64 7.28 20.125-10.79 3.876-19.043 10.963-26.906 22.06-13.057 18.43-23.687 49.03-35.406 92.782-10.257 38.29-24.345 57.012-34.657 70.563-10.31 13.55-16.252 20.325-16.25 42.688.002 3.5 1.975 7.314 8.44 12.03 6.463 4.717 16.877 9.383 29.905 13.188 26.055 7.612 62.442 11.962 100.25 11.97 19.384.004 38.368-1.15 55.78-3.28v.124c12.13-1.043 33.332-3.898 51.345-10.28 5.795-2.055 11.28-4.422 16.125-7.533 2.612-1.376 4.947-2.747 6.875-4.155 6.458-4.714 8.438-8.523 8.438-12.03-.004-22.363-5.935-29.135-16.25-42.69-10.316-13.553-24.42-32.27-34.688-70.56-11.732-43.757-22.343-74.35-35.406-92.782-8.225-11.607-16.895-18.836-28.438-22.594 4.31-5.41 6.908-12.24 6.906-19.626-.002-17.377-14.31-31.654-31.687-31.657zm0 18.687c7.278 0 13 5.694 13 12.97 0 7.272-5.722 12.97-13 12.968-7.278-.002-12.968-5.696-12.97-12.97 0-7.273 5.693-12.97 12.97-12.968zm9.22 43.22c34.616 10.188 49.56 64.686 58.124 101.56 14.99 64.56 45.652 82.98 53.03 111.25-.327.633-1.002 1.286-2.094 2.408-2.665 2.74-8.816 6.216-16.406 8.906-7.366 2.61-16 4.614-24.188 6.124-1.73-38.024-33.765-53.55-33.25-107.47.603-63.043-17.19-103.352-39.5-121.78 1.468-.233 2.886-.57 4.282-1zm-206.876 91.28C23.546 223.947 11.19 289.253 28.874 355.25c18.208 67.957 63.562 118.994 116.313 140.03-38.592-30.418-72.26-83.223-89.75-148.5-16.674-62.228-14.924-122.366 1.03-167.405zm399.436 0c15.955 45.04 17.705 105.177 1.03 167.406-17.49 65.277-51.157 118.082-89.748 148.5 52.75-21.036 98.135-72.073 116.343-140.03 17.686-65.997 5.298-131.303-27.624-175.875zM105.687 210.28c-29.71 34.43-42.433 83.74-29.343 132.595 13.478 50.306 50.845 87.082 95.5 101.156-32.19-21.55-59.46-60.02-72.406-108.342-12.344-46.066-8.896-91.175 6.25-125.407zm301.032 0c15.144 34.233 18.56 79.342 6.217 125.407-12.947 48.322-40.185 86.793-72.375 108.344 44.655-14.073 81.99-50.85 95.47-101.155 13.09-48.856.396-98.166-29.313-132.594zM146.53 348.25c1.218 12.736 11.944 22.686 25 22.688 9.422 0 17.642-5.173 21.94-12.844-15.986-2.11-30.823-5.08-43.814-8.875-1.06-.31-2.09-.65-3.125-.97z",
 "swamp":"M199.188 19.97a9.5 9.5 0 0 0-8.407 4.843c-3.687 6.318-7.287 12.708-10.843 19.156-6.34-1.118-12.595-.258-16.406 3.53-24.12 23.98-59.702 101.133-45.31 111.688 1.968 1.444 4.086 2.64 6.31 3.656-16.64 42.836-30.184 86.292-40.124 128.562-1.928-65.01-14.337-127.164-62.22-162.937 44.087 58.265 48.88 155.865 41.877 236.405-11.69.81-23.34 1.66-34.97 2.53l1.407 18.94c10.527-.79 21.09-1.545 31.656-2.283-5.404 47.895-14.473 87.508-20.718 105.47l28.28-7.782 19.844 3.906c3.195-33.745 7.683-68.574 16.47-104.437 104.756-6.35 212.06-8.943 325.124-.814 9.21 20.087 7.668 38.25 2.563 64.156-.69-30.596-32.682-59.164-127.25-57.718-37.285.583-99.973 24.92-93.345 61.594 10.04 55.48 93.935 63.74 164.875 37.75l-32.78-43.72 76.467 37.75c7.045-10.18 11.56-21.598 12-32.843 14.556 1.83 29.126 3.61 43.625 5.875 20.6-36.8 25.25-154.36-88-314.47 39.61 88.105 71.88 190.382 63.157 224.22-2.253-.186-4.504-.385-6.75-.563-28.424-38.034-94.285-80.812-127.814-97.562C370.742 309.23 401.776 337.56 419 360.53c-38.743-2.512-76.81-3.813-114.313-4.155-66.03-.6-130.31 1.732-193.5 5.47 14.246-49.464 37.544-100.834 77.75-153.97-51.342 38.358-77.508 85.502-95.406 134.72 9.764-55.987 26.784-116.065 49.69-174.908 1.743.234 3.47.45 5.186.625 23.065 2.38 49.024-68.143 52.688-105.343.375-3.812-1.312-7.414-4.188-10.44 3.37-6.11 6.79-12.172 10.28-18.155a9.5 9.5 0 0 0-8-14.406z",
 "wave-crest":"M298.844 21.47c-19.177.074-37.7 9.793-43.156 29.06-21.613-18.783-57.038-5.957-57.97 13.907-.397.11-.79.234-1.187.344-12.147-4.116-20.077-.304-24.186 7.44-18.52-14.45-44.42-1.614-51.188 19.218-14.786-17.19-42.58 4.042-30.406 25.124.188.327.397.63.594.938-4.788 3.64-9.477 7.395-14.063 11.28-7.26-3.534-15.395-5.344-23.56-5.155-13.145.303-26.367 5.78-36.19 17.625v118.063c6.726 4.154 16.51 6.48 24.94 5.375-7.202 19.076-12.8 38.67-16.75 58.437-.277.918-.546 1.85-.782 2.813-.782 3.182-1.24 6.21-1.407 9.093-9.176 55.403-5.31 111.628 13.095 161.126H56.72c-15.91-39.335-21.726-84.3-18.095-129.875 20.554 13.602 55.617 7.05 63.563-25.31 7.245-29.515-15.273-47.982-38.126-47.876-4.062.02-8.143.638-12.062 1.875 5.06-17.025 11.418-33.773 19.063-49.94 5.86-12.39 12.446-24.437 19.75-36.03 13.37 8.93 38.33 6.824 41.25-21 1.343 4.814 9.112 7.514 15.656 7.438-10.532 23.45-18.023 48.2-22.564 73.343-8.506 47.1-6.837 95.784 4.625 140.564-22.214 3.28-24.636 38.295 1.22 38.844 4.18.087 7.748-.735 10.72-2.188 7.164 17.84 16.073 34.685 26.686 50.156h23.156c-45.083-57.982-62.535-143.55-48-224.03.185-1.024.4-2.042.594-3.063 12.583 16.662 30.995 16.28 44.313 7.156.098 7.433.444 14.858 1.06 22.25 6.366 76.193 39.422 149.527 91.626 197.686h29.156c-57.272-43.11-95.5-119.53-102.156-199.22-5.615-67.22 10.893-136.265 56.125-190.155-22.662 48.81-28.814 101.335-22.405 152.032-10.69 7.01-16.59 20.936-7.063 35.813 4.65 7.262 10.705 10.994 16.938 12.125 2.012 7.007 4.255 13.938 6.72 20.78 25.606 71.122 74.834 133.122 135.936 168.626h43.28c-69.03-26.022-128.378-90.037-158.405-166.47 12.857.64 25.67-14.788 16.658-29.686-3.872-6.39-9.452-9.026-14.97-9 3.396-7.17 3.52-15.913-2-24.53-4.954-7.738-11.826-11.5-18.874-12.25-5.378-44.973-.098-91.102 18.812-134.345l.906 1.75C273.37 181.75 290.925 240.357 322.625 289c10 15.346 21.402 29.735 33.906 42.938-1.243-.215-2.44-.324-3.592-.313-19.654.194-25.004 31.01-1.75 36.72 15.508 3.807 23.524-8.896 21.687-20.408 34.925 31.702 76.562 54.554 119.906 64.094v-19.217c-59.818-14.523-117.576-57.376-154.5-114.032-24.12-37.01-39.39-79.608-41.092-124 4.408-66.014 98.113-44.375 115.656-5.155-6.523-34.758-23.54-58.183-46.094-73.188 15.407-13.958-4.283-37.503-20.813-26.156-8.08-19.323-27.917-28.886-47.093-28.81zm-138.625 2c-2.13.103-4.395.752-6.72 2.03-16.766 9.213-4.997 35.847 12.75 26.094 15.18-8.345 7.774-27.85-5.125-28.125-.3-.008-.602-.016-.906 0zm264.155 22.874c-19.126-.404-22.245 28.57-2 29 20.526.43 21.4-28.59 2-29zM53.5 75.687C43.338 76.05 33.672 88.067 40.562 100c10.167 17.61 36.35 2.13 25.594-16.5-3.315-5.743-8.037-7.977-12.656-7.813zm69.906 42.282c.402.812.812 1.623 1.28 2.436 2.326 4.027 5.03 7.26 7.97 9.813-10.67 9.647-20.636 19.996-29.875 30.936-1.62-8.085-5.26-15.083-10.25-20.78 6.11-5.04 12.437-9.807 18.907-14.376 4.71-1.154 9.05-4.033 11.97-8.03zM181 123.062c2.093 2.72 4.457 5.205 7.063 7.374-4.182 5.037-8.18 10.204-11.97 15.5-2.8-4.34-6.46-8.03-10.593-10.812 6.088-2.494 11.522-6.697 15.5-12.063zm240 51.593c-25.802.693-29.64 40.193-1.594 40.78 28.89.61 30.117-40.2 2.813-40.78-.422-.01-.81-.01-1.22 0zm-244.188 4.625c3.198 9.806 12.542 14.786 22.125 13.69-2.288 8.29-4.19 16.68-5.718 25.124-6.353-6.258-13.926-9.102-21.5-9.25-3.403-.067-6.787.43-10.064 1.375 4.41-10.618 9.46-20.953 15.156-30.94zm280.47 42.22c-18.49-.39-21.542 27.59-1.97 28 19.844.417 20.725-27.608 1.97-28z"};
+  // AAA Wave 3: Dark Steel SVG icon engine — replaces OS cartoon emojis with unified vector badges
+  // while preserving el.textContent bit-for-bit via visually-hidden .nd-em-t.
+  var EMOJI_MAP = {
+    '💰': ['gold', 'gilt'], '🪙': ['gold', 'gilt'], '👑': ['crown', 'gilt'], '🏆': ['trophy', 'gilt'],
+    '🏅': ['medal', 'gilt'], '🎖': ['medal', 'gilt'], '🎁': ['chest', 'gilt'], '📜': ['scroll', 'gilt'],
+    '🍞': ['bread', 'gilt'], '⚖': ['scale', 'gilt'], '🏰': ['castle', 'gilt'], '🏛': ['pillar', 'gilt'],
+    '🗺': ['map', 'gilt'], '🐎': ['horse', 'gilt'], '📯': ['horn', 'gilt'], '🔊': ['sound', 'gilt'],
+    '🔔': ['bell', 'gilt'], '📅': ['calendar', 'gilt'], '🔒': ['lock', 'gilt'], '📊': ['stats', 'gilt'],
+    '🏗': ['anvil', 'gilt'], '☀': ['w-drought', 'gilt'], '⚡': ['agi', 'gilt'], '⚠': ['warn', 'gilt'],
+    '🔥': ['flame', 'ember'], '⚒': ['anvil', 'ember'], '🔨': ['anvil', 'ember'], '🕯': ['candle', 'ember'],
+    '💥': ['bomb', 'ember'],
+    '✨': ['mana', 'arcane'], '💠': ['mana', 'arcane'], '🔮': ['mana', 'arcane'], '💎': ['mana', 'arcane'],
+    '📘': ['book', 'arcane'], '🌙': ['moon', 'arcane'], '🧠': ['brain', 'arcane'], '👁': ['eye', 'arcane'],
+    '👤': ['ghost', 'arcane'], '👻': ['ghost', 'arcane'], '☁': ['cloud', 'arcane'], '🔄': ['sync', 'arcane'],
+    '❄': ['w-blizzard', 'arcane'],
+    '🩸': ['drop', 'blood'], '☠': ['skull', 'blood'], '💀': ['skull', 'blood'], '💔': ['heart-crack', 'blood'],
+    '💣': ['bomb', 'blood'], '🚩': ['flag', 'blood'], '🏴': ['flag', 'blood'], '🎯': ['target', 'blood'],
+    '💸': ['scale', 'blood'], '🗑': ['trash', 'blood'], '🍅': ['timer', 'blood'],
+    '🤝': ['pact', 'fern'], '🌲': ['tree', 'fern'], '🌿': ['tree', 'fern'], '🏕': ['camp', 'fern'],
+    '🧘': ['lotus', 'fern'], '🏥': ['cross', 'fern'], '🔓': ['lock', 'fern'], '✅': ['check', 'fern'],
+    '⚔': ['sword', 'steel'], '🗡': ['spear', 'steel'], '🔱': ['spear', 'steel'], '🛡': ['end', 'steel'],
+    '🏹': ['bow', 'steel'], '🏳': ['flag', 'steel'], '⛓': ['chain', 'steel'], '🕸': ['web', 'steel'],
+    '📋': ['clipboard', 'steel'], '🎒': ['bag', 'steel'], '📥': ['bag', 'steel'], '🗿': ['pillar', 'steel'],
+    '⛰': ['mountain', 'steel'], '🌑': ['moon', 'steel'], '🌫': ['w-fog', 'steel'], '🔇': ['sound', 'steel'],
+    '🎛': ['gear', 'steel'], '⚙': ['gear', 'steel'], '💾': ['save', 'steel'], '🕐': ['timer', 'steel'],
+    '⏱': ['timer', 'steel'], '✏': ['edit', 'steel'], '👣': ['map', 'steel'],
+    '📱': ['clipboard', 'steel'], '🔑': ['lock', 'gilt'], '🗝': ['lock', 'gilt'], '🔗': ['chain', 'steel'],
+    '🧱': ['castle', 'gilt'], '🌾': ['tree', 'gilt'], '🏺': ['trophy', 'gilt'], '📖': ['book', 'arcane'],
+    '🎓': ['crown', 'gilt'], '🪞': ['eye', 'arcane'], '⚜': ['crown', 'gilt']
+  };
+  var EMOJI_KEYS = Object.keys(EMOJI_MAP).sort(function(a, b) { return b.length - a.length; });
+  var escRe = function(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+  var EMOJI_RE = new RegExp('(' + EMOJI_KEYS.map(escRe).join('|') + ')\\uFE0F?', 'gu');
+  var EMOJI_TEST_RE = new RegExp('(?:' + EMOJI_KEYS.map(escRe).join('|') + ')', 'u');
+  var SKIP_TAGS = {
+    SCRIPT: 1, STYLE: 1, SVG: 1, USE: 1, PATH: 1, SYMBOL: 1, TEXT: 1, TSPAN: 1,
+    TITLE: 1, TEXTAREA: 1, INPUT: 1, SELECT: 1, OPTION: 1, CODE: 1, PRE: 1, NOSCRIPT: 1
+  };
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var _busy = false;
+  var _observer = null;
+
+  function shouldSkipParent(el) {
+    if (!el) return true;
+    var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+    if (SKIP_TAGS[tag]) return true;
+    if (typeof el.closest === 'function') {
+      if (el.closest('.nd-em, .card-name, svg, [contenteditable], [data-raw-emoji]')) return true;
+    } else {
+      var cur = el;
+      while (cur) {
+        var ctag = cur.tagName ? String(cur.tagName).toUpperCase() : '';
+        if (SKIP_TAGS[ctag]) return true;
+        var cls = typeof cur.className === 'string' ? cur.className : '';
+        if (cls.indexOf('nd-em') >= 0 || cls.indexOf('card-name') >= 0) return true;
+        if (cur.getAttribute && (cur.getAttribute('contenteditable') !== null || cur.getAttribute('data-raw-emoji') !== null)) return true;
+        cur = cur.parentNode;
+      }
+    }
+    return false;
+  }
+
+  function makeBadge(doc, baseKey, rawFull) {
+    var entry = EMOJI_MAP[baseKey];
+    if (!entry) return doc.createTextNode(rawFull);
+    var wrap = doc.createElement('span');
+    wrap.className = 'nd-em';
+    wrap.setAttribute('data-tone', entry[1]);
+    var svg = typeof doc.createElementNS === 'function' ? doc.createElementNS(SVG_NS, 'svg') : doc.createElement('svg');
+    svg.setAttribute('class', 'icn');
+    svg.setAttribute('aria-hidden', 'true');
+    var use = typeof doc.createElementNS === 'function' ? doc.createElementNS(SVG_NS, 'use') : doc.createElement('use');
+    use.setAttribute('href', '#i-' + entry[0]);
+    svg.appendChild(use);
+    var raw = doc.createElement('span');
+    raw.className = 'nd-em-t';
+    raw.textContent = rawFull;
+    wrap.appendChild(svg);
+    wrap.appendChild(raw);
+    return wrap;
+  }
+
+  function upgradeTextNode(tn) {
+    if (!tn || tn.nodeType !== 3 || !tn.nodeValue || !EMOJI_TEST_RE.test(tn.nodeValue)) return 0;
+    var parent = tn.parentElement || tn.parentNode;
+    if (shouldSkipParent(parent)) return 0;
+    var doc = tn.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return 0;
+    var txt = tn.nodeValue;
+    var frag = typeof doc.createDocumentFragment === 'function' ? doc.createDocumentFragment() : null;
+    if (!frag) return 0;
+    EMOJI_RE.lastIndex = 0;
+    var last = 0, m, hits = 0;
+    while ((m = EMOJI_RE.exec(txt)) !== null) {
+      if (m.index > last) frag.appendChild(doc.createTextNode(txt.slice(last, m.index)));
+      frag.appendChild(makeBadge(doc, m[1], m[0]));
+      last = m.index + m[0].length;
+      hits++;
+    }
+    if (!hits) return 0;
+    if (last < txt.length) frag.appendChild(doc.createTextNode(txt.slice(last)));
+    parent.replaceChild(frag, tn);
+    return hits;
+  }
+
+  function collectTextNodes(node, out) {
+    if (!node) return;
+    if (node.nodeType === 3) {
+      if (node.nodeValue && EMOJI_TEST_RE.test(node.nodeValue)) out.push(node);
+      return;
+    }
+    if (node.nodeType === 1 && shouldSkipParent(node)) return;
+    var kids = node.childNodes;
+    if (!kids || !kids.length) return;
+    for (var i = 0; i < kids.length; i++) collectTextNodes(kids[i], out);
+  }
+
+  function upgradeDom(rootNode) {
+    var target = rootNode || (typeof document !== 'undefined' ? document.body : null);
+    if (!target || _busy) return 0;
+    _busy = true;
+    var total = 0;
+    try {
+      var list = [];
+      collectTextNodes(target, list);
+      for (var i = 0; i < list.length; i++) total += upgradeTextNode(list[i]);
+    } finally {
+      _busy = false;
+    }
+    return total;
+  }
+
+  function unmount() {
+    if (_observer) {
+      try { _observer.disconnect(); } catch (e) {}
+      _observer = null;
+    }
+  }
+
+  function mount(target) {
+    var host = target || (typeof document !== 'undefined' ? document.body : null);
+    if (!host) return false;
+    upgradeDom(host);
+    if (typeof MutationObserver === 'function' && !_observer) {
+      _observer = new MutationObserver(function(muts) {
+        if (_busy) return;
+        _busy = true;
+        try {
+          var list = [];
+          for (var i = 0; i < muts.length; i++) {
+            var mu = muts[i];
+            if (mu.type === 'characterData') {
+              if (mu.target && mu.target.nodeType === 3) collectTextNodes(mu.target, list);
+            } else if (mu.addedNodes && mu.addedNodes.length) {
+              for (var j = 0; j < mu.addedNodes.length; j++) collectTextNodes(mu.addedNodes[j], list);
+            }
+          }
+          for (var k = 0; k < list.length; k++) upgradeTextNode(list[k]);
+        } finally {
+          _busy = false;
+        }
+      });
+      _observer.observe(host, { childList: true, characterData: true, subtree: true });
+    }
+    return true;
+  }
+
+  function lookup(ch) {
+    if (!ch) return null;
+    var clean = String(ch).replace(/\uFE0F/g, '');
+    var entry = EMOJI_MAP[clean];
+    return entry ? { id: entry[0], tone: entry[1] } : null;
+  }
+
+  function svgHtml(id, tone) {
+    return '<span class="nd-em"' + (tone ? ' data-tone="' + tone + '"' : '') + '><svg class="icn" aria-hidden="true"><use href="#i-' + id + '"/></svg></span>';
+  }
+
+  var NDIcons = {
+    EMOJI_MAP: EMOJI_MAP,
+    lookup: lookup,
+    svgHtml: svgHtml,
+    upgradeDom: upgradeDom,
+    mount: mount,
+    unmount: unmount
+  };
+
+  try { Object.defineProperty(ND_ICON_PATHS, 'NDIcons', { value: NDIcons, enumerable: false }); } catch (e) {}
+  if (root) {
+    root.ND_ICON_PATHS = ND_ICON_PATHS;
+    root.NDIcons = NDIcons;
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function() { mount(document.body); }, { once: true });
+    } else if (document.body) {
+      mount(document.body);
+    }
+  }
   if (typeof module === "object" && module.exports) module.exports = ND_ICON_PATHS;
-  else if (root) root.ND_ICON_PATHS = ND_ICON_PATHS;
 })(typeof globalThis !== "undefined" ? globalThis : this);

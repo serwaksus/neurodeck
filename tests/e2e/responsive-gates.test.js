@@ -39,7 +39,15 @@ async function bootAndOpenView(page, view) {
   await page.waitForSelector('.app-wrap', { timeout: 5000 });
   await page.waitForTimeout(2300); // понедельничная стена модалок — закрыть как пользователь
   await page.evaluate(() => { document.querySelectorAll('.modal-overlay.show').forEach((m) => m.classList.remove('show')); });
-  await page.locator(`.bnav-btn[data-view="${view}"]`).click();
+  if (view === 'inv') {
+    await page.locator('.bnav-btn[data-view="hero"]').click();
+    await page.locator('#view-hero .nd-subtab[data-view="inv"]').click();
+  } else if (view === 'quests') {
+    await page.locator('.bnav-btn[data-view="deck"]').click();
+    await page.locator('#view-deck .nd-subtab[data-view="quests"]').click();
+  } else {
+    await page.locator(`.bnav-btn[data-view="${view}"]`).click();
+  }
   await page.waitForTimeout(400);
   await page.evaluate(() => document.fonts.ready);
 }

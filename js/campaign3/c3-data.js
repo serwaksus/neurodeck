@@ -144,11 +144,21 @@
 
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
     var ORDER_KEYS = ['march', 'drill', 'supply', 'purge', 'convoy', 'watch', 'raid', 'muster'];
-    var ORDERS = [], EVENTS = [];
+    var ORDERS = [], EVENTS = [], CHRONICLE_EVENTS = [], CHAIN_EVENTS = [], CHAIN_BY_ID = {}, CHAIN_TRIGGERS = {};
     function setCatalog(raw) {
         if (!raw || typeof raw !== 'object') return false;
         if (Array.isArray(raw.orders) && raw.orders.length) { ORDERS.length = 0; raw.orders.forEach(function(o) { ORDERS.push(o); }); }
         if (Array.isArray(raw.events) && raw.events.length) { EVENTS.length = 0; raw.events.forEach(function(ev) { EVENTS.push(ev); }); }
+        if (Array.isArray(raw.chronicleEvents)) { CHRONICLE_EVENTS.length = 0; raw.chronicleEvents.forEach(function(ev) { CHRONICLE_EVENTS.push(ev); }); }
+        if (Array.isArray(raw.chainEvents)) {
+            CHAIN_EVENTS.length = 0;
+            Object.keys(CHAIN_BY_ID).forEach(function(k) { delete CHAIN_BY_ID[k]; });
+            raw.chainEvents.forEach(function(ev) { CHAIN_EVENTS.push(ev); if (ev && ev.id) CHAIN_BY_ID[ev.id] = ev; });
+        }
+        if (raw.chainTriggers && typeof raw.chainTriggers === 'object') {
+            Object.keys(CHAIN_TRIGGERS).forEach(function(k) { delete CHAIN_TRIGGERS[k]; });
+            Object.keys(raw.chainTriggers).forEach(function(k) { CHAIN_TRIGGERS[k] = raw.chainTriggers[k]; });
+        }
         return !!(ORDERS.length && EVENTS.length);
     }
     try { if (typeof require === 'function') setCatalog(require('../../config/c3-events.v1.json')); } catch (e) {}
@@ -247,5 +257,8 @@
         HERO_ULT_EVOS: HERO_ULT_EVOS, LIVING_RELIC_RULES: LIVING_RELIC_RULES,
         FIELD_RELIC_KEYS: FIELD_RELIC_KEYS, FIELD_RELICS: FIELD_RELICS,
         FIELD_RELIC_SET_KEYS: FIELD_RELIC_SET_KEYS, FIELD_RELIC_SETS: FIELD_RELIC_SETS,
-        ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS, setCatalog: setCatalog, setWorld: setWorld, C: C };
+        ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS,
+        CHRONICLE_EVENTS: CHRONICLE_EVENTS, CHAIN_EVENTS: CHAIN_EVENTS, CHAIN_BY_ID: CHAIN_BY_ID, CHAIN_TRIGGERS: CHAIN_TRIGGERS,
+        allEvents: function() { return EVENTS.concat(CHRONICLE_EVENTS, CHAIN_EVENTS); },
+        setCatalog: setCatalog, setWorld: setWorld, C: C };
 });

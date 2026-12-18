@@ -12,8 +12,30 @@
     var DOW_NAMES = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     var SLOT_LABELS = { morning: 'Утро', day: 'День', evening: 'Вечер', any: 'Любое' };
 
+    function tzOffsetsMs(nowMs, withRollover) {
+        var offMs = MSK_OFFSET_MS;
+        try {
+            var raw = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('neurodeck_tz_cfg') : null;
+            if (raw) {
+                var cfg = JSON.parse(raw);
+                if (cfg && typeof cfg === 'object') {
+                    var rh = withRollover ? Math.max(0, Math.min(5, Math.floor(Number(cfg.rolloverHour) || 0))) : 0;
+                    var tzMin = cfg.mode === 'local' ? (-new Date(nowMs).getTimezoneOffset()) : 180;
+                    offMs = (tzMin * 60 - rh * 3600) * 1000;
+                }
+            }
+        } catch (e) {}
+        return offMs;
+    }
+
     function mskDate(nowMs) {
-        return new Date((Number(nowMs) || Date.now()) + MSK_OFFSET_MS);
+        var now = Number(nowMs) || Date.now();
+        return new Date(now + tzOffsetsMs(now, true));
+    }
+
+    function mskClockDate(nowMs) {
+        var now = Number(nowMs) || Date.now();
+        return new Date(now + tzOffsetsMs(now, false));
     }
 
     function mskDayKey(nowMs) {
@@ -22,7 +44,7 @@
     }
 
     function getTimeSlot(nowMs) {
-        var h = mskDate(nowMs).getUTCHours();
+        var h = mskClockDate(nowMs).getUTCHours();
         if (h >= 5 && h < 12) return 'morning';
         if (h >= 12 && h < 17) return 'day';
         return 'evening';
@@ -1109,9 +1131,83 @@
         return html;
     }
 
+    var ND_TZ_KEY = 'neurodeck_tz_cfg';
+    function getTzCfg() {
+        var def = { mode: 'msk', rolloverHour: 0 };
+        try {
+            var raw = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem(ND_TZ_KEY) : null;
+            if (!raw) return def;
+            var o = JSON.parse(raw);
+            if (!o || typeof o !== 'object') return def;
+            return {
+                mode: o.mode === 'local' ? 'local' : 'msk',
+                rolloverHour: Math.max(0, Math.min(5, Math.floor(Number(o.rolloverHour) || 0)))
+            };
+        } catch (e) { return def; }
+    }
+    function formatUtcOffset(min) {
+        var sign = min >= 0 ? '+' : '−';
+        var a = Math.abs(min);
+        var h = Math.floor(a / 60), m = a % 60;
+        return 'UTC' + sign + h + (m ? ':' + String(m).padStart(2, '0') : '');
+    }
+    function saveTzCfg(cfg) {
+        var next = {
+            mode: cfg && cfg.mode === 'local' ? 'local' : 'msk',
+            rolloverHour: Math.max(0, Math.min(5, Math.floor(Number(cfg && cfg.rolloverHour) || 0)))
+        };
+        try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem(ND_TZ_KEY, JSON.stringify(next)); } catch (e) {}
+        return next;
+    }
+    function renderStarterTzHint(doc) {
+        var d = doc || (typeof document !== 'undefined' ? document : null);
+        var box = d && d.getElementById('starterTzHint');
+        if (!box) return;
+        var locMin = -new Date().getTimezoneOffset();
+        if (locMin === 180) { box.hidden = true; box.innerHTML = ''; return; }
+        var cfg = getTzCfg(), isLoc = cfg.mode === 'local';
+        box.hidden = false;
+        box.innerHTML = '<span>Пояс устройства: <b>' + formatUtcOffset(locMin) + '</b> · сейчас ' + (isLoc ? 'локальный' : 'МСК (UTC+3)') + '</span>' +
+            '<button type="button" class="demo-btn" data-action="toggle-starter-tz">' + (isLoc ? 'Вернуть МСК' : 'Включить локальный') + '</button>';
+    }
+    function renderTzSettings(doc, dayKeyFn) {
+        var d = doc || (typeof document !== 'undefined' ? document : null);
+        if (!d) return;
+        var cfg = getTzCfg(), locMin = -new Date().getTimezoneOffset();
+        var locBtn = d.getElementById('tzModeLocalBtn'), mskBtn = d.getElementById('tzModeMskBtn');
+        var sel = d.getElementById('tzRolloverSelect'), note = d.getElementById('tzStatusNote');
+        if (locBtn) {
+            locBtn.setAttribute('aria-pressed', cfg.mode === 'local' ? 'true' : 'false');
+            locBtn.textContent = 'Устройство (' + formatUtcOffset(locMin) + ')';
+        }
+        if (mskBtn) mskBtn.setAttribute('aria-pressed', cfg.mode === 'msk' ? 'true' : 'false');
+        if (sel) sel.value = String(cfg.rolloverHour);
+        if (note) {
+            var activeTz = cfg.mode === 'local' ? formatUtcOffset(locMin) : 'UTC+3 (МСК)';
+            var dk = typeof dayKeyFn === 'function' ? dayKeyFn() : mskDayKey();
+            note.textContent = 'Игровые сутки: ' + dk + ' · пояс ' + activeTz + ' · смена суток в ' + String(cfg.rolloverHour).padStart(2, '0') + ':00.';
+        }
+    }
+
+    function parseDeadlineMs(dateVal, timeVal) {
+        if (!dateVal) return null;
+        var t = String(timeVal || '19:00');
+        var cfg = getTzCfg();
+        var iso = cfg.mode === 'local' ? (dateVal + 'T' + t + ':00') : (dateVal + 'T' + t + ':00+03:00');
+        var ms = new Date(iso).getTime();
+        return isNaN(ms) ? null : ms;
+    }
+
     return {
         SPARK_WEEK_LIMIT: SPARK_WEEK_LIMIT,
         SLOT_LABELS: SLOT_LABELS,
+        mskDayKey: mskDayKey,
+        parseDeadlineMs: parseDeadlineMs,
+        getTzCfg: getTzCfg,
+        saveTzCfg: saveTzCfg,
+        formatUtcOffset: formatUtcOffset,
+        renderStarterTzHint: renderStarterTzHint,
+        renderTzSettings: renderTzSettings,
         getTimeSlot: getTimeSlot,
         cardTimeSlot: cardTimeSlot,
         isCardSparkedOnDay: isCardSparkedOnDay,

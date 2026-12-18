@@ -168,7 +168,8 @@ test('P12: gold-фаза честным доходом → босс поверж
   await expect(card).toContainText('Вызов принят');
 
   // gold-фаза: 1 сундук срочной задачи (+20💰 в счётчик gold дня; в Королевстве казна дел ограничена 10/день, дальше кнопка «💰 лимит») + 180💰 дохода
-  await page.click('.bnav-btn[data-view="quests"]');
+  await page.click('.bnav-btn[data-view="deck"]');
+  await page.click('#view-deck .nd-subtab[data-view="quests"]');
   await page.locator('.task-btn.primary[data-action="complete-task"]').first().click();
   await page.locator('.task-btn.gold[data-action="claim-task-gold"]').first().click();
   await page.evaluate(() => goldGain(180, 'tax'));

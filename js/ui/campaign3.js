@@ -5,7 +5,7 @@
   if (!D || !M) return;
   var selH = 0, selN = null, tacOpen = null, evSnooze = null, walkT = null;
   var townTab = 'all', modalTownTab = 'army'; // 3.11: вкладки Штаба города (inline default='all', modal default='army')
-  var openK = { fac: false, rest: false, log: false, note: false, brief: false, herald: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
+  var openK = { fac: false, rest: false, log: false, note: false, brief: false, herald: false, social: false }; // раскрытые блоки — выбор игрока; по умолчанию свёрнуты (главное о фракциях — в заголовке блока)
   var hooked = false, pendSig = '', lastChrome = { g: null, left: null }, chronEl = null, battleEl = null, townEl = null, townModal = null, fsEl = null, fsTimer = null, promptEl = null, promptCfg = null, tvSlot = null, tvSlotTown = null, townTreeOpen = false, justBuilt = null, justBuiltT = null, FCS = [];
   var TOWN_SLOTS = {
     body:   [['t7', 24, 46, 24], ['t6', 77, 48, 20], ['hall', 44, 50, 23], ['th', 61, 54, 20], ['t4', 35, 61, 18], ['t5', 73, 62, 20], ['t3', 23, 68, 17], ['t2', 53, 67, 18]],
@@ -82,31 +82,35 @@
       label += ' — бой' + (st ? ', стойка «' + st.name + '»' : '');
     }
     if (vis && M.eventAt(s, n.id)) { inner += '<span class="c3-evbadge" aria-hidden="true">!</span>'; label += ' — событие'; }
+    var hasTopLeft = false;
     if (vis && M.siegeAt && M.siegeAt(s, n.id)) {
       var psg = M.siegeAt(s, n.id);
       var peq = (D.SIEGE_ENGINES && D.SIEGE_ENGINES[psg.eq || 'ram']) || { icon: '💥', name: 'Таран' };
       inner += '<span class="c3-sbadge" aria-hidden="true">' + (psg.ram ? peq.icon : '⛺') + '</span>';
+      hasTopLeft = true;
       label += psg.ram ? (' — осада (' + peq.name + ' готов)') : ' — идёт осада';
     } else if (here.length && M.heroStance) {
       var topH = here.indexOf(selH) >= 0 ? selH : here[0], hst = M.heroStance(s, topH);
       if (hst !== 'normal' && D.HERO_STANCES && D.HERO_STANCES[hst]) {
         inner += '<span class="c3-sbadge" aria-hidden="true">' + D.HERO_STANCES[hst].icon + '</span>';
+        hasTopLeft = true;
         label += ' — стойка «' + D.HERO_STANCES[hst].name + '»';
       }
     }
-    if (vis && M.mercAt && M.mercAt(s, n.id)) {
-      inner += '<span class="c3-mbadge" aria-hidden="true">🪙</span>';
+    var hasReachCost = Boolean(vis && reach && reach[n.id] > 0);
+    var bcvN = vis && M.blackConvoyInfo ? M.blackConvoyInfo(s) : null;
+    var hasConvoy = Boolean(bcvN && bcvN.node === n.id);
+    if (hasConvoy) {
+      if (!hasReachCost) inner += '<span class="c3-mbadge" aria-hidden="true">🏴</span>';
+      label += ' — Чёрный обоз (' + bcvN.left + ' дн.)';
+    } else if (vis && M.mercAt && M.mercAt(s, n.id)) {
+      if (!hasReachCost) inner += '<span class="c3-mbadge" aria-hidden="true">🪙</span>';
       label += ' — полевой лагерь наёмников';
     }
     if (vis && M.nemesisAt && M.nemesisAt(s, n.id)) {
       var nemB = M.nemesisAt(s, n.id);
-      inner += '<span class="c3-nembadge" aria-hidden="true">☠</span>';
+      inner += '<span class="c3-nembadge' + (hasTopLeft ? ' is-mid' : '') + '" aria-hidden="true">☠</span>';
       label += ' — Немезида «' + nemB.name + '»';
-    }
-    var bcvN = vis && M.blackConvoyInfo ? M.blackConvoyInfo(s) : null;
-    if (bcvN && bcvN.node === n.id) {
-      inner += '<span class="c3-mbadge" aria-hidden="true">🏴</span>';
-      label += ' — Чёрный обоз (' + bcvN.left + ' дн.)';
     }
     if (here.length) {
       var wh = here.indexOf(selH) >= 0 ? selH : here[0];
@@ -227,7 +231,9 @@
   }
   function townSfx(kind) {
     try {
-      var A = window.NDAudio; if (!A || typeof A.tone !== 'function') return;
+      var A = window.NDAudio; if (!A) return;
+      if (typeof A.foley === 'function') { A.foley(kind === 'build' ? 'anvil' : 'coin'); return; }
+      if (typeof A.tone !== 'function') return;
       if (kind === 'build') {
         A.tone('reward', 196, 0.14, 'triangle', 0.14, 140);
         setTimeout(function() { A.tone('reward', 392, 0.16, 'triangle', 0.14); }, 85);
@@ -427,6 +433,7 @@
     if (t === null || t === undefined) {
       townModal = null;
       if (townEl) { townEl.remove(); townEl = null; }
+      if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('camp');
       return;
     }
     var s = NDC3.getState(); if (!s || !M.townOwned(s, t)) { openTown(null); return; }
@@ -440,6 +447,7 @@
         onClick(ev);
       });
       document.body.appendChild(townEl);
+      if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('town');
     }
     townEl.innerHTML = townModalHtml(s, t);
     if (keepScroll > 0) townEl.scrollTop = keepScroll;
@@ -1431,15 +1439,22 @@
       return '<li class="c3-bph' + (i < phI ? ' is-done' : (i === phI ? ' is-now' : '')) + '">' + (i < phI ? '✅' : (i === phI ? '🎯' : '🔒')) + ' Фаза ' + (i + 1) + '/3: ' + e(t) + pTag + '</li>';
     }).join('');
     var hintHtml = (curProg && curProg.hint) ? ('<div class="c3-dline">ℹ ' + e(curProg.hint) + '</div>') : '', foot;
-    if (bi.accepted) foot = hintHtml + '<div class="c3-dline c3-ok">⚔ Вызов принят — фаза ' + (phI + 1) + '/3' + (curProg && curProg.text ? (' (' + e(curProg.text) + ')') : '') + '. Условие считается по делам сегодня.</div>';
-    else if (!bi.canToday) foot = hintHtml + '<div class="c3-dline">⚔ Попытка сегодня использована — возвращайся завтра.</div>';
-    else foot = hintHtml + '<div class="c3-acts"><button type="button" class="demo-btn primary" data-c3="boss">⚔ ' + (bi.active ? 'Продолжить вызов' : 'Бросить вызов (−1 🗝)') + '</button></div>';
+    var duelDone = Boolean(window.NDHorizon2 && typeof NDHorizon2.canBossDuel === 'function' && !NDHorizon2.canBossDuel(b.num));
+    var duelBtn = (window.NDC3BattleUI && typeof NDC3BattleUI.openBossShowdown === 'function' && !s.done)
+      ? ('<button type="button" class="c3-mini" data-c3="boss-duel" data-bnum="' + b.num + '">' + (duelDone ? '✓ Гвардия разбита (реванш · 0 ОД)' : '⚔ Штурм Гвардии (0 ОД · +20💰)') + '</button>') : '';
+    if (bi.accepted) foot = hintHtml + '<div class="c3-dline c3-ok">⚔ Вызов принят — фаза ' + (phI + 1) + '/3' + (curProg && curProg.text ? (' (' + e(curProg.text) + ')') : '') + '. Условие считается по делам сегодня.</div>' + (duelBtn ? '<div class="c3-acts">' + duelBtn + '</div>' : '');
+    else if (!bi.canToday) foot = hintHtml + '<div class="c3-dline">⚔ Попытка сегодня использована — возвращайся завтра.</div>' + (duelBtn ? '<div class="c3-acts">' + duelBtn + '</div>' : '');
+    else foot = hintHtml + '<div class="c3-acts"><button type="button" class="demo-btn primary" data-c3="boss">⚔ ' + (bi.active ? 'Продолжить вызов' : 'Бросить вызов (−1 🗝)') + '</button>' + duelBtn + '</div>';
     var pad = bossPad(b.num), bpic = artImg('boss-' + pad, 'c3-boss-art'), rpic = b.relic ? artImg('relic-boss-' + pad, 'c3-relic-sm') : '';
     var head = '<div class="c3-boss-h">👑 Поверенный Тьмы: ' + (bi.active ? e(b.name) : 'бросить вызов') + '</div>' +
       '<div class="c3-dline">' + (bi.active ? '' : e(b.icon) + ' <b>' + e(b.name) + '</b> · ') + 'ключей вызова: <b>' + (s.bk || 0) + '</b> 🗝 · повержено ' + bi.defeated.length + '/' + bi.total + (b.relic ? ' · ' + rpic + ' реликвия: ' + e(b.relic) + (b.kDesc ? ' (' + e(b.kDesc) + ')' : '') : '') + '</div>';
+    var bdObj = window.BossesData && Array.isArray(window.BossesData.BOSSES) ? window.BossesData.BOSSES.filter(function(x) { return x.num === b.num; })[0] : null;
+    var dlgKey = !bi.active ? 'intro' : (phI === 0 ? 'intro' : (phI === 1 ? 'phase2' : 'phase3'));
+    var dlgLine = bdObj && bdObj.dialogues && bdObj.dialogues[dlgKey] ? bdObj.dialogues[dlgKey] : '';
+    var dlgHtml = dlgLine ? ('<div class="c3-boss-dlg">«' + e(dlgLine) + '»' + (bdObj.dialogues.vow ? '<span class="c3-boss-vow"> — «' + e(bdObj.dialogues.vow) + '»</span>' : '') + '</div>') : '';
     var curseHtml = (M.envoyCurseActive && M.envoyCurseActive(s)) ? '<div class="c3-dline c3-bad">🌑 Тень Поверенного: +5% к натиску Пороков — победи Поверенного, чтобы снять проклятие и ударить −8% по Цитадели!</div>' : '';
     return '<div class="c3-boss">' + (bpic ? '<div class="c3-boss-top">' + bpic + '<div class="c3-boss-meta">' + head + '</div></div>' : head) +
-      curseHtml + '<ul class="c3-bphs">' + phases + '</ul>' + foot + '</div>';
+      dlgHtml + curseHtml + '<ul class="c3-bphs">' + phases + '</ul>' + foot + '</div>';
   }
   function questsToday() {
     try {
@@ -1489,9 +1504,16 @@
       if (pr.ghostWins > 0) rRows.push(row('Побед над Призраком 👤', '<b>' + pr.ghostWins + '</b>'));
       if (rRows.length) recHtml = '<div class="c3-sheet-h2">🏅 Личные рекорды</div><ul class="c3-flist">' + rRows.join('') + '</ul>';
     }
+    var unfC = M.unfoldingTier ? M.unfoldingTier(s) : null;
+    var unfHtml = unfC ? ('<div class="c3-sheet-h2">🗺 Лестница похода (' + e(unfC.title) + ')</div><ul class="c3-flist">' +
+      unfC.ladder.map(function(st) {
+        var cls = st.tier === unfC.tier ? ' class="c3-unf-now"' : '';
+        return '<li' + cls + '><b>Ступень ' + st.roman + ' · ' + e(st.name) + '</b> (' + e(st.when) + ') — ' + e(st.focus) + '</li>';
+      }).join('') + '</ul>') : '';
     return '<div class="c3-sheet-card" role="document"><div class="c3-sheet-h">📜 Летопись Твердынь</div>' +
       hofHtml +
       recHtml +
+      unfHtml +
       '<div class="c3-sheet-sub">Прежняя игра завершена и хранится здесь. Только просмотр: твердыни, осады и налоги больше не идут.</div>' +
       '<ul class="c3-flist">' + row('Взято твердынь', '<b>' + cap + '</b>/' + total) + row('Сезон', String(sn)) + row('Трон', thr > 0 ? 'ступень ' + thr : 'не занят') +
       row('Поверенные Тьмы', bi ? (bi.defeated.length ? bi.defeated.length + '/' + bi.total + ': ' + e(bi.defeated.join(', ')) : 'не повержены (0/' + bi.total + ')') : '—') +
@@ -1694,8 +1716,10 @@
     return out.join(', ');
   }
   function promiseHtml(s) {
-    if (!s.evp || !D.EVENTS[s.evp.id]) return '';
-    var ev = D.EVENTS[s.evp.id], sp = SPH[s.evp.s];
+    if (!s.evp) return '';
+    var ev = (M.activePromiseEvent ? M.activePromiseEvent(s) : null) || D.EVENTS[s.evp.id];
+    if (!ev) return '';
+    var sp = SPH[s.evp.s];
     return '<div class="c3-prom">🤝 <b>Обещание («' + e(ev.title) + '»):</b> сделай дело сферы <b>«' + e(D.SPHERE_NAME[sp]) + '»</b> сегодня → ' + e(effSummary(ev.b && ev.b.eff, sp)) + '</div>';
   }
   function eventCardHtml(s, h, found) {
@@ -1709,7 +1733,8 @@
         '<span class="c3-evlbl">' + e(fillTpl(opt.label, sp)) + '</span>' +
         '<span class="c3-evout">' + e(outTxt) + '</span></button>';
     }
-    return '<div class="c3-evcard"><div class="c3-evhead">' + pic + '<div><div class="c3-evtitle">✨ ' + e(ev.title) + '</div><div class="c3-evtext">' + e(fillTpl(ev.text, sp)) + '</div></div></div>' +
+    var chainTag = ev.chainStep ? (' <span class="c3-evchain">⛓ ' + e(ev.chain || 'Цепочка') + ' · Гл. ' + (ev.chainStep === 3 ? 'III' : 'II') + '</span>') : '';
+    return '<div class="c3-evcard"><div class="c3-evhead">' + pic + '<div><div class="c3-evtitle">✨ ' + e(ev.title) + chainTag + '</div><div class="c3-evtext">' + e(fillTpl(ev.text, sp)) + '</div></div></div>' +
       '<div class="c3-evopts">' + optBtn('a', ev.a) + optBtn('b', ev.b) + '</div>' +
       '<div class="c3-evfoot"><button type="button" class="c3-mini" data-c3="ev-later">Позже (до понедельника)</button></div></div>';
   }
@@ -1932,6 +1957,8 @@
   function chrome(s) {
     var d = document, k = 5 - M.lairsLeft(s), mv = NDC3.moves(), el;
     if ((el = d.getElementById('progressVal'))) el.textContent = k + '/5';
+    if ((el = d.getElementById('statStrongholdsLabel'))) el.textContent = 'Оплоты Королевства';
+    if ((el = d.getElementById('statStrongholds'))) el.textContent = k + ' / 5';
     if ((el = d.getElementById('progressFill'))) el.style.width = (k * 20) + '%';
     if ((el = d.getElementById('progressSlider'))) el.setAttribute('aria-valuenow', String(k * 20));
     if ((el = d.getElementById('seasonChip'))) el.textContent = weekLabel(s);
@@ -1986,7 +2013,7 @@
       s.op && s.op.h, s.op && s.op.a, s.opd].join('|');
     if (lastChrome.g !== s.res.g || lastChrome.left !== mv.left || lastChrome.quote !== quoteKey) {
       lastChrome.g = s.res.g; lastChrome.left = mv.left; lastChrome.quote = quoteKey;
-      try { if (typeof updateHeroUI === 'function') updateHeroUI(); if (typeof renderDashboard === 'function') renderDashboard(); } catch (err) {}
+      try { if (typeof updateHeroUI === 'function') updateHeroUI(); if (typeof renderDashboard === 'function') renderDashboard(); if (typeof updateStrongholdProgress === 'function') updateStrongholdProgress(); } catch (err) {}
     }
   }
   function hook() {
@@ -2325,7 +2352,10 @@
     if (miles[2]) miles[2].classList.toggle('is-done', pct >= 100);
   }
   function openFocusSiege(open) {
-    if (!open) { if (fsEl) { fsEl.remove(); fsEl = null; } return; }
+    if (!open) {
+      if (fsEl) { fsEl.remove(); fsEl = null; if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('camp'); }
+      return;
+    }
     var s = NDC3.getState(); var fs = (s && M.focusSiege) ? M.focusSiege(s) : null;
     if (!fs) { openFocusSiege(false); return; }
     if (!fsEl) {
@@ -2336,6 +2366,7 @@
         onClick(ev);
       });
       document.body.appendChild(fsEl);
+      if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
       fsEl.dataset.fsKey = String(fs.n) + ':' + String(fs.cid || '');
       fsEl.innerHTML = focusSiegeModalHtml(s);
     } else {
@@ -2443,6 +2474,8 @@
     if (!root) return;
     if (!window.NDC3 || !NDC3.enabled()) { root.innerHTML = ''; root.hidden = true; return; }
     var s = NDC3.ensure(); if (!s) return;
+    NDC3.openFocusSiege = openFocusSiege;
+    if (s.done && !s.imfail && window.NDHorizon2 && typeof NDHorizon2.onMapVictory === 'function') NDHorizon2.onMapVictory(s);
     hook();
     root.hidden = false;
     FCS = M.planForecasts(s);
@@ -2470,17 +2503,12 @@
     var councilHtml = dmHtml + advHtml + (dmHasCap || s.done ? '' : captiveHtml(s)) + rescueHtml(s);
     var fsBtn = (window.ndTgCanFullscreen && window.ndTgCanFullscreen()) ? ('<button type="button" class="c3-fs-btn" data-c3="tg-fs" aria-label="Полный экран" title="Полный экран">' + (window.ndTgIsFullscreen && window.ndTgIsFullscreen() ? '🗗' : '⛶') + '</button>') : '';
     var stg = M.chapterStage ? M.chapterStage(s) : { stage: 1, label: 'Глава I' };
-    var recBtn = (!s.done && M.recommendedMove) ? ('<button type="button" class="c3-rec-btn" data-c3="rec-move" aria-label="Совет похода" title="' + e(stg.label + ' · Совет похода') + '">🎯</button>') : '';
+    var unf = M.unfoldingTier ? M.unfoldingTier(s) : null;
+    var recBtn = (!s.done && M.recommendedMove) ? ('<button type="button" class="c3-rec-btn" data-c3="rec-move" aria-label="Совет похода" title="' + e((unf ? unf.title : stg.label) + ' · Совет похода') + '">🎯</button>') : '';
     var html = '<section class="c3" aria-label="Королевство">' +
       introHtml(s) +
       '<div class="c3-head"><span class="c3-title">🗺 Карта ' + s.mp + (s.cyc ? ' (+' + Math.round(D.C.CYC_K * 100 * s.cyc) + '%)' : '') + (bioMeta ? ' · ' + bioMeta.icon : '') + '</span><span class="c3-head-r"><span class="c3-week">логова ' + (5 - M.lairsLeft(s)) + '/5 · ' + weekLabel(s) + '</span>' + recBtn + fsBtn + '</span></div>' +
-      heraldStrip +
-      (pactIsBar ? '' : pactStr) +
-      iron.btn +
-      ftueHtml(s) +
-      (ordIsBar ? '' : ordStr) +
       threatLine(s) +
-      councilHtml +
       '<div class="c3-stage"><div class="c3-canvas">' +
       '<div class="c3-tabs" role="group" aria-label="Герои">' + tabs + '</div>' +
       (s.done ? '<div class="c3-done">' + (s.imfail ? '💀 Железный Обет нарушен — пал последний город. Карточки, ключи и Зал Славы целы!' : (artImg('scene-victory', 'c3-scene-sm') + '🏆 Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.')) + '</div>' : '') +
@@ -2493,15 +2521,24 @@
       '<div class="c3-hline' + (heroPic ? ' has-art' : '') + '">' + heroPic + '<div class="c3-htxt"><b>' + e(D.HERO_NAME[SPH[selH]]) + '</b> ур. ' + hero.lvl + ' · сила <b>' + M.armyPower(s, selH) + '</b>' +
         (M.heroStats ? (function() { var hs0 = M.heroStats(s, selH), p0 = M.pendingHeroChoices ? M.pendingHeroChoices(s, selH) : 0; return ' · <span class="c3-hstats">⚔' + hs0.atk + ' 🛡' + hs0.def + ' 🔮' + hs0.spwr + ' 📖' + hs0.lead + '</span> <button type="button" class="c3-mini c3-dos-btn' + (p0 > 0 ? ' is-pend' : '') + '" data-c3="dossier">🛡 Досье' + (p0 > 0 ? ' ★' + p0 : '') + '</button>'; })() : '') +
         armoryChips(s) + traitChips(s, selH) + heroSupplyChip(s, selH) + heroSuppliesChips(s, selH) + heroRpgChips(s, selH) + ' · ' + armyLine(hero.army, s, selH) + ' · ходов сегодня +' + s.apDay[selH] + '/' + D.C.AP_CAP_DAY + '<br>' + skillLine(s, selH) + '</div></div>' +
-      '</div></div>' + bossHtml(s) +
+      '</div></div>' +
+      heraldStrip +
+      (pactIsBar ? '' : pactStr) +
+      iron.btn +
+      (window.NDHorizon2 && typeof NDHorizon2.vowsPanelHtml === 'function' ? NDHorizon2.vowsPanelHtml(s) : '') +
+      ftueHtml(s) +
+      (ordIsBar ? '' : ordStr) +
+      councilHtml +
+      bossHtml(s) +
       questsHtml() +
       eotPanel(s) +
       restPanel(s) +
       facPanel(s) +
+      (window.NDSocial && typeof NDSocial.panelHtml === 'function' ? NDSocial.panelHtml(s, openK.social) : '') +
       relicsPanel() +
       '<div class="c3-shadow">🌑 Тени пороков за 7 дней: <b>' + (Math.round(sum * 10) / 10) + '</b> → сила цитадели ×' + M.lairMult(s).toFixed(2) + '</div>' +
       (s.log.length ? det('log', '📖 Журнал (' + s.log.length + ')', '<ul class="c3-log">' + s.log.slice().reverse().map(function(l) { return '<li><i>' + e(l.d.slice(5)) + '</i> ' + e(l.t) + '</li>'; }).join('') + '</ul>', openK.log) : '') +
-      det('note', '❔ Как это работает', '<div class="c3-note">Ходы героя (очки движения, ОД) дают только дела его сферы (Тело: Сила/Стойкость/Ловкость · Разум: Интеллект · Дух: Воля · Связи: Харизма); задача идёт сфере, выбранной при создании. Срыв дела сферы усиливает ЕЁ фракцию порока: она ходит раз в неделю (понедельник) и берёт соседние узлы, а затем и города. Цель хода объявлена заранее — «Угрозы недели» вверху и стрелки на карте; сила растёт от срывов по дням. Ответы: укрепи узел, поставь на него героя или закрой дела сферы. Золото одно — казна Королевства: за дела и задания не больше ' + D.C.DEED_GOLD_CAP_DAY + ' 💰 в день, остальное дают города, шахты и добыча.</div>', openK.note) +
+      det('note', '❔ Как это работает' + (unf ? (' · Ступень ' + unf.roman + '/IV') : ''), '<div class="c3-note">' + (unf ? ('<b>' + e(unf.title) + ':</b> ' + e(unf.focus) + '. Далее: ' + e(unf.next) + '.<br>') : '') + 'Ходы героя (очки движения, ОД) дают только дела его сферы (Тело: Сила/Стойкость/Ловкость · Разум: Интеллект · Дух: Воля · Связи: Харизма); задача идёт сфере, выбранной при создании. Срыв дела сферы усиливает ЕЁ фракцию порока: она ходит раз в неделю (понедельник) и берёт соседние узлы, а затем и города. Цель хода объявлена заранее — «Угрозы недели» вверху и стрелки на карте; сила растёт от срывов по дням. Ответы: укрепи узел, поставь на него героя или закрой дела сферы. Золото одно — казна Королевства: за дела и задания не больше ' + D.C.DEED_GOLD_CAP_DAY + ' 💰 в день, остальное дают города, шахты и добыча.</div>', openK.note) +
       '<div class="c3-foot"><button type="button" class="demo-btn" data-c3="chron">📜 Летопись Твердынь</button></div>' +
       '</section>';
     root.innerHTML = html;
@@ -2744,6 +2781,22 @@
       if (br && !br.ok && typeof showToast === 'function') showToast('⚔ Вызов недоступен', br.reason === 'day' ? 'Один вызов в день — возвращайся завтра' : (br.reason === 'nokey' ? 'Нужен ключ вызова: возьми оплот порока или Цитадель' : 'Все Поверенные Тьмы повержены'), 'blood');
       return;
     }
+    if (act === 'boss-duel') {
+      var bNum = parseInt(el.dataset.bnum, 10) || 1;
+      if (window.NDC3BattleUI && typeof NDC3BattleUI.openBossShowdown === 'function' && NDC3BattleUI.openBossShowdown(selH, bNum)) tapHaptic('medium');
+      return;
+    }
+    if (act === 'crown-vow') {
+      if (window.NDHorizon2 && typeof NDHorizon2.toggleVow === 'function') {
+        var cv = NDHorizon2.toggleVow(s.mp, el.dataset.vow, s);
+        if (cv && cv.ok) {
+          tapHaptic('medium');
+          if (NDC3.save) NDC3.save();
+          else renderCampaign3();
+        }
+      }
+      return;
+    }
     if (act === 'select') { if (s && !visible(s, n)) return; stopWalk(); selN = (selN === n) ? null : n; tacOpen = null; evSnooze = null; renderCampaign3(); return; }
     if (act === 'go') {
       var fromN = s ? s.heroes[selH].node : -1;
@@ -2808,7 +2861,7 @@
     if (act === 'scout') { var scr = NDC3.act.scout(n); if (scr && scr.ok) tapHaptic('light'); return; }
     if (act === 'spell-map') {
       var spId = el.dataset.sp, spRes = NDC3.act.castSpell && NDC3.act.castSpell(selH, spId, spId === 'vision' ? n : undefined);
-      if (spRes && spRes.ok) tapHaptic('medium');
+      if (spRes && spRes.ok) { tapHaptic('medium'); if (window.NDAudio && NDAudio.foley) NDAudio.foley('spell'); }
       return;
     }
     if (act === 'ch1-pick') {
@@ -2909,6 +2962,61 @@
       });
       return;
     }
+    if (act === 'soc-claim') {
+      var scrT = NDC3.act.socialClaimTier && NDC3.act.socialClaimTier(el.dataset.tier);
+      if (scrT && scrT.ok) {
+        tapHaptic('success');
+        if (window.NDAudio && NDAudio.foley) NDAudio.foley('coin');
+        if (typeof showToast === 'function') showToast('🎁 Награда Фронта', '+' + scrT.rewardG + ' 💰 в казну Королевства (0 ОД)', 'save');
+      }
+      return;
+    }
+    if (act === 'soc-issue') {
+      var sir = NDC3.act.socialIssueAid && NDC3.act.socialIssueAid(el.dataset.recipe);
+      if (!sir || !sir.ok) {
+        var whyS = (sir && sir.reason === 'daily_cap') ? 'Одна посылка Подмоги в день' : ((sir && sir.reason === 'gold') ? 'Нужно 15 💰 в казне' : 'Не удалось снарядить Подмогу');
+        if (typeof showToast === 'function') showToast('📦 Подмога', whyS, 'blood');
+        return;
+      }
+      tapHaptic('medium');
+      if (window.NDAudio && NDAudio.foley) NDAudio.foley('seal');
+      openPrompt({
+        title: '📦 Код Подмоги',
+        sub: sir.recipe.nameRu + ' — передай код союзнику (действует 7 дней, 0 ОД).',
+        value: sir.code,
+        readonly: true,
+        cancelLbl: 'Закрыть',
+        okLbl: '📋 Скопировать',
+        onSubmit: function(v, _m, inp) {
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).catch(function() {});
+          else if (inp && inp.select) { try { inp.select(); document.execCommand('copy'); } catch (e0) {} }
+          if (typeof showToast === 'function') showToast('📋 Код скопирован', 'Передай код Подмоги союзнику', 'save');
+          return '';
+        }
+      });
+      return;
+    }
+    if (act === 'soc-redeem') {
+      openPrompt({
+        title: '🤝 Принять Подмогу',
+        sub: 'Вставь код союзника (NDS1.…) — до 3 посылок в неделю, без повтора типа (0 ОД).',
+        placeholder: 'NDS1.…',
+        max: 512,
+        okLbl: '🤝 Принять (0 ОД)',
+        onSubmit: function(raw) {
+          var srr = NDC3.act.socialRedeemAid && NDC3.act.socialRedeemAid(raw, selH);
+          if (!srr || !srr.ok) {
+            var mapErr = { self: 'Свой код нельзя принять повторно', expired: 'Срок кода истёк (7 дней)', duplicate: 'Этот код уже принят', weekly_cap: 'Достигнут лимит недели (3/3)', recipe_cap: 'Такой тип Подмоги уже принят на этой неделе' };
+            return '⚠ ' + ((srr && mapErr[srr.reason]) || 'Неверный или повреждённый код NDS1');
+          }
+          tapHaptic('success');
+          if (window.NDAudio && NDAudio.foley) NDAudio.foley('coin');
+          if (typeof showToast === 'function') showToast('🤝 Подмога принята', srr.recipe.nameRu + ' от ' + srr.packet.c, 'save');
+          return '';
+        }
+      });
+      return;
+    }
     if (act === 'name-reg') {
       var tkNr = el.dataset.tier, defNm = 'Гвардия ' + (D.UNITS[tkNr] ? D.UNITS[tkNr].name : tkNr);
       var mottos = (D.NAMED_MOTTOS && D.NAMED_MOTTOS.length) ? D.NAMED_MOTTOS : ['Не отступим'];
@@ -2985,9 +3093,9 @@
       renderCampaign3(); return;
     }
     if (act === 'tv-slot-close') { tvSlot = null; tvSlotTown = null; renderCampaign3(); return; }
-    if (act === 'ord') { var or = NDC3.act.order(parseInt(el.dataset.i, 10)); if (or && or.ok) tapHaptic('medium'); return; }
+    if (act === 'ord') { var or = NDC3.act.order(parseInt(el.dataset.i, 10)); if (or && or.ok) { tapHaptic('medium'); if (window.NDAudio && NDAudio.foley) NDAudio.foley('parchment'); } return; }
     if (act === 'pact') { var pr = NDC3.act.pact(el.dataset.p); if (pr && pr.ok) tapHaptic('success'); return; }
-    if (act === 'ev') { var er = NDC3.act.event(selH, el.dataset.c); if (er && er.ok) tapHaptic('medium'); return; }
+    if (act === 'ev') { var er = NDC3.act.event(selH, el.dataset.c); if (er && er.ok) { tapHaptic('medium'); if (window.NDAudio && NDAudio.foley) NDAudio.foley('parchment'); } return; }
     if (act === 'ev-later') { evSnooze = selN; renderCampaign3(); return; }
     if (act === 'ev-open') { evSnooze = null; renderCampaign3(); return; }
     if (act === 'dw') { var dr = NDC3.act.dwelling(selH, el.dataset.t); if (dr && dr.ok) tapHaptic('medium'); return; }

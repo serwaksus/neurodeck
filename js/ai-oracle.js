@@ -545,9 +545,97 @@
     }).catch(function(err) {
       advisorBusy = false;
       lastAdvisorErr = err && err.message ? err.message : 'offline';
+      var fb = buildLocalAdvisor(snap);
+      if (fb) {
+        var fbEntry = { day: snap.day, sig: sig, ts: Date.now(), model: 'local/tactician', offline: true, data: fb };
+        var fbCache = getCache();
+        fbCache.advisor = fbEntry;
+        saveCache(fbCache);
+        if (hooks.rerender) hooks.rerender();
+        return fbEntry;
+      }
       if (hooks.rerender) hooks.rerender();
       return null;
     });
+  }
+
+  function buildLocalAdvisor(snap) {
+    snap = snap || {};
+    var cards = Array.isArray(snap.cards) ? snap.cards : [];
+    var pending = cards.filter(function(c) { return c && !c.doneToday; });
+    pending.sort(function(a, b) { return (a.streak || 0) - (b.streak || 0); });
+    var pick = pending[0] || cards[0] || null;
+    var k = snap.kingdom || null;
+    var verdict = k && k.lairsLeft <= 1
+      ? 'Цитадель на расстоянии удара — держи ритм без срывов.'
+      : (pending.length ? ('Осталось дел на сегодня: ' + pending.length + ' — закрой главное, чтобы накормить фронт.') : 'Дневная норма закрыта — переводи ОД в наступление на карте.');
+    var habitAction = pick ? ('Закрой «' + pick.name + '» (серия ' + (pick.streak || 0) + ' дн.) для свежего ОД.') : 'Выполни первую привычку дня, чтобы дать ход герою.';
+    var mapMove = k ? ('Неделя ' + k.wk + ', логов осталось ' + k.lairsLeft + '/5 — проверь «Угрозы недели» и укрепи слабый узел.') : 'Открой Королевство и распредели ходы героев.';
+    return {
+      verdict: verdict,
+      habitAction: habitAction,
+      mapMove: mapMove,
+      weekOrder: 'Сталь куётся ежедневным шагом',
+      focusCardName: pick ? pick.name : ''
+    };
+  }
+
+  function buildLocalCommanderPlan(bt, snap) {
+    if (!bt) return null;
+    var p = bt.pRegs || [];
+    var counts = [0, 0, 0];
+    p.forEach(function(r) { if (r && r.hp > 0 && !r.routed && r.flank >= 0 && r.flank <= 2) counts[r.flank]++; });
+    var weakFlank = counts[0] <= counts[2] ? 'левый' : 'правый';
+    var orders = sanitizeLegalOrders({
+      1: counts[1] >= 2 ? 'e_flank' : 'e_volley',
+      2: bt.nemesis ? 'e_crush' : 'e_pinch',
+      3: 'e_iron'
+    });
+    var enemyName = (bt.nemesis && bt.nemesis.name) || bt.enemyProfile || 'Командир порока';
+    return {
+      taunt: 'Твой ' + weakFlank + ' фланг открыт. Посмотрим, выдержит ли строй натиск!',
+      orders: orders,
+      reason: enemyName + ' давит на ' + weakFlank + ' фланг и бережёт стойкость на Фазу 3.',
+      model: 'local/commander'
+    };
+  }
+
+  function canForge() {
+    var cfg = getConfig();
+    return Boolean(cfg.enabled !== false && cfg.roles && cfg.roles.forge !== false);
+  }
+
+  function buildLocalForgeTurn(st, userText) {
+    var c = (st && st.card) || { name: 'Привычка', meta: '', rank: 'C', streak: 0 };
+    var isEvo = st && st.mode === 'evolve';
+    var txt = String(userText || '').toLowerCase();
+    var mDur = String(c.meta || '').match(/(\d+)\s*мин/);
+    var baseDur = mDur ? Math.max(5, Math.min(90, parseInt(mDur[1], 10))) : 15;
+    var dur = isEvo ? Math.min(90, Math.round(baseDur * 1.2)) : Math.max(5, Math.round(baseDur * 0.5));
+    var tod = 'утро';
+    if (txt.indexOf('вечер') >= 0 || txt.indexOf('усталост') >= 0) tod = 'утро';
+    else if (txt.indexOf('днём') >= 0 || txt.indexOf('времени') >= 0) { dur = Math.max(5, Math.min(10, dur)); tod = 'утро'; }
+    else if (String(c.meta || '').indexOf('вечер') >= 0) tod = isEvo ? 'вечер' : 'день';
+    var cue = 'После первого стакана воды утром';
+    if (txt.indexOf('забыва') >= 0) cue = 'Сразу после утреннего кофе — карточка открыта на экране';
+    else if (txt.indexOf('порог') >= 0) cue = 'Ровно 5 минут старта без идеального результата';
+    else if (isEvo) cue = 'Сразу в привычное окно с фиксацией результата в дневнике';
+    var mirTxt = (st && st.mirror && st.mirror.weakestDay) ? (' Учтён слабый день: ' + st.mirror.weakestDay + '.') : '';
+    var reply = isEvo
+      ? ('Привычка «' + c.name + '» окрепла. Предлагаю поднять планку до ' + dur + ' мин с чётким якорем.' + mirTxt)
+      : ('Снизим трение для «' + c.name + '»: начнём с ' + dur + ' мин в окно «' + tod + '», чтобы серия не рвалась.' + mirTxt);
+    return {
+      reply: reply,
+      ready: true,
+      proposal: {
+        name: c.name,
+        duration: dur,
+        timeOfDay: tod,
+        cue: cue,
+        triggerRule: isEvo ? 'Выполнять в новом объёме 7 дней подряд' : 'Даже в тяжёлый день — минимум ' + dur + ' мин',
+        why: isEvo ? 'Плавный рост нагрузки +20% без выгорания.' : 'Убираем порог входа и защищаем серию.'
+      }
+    };
   }
 
   function matchFocusCard(focusCardName) {
@@ -662,7 +750,16 @@
       if (Object.keys(orders).length) bt.aiOrders = orders;
       if (typeof onReady === 'function') onReady(plan);
       return plan;
-    }).catch(function() { return null; });
+    }).catch(function() {
+      if (!bt || bt.phase > 0) return null;
+      var fb = buildLocalCommanderPlan(bt, snap);
+      if (fb) {
+        bt.aiPlan = fb;
+        if (fb.orders && Object.keys(fb.orders).length) bt.aiOrders = fb.orders;
+        if (typeof onReady === 'function') onReady(fb);
+      }
+      return fb;
+    });
   }
 
   // --- Роль 3: Кузня Привычек с ИИ («Разбор срыва → Перековка в 1 клик») ---
@@ -723,6 +820,14 @@
       history: forgeState.history.slice(-8)
     };
     var curForge = forgeState;
+    if (!isConfigured()) {
+      forgeState.busy = false;
+      var loc0 = buildLocalForgeTurn(forgeState, userText);
+      forgeState.history.push({ role: 'assistant', text: loc0.reply });
+      if (loc0.proposal) forgeState.proposal = loc0.proposal;
+      renderForgeModal();
+      return;
+    }
     postOracle('forge', payload, { timeoutMs: 16000 }).then(function(res) {
       if (forgeState !== curForge) return;
       forgeState.busy = false;
@@ -732,10 +837,13 @@
         if (d.proposal) forgeState.proposal = d.proposal;
       }
       renderForgeModal();
-    }).catch(function(err) {
+    }).catch(function() {
       if (forgeState !== curForge) return;
       forgeState.busy = false;
-      forgeState.err = err && err.message ? err.message : 'offline';
+      forgeState.err = '';
+      var loc = buildLocalForgeTurn(forgeState, userText);
+      forgeState.history.push({ role: 'assistant', text: loc.reply });
+      if (loc.proposal) forgeState.proposal = loc.proposal;
       renderForgeModal();
     });
   }
@@ -789,8 +897,8 @@
 
   function openForgeModal(cardId, opts) {
     opts = opts || {};
-    if (!isEnabled('forge')) {
-      if (hooks.toast) hooks.toast('🧠 ИИ не подключён', 'Открой Настройки → «ИИ-Советник NVIDIA» и подключи прокси.', 'info');
+    if (!canForge()) {
+      if (hooks.toast) hooks.toast('🧠 Кузня выключена', 'Включи роль «Кузня» в Настройках → «ИИ-Советник».', 'info');
       return false;
     }
     var cards = readCards();
@@ -1791,6 +1899,10 @@
     sendDmReply: sendDmReply,
     syncSettingsUI: syncSettingsUI,
     handleAction: handleAction,
+    canForge: canForge,
+    buildLocalAdvisor: buildLocalAdvisor,
+    buildLocalCommanderPlan: buildLocalCommanderPlan,
+    buildLocalForgeTurn: buildLocalForgeTurn,
     LEGAL_ORDERS: LEGAL_ORDERS
   };
 });

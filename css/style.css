@@ -2361,7 +2361,7 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 :is(button,[role=button],input,select,summary):focus-visible { outline:2px solid var(--mat-steel-text); outline-offset:2px; }
 @media (max-width:1100px) {
   .app .bottom-nav {
-    display:grid; grid-template-columns: repeat(3,minmax(max-content,1fr)) minmax(max-content,1.08fr) minmax(max-content,1.51fr) minmax(max-content,1.05fr);
+    display:grid; grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1.35fr) minmax(max-content, 1fr) minmax(max-content, 1fr);
     background:linear-gradient(var(--slate),var(--ink)); border-top:1px solid var(--filigree);
     box-shadow:var(--elev-3); padding-top:var(--sp-1); align-items:stretch;
   }
@@ -2569,15 +2569,56 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .modal-overlay .modal-header, .modal-overlay .modal-footer { background:var(--ink); border-color:var(--glass-edge); }
 .modal-overlay .modal-header h3 { color:var(--ivory); letter-spacing:.08em; }
 .modal-overlay .form-input, .modal-overlay .form-select { background:var(--ink); border-color:var(--glass-edge); }
-#starterDeckList .starter-card { border:1px solid var(--glass-edge); background:var(--ink); border-radius:var(--r-md); }
+#starterDeckList .starter-card { border:1px solid var(--glass-edge); background:var(--ink); border-radius:var(--r-md); min-height:56px; }
 #starterDeckList .starter-card:has(:checked) {
   border-color:color-mix(in srgb,var(--realm) 50%,var(--ink));
   background:linear-gradient(105deg,color-mix(in srgb,var(--realm) 16%,var(--ink)),var(--ink));
 }
-#starterDeckList .starter-cb { accent-color:var(--realm); }
+#starterDeckList .starter-cb { accent-color:var(--gilt); width:20px; height:20px; flex-shrink:0; cursor:pointer; }
 #starterDeckList .starter-icon { display:grid; place-items:center; color:var(--realm); width:34px; height:34px; border:1px solid currentColor; border-radius:50%; flex-shrink:0; }
 #starterDeckList .starter-icon svg { width:20px; height:20px; }
 #starterDeckList .starter-desc { color:var(--silver); }
+#starterDeckList .starter-hero-tag {
+  display:inline-flex; align-items:center; gap:var(--sp-1); margin-left:var(--sp-1);
+  padding:1px var(--sp-2); border-radius:var(--r-pill); border:1px solid color-mix(in srgb,var(--realm) 45%,var(--ink));
+  background:color-mix(in srgb,var(--realm) 14%,var(--ink)); color:var(--realm);
+  font-size:var(--t-xs); font-weight:700; vertical-align:middle;
+}
+.starter-prologue-lead {
+  text-align:center; font-size:var(--t-sm); color:var(--silver);
+  padding:var(--sp-3) var(--sp-4) var(--sp-2); line-height:1.4;
+}
+.starter-deck-wrap { padding:0 var(--sp-4) var(--sp-3); }
+.starter-tz-hint {
+  margin-top:var(--sp-2); padding:var(--sp-2); border-radius:var(--r-md);
+  border:1px solid var(--glass-edge); background:var(--ink);
+  display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2);
+  font-size:var(--t-xs); color:var(--silver);
+}
+.starter-tz-hint[hidden] { display:none; }
+.starter-tz-hint .demo-btn { min-height:44px; flex-shrink:0; }
+.nd-subnav {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-1);
+  padding:2px; margin-bottom:var(--sp-1);
+  background:var(--ink); border:1px solid var(--filigree); border-radius:var(--r-md);
+}
+#view-deck > .view-title { margin-bottom:var(--sp-1); }
+.nd-subtab {
+  min-height:44px; min-width:44px; padding:var(--sp-1) var(--sp-2);
+  display:inline-flex; align-items:center; justify-content:center; gap:var(--sp-2);
+  border:1px solid transparent; border-radius:var(--r-sm); background:transparent;
+  color:var(--silver); font:700 var(--t-sm)/1.2 var(--font-display); cursor:pointer;
+  transition:background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+.nd-subtab .icn { width:16px; height:16px; flex-shrink:0; }
+.nd-subtab.active { background:var(--plate); color:var(--gilt); border-color:var(--filigree); box-shadow:var(--inner-light); }
+.nd-subtab:focus-visible { outline:2px solid var(--mat-steel-text); outline-offset:2px; }
+.tz-mode-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-2); margin-bottom:var(--sp-2); }
+.tz-mode-btn { min-height:44px; font-size:var(--t-xs); }
+.tz-mode-btn[aria-pressed="true"] { border-color:var(--gilt); color:var(--gilt); background:var(--mat-gilded-fill); }
+.tz-rollover-row { display:grid; gap:var(--sp-1); margin-bottom:var(--sp-2); }
+.tz-rollover-select { min-height:44px; }
+.tz-status-note { font-size:var(--t-xs); color:var(--silver); line-height:1.4; }
 #view-hero .hero-card {
   position:relative; overflow:hidden; border-radius:var(--r-lg); border-color:var(--filigree);
   background:linear-gradient(0deg,var(--ink) 0%,var(--slate) 58%,transparent 98%),var(--art-bg-hero,none) center top / cover;
@@ -2659,3 +2700,68 @@ html.has-art .bp-cell .bp-rank { background: color-mix(in srgb, var(--s0) 82%, t
 .ins-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
 .ins-copy-btn { font-size: var(--t-xs); padding: var(--sp-1) var(--sp-2); }
 .native-upd-link { color: var(--gold-bright); font-weight: 700; text-decoration: underline; margin-left: var(--sp-1); }
+
+/* AAA Wave 3: Dark Steel SVG icon badges replacing OS emojis */
+.nd-em { position: relative; display: inline-flex; align-items: center; justify-content: center; vertical-align: -0.14em; line-height: 1; flex-shrink: 0; }
+.nd-em > .icn { width: 1.05em; height: 1.05em; vertical-align: 0; }
+.nd-em-t { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; font-size: 0; line-height: 0; opacity: 0; pointer-events: none; user-select: none; }
+.nd-em[data-tone="gilt"] { color: var(--gilt); }
+.nd-em[data-tone="ember"] { color: var(--gold-bright); }
+.nd-em[data-tone="arcane"] { color: var(--ac-info); }
+.nd-em[data-tone="blood"] { color: var(--rose); }
+.nd-em[data-tone="fern"] { color: var(--fern); }
+.c3-bad .nd-em, .txt-blood .nd-em, .c3-ok .nd-em, .c3-sbadge .nd-em, .c3-mbadge .nd-em, .c3-nembadge .nd-em, .c3-fbadge .nd-em { color: currentColor; }
+
+/* AAA Wave 5: Language/Social settings & Desktop War Room hotkey bar (token-only) */
+.soc-sub-title { margin-top: var(--sp-3); }
+.soc-toggle-btn { width: 100%; margin-bottom: var(--sp-2); }
+.soc-callsign-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }
+.nd-warroom-bar { display: none; }
+@media (min-width: 1101px) and (hover: hover) {
+  .nd-warroom-bar {
+    display: flex; align-items: center; justify-content: center; gap: var(--sp-4);
+    margin: var(--sp-3) auto var(--sp-2); padding: var(--sp-1) var(--sp-3);
+    font-size: var(--t-xs); color: var(--tx-3);
+    background: var(--s1); border: 1px solid var(--hairline); border-radius: var(--r-pill);
+    max-width: max-content;
+  }
+  .nd-kbd {
+    display: inline-block; padding: 1px var(--sp-1); margin-right: var(--sp-1);
+    font-family: var(--font-display); font-size: var(--t-xs); color: var(--gold-bright);
+    background: var(--s2); border: 1px solid var(--border-hi); border-radius: var(--r-sm);
+  }
+}
+
+/* AAA Waves 7 & 10: Card v4 ADSR Seal Stamp, Soul-Spark Arc & Journal 2.0 Seal Panel (token-only) */
+.card-seal.is-stamped { animation: ndSealStamp 480ms var(--ease-out); }
+@keyframes ndSealStamp {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.24); box-shadow: 0 0 18px var(--gold-bright); }
+  65% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+.nd-soul-spark {
+  position: fixed; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  border-radius: var(--r-pill); pointer-events: none;
+  background: var(--gold-bright); box-shadow: 0 0 14px var(--gold-bright);
+  z-index: var(--z-toast);
+  animation: ndSoulFly 380ms var(--ease-out) forwards;
+}
+.nd-soul-spark[data-sphere="body"] { background: var(--mat-steel-edge); box-shadow: 0 0 14px var(--mat-steel-edge); }
+.nd-soul-spark[data-sphere="mind"] { background: var(--mat-arcane-edge); box-shadow: 0 0 14px var(--mat-arcane-edge); }
+.nd-soul-spark[data-sphere="spirit"] { background: var(--mat-gilded-edge); box-shadow: 0 0 14px var(--mat-gilded-edge); }
+.nd-soul-spark[data-sphere="ties"] { background: var(--ac-success); box-shadow: 0 0 14px var(--ac-success); }
+@keyframes ndSoulFly {
+  0% { transform: translate3d(0, 0, 0) scale(1.1); opacity: 1; }
+  75% { transform: translate3d(calc(var(--dx, 0px) * 0.85), calc(var(--dy, 0px) * 0.85 - 24px), 0) scale(1.25); opacity: 0.95; }
+  100% { transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0) scale(0.4); opacity: 0; }
+}
+.c3-mvsp.is-charged { border-color: var(--gold-bright); box-shadow: 0 0 12px var(--mat-gilded-glow); }
+.nd-seal-panel { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px dashed var(--hairline); display: flex; flex-direction: column; gap: var(--sp-2); }
+.nd-seal-meta { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); font-size: var(--t-xs); color: var(--tx-2); }
+.nd-seal-meta b { color: var(--gold-bright); }
+.nd-seal-btn { align-self: flex-start; }
+:root.perf-eco .nd-soul-spark, :root.perf-eco .card-seal.is-stamped { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .nd-soul-spark, .card-seal.is-stamped { animation: none; }
+}

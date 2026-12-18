@@ -66,8 +66,9 @@ test('Ф3 Реликвии ↔ Королевство: экипировка, т�
     expect(before.rb.income).toBe(0.03);
     expect(before.rb.attr).toBe(0.03);
 
-    // 1) Идём на вкладку «Реликвии» → выбираем Меч Дисциплины → видим строку Королевства → экипируем
-    await page.locator('.bnav-btn[data-view="inv"]').click();
+    // 1) Идём на вкладку «Герой → Оружейная» → выбираем Меч Дисциплины → видим строку Королевства → экипируем
+    await page.locator('.bnav-btn[data-view="hero"]').click();
+    await page.locator('#view-hero .nd-subtab[data-view="inv"]').click();
     await page.locator('#backpackGrid .bp-cell').first().click();
     await expect(page.locator('#itemPanelContent .item-bonus.kingdom')).toContainText('+4% сила армий');
     await page.locator('#itemPanelContent [data-action="equip-item"]').click();
@@ -128,7 +129,8 @@ test('Ф3 Реликвии ↔ Королевство: экипировка, т�
     await page.locator('#c3Battle [data-c3="battle-close"]').click();
 
     // 4) Снятие Меча Дисциплины мгновенно снижает бонус силы 7% → 3%
-    await page.locator('.bnav-btn[data-view="inv"]').click();
+    await page.locator('.bnav-btn[data-view="hero"]').click();
+    await page.locator('#view-hero .nd-subtab[data-view="inv"]').click();
     await page.locator('.slot[data-slot="weapon"]').click();
     await page.locator('#itemPanelContent [data-action="unequip-item"]').click();
     const afterUnequip = await page.evaluate(() => NDC3.relicBonuses());

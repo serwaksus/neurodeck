@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "week": "2026-W51",
+  "expires": "2027-12-31T23:59:59Z",
+  "titleRu": "Осада Чёрного Рубежа",
+  "titleEn": "Siege of the Black March",
+  "goal": {
+    "metric": "lairs_and_bastions",
+    "target": 500,
+    "current": 342,
+    "participants": 128
+  },
+  "tiers": [
+    {
+      "id": "t1",
+      "at": 250,
+      "rewardG": 15,
+      "labelRu": "Обоз братства (+15 💰)",
+      "labelEn": "Brotherhood Convoy (+15 💰)"
+    },
+    {
+      "id": "t2",
+      "at": 500,
+      "rewardG": 25,
+      "labelRu": "Печать Рубежа (+25 💰)",
+      "labelEn": "Seal of the March (+25 💰)"
+    }
+  ],
+  "chronicle": [
+    {
+      "id": "c1",
+      "ru": "Стражи закрыли 342 рубежа и сорвали 19 набегов пороков.",
+      "en": "Wardens cleared 342 bastions and foiled 19 vice raids."
+    },
+    {
+      "id": "c2",
+      "ru": "Обоз братства доставлен — награда первого рубежа открыта.",
+      "en": "Brotherhood convoy arrived — Tier I reward unlocked."
+    },
+    {
+      "id": "c3",
+      "ru": "Отряды Тела и Разума удержали северный тракт без потерь.",
+      "en": "Body and Mind regiments held the northern road intact."
+    },
+    {
+      "id": "c4",
+      "ru": "До падения Чёрного Рубежа осталось 158 общих побед.",
+      "en": "158 cooperative victories remain before the Black March falls."
+    }
+  ],
+  "checksum": "2553"
+}
