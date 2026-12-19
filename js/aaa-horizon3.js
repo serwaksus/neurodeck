@@ -197,20 +197,87 @@
     }
     function getFtueStep() { return ftueStep; }
 
-    function hookSocialContrib() {
-        if (typeof document === 'undefined') return;
+    // --- Wave AAA-14: WCAG AA Unified Focus Trap & Live Region Announcer ---
+    var a11yBound = false;
+    var lastFocusedBeforeModal = null;
+
+    function ensureLiveRegion() {
+        if (typeof document === 'undefined' || !document.body) return null;
+        var el = document.getElementById('ndA11yLive');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'ndA11yLive';
+            el.className = 'nd-sr-only';
+            el.setAttribute('role', 'status');
+            el.setAttribute('aria-live', 'polite');
+            el.setAttribute('aria-atomic', 'true');
+            document.body.appendChild(el);
+        }
+        return el;
+    }
+
+    function announce(msg) {
+        var text = String(msg || '').trim();
+        if (!text) return false;
+        var el = ensureLiveRegion();
+        if (!el) return false;
+        el.textContent = '';
+        setTimeout(function() { if (el) el.textContent = text; }, 20);
+        return true;
+    }
+
+    function getTopDynamicOverlay() {
+        if (typeof document === 'undefined') return null;
+        var sels = ['#c3TwBattle', '#c3Battle', '.ndai-modal.is-open', '.c3-sheet', '#bossRewardModal.show'];
+        for (var i = 0; i < sels.length; i++) {
+            var found = document.querySelector(sels[i]);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function bindA11y() {
+        if (a11yBound || typeof document === 'undefined') return;
+        a11yBound = true;
+        ensureLiveRegion();
+        document.addEventListener('keydown', function(e) {
+            if (e.key !== 'Tab') return;
+            var ov = getTopDynamicOverlay();
+            if (!ov) return;
+            var list = [];
+            ov.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])').forEach(function(el) {
+                if (!el.disabled && el.offsetParent !== null) list.push(el);
+            });
+            if (!list.length) return;
+            var first = list[0], last = list[list.length - 1];
+            if (!ov.contains(document.activeElement)) {
+                lastFocusedBeforeModal = document.activeElement;
+                e.preventDefault();
+                first.focus();
+            } else if (e.shiftKey && document.activeElement === first) {
+                e.preventDefault();
+                last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+                e.preventDefault();
+                first.focus();
+            }
+        });
         document.addEventListener('click', function(ev) {
             if (!ev.target || !ev.target.closest) return;
             if (ev.target.closest('[data-action="complete-card"]')) {
+                announce(isEn() ? 'Deed sealed. Hero move granted.' : 'Дело отмечено. Герой получил ход.');
                 try {
                     if (root && root.NDSocial && typeof root.NDSocial.isEnabled === 'function' && root.NDSocial.isEnabled() && typeof root.NDSocial.contribute === 'function') {
                         root.NDSocial.contribute(1, 'deed');
                     }
                 } catch (e) {}
+            } else if (ev.target.closest('[data-view]')) {
+                var vw = ev.target.closest('[data-view]').getAttribute('data-view');
+                if (vw) announce(isEn() ? ('Switched view: ' + vw) : ('Открыт раздел: ' + vw));
             }
         }, true);
     }
-    if (typeof document !== 'undefined') hookSocialContrib();
+    if (typeof document !== 'undefined') bindA11y();
 
     return {
         FTUE_KEY: FTUE_KEY,
@@ -221,6 +288,9 @@
         skipFtue: skipFtue,
         resetFtue: resetFtue,
         getFtueStep: getFtueStep,
-        renderFtue: renderFtue
+        renderFtue: renderFtue,
+        announce: announce,
+        ensureLiveRegion: ensureLiveRegion,
+        getTopDynamicOverlay: getTopDynamicOverlay
     };
 });

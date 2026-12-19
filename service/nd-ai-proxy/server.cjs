@@ -198,6 +198,8 @@ function extractJsonObject(raw) {
 // --- Промпты и строгая валидация 4 игровых ролей ---
 function buildRolePrompt(role, payload) {
     const p = (payload && typeof payload === 'object') ? payload : {};
+    const isEn = p.lang === 'en';
+    const enHint = isEn ? ' IMPORTANT: Respond strictly in concise Dark Steel English while keeping the exact JSON keys and valid IDs.' : '';
     const snap = JSON.stringify(p).slice(0, 4500);
 
     if (role === 'advisor') {
@@ -213,7 +215,7 @@ function buildRolePrompt(role, payload) {
                         'Ты НИКОГДА не выдумываешь несуществующие механики или бесплатные ОД — все ходы только за реальные дела. ' +
                         'Если в снимке есть patterns (30-дневная статистика слабых дней недели и времени суток), обязательно опирайся на weakestDow/weakestSlot в habitAction. ' +
                         'Верни СТРОГО один JSON-объект без пояснений: ' +
-                        '{"verdict":"диагноз дня до 16 слов","habitAction":"1 конкретный анти-срыв шаг на сегодня с точным названием реальной карточки из снимка, до 24 слов","mapMove":"1 конкретный тактический ход на карте/в штабе, до 22 слов","weekOrder":"личный боевой девиз недели до 12 слов","focusCardName":"точное название 1 самой важной карточки для 25-мин фокус-осады или пустая строка"}.'
+                        '{"verdict":"диагноз дня до 16 слов","habitAction":"1 конкретный анти-срыв шаг на сегодня с точным названием реальной карточки из снимка, до 24 слов","mapMove":"1 конкретный тактический ход на карте/в штабе, до 22 слов","weekOrder":"личный боевой девиз недели до 12 слов","focusCardName":"точное название 1 самой важной карточки для 25-мин фокус-осады или пустая строка"}.' + enHint
                 },
                 { role: 'user', content: 'Срез кампании и привычек игрока: ' + snap }
             ]
@@ -340,9 +342,9 @@ function sanitizeRoleOutput(role, obj, rawText, payload) {
         const mapMove = clipStr(obj.mapMove, 220);
         if (!verdict && !habitAction && !mapMove) return null;
         return {
-            verdict: verdict || 'Фронт требует твёрдой руки.',
-            habitAction: habitAction || 'Закрой одну ключевую привычку сегодня, чтобы не дать тени вырасти.',
-            mapMove: mapMove || 'Укрепи слабый рубеж и береги резервы.',
+            verdict: verdict || (payload && payload.lang === 'en' ? 'The frontier demands a steady hand.' : 'Фронт требует твёрдой руки.'),
+            habitAction: habitAction || (payload && payload.lang === 'en' ? 'Close one key habit today to keep shadows from rising.' : 'Закрой одну ключевую привычку сегодня, чтобы не дать тени вырасти.'),
+            mapMove: mapMove || (payload && payload.lang === 'en' ? 'Reinforce the weakest border and guard reserves.' : 'Укрепи слабый рубеж и береги резервы.'),
             weekOrder: clipStr(obj.weekOrder, 120),
             focusCardName: clipStr(obj.focusCardName, 60)
         };

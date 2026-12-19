@@ -1452,6 +1452,32 @@ body::before {
 @keyframes ndFtuePulse { 0%, 100% { box-shadow: 0 0 0 0 var(--gold-20); } 50% { box-shadow: 0 0 0 6px var(--gold-12); } }
 :root.perf-eco .nd-ftue-pulse { animation: none; }
 @media (prefers-reduced-motion: reduce) { .nd-ftue-pulse { animation: none; } }
+/* AAA-14: WCAG AA live region & colorblind sphere shape markers */
+.nd-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.nd-sph-mark { display: inline-block; margin-right: 4px; font-size: 11px; opacity: 0.9; vertical-align: middle; }
+[data-sphere="body"] .nd-sph-mark::before { content: "◆"; }
+[data-sphere="mind"] .nd-sph-mark::before { content: "▲"; }
+[data-sphere="spirit"] .nd-sph-mark::before { content: "●"; }
+[data-sphere="ties"] .nd-sph-mark::before { content: "■"; }
+/* AAA-15: Armory Showcase 2.0 (Relic Auras, Hall of 11 Trophies, 4-Hero Warband) & Sync QR/Conflict */
+#armStage[data-aura="1"]::before, #armStage[data-aura="2"]::before, #armStage[data-aura="3"]::before { content: ""; position: absolute; inset: 8%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, var(--gold-12) 0%, transparent 70%); opacity: 0.55; }
+#armStage[data-aura="2"]::before { opacity: 0.78; }
+#armStage[data-aura="3"]::before { opacity: 1; background: radial-gradient(circle, var(--gold-20) 0%, transparent 72%); }
+:root.perf-eco #armStage::before { display: none; }
+@media (prefers-reduced-motion: reduce) { #armStage::before { opacity: 0.4; } }
+.nd-showcase-card { margin: 12px 0; padding: 12px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border); }
+.nd-showcase-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--gold-bright); margin-bottom: 8px; }
+.nd-trophy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; }
+.nd-trophy-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card-2); font-size: 11px; color: var(--text-dim); opacity: 0.55; }
+.nd-trophy-cell.is-won { opacity: 1; border-color: var(--gold); color: var(--gold-bright); }
+.nd-warband-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.nd-wb-tab { padding: 6px 4px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card-2); color: var(--text); font-size: 11px; cursor: pointer; }
+.nd-wb-tab.is-active { border-color: var(--gold); color: var(--gold-bright); }
+.nd-wb-detail { font-size: 13px; color: var(--text-dim); line-height: 1.4; }
+.nd-qr-wrap { display: inline-flex; padding: 6px; border-radius: 8px; background: var(--text); margin-left: 8px; }
+.nd-qr-svg { width: 76px; height: 76px; display: block; shape-rendering: crispEdges; }
+.nd-sync-conflict { margin-top: 8px; padding: 10px; border-radius: 8px; border: 1px solid var(--blood-bright); background: var(--bg-card-2); font-size: 13px; }
+.nd-sync-conflict-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 /* Г2-2 «Глазами ворона»: погода */
 .km-weather { font-size: 26px; }
 .km-wi-clear { fill: var(--wi-clear); }

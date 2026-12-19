@@ -158,7 +158,17 @@
         '⛓ в плену': '⛓ captive',
         'Нет открытых путей без боя': 'No open routes without battle',
         'Цифры показывают цену перехода в ОД': 'Numbers show movement cost in AP',
-        'Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.': 'All lairs have fallen — map conquered! Deeds from all four spheres drove the armies.'
+        'Все логова пали — карта пройдена! Дела всех четырёх сфер двигали армии.': 'All lairs have fallen — map conquered! Deeds from all four spheres drove the armies.',
+        'Контрибуция': 'War Tribute',
+        'Венец Полководца': 'Commander\'s Crown',
+        'Зал Поверенных': 'Hall of Wardens',
+        'Совет Четырёх': 'Council of Four',
+        'Осколки Короны': 'Crown Shards',
+        'Примерочная': 'Fitting Room',
+        'Гримуар связей': 'Grimoire of Bonds',
+        'Слить умно (3-way)': 'Smart Merge (3-way)',
+        'Взять из облака': 'Take Cloud Save',
+        'Перезаписать облако': 'Overwrite Cloud'
     };
 
     var KT_EN = {
@@ -336,9 +346,97 @@
         observer.observe(doc.body, { childList: true, subtree: true });
     }
 
+    var EN_PACK_URL = 'config/i18n-en-content.v1.json';
+    var EN_PACK_KEY = 'neurodeck_en_pack_v1';
+    var enPack = null;
+    var enPackLoading = false;
+
+    function loadContentPack(force) {
+        if (!force && curLang !== 'en') return Promise.resolve(null);
+        if (enPack && !force) return Promise.resolve(enPack);
+        if (enPackLoading) return Promise.resolve(enPack);
+        try {
+            var ls = root && root.localStorage;
+            var cached = !force && ls ? ls.getItem(EN_PACK_KEY) : null;
+            if (cached) {
+                var parsed = JSON.parse(cached);
+                if (parsed && parsed.v === 1 && parsed.events && parsed.bosses) {
+                    enPack = parsed;
+                    return Promise.resolve(enPack);
+                }
+            }
+        } catch (e) {}
+        var fn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
+        if (!fn) return Promise.resolve(null);
+        enPackLoading = true;
+        return Promise.resolve().then(function() { return fn(EN_PACK_URL, { credentials: 'same-origin' }); })
+            .then(function(r) { return r && r.ok ? r.json() : null; })
+            .then(function(doc) {
+                enPackLoading = false;
+                if (doc && doc.v === 1 && doc.events && doc.bosses) {
+                    enPack = doc;
+                    try { if (root && root.localStorage) root.localStorage.setItem(EN_PACK_KEY, JSON.stringify(doc)); } catch (e) {}
+                    if (curLang === 'en') {
+                        applyDom();
+                        if (root && typeof root.renderCampaign3 === 'function') { try { root.renderCampaign3(); } catch (e) {} }
+                    }
+                }
+                return enPack;
+            })
+            .catch(function() { enPackLoading = false; return enPack; });
+    }
+
+    function setContentPackForTests(doc) { enPack = doc || null; return enPack; }
+    function getContentPack() { return enPack; }
+
+    function trEvent(ev) {
+        if (!ev || curLang !== 'en' || !enPack || !enPack.events) return ev;
+        var e = enPack.events[ev.id];
+        if (!e) return ev;
+        var out = Object.assign({}, ev, { title: e.title || ev.title, text: e.text || ev.text });
+        if (ev.a && e.a) out.a = Object.assign({}, ev.a, { label: e.a });
+        if (ev.b && e.b) out.b = Object.assign({}, ev.b, { label: e.b });
+        return out;
+    }
+
+    function trOrder(ord) {
+        if (!ord || curLang !== 'en' || !enPack || !enPack.orders) return ord;
+        var o = enPack.orders[ord.id];
+        if (!o) return ord;
+        return Object.assign({}, ord, { name: o.name || ord.name, sub: o.sub || ord.sub, rew: o.rew || ord.rew });
+    }
+
+    function trBoss(b) {
+        if (!b || curLang !== 'en' || !enPack || !enPack.bosses) return b;
+        var tr = enPack.bosses[String(b.num)];
+        if (!tr) return b;
+        var out = Object.assign({}, b, { name: tr.name || b.name, lore: tr.lore || b.lore });
+        if (b.dialogues && tr.dialogues) out.dialogues = Object.assign({}, b.dialogues, tr.dialogues);
+        if (b.artifact && tr.artifact) out.artifact = Object.assign({}, b.artifact, tr.artifact);
+        return out;
+    }
+
+    function trWorld(section, id, field, fallback) {
+        if (curLang !== 'en' || !enPack || !enPack.world) return fallback;
+        var sec = enPack.world[section];
+        var item = sec && sec[String(id)];
+        return (item && item[field]) ? item[field] : fallback;
+    }
+
+    function trBattle(key, fallback) {
+        if (curLang !== 'en' || !enPack || !enPack.battle) return fallback;
+        return enPack.battle[key] || fallback;
+    }
+
+    function trOracle(key, fallback) {
+        if (curLang !== 'en' || !enPack || !enPack.oracle) return fallback;
+        return enPack.oracle[key] || fallback;
+    }
+
     function applyDom(targetEl) {
         var doc = root && root.document;
         syncLangButtons();
+        if (curLang === 'en' && !enPack && !enPackLoading) loadContentPack(false);
         if (curLang === 'ru' && !dirtyDom) {
             if (!targetEl && root && root.NDSocial && typeof root.NDSocial.syncSettingsDom === 'function') {
                 try { root.NDSocial.syncSettingsDom(); } catch (e) {}
@@ -499,6 +597,15 @@
         t: t,
         kt: kt,
         trText: trText,
+        loadContentPack: loadContentPack,
+        setContentPackForTests: setContentPackForTests,
+        getContentPack: getContentPack,
+        trEvent: trEvent,
+        trOrder: trOrder,
+        trBoss: trBoss,
+        trWorld: trWorld,
+        trBattle: trBattle,
+        trOracle: trOracle,
         applyDom: applyDom,
         onChange: onChange,
         bindDom: bindDom,

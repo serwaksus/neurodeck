@@ -405,11 +405,15 @@
       timer = setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, o.timeoutMs);
     }
 
+    var reqPayload = Object.assign({}, payload || {});
+    if (!reqPayload.lang && typeof window !== 'undefined' && window.NDI18n && typeof window.NDI18n.isEn === 'function' && window.NDI18n.isEn()) {
+      reqPayload.lang = 'en';
+    }
     var clearT = function() { if (timer) { clearTimeout(timer); timer = null; } };
     return fetchFn(url + '/v1/oracle', {
       method: 'POST',
       headers: headers,
-      body: JSON.stringify({ role: role, payload: payload || {} }),
+      body: JSON.stringify({ role: role, payload: reqPayload }),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function(res) {
       return res.json().then(function(json) {
