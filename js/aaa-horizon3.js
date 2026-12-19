@@ -197,6 +197,21 @@
     }
     function getFtueStep() { return ftueStep; }
 
+    function hookSocialContrib() {
+        if (typeof document === 'undefined') return;
+        document.addEventListener('click', function(ev) {
+            if (!ev.target || !ev.target.closest) return;
+            if (ev.target.closest('[data-action="complete-card"]')) {
+                try {
+                    if (root && root.NDSocial && typeof root.NDSocial.isEnabled === 'function' && root.NDSocial.isEnabled() && typeof root.NDSocial.contribute === 'function') {
+                        root.NDSocial.contribute(1, 'deed');
+                    }
+                } catch (e) {}
+            }
+        }, true);
+    }
+    if (typeof document !== 'undefined') hookSocialContrib();
+
     return {
         FTUE_KEY: FTUE_KEY,
         isFtueDone: isFtueDone,

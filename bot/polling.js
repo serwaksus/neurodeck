@@ -142,10 +142,53 @@ function normEntry(v) {
       lastFire: typeof v.lastFire === 'string' ? v.lastFire : ''
     };
     if (v.c3 === true) out.c3 = true; // бета «Кампания 3.0»: лениво — записи без неё байт-стабильны
+    if (v.tzOffsetMin !== undefined && v.tzOffsetMin !== null) {
+      const tz = clampInt(v.tzOffsetMin, -720, 840, 180);
+      if (tz !== 180) out.tzOffsetMin = tz;
+    }
+    if (v.lang === 'en') out.lang = 'en';
+    if (v.frontDigest === true) out.frontDigest = true;
     return out;
   }
   if (v === true) return { mode: 'daily', hour: REMIND_HOUR, minute: REMIND_MIN, lastFire: '' };
   return { mode: 'off', hour: REMIND_HOUR, minute: REMIND_MIN, lastFire: '' };
+}
+function parseTzArg(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'msk' || s === 'мск') return 180;
+  if (s === 'utc' || s === 'gmt' || s === '0') return 0;
+  const m = /^(?:utc|gmt)?\s*([+-])(\d{1,2})(?::?(\d{2}))?$/.exec(s);
+  if (!m) return null;
+  const sign = m[1] === '-' ? -1 : 1;
+  const hh = parseInt(m[2], 10);
+  const mm = m[3] ? parseInt(m[3], 10) : 0;
+  if (hh > 14 || mm > 59) return null;
+  const total = sign * (hh * 60 + mm);
+  return (total >= -720 && total <= 840) ? total : null;
+}
+function formatTzLabel(tzOffsetMin, lang) {
+  const off = (typeof tzOffsetMin === 'number' && Number.isFinite(tzOffsetMin)) ? tzOffsetMin : 180;
+  if (off === 180) return lang === 'en' ? 'UTC+3 (MSK)' : 'МСК';
+  const sign = off >= 0 ? '+' : '-';
+  const abs = Math.abs(off);
+  const hh = Math.floor(abs / 60), mm = abs % 60;
+  return 'UTC' + sign + hh + (mm ? (':' + String(mm).padStart(2, '0')) : '');
+}
+function partsInOffset(now, tzOffsetMin) {
+  const off = (typeof tzOffsetMin === 'number' && Number.isFinite(tzOffsetMin)) ? tzOffsetMin : 180;
+  if (off === 180) return mskParts(now);
+  const shifted = new Date(now + off * 60000);
+  const y = shifted.getUTCFullYear();
+  const mo = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  const dows = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return {
+    key: `${y}-${mo}-${d}`,
+    hour: shifted.getUTCHours(),
+    minute: shifted.getUTCMinutes(),
+    dow: dows[shifted.getUTCDay()]
+  };
 }
 function parseHHMM(s) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim());
@@ -379,26 +422,71 @@ let fetchBeacon = async function (chatId) {
 };
 function setBeaconFetcherForTests(fn) { fetchBeacon = fn; }
 
-async function sendReminder(chatId, mode, c3Sunday) {
+let fetchSocialFront = function defaultFetchSocialFront() {
+  return new Promise((resolve) => {
+    const base = String(process.env.NEURODECK_AI_URL || 'http://127.0.0.1:8096').replace(/\/+$/, '');
+    const target = base + '/v1/social/front';
+    const mod = target.startsWith('https:') ? https : http;
+    let settled = false;
+    const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
+    try {
+      const req = mod.get(target, { timeout: 1500 }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); return finish(null); }
+        const chunks = [];
+        let bytes = 0;
+        res.on('data', (c) => { bytes += c.length; if (bytes > 8192) { req.destroy(); return finish(null); } chunks.push(c); });
+        res.on('error', () => finish(null));
+        res.on('end', () => { try { finish(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (_) { finish(null); } });
+      });
+      req.on('timeout', () => { req.destroy(); finish(null); });
+      req.on('error', () => finish(null));
+    } catch (_) { finish(null); }
+  });
+};
+function setSocialFrontFetcherForTests(fn) { fetchSocialFront = fn; }
+
+async function sendReminder(chatId, mode, c3Sunday, opts) {
   const siege = mode === 'sunday';
   const groupChat = isGroupChat(chatId);
+  const en = Boolean(opts && opts.lang === 'en');
+  const wantFront = Boolean(opts && opts.frontDigest);
   let beacon = null;
   try { beacon = await fetchBeacon(chatId); } catch (e) { beacon = null; }
-  let text = (siege ? SIEGE_TEXT : REMINDER_TEXT) + (c3Sunday ? C3_TEXT : '');
-  let ctx = siege ? { label: '🗺 В Королевство', startapp: 'strongholds' } : null;
+  const c3Tail = c3Sunday ? (en ? '\n\n🕯 Vice shadows grow on misses: complete deeds or mark an honest skip (✕) to soften Monday\'s march.' : C3_TEXT) : '';
+  let frontTail = '';
+  if (wantFront) {
+    try {
+      const fr = await fetchSocialFront();
+      if (fr && fr.goal && typeof fr.goal.current === 'number' && typeof fr.goal.target === 'number') {
+        const title = en ? (fr.titleEn || 'Shared Front') : (fr.titleRu || 'Общий фронт');
+        frontTail = en
+          ? `\n🤝 ${title}: ${fr.goal.current}/${fr.goal.target} (${fr.goal.participants || 0} wardens)`
+          : `\n🤝 ${title}: ${fr.goal.current}/${fr.goal.target} (стражей: ${fr.goal.participants || 0})`;
+      }
+    } catch (_) {}
+  }
+  const baseDef = en
+    ? (siege ? '🌑 NeuroDeck: Vices march tomorrow! Check your Kingdom defenses and close today\'s deeds.' : '⚔ NeuroDeck · Time to seal today\'s deeds and spend hero moves in the Kingdom.')
+    : (siege ? SIEGE_TEXT : REMINDER_TEXT);
+  let text = baseDef + c3Tail + frontTail;
+  let ctx = siege ? { label: en ? '🗺 Open Kingdom' : '🗺 В Королевство', startapp: 'strongholds' } : null;
   if (beacon && beacon.fresh && Array.isArray(beacon.lines) && beacon.lines.length > 0) {
     const cleanLines = beacon.lines.slice(0, 2)
       .map((s) => String(s || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90))
       .filter(Boolean);
     if (cleanLines.length > 0) {
-      const head = siege ? '🌑 NeuroDeck: завтра ходят пороки!' : '🗺 NeuroDeck · Депеша Короны';
-      text = head + '\n' + cleanLines.join('\n') + (c3Sunday ? C3_TEXT : '');
-      ctx = { label: '🗺 В Королевство', startapp: 'strongholds' };
+      const head = en
+        ? (siege ? '🌑 NeuroDeck: Vices march tomorrow!' : '🗺 NeuroDeck · Crown Dispatch')
+        : (siege ? '🌑 NeuroDeck: завтра ходят пороки!' : '🗺 NeuroDeck · Депеша Короны');
+      text = head + '\n' + cleanLines.join('\n') + c3Tail + frontTail;
+      ctx = { label: en ? '🗺 Open Kingdom' : '🗺 В Королевство', startapp: 'strongholds' };
     }
   } else if (beacon && !beacon.fresh && Number(beacon.idleDays) >= 3) {
-    const head = siege ? '🌑 NeuroDeck: завтра ходят пороки!' : '🗺 NeuroDeck';
-    text = head + '\n⚡ Возвращение: первое дело сегодня даст ×2 хода герою — города ждут приказа.' + (c3Sunday ? C3_TEXT : '');
-    ctx = { label: '⚔ Вернуться в строй', startapp: 'deck' };
+    const head = en
+      ? (siege ? '🌑 NeuroDeck: Vices march tomorrow!' : '🗺 NeuroDeck')
+      : (siege ? '🌑 NeuroDeck: завтра ходят пороки!' : '🗺 NeuroDeck');
+    text = head + (en ? '\n⚡ Return bonus: your first deed today grants ×2 hero moves.' : '\n⚡ Возвращение: первое дело сегодня даст ×2 хода герою — города ждут приказа.') + c3Tail + frontTail;
+    ctx = { label: en ? '⚔ Return to Deck' : '⚔ Вернуться в строй', startapp: 'deck' };
   }
   await api('sendMessage', {
     chat_id: chatId,
@@ -445,11 +533,13 @@ async function schedulerTick(now = Date.now()) {
       if (!Object.prototype.hasOwnProperty.call(db0, id)) continue;
       const e = normEntry(db0[id]);
       if (e.mode === 'off') continue;
+      const uP = partsInOffset(now, e.tzOffsetMin);
+      const uMinNow = uP.hour * 60 + uP.minute;
       const target = e.hour * 60 + e.minute;
-      const diffMin = (minutesNow - target + 1440) % 1440;
-      const wrappedPrevDay = minutesNow < target && diffMin < CATCHUP_MIN;
-      const fireDayKey = wrappedPrevDay ? mskParts(now - diffMin * 60000).key : p.key;
-      const fireDow = wrappedPrevDay ? mskParts(now - diffMin * 60000).dow : p.dow;
+      const diffMin = (uMinNow - target + 1440) % 1440;
+      const wrappedPrevDay = uMinNow < target && diffMin < CATCHUP_MIN;
+      const fireDayKey = wrappedPrevDay ? partsInOffset(now - diffMin * 60000, e.tzOffsetMin).key : uP.key;
+      const fireDow = wrappedPrevDay ? partsInOffset(now - diffMin * 60000, e.tzOffsetMin).dow : uP.dow;
       if (e.mode === 'sunday' && fireDow !== 'Sun') continue;
       const inWindow = diffMin >= 0 && diffMin < FIRE_WINDOW_MIN;
       const catchup = diffMin >= FIRE_WINDOW_MIN && diffMin < CATCHUP_MIN; // бот был мёртв в окне (включая переход через полночь)
@@ -462,7 +552,10 @@ async function schedulerTick(now = Date.now()) {
         await new Promise((r) => setTimeout(r, 40));
       }
       try {
-        await sendReminder(id, e.mode, e.c3 === true && fireDow === 'Sun');
+        await sendReminder(id, e.mode, e.c3 === true && fireDow === 'Sun', {
+          lang: e.lang || 'ru',
+          frontDigest: e.frontDigest === true && fireDow === 'Sun'
+        });
         sendRetryState.delete(id);
         // Пишем ТОЛЬКО если пользователь не поменял режим/время во время отправки (защита от гонки /start ЧЧ:ММ).
         const db1 = loadChats();
@@ -507,7 +600,20 @@ const HELP_TEXT = [
   '/week — итоги дисциплины за 7 дней и стрик',
   '/kingdom — обстановка в Королевстве (города, логова, армия, казна)',
   '/stop — выключить, /status — текущие настройки, /help — это меню',
+  '/tz +3 | -5 | msk — часовой пояс напоминаний',
+  '/lang ru | en — язык бота (RU / EN)',
+  '/front on | off — воскресная строка «Общего фронта»',
   '/beta3 on | off — воскресная строка-подсказка про тени пороков'
+].join('\n');
+const HELP_TEXT_EN = [
+  '🗺 NeuroDeck — Reminders & Dispatches.',
+  '/start — daily reminder at 21:30',
+  '/start daily | sunday | off — daily / Sunday before vices march / off',
+  '/start HH:MM — set reminder time (e.g. /start 20:00)',
+  '/tz +3 | -5 | UTC+2 | msk — set your timezone',
+  '/lang ru | en — switch bot language',
+  '/front on | off — optional Sunday Shared Front digest',
+  '/today · /week · /kingdom · /status · /stop'
 ].join('\n');
 
 function normalizeCommand(rawText, knownUser) {
@@ -706,7 +812,13 @@ async function handleMessage(msg) {
   } else if (text === '/status') {
     const db = loadChats();
     const cur = normEntry(db[chatId]);
-    const state = cur.mode === 'off' ? '🔕 ВЫКЛ' : '🔔 ВКЛ (' + (cur.mode === 'sunday' ? 'по воскресеньям' : 'каждый день') + ', ' + hhmm(cur) + ' МСК)';
+    const en = cur.lang === 'en';
+    const tzLbl = formatTzLabel(cur.tzOffsetMin, cur.lang);
+    const state = cur.mode === 'off'
+      ? (en ? '🔕 OFF' : '🔕 ВЫКЛ')
+      : (en
+        ? ('🔔 ON (' + (cur.mode === 'sunday' ? 'Sundays' : 'daily') + ', ' + hhmm(cur) + ' ' + tzLbl + ')')
+        : ('🔔 ВКЛ (' + (cur.mode === 'sunday' ? 'по воскресеньям' : 'каждый день') + ', ' + hhmm(cur) + ' ' + tzLbl + ')'));
     let extra = '';
     try {
       const beacon = await fetchBeacon(chatId);
@@ -715,7 +827,59 @@ async function handleMessage(msg) {
         if (line0) extra = '\n🗺 ' + line0;
       }
     } catch (e) {}
-    await api('sendMessage', { chat_id: chatId, text: 'Напоминания: ' + state + '. /today — сводка дня, /help — все команды.' + extra, reply_markup: kb });
+    const statusTxt = en
+      ? ('Reminders: ' + state + '. /today — dispatch, /help — all commands.' + extra)
+      : ('Напоминания: ' + state + '. /today — сводка дня, /help — все команды.' + extra);
+    await api('sendMessage', { chat_id: chatId, text: statusTxt, reply_markup: kb });
+  } else if (text === '/tz' || text.startsWith('/tz ')) {
+    const db = loadChats();
+    const prevHad = Object.prototype.hasOwnProperty.call(db, chatId);
+    const prevVal = prevHad ? db[chatId] : undefined;
+    const cur = normEntry(db[chatId]);
+    const en = cur.lang === 'en';
+    const arg = text.slice(3).trim();
+    if (!arg) {
+      const lbl = formatTzLabel(cur.tzOffsetMin, cur.lang);
+      await api('sendMessage', { chat_id: chatId, text: en ? `🌐 Timezone: ${lbl}. Example: /tz +2, /tz -5, /tz msk.` : `🌐 Часовой пояс: ${lbl}. Пример: /tz +2, /tz -5, /tz msk.`, reply_markup: kb });
+    } else {
+      const parsedTz = parseTzArg(arg);
+      if (parsedTz === null) {
+        await api('sendMessage', { chat_id: chatId, text: en ? 'Invalid timezone. Use /tz +2, /tz -5, /tz UTC+5:30 or /tz msk.' : 'Неверный формат. Используй /tz +2, /tz -5, /tz UTC+5:30 или /tz msk.', reply_markup: kb });
+      } else {
+        if (parsedTz === 180) delete cur.tzOffsetMin; else cur.tzOffsetMin = parsedTz;
+        cur.lastFire = '';
+        db[chatId] = cur;
+        const lbl = formatTzLabel(cur.tzOffsetMin, cur.lang);
+        await saveAndReply(chatId, prevHad, prevVal, db, { chat_id: chatId, text: en ? `🌐 Timezone set to ${lbl} (${hhmm(cur)}).` : `🌐 Часовой пояс установлен: ${lbl} (${hhmm(cur)}).`, reply_markup: kb });
+      }
+    }
+  } else if (text === '/lang' || text.startsWith('/lang ')) {
+    const db = loadChats();
+    const prevHad = Object.prototype.hasOwnProperty.call(db, chatId);
+    const prevVal = prevHad ? db[chatId] : undefined;
+    const cur = normEntry(db[chatId]);
+    const arg = text.slice(5).trim().toLowerCase();
+    if (arg === 'en' || arg === 'ru') {
+      if (arg === 'en') cur.lang = 'en'; else delete cur.lang;
+      db[chatId] = cur;
+      await saveAndReply(chatId, prevHad, prevVal, db, { chat_id: chatId, text: arg === 'en' ? '🌐 Language switched to English.' : '🌐 Язык переключён на русский.', reply_markup: kb });
+    } else {
+      await api('sendMessage', { chat_id: chatId, text: '🌐 /lang ru | /lang en', reply_markup: kb });
+    }
+  } else if (text === '/front' || text === '/front on' || text === '/front off') {
+    const db = loadChats();
+    const prevHad = Object.prototype.hasOwnProperty.call(db, chatId);
+    const prevVal = prevHad ? db[chatId] : undefined;
+    const cur = normEntry(db[chatId]);
+    const en = cur.lang === 'en';
+    if (text === '/front on' || text === '/front off') {
+      const on = text === '/front on';
+      if (on) cur.frontDigest = true; else delete cur.frontDigest;
+      db[chatId] = cur;
+      await saveAndReply(chatId, prevHad, prevVal, db, { chat_id: chatId, text: en ? `🤝 Sunday Shared Front digest: ${on ? 'ON' : 'OFF'}.` : `🤝 Воскресная строка «Общего фронта»: ${on ? 'ВКЛ' : 'ВЫКЛ'}.`, reply_markup: kb });
+    } else {
+      await api('sendMessage', { chat_id: chatId, text: en ? `🤝 Shared Front digest is ${cur.frontDigest ? 'ON' : 'OFF'}. /front on | off` : `🤝 «Общий фронт» в воскресенье: ${cur.frontDigest ? 'ВКЛ' : 'ВЫКЛ'}. /front on | off`, reply_markup: kb });
+    }
   } else if (text === '/beta3 on' || text === '/beta3 off' || text === '/beta3') {
     const db = loadChats();
     const prevHad = Object.prototype.hasOwnProperty.call(db, chatId);
@@ -730,7 +894,9 @@ async function handleMessage(msg) {
       await api('sendMessage', replyPayload);
     }
   } else if (text === '/help') {
-    await api('sendMessage', { chat_id: chatId, text: HELP_TEXT, reply_markup: kb });
+    const db = loadChats();
+    const cur = normEntry(db[chatId]);
+    await api('sendMessage', { chat_id: chatId, text: cur.lang === 'en' ? HELP_TEXT_EN : HELP_TEXT, reply_markup: kb });
   }
   // прочие сообщения и неизвестные команды — молча (контракт QA-теста)
 }
@@ -792,4 +958,4 @@ async function main() {
 if (require.main === module) {
   main().catch((e) => { console.error('[bot] fatal:', e.message); process.exit(1); });
 }
-module.exports = { loadChats, saveChats, loadOffset, saveOffset, isPermanentSendError, isGroupChat, mskParts, schedulerTick, handleMessage, normalizeCommand, setBotUsernameForTests, pollOnce, setApiForTests, setBeaconFetcherForTests, fetchBeacon, socks5Connect, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };
+module.exports = { loadChats, saveChats, loadOffset, saveOffset, isPermanentSendError, isGroupChat, mskParts, partsInOffset, parseTzArg, formatTzLabel, schedulerTick, handleMessage, normalizeCommand, setBotUsernameForTests, pollOnce, setApiForTests, setBeaconFetcherForTests, setSocialFrontFetcherForTests, fetchBeacon, socks5Connect, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };

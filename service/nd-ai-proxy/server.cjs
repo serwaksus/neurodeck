@@ -1078,6 +1078,124 @@ function createHandler(userCfg) {
         });
     }
 
+    // --- Wave AAA-13: Live Cooperative Shared Front (strictly opt-in, zero PvP/chat/PII) ---
+    const socialFrontReadRate = new Map();
+    const socialFrontWriteRate = new Map();
+    const SOCIAL_THEMES = [
+        { ru: 'Рубеж Пепельных Врат', en: 'Ashen Gate Frontier', metric: 'deeds', target: 1200 },
+        { ru: 'Осада Чёрной Цитадели', en: 'Siege of the Black Citadel', metric: 'deeds', target: 1400 },
+        { ru: 'Дозор Северных Костров', en: 'Watch of the Northern Beacons', metric: 'deeds', target: 1200 },
+        { ru: 'Переправа Железной Реки', en: 'Crossing of the Iron River', metric: 'deeds', target: 1500 },
+        { ru: 'Щит Четырёх Сфер', en: 'Shield of the Four Spheres', metric: 'deeds', target: 1300 },
+        { ru: 'Марш Рассветного Полка', en: 'March of the Dawn Regiment', metric: 'deeds', target: 1400 },
+        { ru: 'Очищение Туманных Топей', en: 'Purge of the Mist Marshes', metric: 'deeds', target: 1250 },
+        { ru: 'Клятва Железной Короны', en: 'Vow of the Iron Crown', metric: 'deeds', target: 1600 }
+    ];
+    function socialFnv1a4(str) {
+        let h = 2166136261 >>> 0;
+        const s = String(str || '');
+        for (let i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
+        }
+        return (h & 0xffff).toString(16).padStart(4, '0');
+    }
+    function socialIsoWeekInfo(ts) {
+        const d = new Date(ts);
+        const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+        const dayNum = utc.getUTCDay() || 7;
+        utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+        const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+        const weekNo = Math.ceil((((utc - yearStart) / 86400000) + 1) / 7);
+        const week = utc.getUTCFullYear() + '-W' + String(weekNo).padStart(2, '0');
+        // End of ISO week (Sunday 23:59:59Z)
+        const sun = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + (7 - dayNum), 23, 59, 59));
+        return { week, weekNo, expires: sun.toISOString(), dayKey: new Date(ts).toISOString().slice(0, 10) };
+    }
+    function computeSocialChecksum(doc) {
+        const g = doc.goal || {};
+        const tiers = (doc.tiers || []).map((t) => `${t.id}:${Number(t.at)}:${Number(t.rewardG)}`);
+        const chron = (doc.chronicle || []).map((c) => String(c.id));
+        const canon = [Number(doc.schema || 0), String(doc.week || ''), String(doc.expires || ''), String(doc.titleRu || ''), String(doc.titleEn || ''), String(g.metric || ''), Number(g.target || 0), Number(g.current || 0), Number(g.participants || 0), tiers, chron];
+        return socialFnv1a4('NDF1|' + JSON.stringify(canon));
+    }
+    const socialFrontPath = cfg.socialFrontFile || (cfg.syncDir ? path.join(path.dirname(cfg.syncDir), 'social-front.json') : '');
+    let socialFrontMem = null;
+    function freshSocialState(now) {
+        const info = socialIsoWeekInfo(now);
+        const theme = SOCIAL_THEMES[(info.weekNo - 1) % SOCIAL_THEMES.length];
+        const t1 = Math.round(theme.target * 0.25);
+        const t2 = Math.round(theme.target * 0.6);
+        const t3 = theme.target;
+        return {
+            week: info.week,
+            expires: info.expires,
+            titleRu: theme.ru,
+            titleEn: theme.en,
+            metric: theme.metric,
+            target: theme.target,
+            current: 0,
+            participantsMap: {},
+            dailyCaps: {},
+            tiers: [
+                { id: 't1', at: t1, rewardG: 15, labelRu: 'Авангард рубежа', labelEn: 'Frontier Vanguard' },
+                { id: 't2', at: t2, rewardG: 25, labelRu: 'Слом линии теней', labelEn: 'Shadow Line Broken' },
+                { id: 't3', at: t3, rewardG: 40, labelRu: 'Общая победа недели', labelEn: 'Weekly Shared Victory' }
+            ]
+        };
+    }
+    function loadSocialState(now) {
+        const info = socialIsoWeekInfo(now);
+        if (!socialFrontMem && socialFrontPath) {
+            try {
+                const raw = fs.readFileSync(socialFrontPath, 'utf8');
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object' && parsed.week === info.week) socialFrontMem = parsed;
+            } catch (_) {}
+        }
+        if (!socialFrontMem || socialFrontMem.week !== info.week) {
+            socialFrontMem = freshSocialState(now);
+        }
+        return socialFrontMem;
+    }
+    function persistSocialState(st) {
+        if (!socialFrontPath) return;
+        try {
+            const dir = path.dirname(socialFrontPath);
+            fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+            const tmp = socialFrontPath + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
+            fs.writeFileSync(tmp, JSON.stringify(st), { encoding: 'utf8', mode: 0o600 });
+            fs.renameSync(tmp, socialFrontPath);
+        } catch (_) {}
+    }
+    function buildPublicSocialArtifact(st) {
+        const partCount = Object.keys(st.participantsMap || {}).length;
+        const pct = st.target > 0 ? Math.min(100, Math.round((st.current * 100) / st.target)) : 0;
+        const doc = {
+            schema: 1,
+            week: st.week,
+            expires: st.expires,
+            titleRu: st.titleRu,
+            titleEn: st.titleEn,
+            goal: {
+                metric: st.metric || 'deeds',
+                target: st.target,
+                current: st.current,
+                participants: partCount
+            },
+            tiers: st.tiers,
+            chronicle: [
+                {
+                    id: 'c1',
+                    ru: `Общий фронт ${st.week}: ${st.current}/${st.target} (${pct}%) · стражей на рубеже: ${partCount}.`,
+                    en: `Shared Front ${st.week}: ${st.current}/${st.target} (${pct}%) · wardens on watch: ${partCount}.`
+                }
+            ]
+        };
+        doc.checksum = computeSocialChecksum(doc);
+        return doc;
+    }
+
     return async function handler(req, res) {
         const t0 = Date.now();
         try {
@@ -1098,6 +1216,60 @@ function createHandler(userCfg) {
                     version: VERSION,
                     models: { smart: cfg.smartModel, fast: cfg.fastModel }
                 });
+            }
+
+            if (req.method === 'GET' && urlPath === '/v1/social/front') {
+                const now = nowMs();
+                const ip = clientIp(req);
+                if (!takeWindowRate(socialFrontReadRate, ip, 60, 60 * 1000, now)) {
+                    return sendJson(res, 429, { error: 'rate_limit' });
+                }
+                const st = loadSocialState(now);
+                res.setHeader('Cache-Control', 'public, max-age=60');
+                return sendJson(res, 200, buildPublicSocialArtifact(st));
+            }
+
+            if (req.method === 'POST' && urlPath === '/v1/social/contribute') {
+                const now = nowMs();
+                const ip = clientIp(req);
+                if (!takeWindowRate(socialFrontWriteRate, ip, 20, 10 * 60 * 1000, now)) {
+                    return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                }
+                let sBody;
+                try {
+                    const rawSoc = await readBody(req, 1024);
+                    sBody = rawSoc ? JSON.parse(rawSoc) : {};
+                    if (!sBody || typeof sBody !== 'object' || Array.isArray(sBody)) throw new Error('bad_json');
+                } catch (e) {
+                    const is413 = Boolean(e && e.status === 413);
+                    return sendJson(res, is413 ? 413 : 400, { ok: false, error: is413 ? 'payload_too_large' : 'invalid_json' }, is413, req);
+                }
+                const delta = Math.floor(Number(sBody.delta) || 0);
+                if (!Number.isFinite(delta) || delta < 1 || delta > 15) {
+                    return sendJson(res, 400, { ok: false, error: 'invalid_delta' });
+                }
+                const kind = ['deed', 'lair', 'boss'].includes(sBody.kind) ? sBody.kind : 'deed';
+                const rawKey = typeof sBody.anonKey === 'string' && /^[a-f0-9]{16,64}$/i.test(sBody.anonKey) ? sBody.anonKey.toLowerCase() : '';
+                const actorHash = crypto.createHash('sha256').update(rawKey || ('ip:' + ip)).digest('hex').slice(0, 16);
+                const st = loadSocialState(now);
+                const info = socialIsoWeekInfo(now);
+                const capKey = info.dayKey + ':' + actorHash;
+                const prevDayTotal = Number(st.dailyCaps[capKey] || 0);
+                const allowed = Math.max(0, Math.min(delta, 15 - prevDayTotal));
+                if (allowed > 0) {
+                    st.dailyCaps[capKey] = prevDayTotal + allowed;
+                    st.current = Math.min(1000000, (Number(st.current) || 0) + allowed);
+                    st.participantsMap[actorHash] = 1;
+                    // Prune old day caps (> 2000 keys)
+                    const capKeys = Object.keys(st.dailyCaps);
+                    if (capKeys.length > 2000) {
+                        for (const k of capKeys) {
+                            if (!k.startsWith(info.dayKey + ':')) delete st.dailyCaps[k];
+                        }
+                    }
+                    persistSocialState(st);
+                }
+                return sendJson(res, 200, { ok: true, applied: allowed, kind, front: buildPublicSocialArtifact(st) });
             }
 
             if (req.method === 'POST' && urlPath === '/v1/beacon') {
