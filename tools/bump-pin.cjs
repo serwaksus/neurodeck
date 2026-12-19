@@ -8,7 +8,17 @@ const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const cur = Number((html.match(/\?v=(\d+)/) || [])[1]);
 if (!cur) { console.error('пин ?v= не найден в index.html'); process.exit(1); }
-const next = process.argv[2] ? Number(process.argv[2]) : cur + 1;
+let next;
+if (process.argv[2] !== undefined) {
+  const rawArg = String(process.argv[2]).trim();
+  if (!/^\d+$/.test(rawArg) || Number(rawArg) <= 0 || !Number.isSafeInteger(Number(rawArg))) {
+    console.error('некорректный пин (ожидалось положительное целое число):', process.argv[2]);
+    process.exit(1);
+  }
+  next = Number(rawArg);
+} else {
+  next = cur + 1;
+}
 const files = ['index.html', 'sw.js', 'tests/audio-mixer.test.js', 'tests/event-bus.test.js', 'tests/verify-ui-assets.cjs'];
 let changed = 0;
 for (const f of files) {

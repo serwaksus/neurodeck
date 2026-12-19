@@ -30,7 +30,19 @@
     function mskDayFromTs(ts) {
         var n = Number(ts);
         if (!Number.isFinite(n)) return null;
-        return utcMsToDay(n + MSK_MS);
+        var offMs = MSK_MS;
+        try {
+            var raw = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('neurodeck_tz_cfg') : null;
+            if (raw) {
+                var cfg = JSON.parse(raw);
+                if (cfg && typeof cfg === 'object') {
+                    var rh = Math.max(0, Math.min(5, Math.floor(Number(cfg.rolloverHour) || 0)));
+                    var tzMin = cfg.mode === 'local' ? (-new Date(n).getTimezoneOffset()) : 180;
+                    offMs = (tzMin * 60 - rh * 3600) * 1000;
+                }
+            }
+        } catch (e) {}
+        return utcMsToDay(n + offMs);
     }
 
     function shiftDayKey(dayKey, delta) {
@@ -67,7 +79,9 @@
             var seen = Object.create(null);
             var out = [];
             for (var i = 0; i < arr.length; i++) {
-                var n = Math.round(Number(arr[i]));
+                var rv = arr[i];
+                if (rv === null || rv === undefined || typeof rv === 'boolean' || (typeof rv === 'string' && !rv.trim())) continue;
+                var n = Math.round(Number(rv));
                 if (n >= 1 && n <= 7 && !seen[n]) { seen[n] = true; out.push(n); }
             }
             out.sort(function(a, b) { return a - b; });
@@ -75,7 +89,9 @@
             return { type: 'days', days: out };
         }
         if (raw.type === 'weekly') {
-            var t = Math.round(Number(raw.target));
+            var rt = raw.target;
+            if (rt === null || rt === undefined || typeof rt === 'boolean' || (typeof rt === 'string' && !rt.trim())) return null;
+            var t = Math.round(Number(rt));
             if (!Number.isFinite(t)) return null;
             if (t >= 7) return null;
             return { type: 'weekly', target: Math.max(1, Math.min(6, t)) };
@@ -98,8 +114,19 @@
 
     function isDoneOnDay(card, dayKey, cardHistory) {
         if (!card || !dayKey) return false;
-        if (card.lastCompletedAt && mskDayFromTs(card.lastCompletedAt) === dayKey) return true;
-        return Boolean(cardHistory && cardHistory[dayKey] && isHistDone(cardHistory[dayKey][card.id]));
+        if (cardHistory && typeof cardHistory === 'object' && cardHistory[dayKey] && typeof cardHistory[dayKey] === 'object' && Object.prototype.hasOwnProperty.call(cardHistory[dayKey], card.id)) {
+            return isHistDone(cardHistory[dayKey][card.id]);
+        }
+        if (card.lastCompletedAt && mskDayFromTs(card.lastCompletedAt) === dayKey) {
+            if (cardHistory && typeof cardHistory === 'object') {
+                var next = shiftDayKey(dayKey, 1);
+                if (cardHistory[next] && isHistDone(cardHistory[next][card.id])) return false;
+                var prev = shiftDayKey(dayKey, -1);
+                if (cardHistory[prev] && isHistDone(cardHistory[prev][card.id]) && card.wkKey === mondayOf(dayKey) && Array.isArray(card.wkDays) && card.wkDays.indexOf(isoWeekday(dayKey)) === -1) return false;
+            }
+            return true;
+        }
+        return false;
     }
 
     // Уникальные ISO-дни недели (1..7), в которые карточка выполнялась в неделе dayKey (Пн–Вс)
@@ -115,16 +142,20 @@
             seen[wd] = true;
             out.push(wd);
         };
+        var hasWk = false, hasHist = false;
         if (card.wkKey === mon && Array.isArray(card.wkDays)) {
-            for (var i = 0; i < card.wkDays.length; i++) addWd(Math.round(Number(card.wkDays[i])));
+            for (var i = 0; i < card.wkDays.length; i++) { addWd(Math.round(Number(card.wkDays[i]))); hasWk = true; }
         }
         if (cardHistory && typeof cardHistory === 'object') {
             for (var d = 0; d < 7; d++) {
                 var dk = shiftDayKey(mon, d);
-                if (dk !== excludeDayKey && cardHistory[dk] && isHistDone(cardHistory[dk][card.id])) addWd(d + 1);
+                if (cardHistory[dk] && isHistDone(cardHistory[dk][card.id])) {
+                    hasHist = true;
+                    if (dk !== excludeDayKey) addWd(d + 1);
+                }
             }
         }
-        if (card.lastCompletedAt) {
+        if (card.lastCompletedAt && !hasWk && !hasHist) {
             var lk = mskDayFromTs(card.lastCompletedAt);
             if (lk && lk >= mon && lk <= sun && lk !== excludeDayKey) addWd(isoWeekday(lk));
         }
@@ -301,7 +332,7 @@
             if (s.type === 'daily') return true;
             if (s.type === 'days' && s.days.indexOf(wd) !== -1) return true;
             if (s.type === 'weekly' && closedSun) {
-                if (protectedWeekCount(c, closedSun, cardHistory) < effectiveWeeklyTarget(c, closedSun)) return true;
+                if (!hasHonestSkipInWeek(c, closedSun) && protectedWeekCount(c, closedSun, cardHistory) < effectiveWeeklyTarget(c, closedSun)) return true;
             }
         }
         return false;
@@ -400,10 +431,12 @@
             var sp = SPHERE_BY_STAT[card.stat] || 'body';
             var b = spheres[sp];
             b.cards++;
-            var exp = expectedInDays(card, keys);
+            var firstKey = card.firstCompletedAt ? mskDayFromTs(card.firstCompletedAt) : null;
+            var cardKeys = firstKey ? keys.filter(function(dk) { return dk >= firstKey || isDoneOnDay(card, dk, cardHistory); }) : keys;
+            var exp = expectedInDays(card, cardKeys);
             b.expected += exp;
-            for (var i = 0; i < keys.length; i++) {
-                var dk = keys[i];
+            for (var i = 0; i < cardKeys.length; i++) {
+                var dk = cardKeys[i];
                 if (isDoneOnDay(card, dk, cardHistory)) b.done++;
             }
         });
@@ -417,7 +450,7 @@
                 if (!weakest || b.pct < spheres[weakest].pct) weakest = sp;
             }
         });
-        if (active < 2 && weakest === strongest) weakest = null;
+        if (active < 2 || (strongest && weakest && spheres[strongest].pct === spheres[weakest].pct)) weakest = null;
         return { spheres: spheres, strongest: strongest, weakest: weakest, active: active };
     }
 

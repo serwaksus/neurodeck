@@ -902,7 +902,7 @@ h55.bcv = { f: 0, rt: [7, 15, 32], st: 0, left: 2, pow: 45, g: 30 };
 const san1 = SG.sanitizeC3(h55);
 const san2 = SG.sanitizeC3(JSON.parse(JSON.stringify(san1)));
 const s55Str1 = JSON.stringify(san1), s55Str2 = JSON.stringify(san2);
-const s55Bytes = s55Str1.length;
+const s55Bytes = Buffer.byteLength(s55Str1, 'utf8');
 gate('C55', s55Bytes <= 4096 && s55Str1 === s55Str2,
   '3.17 Тяжёлый сейв (brg+bp+nr+cap+bcv+im+dtr+dst+wf+trzn): ' + s55Bytes + ' Б (≤ 4096), раундтрип sanitizeC3 байт-стабилен');
 

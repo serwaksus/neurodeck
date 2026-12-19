@@ -5,5 +5,11 @@ permissions = [
     "allow-consume-pending-actions",
     "allow-schedule-reminders",
     "allow-haptic",
+    "allow-start-focus-timer",
+    "allow-stop-focus-timer",
+    "allow-start-voice-input",
+    "allow-consume-launch-shortcut",
+    "allow-get-notification-status",
     "allow-exit-app",
+    "allow-open-external-url",
 ]

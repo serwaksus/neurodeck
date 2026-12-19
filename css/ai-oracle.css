@@ -36,7 +36,7 @@
 .ndai-adv > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--t-xs); color: var(--tx-2); }
 
 /* Модалка Кузни Привычек с ИИ */
-.ndai-modal { position: fixed; inset: 0; z-index: var(--z-confirm); background: color-mix(in srgb, var(--s0) 86%, transparent); display: none; align-items: center; justify-content: center; padding: var(--sp-2); box-sizing: border-box; }
+.ndai-modal { position: fixed; inset: 0; z-index: var(--z-modal); background: color-mix(in srgb, var(--s0) 86%, transparent); display: none; align-items: center; justify-content: center; padding: var(--sp-2); box-sizing: border-box; }
 .ndai-modal.is-open { display: flex; }
 .ndai-dialog { width: 100%; max-width: 440px; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--r-md); background: var(--s1); border: 1px solid var(--gold); box-sizing: border-box; overflow: hidden; }
 .ndai-dhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }

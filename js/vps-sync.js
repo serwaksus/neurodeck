@@ -17,6 +17,14 @@
     var keyCache = Object.create(null);
     var lastPairCode = '';
     var lastPairExp = 0;
+    var opSeq = 0;
+    var lastAppliedSeq = 0;
+    var writeQueue = Promise.resolve();
+    function enqueueWrite(taskFn) {
+        var run = writeQueue.then(taskFn, taskFn);
+        writeQueue = run.then(function() {}, function() {});
+        return run;
+    }
 
     function hasWebCrypto() {
         return Boolean(root && root.crypto && root.crypto.subtle && typeof root.crypto.getRandomValues === 'function' && typeof TextEncoder === 'function' && typeof TextDecoder === 'function');
@@ -75,25 +83,38 @@
             return { meta: envMeta, chunks: [cipherStr], encrypted: true };
         });
     }
-    function decryptPayload(tok, metaStr, chunksArr) {
-        if (!metaStr || !Array.isArray(chunksArr) || !chunksArr.length) {
-            return Promise.resolve({ meta: metaStr || '', chunks: chunksArr || [], encrypted: false });
+    function decryptPayload(tok, metaStr, chunksArr, rejectDowngrade) {
+        var hasMeta = typeof metaStr === 'string' && metaStr.length > 0;
+        var hasChunks = Array.isArray(chunksArr) && chunksArr.length > 0;
+        if (!hasMeta && !hasChunks) {
+            return Promise.resolve({ meta: '', chunks: [], encrypted: false });
         }
         var parsed = null;
-        try { parsed = JSON.parse(metaStr); } catch (e) {}
-        var first = String(chunksArr[0] || '');
+        if (hasMeta) {
+            try { parsed = JSON.parse(metaStr); } catch (e) {}
+        }
+        var first = hasChunks ? String(chunksArr[0] || '') : '';
         if (!parsed || parsed.e2ee !== 1 || first.indexOf('e2ee_v1:') !== 0) {
-            return Promise.resolve({ meta: metaStr, chunks: chunksArr, encrypted: false });
+            if (rejectDowngrade) return Promise.reject(new Error('e2ee_downgrade_refused'));
+            return Promise.resolve({ meta: hasMeta ? metaStr : '', chunks: hasChunks ? chunksArr : [], encrypted: false });
         }
         if (!hasWebCrypto()) return Promise.reject(new Error('e2ee_crypto_unavailable'));
         var parts = first.split(':');
         if (parts.length !== 3) return Promise.reject(new Error('e2ee_bad_format'));
-        var iv = b64ToBytes(parts[1]);
-        var ct = b64ToBytes(parts[2]);
+        var iv, ct;
+        try {
+            iv = b64ToBytes(parts[1]);
+            ct = b64ToBytes(parts[2]);
+        } catch (e) {
+            return Promise.reject(new Error('e2ee_bad_format'));
+        }
+        if (iv.length !== 12) return Promise.reject(new Error('e2ee_bad_iv'));
+        if (ct.length < 16) return Promise.reject(new Error('e2ee_bad_format'));
         return deriveKey(tok).then(function(key) {
             return root.crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ct);
         }).then(function(plainBuf) {
             var decoded = JSON.parse(new TextDecoder().decode(new Uint8Array(plainBuf)));
+            if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) throw new Error('e2ee_bad_format');
             return { meta: String(decoded.m || ''), chunks: Array.isArray(decoded.c) ? decoded.c : [], encrypted: true };
         });
     }
@@ -111,7 +132,15 @@
     function isSafeSyncUrl(u) {
         if (typeof u !== 'string') return false;
         var s = u.trim();
-        return /^https:\/\/[^/\s]+/i.test(s) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(?:\/|$)/i.test(s);
+        return /^https:\/\/[^/\s@"'<>?#]+(?:\/[^\s"'<>]*)?$/i.test(s) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(?:\/[^\s"'<>]*)?$/i.test(s);
+    }
+    function urlOrigin(u) {
+        if (typeof u !== 'string') return '';
+        var m = u.trim().match(/^(https?:\/\/[^/?#\s]+)/i);
+        return m ? m[1].toLowerCase() : '';
+    }
+    function isLocalOrigin(orig) {
+        return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(orig);
     }
     function getBaseUrl() {
         var raw = lsGet(URL_KEY);
@@ -119,7 +148,7 @@
         if (!u) {
             try {
                 var aiCfg = JSON.parse(lsGet('nd_ai_cfg_v1') || 'null');
-                if (aiCfg && typeof aiCfg.url === 'string' && /^https:\/\//.test(aiCfg.url)) u = aiCfg.url;
+                if (aiCfg && typeof aiCfg.url === 'string' && isSafeSyncUrl(aiCfg.url)) u = aiCfg.url.trim();
             } catch (e) {}
         }
         return String(u || DEFAULT_URL).replace(/\/+$/, '');
@@ -133,6 +162,8 @@
         var t = String(tok || '').trim();
         if (!TOKEN_RE.test(t)) return false;
         lsSet(TOKEN_KEY, t);
+        opSeq++;
+        lastAppliedSeq = opSeq;
         cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
         staged = Object.create(null);
         keyCache = Object.create(null);
@@ -140,6 +171,8 @@
     }
     function unlink() {
         lsDel(TOKEN_KEY);
+        opSeq++;
+        lastAppliedSeq = opSeq;
         cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
         staged = Object.create(null);
         keyCache = Object.create(null);
@@ -151,13 +184,20 @@
         var h = Object.assign({ 'Content-Type': 'application/json' }, extra || {});
         var tok = getToken();
         if (tok) h['X-ND-Sync-Token'] = tok;
+        var targetOrigin = urlOrigin(getBaseUrl());
+        var defaultOrigin = urlOrigin(DEFAULT_URL);
+        var isDefaultOrLocal = Boolean(targetOrigin && (targetOrigin === defaultOrigin || isLocalOrigin(targetOrigin)));
         try {
             var initData = root && root.Telegram && root.Telegram.WebApp && root.Telegram.WebApp.initData;
-            if (typeof initData === 'string' && initData) h['X-TG-Init-Data'] = initData;
+            if (typeof initData === 'string' && initData && isDefaultOrLocal) h['X-TG-Init-Data'] = initData;
         } catch (e) {}
         try {
             var aiCfg = JSON.parse(lsGet('nd_ai_cfg_v1') || 'null');
-            if (aiCfg && typeof aiCfg.pin === 'string' && aiCfg.pin) h['X-ND-AI-Pin'] = aiCfg.pin;
+            if (aiCfg && typeof aiCfg.pin === 'string' && aiCfg.pin) {
+                var aiOrigin = (typeof aiCfg.url === 'string' && isSafeSyncUrl(aiCfg.url)) ? urlOrigin(aiCfg.url) : '';
+                var pinAllowed = aiOrigin ? (targetOrigin === aiOrigin) : isDefaultOrLocal;
+                if (pinAllowed) h['X-ND-AI-Pin'] = aiCfg.pin;
+            }
         } catch (e) {}
         return h;
     }
@@ -186,13 +226,24 @@
                     aErr.status = 408;
                     throw aErr;
                 }
+                if (res.ok) {
+                    var jErr = new Error('invalid_json_response');
+                    jErr.status = 502;
+                    throw jErr;
+                }
                 return {};
             }).then(function(data) {
                 clear();
                 if (!res.ok) {
                     var err = new Error((data && data.error) || ('http_' + res.status));
                     err.status = res.status;
+                    if (data && typeof data.updatedAt === 'number' && Number.isFinite(data.updatedAt)) err.serverUpdatedAt = data.updatedAt;
                     throw err;
+                }
+                if (!data || typeof data !== 'object' || Array.isArray(data)) {
+                    var badObjErr = new Error('invalid_json_response');
+                    badObjErr.status = 502;
+                    throw badObjErr;
                 }
                 return data;
             }, function(err) {
@@ -229,29 +280,37 @@
             if (!tok) { if (cb) cb(new Error('not_linked'), null); return; }
             if (key === META_KEY) {
                 var reqTokG = tok;
+                var getSeq = ++opSeq;
+                var wasEncrypted = Boolean(cache.encrypted);
                 doFetch('/v1/sync', { method: 'GET', headers: { 'X-ND-Sync-Token': reqTokG } })
                     .then(function(data) {
                         if (getToken() !== reqTokG) throw new Error('token_changed');
-                        cache.updatedAt = Number(data && data.updatedAt) || 0;
+                        var srvUpdatedAt = Number(data && data.updatedAt) || 0;
                         var rawMeta = typeof (data && data.meta) === 'string' ? data.meta : '';
                         var rawChunks = Array.isArray(data && data.chunks) ? data.chunks : [];
                         var srvBytes = Number(data && data.bytes);
+                        var nextBytes = 0;
                         if (Number.isFinite(srvBytes) && srvBytes >= 0) {
-                            cache.bytes = srvBytes;
-                        } else if (!rawMeta && !rawChunks.length) {
-                            cache.bytes = 0;
-                        } else {
-                            var bLen = rawMeta.length;
-                            for (var bi = 0; bi < rawChunks.length; bi++) bLen += String(rawChunks[bi] || '').length;
-                            cache.bytes = bLen;
+                            nextBytes = srvBytes;
+                        } else if (rawMeta || rawChunks.length) {
+                            nextBytes = rawMeta.length;
+                            for (var bi = 0; bi < rawChunks.length; bi++) nextBytes += String(rawChunks[bi] || '').length;
                         }
-                        return decryptPayload(reqTokG, data && data.meta, data && data.chunks);
+                        return decryptPayload(reqTokG, data && data.meta, data && data.chunks, wasEncrypted)
+                            .then(function(plain) {
+                                return { plain: plain, updatedAt: srvUpdatedAt, bytes: nextBytes };
+                            });
                     })
-                    .then(function(plain) {
+                    .then(function(resObj) {
                         if (getToken() !== reqTokG) throw new Error('token_changed');
-                        cache.encrypted = Boolean(plain && plain.encrypted);
-                        hydrateChunks(plain && plain.meta, plain && plain.chunks);
-                        renderSection();
+                        if (getSeq >= lastAppliedSeq) {
+                            lastAppliedSeq = getSeq;
+                            cache.updatedAt = resObj.updatedAt;
+                            cache.bytes = resObj.bytes;
+                            cache.encrypted = Boolean(resObj.plain && resObj.plain.encrypted);
+                            hydrateChunks(resObj.plain && resObj.plain.meta, resObj.plain && resObj.plain.chunks);
+                            renderSection();
+                        }
                         if (cb) cb(null, cache.meta || '');
                     })
                     .catch(function(err) { if (cb) cb(err, null); });
@@ -265,6 +324,13 @@
             if (!tok) { if (cb) cb(new Error('not_linked'), false); return; }
             if (key !== META_KEY) {
                 staged[key] = String(val);
+                var sKeys = Object.keys(staged);
+                if (sKeys.length > 300) {
+                    var keepPref = String(key).replace(/\d+$/, '');
+                    for (var ski = 0; ski < sKeys.length; ski++) {
+                        if (sKeys[ski].indexOf(keepPref) !== 0) delete staged[sKeys[ski]];
+                    }
+                }
                 if (cb) cb(null, true);
                 return;
             }
@@ -282,46 +348,78 @@
                 arr.push(piece);
             }
             var reqTokP = tok;
-            encryptPayload(reqTokP, metaStr, parsed, arr).then(function(wire) {
-                if (getToken() !== reqTokP) throw new Error('token_changed');
-                return doFetch('/v1/sync', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json', 'X-ND-Sync-Token': reqTokP },
-                    body: JSON.stringify({ meta: wire.meta, chunks: wire.chunks })
-                }).then(function(data) {
+            var isCowPrefix = /^nd_[a-z0-9]+_$/.test(prefix);
+            enqueueWrite(function() {
+                if (getToken() !== reqTokP) return Promise.reject(new Error('token_changed'));
+                var putSeq = ++opSeq;
+                return encryptPayload(reqTokP, metaStr, parsed, arr).then(function(wire) {
                     if (getToken() !== reqTokP) throw new Error('token_changed');
-                    cache.updatedAt = Number(data && data.updatedAt) || Date.now();
-                    cache.encrypted = Boolean(wire.encrypted);
-                    var wireBytes = Number(data && data.bytes) || 0;
-                    if (!(wireBytes > 0)) {
-                        wireBytes = String(wire.meta || '').length;
-                        for (var wi = 0; wi < wire.chunks.length; wi++) wireBytes += String(wire.chunks[wi] || '').length;
+                    var putBody = { meta: wire.meta, chunks: wire.chunks };
+                    if (typeof cache.updatedAt === 'number' && Number.isFinite(cache.updatedAt) && cache.updatedAt > 0) {
+                        putBody.expectedUpdatedAt = cache.updatedAt;
                     }
-                    cache.bytes = wireBytes;
-                    hydrateChunks(metaStr, arr);
-                    for (var si = 0; si < arr.length; si++) {
-                        var sk = prefix + si;
-                        if (staged[sk] === arr[si]) delete staged[sk];
-                    }
-                    renderSection();
-                    if (cb) cb(null, true);
+                    return doFetch('/v1/sync', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json', 'X-ND-Sync-Token': reqTokP },
+                        body: JSON.stringify(putBody)
+                    }).then(function(data) {
+                        if (getToken() !== reqTokP) throw new Error('token_changed');
+                        if (putSeq >= lastAppliedSeq) {
+                            lastAppliedSeq = putSeq;
+                            cache.updatedAt = Number(data && data.updatedAt) || Date.now();
+                            cache.encrypted = Boolean(wire.encrypted);
+                            var wireBytes = Number(data && data.bytes) || 0;
+                            if (!(wireBytes > 0)) {
+                                wireBytes = String(wire.meta || '').length;
+                                for (var wi = 0; wi < wire.chunks.length; wi++) wireBytes += String(wire.chunks[wi] || '').length;
+                            }
+                            cache.bytes = wireBytes;
+                            hydrateChunks(metaStr, arr);
+                        }
+                        for (var si = 0; si < arr.length; si++) {
+                            var sk = prefix + si;
+                            if (staged[sk] === arr[si]) delete staged[sk];
+                        }
+                        renderSection();
+                    }, function(putErr) {
+                        if (isCowPrefix) {
+                            for (var fi = 0; fi < arr.length; fi++) {
+                                var fk = prefix + fi;
+                                if (staged[fk] === arr[fi]) delete staged[fk];
+                            }
+                        }
+                        throw putErr;
+                    });
                 });
-            }).catch(function(err) { if (cb) cb(err, false); });
+            }).then(function() {
+                if (cb) cb(null, true);
+            }, function(err) {
+                if (cb) cb(err, false);
+            });
         },
         removeItem: function(key, cb) {
             var tok = getToken();
             if (!tok) { if (cb) cb(null, true); return; }
             if (key === META_KEY) {
                 var reqTokD = tok;
-                doFetch('/v1/sync', { method: 'DELETE', headers: { 'X-ND-Sync-Token': reqTokD } })
-                    .then(function() {
-                        if (getToken() !== reqTokD) { if (cb) cb(new Error('token_changed'), false); return; }
-                        cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
-                        staged = Object.create(null);
-                        renderSection();
-                        if (cb) cb(null, true);
-                    })
-                    .catch(function(err) { if (cb) cb(err, false); });
+                enqueueWrite(function() {
+                    if (getToken() !== reqTokD) return Promise.reject(new Error('token_changed'));
+                    var delSeq = ++opSeq;
+                    return doFetch('/v1/sync', { method: 'DELETE', headers: { 'X-ND-Sync-Token': reqTokD } })
+                        .then(function() {
+                            if (getToken() !== reqTokD) throw new Error('token_changed');
+                            if (delSeq >= lastAppliedSeq) {
+                                lastAppliedSeq = delSeq;
+                                cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
+                                staged = Object.create(null);
+                                renderSection();
+                            }
+                        });
+                }).then(function() {
+                    if (cb) cb(null, true);
+                }, function(err) {
+                    if (cb) cb(err, false);
+                });
                 return;
             }
             delete staged[key];
@@ -364,7 +462,7 @@
             body: JSON.stringify({ code: clean })
         }).then(function(data) {
             if (!data || !data.syncToken || !setToken(data.syncToken)) throw new Error('bad_claim_response');
-            lsDel('nd_cloud_base');
+            lsSet('nd_cloud_base', JSON.stringify({ id: '__unclaimed__', pid: '', t: 0 }));
             renderSection();
             return { syncToken: data.syncToken };
         });
@@ -373,9 +471,11 @@
     function fetchSyncInfo() {
         var tok = getToken();
         if (!tok) return Promise.resolve(null);
+        var infoSeq = ++opSeq;
         return doFetch('/v1/sync/info', { method: 'GET', headers: { 'X-ND-Sync-Token': tok }, timeoutMs: 8000 })
             .then(function(info) {
                 if (getToken() !== tok) return null;
+                if (infoSeq < lastAppliedSeq) return info;
                 if (info && (info.exists || info.hasSave)) {
                     if (Number(info.updatedAt) > cache.updatedAt) cache.updatedAt = Number(info.updatedAt);
                     if (typeof info.encrypted === 'boolean') cache.encrypted = info.encrypted;
@@ -383,8 +483,7 @@
                     if (b > 0) cache.bytes = b;
                     renderSection();
                 } else if (info && info.exists === false) {
-                    cache.updatedAt = 0;
-                    cache.bytes = 0;
+                    cache = { meta: '', chunks: Object.create(null), updatedAt: 0, encrypted: false, bytes: 0 };
                     renderSection();
                 }
                 return info;
@@ -401,7 +500,7 @@
         if (isLinked()) {
             var sizeTag = cache.bytes > 0 ? (' · ' + (cache.bytes >= 1024 ? ((cache.bytes / 1024).toFixed(1) + ' КБ') : (cache.bytes + ' Б'))) : '';
             var suffix = cache.updatedAt ? (' · синк ' + new Date(cache.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })) : '';
-            var encTag = (cache.encrypted || hasWebCrypto()) ? ' · 🔒 E2EE' : '';
+            var encTag = (cache.bytes > 0 ? cache.encrypted : (cache.encrypted || hasWebCrypto())) ? ' · 🔒 E2EE' : '';
             st.textContent = '✓ Подключён общий сейв (Android ↔ Telegram)' + encTag + sizeTag + suffix;
         } else {
             st.textContent = 'Не подключён — получи код в Telegram и введи его на Android (или наоборот).';

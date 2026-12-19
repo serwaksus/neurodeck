@@ -1,20 +1,8 @@
 # NeuroDeck — Project Rules
 
 ## Skill Workflow
-For game development tasks: start with `router` skill unless the required domain is obvious from the user's request.
-
-## Skill Profile
-12 skills in `.opencode/skills/` (actual dirs, сверено 2026-09-17):
-canvas-particle-effects, e2e-testing-patterns, neurodeck-architecture, neurodeck-daily-cycles, neurodeck-data-sync, neurodeck-edit-protocol, neurodeck-game-balance, neurodeck-qa-checklist, neurodeck-state-schema, souls-like-ui-design, telegram-miniapp-ops, telegram-rf-ops
-
-The 18 `gamedev-all` skills (card-game, pixijs-rendering, save-systems, game-ai, game-feel, camera-systems, game-ui-ux, input-systems, performance-optimization, procedural-gen, shader-programming, router, audio-design, dialogue-systems, level-design, physics-tuning, game-jam, prototype-fast) are NOT directories here — they load via the `swap-skills` profile, not via `.opencode/skills/`.
-
-## To load all 67 gamedev skills globally
-```bash
-swap-skills gamedev-all
-swap-skills none     # remove profile skills
-swap-skills --budget # show token estimate
-```
+- For NeuroDeck gameplay, balance, combat, events, map, economy, UX, or simulator work: read the local project skill `.agents/skills/neurodeck-gamedesign/SKILL.md` first (hard invariants, `C1–C65` gates, `P22` budgets, Dark Steel art direction, and targeted `./references/`).
+- For general game-agnostic theory, level design, AI, or code architecture patterns (39 classic gamedev books / 2.63M words): use the global skill `gamedev-kb` (`~/.gemini/config/skills/gamedev-kb/SKILL.md`, Layer 1 manuals `01..09*.md` in `~/work/gamedev-kb/knowledge/`).
 
 ## Verification
 - `npm run check:js` — JS syntax check across all core, sync, smart-habits, native-bridge, AI proxy, and Campaign 3.0 modules

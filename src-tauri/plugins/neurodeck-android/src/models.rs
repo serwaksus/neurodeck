@@ -20,6 +20,12 @@ pub struct WidgetPayload {
     pub pending: Option<u32>,
     pub kingdom: String,
     pub items: Vec<WidgetItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tz_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tz_offset_min: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollover_hour: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,6 +50,20 @@ pub struct ReminderConfig {
     pub min: u8,
     pub title: String,
     pub body: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tz_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tz_offset_min: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollover_hour: Option<u8>,
+    #[serde(default)]
+    pub request_permission: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenExternalUrlRequest {
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

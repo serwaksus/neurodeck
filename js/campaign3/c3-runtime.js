@@ -159,13 +159,19 @@
     var migrated = false;
     var stashedPending = false;
     var unsavedFresh = false;
+    var unsavedDayEnd = false;
     var replayedEarly = false;
     var needEventsOnCatalog = false;
     var hydrating = false;
+    var deferredRaw = null;
+    var pendingEarly = [];
     var tick = { asked: 0, added: 0 };
     var lastWk = null, undoMiss = null;
     function enabled() { if (flag === null) flag = !!env.getFlag(); return flag; }
+    function worldOk() { return !D || typeof D.isWorldReady !== 'function' || D.isWorldReady(); }
+    function queueEarly(hook, arg) { pendingEarly.push([hook, arg]); }
     function syncRelics(andRender) {
+      if (!worldOk()) return null;
       if (typeof M.calcRelicBonuses !== 'function' || typeof M.setRelics !== 'function') return null;
       var src = (typeof env.relicSource === 'function') ? (env.relicSource() || {}) : {};
       var rb = M.setRelics(M.calcRelicBonuses(src.equipped, src.bosses, src.totem, src.stats));
@@ -173,20 +179,28 @@
       return rb;
     }
     function loadFromStash() {
-      if (!state && env.takeStash) {
+      if (state || !worldOk()) return;
+      if (deferredRaw !== null) {
+        var drw = deferredRaw; deferredRaw = null;
+        if (drw && api.load(drw)) stashedPending = true;
+        return;
+      }
+      if (env.takeStash) {
         var raw = env.takeStash();
         if (raw && api.load(raw)) stashedPending = true;
       }
     }
     function hydrate(fromBoot) {
-      if (hydrating) return state;
+      if (hydrating || !worldOk()) return state;
       hydrating = true;
       try {
         var hadState = !!state;
         loadFromStash();
         if (!enabled()) return null;
         syncRelics(false);
-        var early = env.takeEarly ? env.takeEarly() : null;
+        var extEarly = env.takeEarly ? env.takeEarly() : null;
+        var intEarly = pendingEarly.length ? pendingEarly.splice(0, pendingEarly.length) : null;
+        var early = (extEarly && extEarly.length && intEarly) ? extEarly.concat(intEarly) : (extEarly && extEarly.length ? extEarly : intEarly);
         var fresh = !state;
         if (!state) {
           var lg = (typeof env.legacySource === 'function') ? M.legacyFromV14(env.legacySource()) : null;
@@ -202,14 +216,16 @@
             if (e[0] === 'onSilentMisses' || e[0] === 'onTaskOverdue') api[e[0]](e[1]);
           });
         }
+        var dr = null;
         if (state && (fromBoot || stashedPending || (early && !fresh))) {
           stashedPending = false;
-          var dr = api.dayEnd(env.dayKey());
+          dr = api.dayEnd(env.dayKey());
+          if (dr && dr.days > 0) unsavedDayEnd = true;
           if (dr && dr.weekly && (!D.EVENTS || !D.EVENTS.length)) needEventsOnCatalog = true;
         }
         if (early) {
           early.forEach(function(e) {
-            if (e[0] === 'onGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp' || e[0] === 'onCardMiss' || e[0] === 'onCardDelete' || e[0] === 'setTraditions' || e[0] === 'onPomodoro' || e[0] === 'onCombo' || e[0] === 'onGoalComplete' || e[0] === 'onBloodOathComplete' || e[0] === 'onDailyQuest') {
+            if (e[0] === 'onGold' || e[0] === 'onBonusGold' || (e[0] === 'onSpend' && !fresh) || e[0] === 'onDeed' || e[0] === 'onHonestSkip' || e[0] === 'onUndoSkip' || e[0] === 'onCardRankUp' || e[0] === 'onCardMiss' || e[0] === 'onCardDelete' || e[0] === 'setTraditions' || e[0] === 'onPomodoro' || e[0] === 'onCombo' || e[0] === 'onGoalComplete' || e[0] === 'onBloodOathComplete' || e[0] === 'onDailyQuest') {
               if (typeof api[e[0]] === 'function') { api[e[0]](e[1]); replayedEarly = true; }
             }
           });
@@ -220,8 +236,9 @@
             needEventsOnCatalog = false;
             env.save();
           }
-          if (replayedEarly || (((fresh && !hadState) || unsavedFresh) && (!env.canBootSave || env.canBootSave()))) {
+          if ((dr && dr.days > 0) || unsavedDayEnd || replayedEarly || (((fresh && !hadState) || unsavedFresh) && (!env.canBootSave || env.canBootSave()))) {
             unsavedFresh = false;
+            unsavedDayEnd = false;
             replayedEarly = false;
             env.save();
           }
@@ -236,7 +253,7 @@
       }
     }
     function ensure() {
-      if (!enabled()) return null;
+      if (!enabled() || !worldOk()) return null;
       if (hydrating) return state;
       if (!state || stashedPending) return hydrate(false);
       return state;
@@ -269,23 +286,37 @@
       enabled: enabled,
       getState: function() { loadFromStash(); return state; },
       ensure: ensure,
-      serialize: function() { loadFromStash(); return state || undefined; },
+      serialize: function() { loadFromStash(); return state || deferredRaw || undefined; },
       load: function(raw) {
+        if (!worldOk()) {
+          if (raw && typeof raw === 'object') { deferredRaw = raw; return true; }
+          return false;
+        }
         var s = env.sanitize(raw);
-        if (s) { undoMiss = null; state = M.ensurePlans(s); migrated = false; stashedPending = false; syncNativeFocusTimer(state); return true; }
+        if (s) {
+          undoMiss = null; lastWk = null; state = M.ensurePlans(s); migrated = false; stashedPending = false; deferredRaw = null;
+          if (env.loadLastWk && env.clearLastWk) {
+            var lwCur = env.loadLastWk();
+            if (lwCur && (lwCur.wk !== state.wk || lwCur.mp !== state.mp)) env.clearLastWk();
+          }
+          syncNativeFocusTimer(state); return true;
+        }
         if (raw && typeof raw === 'object' && typeof raw.v === 'number' && raw.v < 7) {
           if (env.backup) env.backup(raw);
-          state = null; migrated = true; stashedPending = false;
+          state = null; lastWk = null; migrated = true; stashedPending = false; deferredRaw = null;
+          if (env.clearLastWk) env.clearLastWk();
         }
         syncNativeFocusTimer(null);
         return false;
       },
       reset: function() {
-        undoMiss = null; state = null; migrated = false; stashedPending = false; unsavedFresh = false; replayedEarly = false; needEventsOnCatalog = false;
+        undoMiss = null; state = null; migrated = false; stashedPending = false; unsavedFresh = false; unsavedDayEnd = false; replayedEarly = false; needEventsOnCatalog = false;
+        deferredRaw = null; pendingEarly = [];
         tick = { asked: 0, added: 0 }; lastWk = null;
         if (env.takeStash) env.takeStash();
         if (env.takeEarly) env.takeEarly();
         if (env.clearLastWk) env.clearLastWk();
+        if (typeof M.resetChains === 'function') M.resetChains();
         if (typeof window !== 'undefined' && window.NDAI && window.NDAI.resetCampaignStory) window.NDAI.resetCampaignStory();
         syncNativeFocusTimer(null);
         syncRelics(false);
@@ -293,6 +324,7 @@
       syncRelics: syncRelics,
       relicBonuses: function() { return syncRelics(false) || (M.getRelics ? M.getRelics() : null); },
       boot: function() {
+        if (!worldOk()) return;
         hydrate(true);
         env.render();
         if (env.refreshRelicUI) env.refreshRelicUI();
@@ -301,6 +333,7 @@
       },
 
       onDeed: function(deed) { // deed: {kind:'habit', stat, rank, cardId?} | {kind:'task', sphere?}
+        if (enabled() && !worldOk()) { queueEarly('onDeed', deed); return null; }
         if (!ensure()) return null;
         var sphere = deed.kind === 'habit' ? (D.SPHERE_OF_STAT[deed.stat] || null) : (D.SPHERES.indexOf(deed.sphere) >= 0 ? deed.sphere : 'mind');
         var wasReady = state.op && state.op.a, wasRank = (state.rd || [])[D.SPHERES.indexOf(sphere)];
@@ -318,9 +351,10 @@
         pingBeacon();
         return r;
       },
-      onHonestSkip: function(stat) { if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i]++; },
-      onCardMiss: function(cardId) { if (!ensure() || typeof M.onOathCardMiss !== 'function') return null; var r = M.onOathCardMiss(state, cardId); undoMiss = r && r.undo; if (r) { env.save(); env.render(); } return r; },
+      onHonestSkip: function(stat) { if (enabled() && !worldOk()) { queueEarly('onHonestSkip', stat); return; } if (!ensure()) return; var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[stat]); if (i >= 0) state.pend.h[i]++; },
+      onCardMiss: function(cardId) { if (enabled() && !worldOk()) { queueEarly('onCardMiss', cardId); return null; } if (!ensure() || typeof M.onOathCardMiss !== 'function') return null; var r = M.onOathCardMiss(state, cardId); if (r) { undoMiss = r.undo || null; env.save(); env.render(); } return r; },
       onCardDelete: function(cardId) {
+        if (enabled() && !worldOk()) { queueEarly('onCardDelete', cardId); return; }
         if (!ensure()) return;
         var numCid = Number(cardId);
         undoMiss = null;
@@ -332,6 +366,7 @@
       },
       setTraditions: function(arr, silent) {
         if (silent) { if (state && M.setTraditions) M.setTraditions(state, arr); return; }
+        if (enabled() && !worldOk()) { queueEarly('setTraditions', arr); return; }
         if (!ensure() || !M.setTraditions) return;
         M.setTraditions(state, arr); env.save(); env.render();
       },
@@ -439,8 +474,11 @@
           if (rp.length) extra += '<div class="c3-chron-line"><b>🏅 Личные рекорды:</b> ' + rp.join(' · ') + '</div>';
         }
         var aiChron = (typeof window !== 'undefined' && window.NDAI && typeof window.NDAI.chronicleHtml === 'function') ? window.NDAI.chronicleHtml() : '';
+        var h2Chron = (typeof window !== 'undefined' && window.NDHorizon2 && typeof window.NDHorizon2.journalEnhancementHtml === 'function')
+          ? window.NDHorizon2.journalEnhancementHtml(state, forgedCards, typeof HERO !== 'undefined' ? HERO : null) : '';
         var wkNum = state.victory ? state.victory.wk : ((state.wk || 0) + 1);
-        var wkTxt = wkNum <= D.C.SEASON_WEEKS ? (wkNum + '/' + D.C.SEASON_WEEKS) : (wkNum + ' · после Срока');
+        var maxWk = (M.seasonWeeks ? M.seasonWeeks(state) : D.C.SEASON_WEEKS);
+        var wkTxt = wkNum <= maxWk ? (wkNum + '/' + maxWk) : (wkNum + ' · после Срока');
         return '<div class="st-panel c3-chron-panel">' +
           '<div class="st-panel-title">⚔ Военная Летопись Королевства</div>' +
           '<div class="c3-chron-sub">' + metaLine + '</div>' +
@@ -449,23 +487,41 @@
             '<div class="c3-chron-tile"><span>Неделя</span><b>' + wkTxt + '</b></div>' +
             '<div class="c3-chron-tile"><span>4 Армии vs Пороки</span><b>' + totalArmy + ' / ' + totalVice + '</b></div>' +
             '<div class="c3-chron-tile"><span>Немезиды ☠</span><b>' + (state.nemk || 0) + '</b></div>' +
-          '</div>' + extra + aiChron + '</div>';
+          '</div>' + extra + aiChron + h2Chron + '</div>';
       },
+      worldLightCount: function() {
+        if (!state || typeof state.own !== 'string') return 0;
+        var lairs = Math.max(0, 5 - M.lairsLeft(state));
+        var bastions = 0, bIdx = D.FACTIONS.map(function(f) { return f.bastion; });
+        for (var bi = 0; bi < bIdx.length; bi++) if (state.own.charAt(bIdx[bi]) === '1') bastions++;
+        var cit = state.own.charAt(D.LAIR) === '1' ? 1 : 0;
+        return Math.max(0, Math.min(20, lairs * 3 + bastions + cit));
+      },
+      save: function() { if (state) { env.save(); env.render(); } },
       onUndoSkip: function(arg) {
+        if (enabled() && !worldOk()) { queueEarly('onUndoSkip', arg); return; }
         if (!ensure()) return;
         var i = D.SPHERES.indexOf(D.SPHERE_OF_STAT[arg && arg.stat || arg]);
         if (i >= 0) state.pend.h[i] = Math.max(0, state.pend.h[i] - 1);
         if (undoMiss && arg && undoMiss(state, arg.cardId)) { undoMiss = null; env.render(); }
       },
-      onSilentMisses: function(by) { if (ensure()) addPend(state.pend.s, by); },
-      onTaskOverdue: function(by) { if (ensure()) addPend(state.pend.o, by); },
+      onSilentMisses: function(by) { if (enabled() && !worldOk()) { queueEarly('onSilentMisses', by); return; } if (ensure()) addPend(state.pend.s, by); },
+      onTaskOverdue: function(by) { if (enabled() && !worldOk()) { queueEarly('onTaskOverdue', by); return; } if (ensure()) addPend(state.pend.o, by); },
       onGold: function(n) {
+        if (enabled() && !worldOk()) { queueEarly('onGold', n); return 0; }
         if (!ensure()) return 0;
         var add = M.addDeedGold(state, n);
         tick.asked += Math.max(0, Math.floor(Number(n)) || 0); tick.added += add;
         env.render(); return add;
       },
-      onSpend: function(n) { if (!ensure()) return 0; var take = M.spendGold(state, n); env.render(); return take; },
+      onBonusGold: function(n) {
+        if (enabled() && !worldOk()) { queueEarly('onBonusGold', n); return 0; }
+        if (!ensure()) return 0;
+        var add = Math.max(0, Math.floor(Number(n)) || 0);
+        if (add > 0) { state.res.g += add; env.save(); env.render(); }
+        return add;
+      },
+      onSpend: function(n) { if (enabled() && !worldOk()) { queueEarly('onSpend', n); return 0; } if (!ensure()) return 0; var take = M.spendGold(state, n); env.render(); return take; },
       signalText: function(r) {
         if (!r || !state) return '';
         var cap = D.C.AP_CAP_DAY;
@@ -500,8 +556,8 @@
         } catch (e) {}
         return 0;
       },
-      weekPlans: function() { return lastWk ? lastWk.events : null; },
-      weekSummary: function() { return lastWk ? (lastWk.summary || null) : null; },
+      weekPlans: function() { return (lastWk && state && lastWk.wk === state.wk && lastWk.mp === state.mp) ? lastWk.events : null; },
+      weekSummary: function() { return (lastWk && state && lastWk.wk === state.wk && lastWk.mp === state.mp) ? (lastWk.summary || null) : null; },
       moves: function() {
         if (!state) return { day: [0, 0, 0, 0], left: 0 };
         return { day: state.apDay.slice(), left: state.ap[0] + state.ap[1] + state.ap[2] + state.ap[3] };
@@ -515,18 +571,21 @@
         return '';
       },
       onCardRankUp: function(stat) {
+        if (enabled() && !worldOk()) { queueEarly('onCardRankUp', stat); return null; }
         if (!ensure()) return null;
         var r = M.weakenLairOnRankUp(state, D.SPHERE_OF_STAT[stat] || null);
         if (r && r.ok) env.render();
         return r;
       },
       onCombo: function(comboId) {
+        if (enabled() && !worldOk()) { queueEarly('onCombo', comboId); return null; }
         if (!ensure() || typeof M.applyCombo !== 'function') return null;
         var r = M.applyCombo(state, comboId);
         if (r && r.ok) { env.save(); env.render(); }
         return r;
       },
       onGoalComplete: function(stat, goalType) {
+        if (enabled() && !worldOk()) { queueEarly('onGoalComplete', (stat && typeof stat === 'object') ? stat : { stat: stat, type: goalType }); return null; }
         if (!ensure() || typeof M.applyGoalComplete !== 'function') return null;
         if (stat && typeof stat === 'object') { goalType = stat.type; stat = stat.stat; }
         var sp = D.SPHERE_OF_STAT[stat] || 'mind';
@@ -536,10 +595,15 @@
       },
       isProtectedDay: function(dayKey) {
         loadFromStash();
-        if (!state) return false;
-        return M.isRestDay(state, dayKey) || !!(state.lz && state.lz.on);
+        var s = state || deferredRaw;
+        if (!s) return false;
+        if (M.isRestDay(s, dayKey)) return true;
+        if (!s.lz) return false;
+        if (dayKey && s.lz.ld === dayKey) return true;
+        return !!(s.lz.on && (!dayKey || dayKey >= s.day));
       },
       onBloodOathComplete: function(stat) {
+        if (enabled() && !worldOk()) { queueEarly('onBloodOathComplete', stat); return null; }
         if (!ensure() || typeof M.applyBloodOathComplete !== 'function') return null;
         var sp = D.SPHERE_OF_STAT[stat] || 'body';
         var r = M.applyBloodOathComplete(state, sp);
@@ -547,12 +611,14 @@
         return r;
       },
       onDailyQuest: function(resAmt) {
+        if (enabled() && !worldOk()) { queueEarly('onDailyQuest', resAmt); return null; }
         if (!ensure() || typeof M.applyDailyQuestReward !== 'function') return null;
         var r = M.applyDailyQuestReward(state, resAmt);
         if (r && r.ok) { env.save(); env.render(); }
         return r;
       },
       onPomodoro: function(stat) {
+        if (enabled() && !worldOk()) { queueEarly('onPomodoro', stat); return null; }
         if (!ensure() || typeof M.applyPomodoro !== 'function') return null;
         var sp = D.SPHERE_OF_STAT[stat] || 'mind';
         var r = M.applyPomodoro(state, sp);
@@ -561,7 +627,7 @@
       },
 
       dayEnd: function(todayKey) {
-        if (!ensure()) return { days: 0 };
+        if (!worldOk() || !ensure()) return { days: 0 };
         var gap = daysBetween(state.day, todayKey), closed = 0;
         if (!(gap > 0)) return { days: 0 };
         undoMiss = null;
@@ -796,6 +862,24 @@
           if (r && r.ok) { env.save(); env.render(); }
           return r;
         },
+        socialClaimTier: function(tierId) {
+          if (!ensure() || typeof window === 'undefined' || !window.NDSocial || !window.NDSocial.claimFrontTier) return null;
+          var r = window.NDSocial.claimFrontTier(state, tierId);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        socialIssueAid: function(recipeId) {
+          if (!ensure() || typeof window === 'undefined' || !window.NDSocial || !window.NDSocial.issueAid) return null;
+          var r = window.NDSocial.issueAid(state, recipeId, state.day);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
+        socialRedeemAid: function(code, heroIdx) {
+          if (!ensure() || typeof window === 'undefined' || !window.NDSocial || !window.NDSocial.redeemAid) return null;
+          var r = window.NDSocial.redeemAid(state, code, heroIdx, state.day);
+          if (r && r.ok) { env.save(); env.render(); }
+          return r;
+        },
         hire: function(h, tier, n) { if (!ensure()) return null; var r = M.hire(state, h, tier, n); if (r.ok && env.quest) env.quest('hire', n); env.save(); env.render(); return r; },
         hireAll: function(h) { if (!ensure()) return null; var r = M.hireAll(state, h); if (r.ok && env.quest) env.quest('hire', r.total); env.save(); env.render(); return r; },
         order: function(idx) {
@@ -874,7 +958,10 @@
           if (!ensure() || !M.seasonOver(state)) return null;
           var fCards = (env && typeof env.forgedCards === 'function') ? env.forgedCards() : [];
           var topC = fCards.slice().sort(function(a, b) { return (b.totalCompletions || 0) - (a.totalCompletions || 0); })[0];
-          state = M.newMap(state, pactId, topC ? topC.name : ''); syncNativeFocusTimer(state); env.save(); env.render();
+          state = M.newMap(state, pactId, topC ? topC.name : '');
+          lastWk = null;
+          if (env.clearLastWk) env.clearLastWk();
+          syncNativeFocusTimer(state); env.save(); env.render();
           env.toast('🗺 Карта ' + state.mp, state.cyc > 0 ? 'Пороки сильнее на ' + Math.round(D.C.CYC_K * 100 * state.cyc) + '%: перенесено наследие прошлой карты' : 'Новый сезон: перенесено наследие прошлой карты');
           return { ok: true };
         },

@@ -137,7 +137,7 @@ test('Фаза 1: шапка на телефоне ≤ 100 px, при прокр
 test('Фаза 1: подписи нижней навигации — слова, без обрезки и капса; цель нажатия ≥ 44 px', async ({ page }) => {
     await bootSeed(page, seedWithRanks());
     const r = await page.evaluate(() => [...document.querySelectorAll('.bottom-nav .bnav-btn')].map((b) => ({ t: b.textContent.trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height, sw: b.scrollWidth, cw: b.clientWidth, tt: getComputedStyle(b).textTransform })));
-    expect(r.map((x) => x.t)).toEqual(['Колода', 'Квесты', 'Герой', 'Реликвии', 'Королевство', 'Дневник']);
+    expect(r.map((x) => x.t)).toEqual(['Колода', 'Королевство', 'Герой', 'Дневник']);
     for (const x of r) { expect(x.h, x.t).toBeGreaterThanOrEqual(44); expect(x.sw, x.t + ' не обрезан').toBeLessThanOrEqual(x.cw + 1); expect(x.tt).toBe('none'); }
 });
 
@@ -241,9 +241,20 @@ test('Фаза 4: туман — текстура, а не SVG-фильтры; �
     expect(r.svgInMist).toBe(0);
     expect(r.bg).toContain('fog.webp');
     expect(reqs.length, 'текстура тумана загружена').toBeGreaterThan(0);
+    const openNavView = async (vv) => {
+        if (vv === 'inv') {
+            await page.evaluate(() => document.querySelector('.bnav-btn[data-view="hero"]').click());
+            await page.evaluate(() => document.querySelector('#view-hero .nd-subtab[data-view="inv"]').click());
+        } else if (vv === 'quests') {
+            await page.evaluate(() => document.querySelector('.bnav-btn[data-view="deck"]').click());
+            await page.evaluate(() => document.querySelector('#view-deck .nd-subtab[data-view="quests"]').click());
+        } else {
+            await page.evaluate((x) => document.querySelector('.bnav-btn[data-view="' + x + '"]').click(), vv);
+        }
+    };
     const hues = {};
     for (const v of ['deck', 'strongholds', 'hero', 'inv']) {
-        await page.evaluate((vv) => document.querySelector('.bnav-btn[data-view="' + vv + '"]').click(), v);
+        await openNavView(v);
         hues[v] = await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--amb-h').trim());
     }
     expect(new Set(Object.values(hues)).size, 'у каждой вкладки свой оттенок: ' + JSON.stringify(hues)).toBe(4);
@@ -280,7 +291,15 @@ test('Фаза 7: цели нажатия ≥ 44 px на всех вкладка
     await bootSeed(page, seedWithRanks());
     const small = [];
     for (const v of ['deck', 'quests', 'hero', 'inv', 'strongholds', 'stats']) {
-        await page.evaluate((vv) => document.querySelector('.bnav-btn[data-view="' + vv + '"]').click(), v);
+        if (v === 'inv') {
+            await page.evaluate(() => document.querySelector('.bnav-btn[data-view="hero"]').click());
+            await page.evaluate(() => document.querySelector('#view-hero .nd-subtab[data-view="inv"]').click());
+        } else if (v === 'quests') {
+            await page.evaluate(() => document.querySelector('.bnav-btn[data-view="deck"]').click());
+            await page.evaluate(() => document.querySelector('#view-deck .nd-subtab[data-view="quests"]').click());
+        } else {
+            await page.evaluate((vv) => document.querySelector('.bnav-btn[data-view="' + vv + '"]').click(), v);
+        }
         await page.waitForTimeout(500);
         const bad = await page.evaluate(() => {
             const out = [];

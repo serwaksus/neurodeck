@@ -5,9 +5,9 @@ use tauri::{
 
 pub use models::*;
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 mod desktop;
-#[cfg(mobile)]
+#[cfg(target_os = "android")]
 mod mobile;
 
 mod models;
@@ -16,16 +16,16 @@ mod models;
 pub enum Error {
     #[error(transparent)]
     Io(#[from] std::io::Error),
-    #[cfg(mobile)]
+    #[cfg(target_os = "android")]
     #[error(transparent)]
     PluginInvoke(#[from] tauri::plugin::mobile::PluginInvokeError),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 use desktop::NeuroDeck;
-#[cfg(mobile)]
+#[cfg(target_os = "android")]
 use mobile::NeuroDeck;
 
 pub trait NeuroDeckExt<R: Runtime> {
@@ -41,9 +41,9 @@ impl<R: Runtime, T: Manager<R>> NeuroDeckExt<R> for T {
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("neurodeck")
         .setup(|app, api| {
-            #[cfg(mobile)]
+            #[cfg(target_os = "android")]
             let nd = mobile::init(app, api)?;
-            #[cfg(desktop)]
+            #[cfg(not(target_os = "android"))]
             let nd = desktop::init(app, api)?;
             app.manage(nd);
             Ok(())

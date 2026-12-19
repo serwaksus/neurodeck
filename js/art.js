@@ -32,11 +32,22 @@
         });
     }
 
+    function isSafeFile(f) {
+        return typeof f === 'string' && /^[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(f) && f.indexOf('..') === -1;
+    }
+
+    function escCssUrl(u) {
+        return String(u).replace(/["\\()'\r\n]/g, function (c) {
+            return '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
+        });
+    }
+
     function art(id) {
         if (!id || !items || !hasOwn.call(items, id)) return '';
         var it = items[id];
-        if (!it || !it.file) return '';
-        return 'assets/art/' + it.file + (it.hash ? '?h=' + it.hash : '');
+        if (!it || !isSafeFile(it.file)) return '';
+        var h = (it.hash && /^[a-zA-Z0-9_-]+$/.test(String(it.hash))) ? '?h=' + it.hash : '';
+        return 'assets/art/' + it.file + h;
     }
 
     art.abs = function (id) {
@@ -50,13 +61,13 @@
         return rel;
     };
 
-    art.has = function (id) { return Boolean(id && items && hasOwn.call(items, id) && items[id] && items[id].file); };
+    art.has = function (id) { return Boolean(id && items && hasOwn.call(items, id) && items[id] && isSafeFile(items[id].file)); };
     art.meta = function (id) { return (id && items && hasOwn.call(items, id) && items[id]) || null; };
     art.loaded = function () { return isLoaded; };
 
     art.bgUrl = function (id) {
         var u = art.abs(id);
-        return u ? 'url("' + u.replace(/"/g, '%22') + '")' : 'none';
+        return u ? 'url("' + escCssUrl(u) + '")' : 'none';
     };
 
     art.img = function (id, cls, alt, lazy) {
@@ -83,7 +94,7 @@
         }
         BG_VARS.forEach(function (pair) {
             var u = art.abs(pair[1]);
-            if (u) de.style.setProperty(pair[0], 'url("' + u.replace(/"/g, '%22') + '")');
+            if (u) de.style.setProperty(pair[0], 'url("' + escCssUrl(u) + '")');
             else de.style.removeProperty(pair[0]);
         });
         de.classList.add('has-art');

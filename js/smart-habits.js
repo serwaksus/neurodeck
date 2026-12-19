@@ -12,8 +12,30 @@
     var DOW_NAMES = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     var SLOT_LABELS = { morning: 'Утро', day: 'День', evening: 'Вечер', any: 'Любое' };
 
+    function tzOffsetsMs(nowMs, withRollover) {
+        var offMs = MSK_OFFSET_MS;
+        try {
+            var raw = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('neurodeck_tz_cfg') : null;
+            if (raw) {
+                var cfg = JSON.parse(raw);
+                if (cfg && typeof cfg === 'object') {
+                    var rh = withRollover ? Math.max(0, Math.min(5, Math.floor(Number(cfg.rolloverHour) || 0))) : 0;
+                    var tzMin = cfg.mode === 'local' ? (-new Date(nowMs).getTimezoneOffset()) : 180;
+                    offMs = (tzMin * 60 - rh * 3600) * 1000;
+                }
+            }
+        } catch (e) {}
+        return offMs;
+    }
+
     function mskDate(nowMs) {
-        return new Date((Number(nowMs) || Date.now()) + MSK_OFFSET_MS);
+        var now = Number(nowMs) || Date.now();
+        return new Date(now + tzOffsetsMs(now, true));
+    }
+
+    function mskClockDate(nowMs) {
+        var now = Number(nowMs) || Date.now();
+        return new Date(now + tzOffsetsMs(now, false));
     }
 
     function mskDayKey(nowMs) {
@@ -21,8 +43,20 @@
         return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
     }
 
+    function mskClockDayKey(nowMs) {
+        var d = mskClockDate(nowMs);
+        return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+    }
+
+    function shiftDayKeyCal(dayKey, delta) {
+        var m = DAY_KEY_RE.exec(String(dayKey || ''));
+        if (!m) return dayKey;
+        var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + (delta || 0)));
+        return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+    }
+
     function getTimeSlot(nowMs) {
-        var h = mskDate(nowMs).getUTCHours();
+        var h = mskClockDate(nowMs).getUTCHours();
         if (h >= 5 && h < 12) return 'morning';
         if (h >= 12 && h < 17) return 'day';
         return 'evening';
@@ -259,6 +293,7 @@
                         var sparkHit = isCardSparkedOnDay(c, dk, hist);
                         var doneHit = rawSt === true || rawSt === 1 || rawSt === 'done' || rawSt === 'spark' || sparkHit;
                         if (!doneHit) {
+                            if (dk === todayDayKey && rawSt !== 'fail' && rawSt !== 'skip' && rawSt !== 'miss' && c.lastFailDay !== dk) return;
                             if (c.firstCompletedAt && mskDayKey(c.firstCompletedAt) > dk) return;
                             // Never penalize a brand-new unstarted card on historical days before it ever had activity
                             if (!c.firstCompletedAt && !c.lastCompletedAt && !(Number(c.totalCompletions) > 0) && !cardHasAnyActivity[cid] && dk < todayDayKey) return;
@@ -512,8 +547,14 @@
         else if (/(медитац|отдых|дневник|тишин|фокус|прогулк|йог|дыхан|осознан)/i.test(lower)) sphere = 'spirit';
         else if (/(звонок|позвон|подарок|встреч|семь|мам|пап|жен|муж|друг|коллег|созвон|родител|поздрав|команд)/i.test(lower)) sphere = 'ties';
 
-        // 3. Deadline extraction in MSK (with anti-quantity guard so "в 2 литра" / "до 5 штук" aren't parsed as clock times)
-        var baseMsk = mskDate(now);
+        // 3. Deadline extraction in active TZ (MSK or local wall-clock, without rolloverHour shift)
+        var tzCfg = getTzCfg();
+        var isLocTz = tzCfg.mode === 'local';
+        var baseClk = isLocTz ? new Date(now) : mskClockDate(now);
+        var baseY = isLocTz ? baseClk.getFullYear() : baseClk.getUTCFullYear();
+        var baseMo = isLocTz ? baseClk.getMonth() : baseClk.getUTCMonth();
+        var baseD = isLocTz ? baseClk.getDate() : baseClk.getUTCDate();
+        var baseDow = isLocTz ? baseClk.getDay() : baseClk.getUTCDay();
         var addDays = null;
         var timeH = 21, timeM = 0;
         var hasExplicitTime = false;
@@ -560,7 +601,7 @@
             else if (/(?:^|[\s,.:;!?])сегодня(?=$|[\s,.:;!?])/i.test(lower)) addDays = 0;
             else if (/(?:^|[\s,.:;!?])через\s+недел[юи](?=$|[\s,.:;!?])/i.test(lower)) addDays = 7;
             else if (/(?:^|[\s,.:;!?])(?:на\s+выходных|в\s+выходные)(?=$|[\s,.:;!?])/i.test(lower)) {
-                var satDiff = (6 - baseMsk.getUTCDay() + 7) % 7;
+                var satDiff = (6 - baseDow + 7) % 7;
                 addDays = satDiff === 0 ? 7 : satDiff;
                 if (!hasExplicitTime) { timeH = 12; timeM = 0; }
             } else {
@@ -579,7 +620,7 @@
                     ];
                     for (var di = 0; di < dowMap.length; di++) {
                         if (dowMap[di].re.test(lower)) {
-                            var diff = (dowMap[di].dow - baseMsk.getUTCDay() + 7) % 7;
+                            var diff = (dowMap[di].dow - baseDow + 7) % 7;
                             addDays = diff === 0 ? 7 : diff;
                             break;
                         }
@@ -591,11 +632,14 @@
 
         var deadlineTs = null;
         if (addDays !== null || hasExplicitTime) {
-            var target = new Date(Date.UTC(baseMsk.getUTCFullYear(), baseMsk.getUTCMonth(), baseMsk.getUTCDate() + (addDays || 0), timeH, timeM, 0) - MSK_OFFSET_MS);
-            if (addDays === null && target.getTime() <= now) {
-                target = new Date(target.getTime() + 86400000);
-            }
-            deadlineTs = target.getTime();
+            var makeWallTs = function(dOff) {
+                if (isLocTz) return new Date(baseY, baseMo, baseD + dOff, timeH, timeM, 0, 0).getTime();
+                return Date.UTC(baseY, baseMo, baseD + dOff, timeH, timeM, 0, 0) - MSK_OFFSET_MS;
+            };
+            var dOff = addDays || 0;
+            var ts = makeWallTs(dOff);
+            if (addDays === null && ts <= now) ts = makeWallTs(dOff + 1);
+            deadlineTs = ts;
         }
 
         // 4. Clean title (strip boilerplate prefixes & matched date/time/urgency tokens only)
@@ -626,7 +670,7 @@
             tier: tier,
             sphere: sphere,
             deadline: deadlineTs,
-            deadlineDay: deadlineTs ? mskDayKey(deadlineTs) : ''
+            deadlineDay: deadlineTs ? mskClockDayKey(deadlineTs) : ''
         };
     }
 
@@ -723,12 +767,21 @@
             list.forEach(function(card) {
                 if (!card || card.trad) return;
                 if (!card.firstCompletedAt && !card.lastCompletedAt && !(card.totalCompletions > 0)) return;
+                var firstKey = card.firstCompletedAt ? mskDayKey(card.firstCompletedAt) : null;
+                var cardKeys = keys.filter(function(k) {
+                    var v0 = history[k] && history[k][card.id];
+                    var done0 = v0 === true || v0 === 1 || v0 === 'done';
+                    if (firstKey && k < firstKey && !done0) return false;
+                    if (k === todayKey && !done0 && v0 !== 'fail' && v0 !== 'skip' && v0 !== 'miss' && card.lastFailDay !== k) return false;
+                    return true;
+                });
+                if (!cardKeys.length) return;
                 var done = 0;
-                keys.forEach(function(k) {
+                cardKeys.forEach(function(k) {
                     var v = history[k] && history[k][card.id];
                     if (v === true || v === 1 || v === 'done') done++;
                 });
-                var expected = sched ? Math.max(1, sched.expectedInDays(card, keys)) : keys.length;
+                var expected = sched ? Math.max(1, sched.expectedInDays(card, cardKeys)) : cardKeys.length;
                 var rate = Math.min(1, done / expected);
                 if (rate > bestCardRate) { bestCardRate = rate; bestCard = card; }
                 if (rate < worstCardRate) { worstCardRate = rate; worstCard = card; }
@@ -893,7 +946,7 @@
         if (!parsed) return '';
         var chips = [];
         if (parsed.deadline) {
-            var md = mskDate(parsed.deadline);
+            var md = mskClockDate(parsed.deadline);
             var dd = String(md.getUTCDate()).padStart(2, '0') + '.' + String(md.getUTCMonth() + 1).padStart(2, '0');
             var hh = String(md.getUTCHours()).padStart(2, '0') + ':' + String(md.getUTCMinutes()).padStart(2, '0');
             chips.push('<span class="tvp-chip">📅 ' + dd + ' ' + hh + '</span>');
@@ -1032,9 +1085,11 @@
         var baseNow = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
         var days = 28;
         var keys = [], dayNames = [], weekends = [];
+        var baseKey = mskDayKey(baseNow);
+        var bm = DAY_KEY_RE.exec(baseKey);
+        var by = Number(bm[1]), bmo = Number(bm[2]) - 1, bd = Number(bm[3]);
         for (var i = days - 1; i >= 0; i--) {
-            var d = new Date(baseNow + 3 * 3600000);
-            d.setUTCDate(d.getUTCDate() - i);
+            var d = new Date(Date.UTC(by, bmo, bd - i));
             var key = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
             var dow = d.getUTCDay();
             keys.push(key);
@@ -1093,8 +1148,10 @@
         var baseNow = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
         var keyFn = typeof getDayKeyFn === 'function' ? getDayKeyFn : mskDayKey;
         var days = [];
+        var todayKey = keyFn(baseNow);
+        var validToday = DAY_KEY_RE.test(String(todayKey || ''));
         for (var i = 55; i >= 0; i--) {
-            var key = keyFn(baseNow - i * 86400000);
+            var key = validToday ? shiftDayKeyCal(todayKey, -i) : keyFn(baseNow - i * 86400000);
             var xpDay = list.find(function(h) { return h && h.date === key; });
             var count = xpDay ? xpDay.xp : 0;
             var lvl = count === 0 ? 0 : count < 20 ? 1 : count < 50 ? 2 : count < 100 ? 3 : 4;
@@ -1109,9 +1166,99 @@
         return html;
     }
 
+    var ND_TZ_KEY = 'neurodeck_tz_cfg';
+    function getTzCfg() {
+        var def = { mode: 'msk', rolloverHour: 0 };
+        try {
+            var raw = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem(ND_TZ_KEY) : null;
+            if (!raw) return def;
+            var o = JSON.parse(raw);
+            if (!o || typeof o !== 'object') return def;
+            return {
+                mode: o.mode === 'local' ? 'local' : 'msk',
+                rolloverHour: Math.max(0, Math.min(5, Math.floor(Number(o.rolloverHour) || 0)))
+            };
+        } catch (e) { return def; }
+    }
+    function formatUtcOffset(min) {
+        var sign = min >= 0 ? '+' : '−';
+        var a = Math.abs(min);
+        var h = Math.floor(a / 60), m = a % 60;
+        return 'UTC' + sign + h + (m ? ':' + String(m).padStart(2, '0') : '');
+    }
+    function saveTzCfg(cfg) {
+        var next = {
+            mode: cfg && cfg.mode === 'local' ? 'local' : 'msk',
+            rolloverHour: Math.max(0, Math.min(5, Math.floor(Number(cfg && cfg.rolloverHour) || 0)))
+        };
+        try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem(ND_TZ_KEY, JSON.stringify(next)); } catch (e) {}
+        return next;
+    }
+    function renderStarterTzHint(doc) {
+        var d = doc || (typeof document !== 'undefined' ? document : null);
+        var box = d && d.getElementById('starterTzHint');
+        if (!box) return;
+        var locMin = -new Date().getTimezoneOffset();
+        if (locMin === 180) { box.hidden = true; box.innerHTML = ''; return; }
+        var cfg = getTzCfg(), isLoc = cfg.mode === 'local';
+        box.hidden = false;
+        box.innerHTML = '<span>Пояс устройства: <b>' + formatUtcOffset(locMin) + '</b> · сейчас ' + (isLoc ? 'локальный' : 'МСК (UTC+3)') + '</span>' +
+            '<button type="button" class="demo-btn" data-action="toggle-starter-tz">' + (isLoc ? 'Вернуть МСК' : 'Включить локальный') + '</button>';
+    }
+    function renderTzSettings(doc, dayKeyFn) {
+        var d = doc || (typeof document !== 'undefined' ? document : null);
+        if (!d) return;
+        var cfg = getTzCfg(), locMin = -new Date().getTimezoneOffset();
+        var locBtn = d.getElementById('tzModeLocalBtn'), mskBtn = d.getElementById('tzModeMskBtn');
+        var sel = d.getElementById('tzRolloverSelect'), note = d.getElementById('tzStatusNote');
+        if (locBtn) {
+            locBtn.setAttribute('aria-pressed', cfg.mode === 'local' ? 'true' : 'false');
+            locBtn.textContent = 'Устройство (' + formatUtcOffset(locMin) + ')';
+        }
+        if (mskBtn) mskBtn.setAttribute('aria-pressed', cfg.mode === 'msk' ? 'true' : 'false');
+        if (sel) sel.value = String(cfg.rolloverHour);
+        if (note) {
+            var activeTz = cfg.mode === 'local' ? formatUtcOffset(locMin) : 'UTC+3 (МСК)';
+            var dk = typeof dayKeyFn === 'function' ? dayKeyFn() : mskDayKey();
+            note.textContent = 'Игровые сутки: ' + dk + ' · пояс ' + activeTz + ' · смена суток в ' + String(cfg.rolloverHour).padStart(2, '0') + ':00.';
+        }
+    }
+
+    function parseDeadlineMs(dateVal, timeVal) {
+        var ds = String(dateVal == null ? '' : dateVal).trim();
+        var dm = DAY_KEY_RE.exec(ds);
+        if (!dm) return null;
+        var y = Number(dm[1]), mo = Number(dm[2]), d = Number(dm[3]);
+        var tsStr = String(timeVal == null || String(timeVal).trim() === '' ? '19:00' : timeVal).trim();
+        var tm = /^(\d{1,2}):(\d{2})$/.exec(tsStr);
+        if (!tm) return null;
+        var hh = Number(tm[1]), mm = Number(tm[2]);
+        if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+        var cal = new Date(Date.UTC(y, mo - 1, d));
+        if (cal.getUTCFullYear() !== y || cal.getUTCMonth() !== mo - 1 || cal.getUTCDate() !== d) return null;
+        var cfg = getTzCfg();
+        if (cfg.mode === 'local') {
+            var loc = new Date(y, mo - 1, d, hh, mm, 0, 0);
+            if (isNaN(loc.getTime())) return null;
+            if (loc.getFullYear() !== y || loc.getMonth() !== mo - 1 || loc.getDate() !== d) return null;
+            return loc.getTime();
+        }
+        var ms = Date.UTC(y, mo - 1, d, hh, mm, 0, 0) - MSK_OFFSET_MS;
+        return Number.isFinite(ms) ? ms : null;
+    }
+
     return {
         SPARK_WEEK_LIMIT: SPARK_WEEK_LIMIT,
         SLOT_LABELS: SLOT_LABELS,
+        mskDayKey: mskDayKey,
+        mskClockDate: mskClockDate,
+        mskClockDayKey: mskClockDayKey,
+        parseDeadlineMs: parseDeadlineMs,
+        getTzCfg: getTzCfg,
+        saveTzCfg: saveTzCfg,
+        formatUtcOffset: formatUtcOffset,
+        renderStarterTzHint: renderStarterTzHint,
+        renderTzSettings: renderTzSettings,
         getTimeSlot: getTimeSlot,
         cardTimeSlot: cardTimeSlot,
         isCardSparkedOnDay: isCardSparkedOnDay,

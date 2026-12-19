@@ -24,7 +24,7 @@
         weapon: [-135,311,452,715], shield: [180,240,430,635],
         ring1: [-52,319,263,372], ring2: [268,319,263,372], boots: [-14,551,496,487]
     };
-    function frame(slot) { return focus[slot] || [-137,-20,740,1060]; }
+    function frame(slot) { return (slot && Object.prototype.hasOwnProperty.call(focus, slot) && focus[slot]) || [-137,-20,740,1060]; }
     function key(eq) { return snapshot(eq).join('|'); }
     function isRing(s) { return s === 'ring1' || s === 'ring2'; }
     function target(eq, item, preferred) {
@@ -160,14 +160,20 @@
         if (!canvas || canvas.dataset.look === name || typeof Image === 'undefined') return;
         canvas.dataset.look = name;
         loadSheets().then(function(sheets) {
-            if (canvas.dataset.look !== name || canvas.isConnected === false) return;
+            if (canvas.dataset.look !== name) return;
+            if (canvas.isConnected === false) {
+                if (typeof canvas.removeAttribute === 'function') canvas.removeAttribute('data-look');
+                else delete canvas.dataset.look;
+                return;
+            }
             canvas.height = height;
             canvas.width = Math.round(height * box[2] / box[3]);
             draw(canvas.getContext('2d'), sheets, list, box, canvas.width, canvas.height);
             canvas.dataset.ready = 'true';
         }).catch(function() {
             if (canvas.dataset.look !== name) return;
-            canvas.removeAttribute('data-look');
+            if (typeof canvas.removeAttribute === 'function') canvas.removeAttribute('data-look');
+            else delete canvas.dataset.look;
             canvas.width = canvas.width;
             canvas.dataset.ready = 'error';
         });

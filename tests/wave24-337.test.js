@@ -149,7 +149,7 @@ test('W24.3 App.js contracts: BackButton closes C3/AI sheets, scheduleModal arra
 
     // Battle CSS token fixes (total-war modal only, 0 drift on static baselines)
     const battleCss = fs.readFileSync(path.join(ROOT, 'css', 'c3-battle.css'), 'utf8');
-    assert.ok(battleCss.includes('var(--hairline-strong, var(--hairline))'));
+    assert.ok(battleCss.includes('var(--hairline)') && !battleCss.includes('--hairline-strong'));
     const c3Css = fs.readFileSync(path.join(ROOT, 'css', 'campaign3.css'), 'utf8');
     assert.match(c3Css, /\.c3tw-spbtn\s*\{[\s\S]*var\(--font-body\)/);
 });

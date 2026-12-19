@@ -17,9 +17,12 @@
         ret: '🗺 Королевство ждёт героев',
         ret2: 'Потом: задачи → ходы героев на карте Королевства.',
         vh_sh: 'Каждое дело даёт ход герою своей сферы. Веди героев по карте, нанимай армию в городах и срывай планы пороков.',
+        st_welcome: 'Четыре героя ждут первых ходов.',
+        hlp_rank: '✅ За ранг-ап: +1 к пулу атрибута, усиление тактики и −5% логову порока',
         onb: 'Каждое дело даёт <b>ход герою</b> его сферы: Тело, Разум, Дух или Связи.<br><br>На карте Королевства герои берут <b>логова пороков</b>; пороки ходят по понедельникам.<br><br>'
     };
     window.ndKt = function(k) {
+        try { if (window.NDI18n && NDI18n.isEn && NDI18n.isEn() && NDI18n.kt) { var en = NDI18n.kt(k); if (en) return en; } } catch (e) {}
         var v = '';
         try { if (window.NDC3 && NDC3.txt) v = NDC3.txt(k) || ''; } catch (e) {}
         return v || T[k] || '';
@@ -47,19 +50,49 @@
     ['css/campaign3.css', 'css/c3-battle.css'].forEach(function(href) {
         var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = href + q; document.head.appendChild(link);
     });
-    var files = ['c3-data.js', 'c3-model.js', 'c3-battle.js', 'c3-runtime.js', '../ui/c3-battle-ui.js', '../ui/campaign3.js'], i = 0;
+    var files = ['c3-data.js', 'c3-model.js', 'c3-battle.js', 'c3-runtime.js', '../social.js', '../i18n.js', '../aaa-horizon2.js', '../ui/c3-battle-ui.js', '../ui/campaign3.js'], i = 0;
     // 3.5 Э4: каталог приказов и событий (config/c3-events.v1.json) грузим параллельно скриптам — до boot()
-    var domReady = document.readyState !== 'loading', loaded = false, booted = false, catReady = false, catData = null, worldReady = false, worldData = null, dmReady = false, dmData = null, worldHydrated = false;
+    var domReady = document.readyState !== 'loading', loaded = false, booted = false, catReady = false, catData = null, worldReady = false, worldData = null, worldFailed = false, dmReady = false, dmData = null, worldHydrated = false;
     function hydrateWorld() {
-        if (worldHydrated || !worldData || !window.NeuroDeckC3Data || !window.NeuroDeckC3Data.setWorld) return;
+        if (worldHydrated || !worldData || !window.NeuroDeckC3Data || !window.NeuroDeckC3Data.setWorld) return worldHydrated;
         worldHydrated = true;
-        try { window.NeuroDeckC3Data.setWorld(worldData); } catch (e) { worldHydrated = false; }
+        try {
+            var ok = window.NeuroDeckC3Data.setWorld(worldData);
+            if (ok === false) { worldHydrated = false; worldFailed = true; }
+        } catch (e) { worldHydrated = false; worldFailed = true; }
+        return worldHydrated;
+    }
+    function retryWorldLoad() {
+        worldReady = false; worldData = null; worldFailed = false; worldHydrated = false;
+        fetchConfigJson('config/c3-world.v1.json', function(d) {
+            worldData = d; worldReady = true;
+            if (!d) worldFailed = true;
+            hydrateWorld(); boot();
+        });
+        if (!catData) {
+            catReady = false;
+            fetchConfigJson('config/c3-events.v1.json', function(d) { catData = d; catReady = true; boot(); });
+        }
+        if (!dmData) {
+            dmReady = false;
+            fetchConfigJson('config/c3-dm-lore.v1.json', function(d) { dmData = d; dmReady = true; boot(); });
+        }
     }
     function boot() {
         hydrateWorld();
         if (booted || !domReady || !loaded || !catReady || !worldReady || !dmReady) return;
+        if (worldFailed || (typeof fetch === 'function' && !worldHydrated)) {
+            console.warn('[c3] не загрузился config/c3-world.v1.json');
+            showLoadError('config/c3-world.v1.json', -1, retryWorldLoad);
+            return;
+        }
         booted = true;
-        try { if (catData && window.NeuroDeckC3Data && window.NeuroDeckC3Data.setCatalog) window.NeuroDeckC3Data.setCatalog(catData); } catch (e) {}
+        try {
+            if (catData && window.NeuroDeckC3Data && window.NeuroDeckC3Data.setCatalog) {
+                var catOk = window.NeuroDeckC3Data.setCatalog(catData);
+                if (catOk === false) console.warn('[c3] некорректный config/c3-events.v1.json');
+            }
+        } catch (e) {}
         try { if (dmData && window.NDAI && window.NDAI.setDmLore) window.NDAI.setDmLore(dmData); } catch (e) {}
         try { if (window.NDC3 && NDC3.boot) NDC3.boot(); } catch (e) { console.warn('[c3] boot', e); }
     }
@@ -86,14 +119,15 @@
         } catch (e) { finish(null); }
     }
     if (typeof fetch === 'function') {
-        fetchConfigJson('config/c3-world.v1.json', function(d) { worldData = d; worldReady = true; hydrateWorld(); boot(); });
+        fetchConfigJson('config/c3-world.v1.json', function(d) { worldData = d; worldReady = true; if (!d) worldFailed = true; hydrateWorld(); boot(); });
         fetchConfigJson('config/c3-events.v1.json', function(d) { catData = d; catReady = true; boot(); });
         fetchConfigJson('config/c3-dm-lore.v1.json', function(d) { dmData = d; dmReady = true; boot(); });
     } else { catReady = true; worldReady = true; dmReady = true; }
     if (!domReady) document.addEventListener('DOMContentLoaded', function() { domReady = true; boot(); });
-    function showLoadError(failedFile, failedIdx) {
+    function showLoadError(failedFile, failedIdx, onRetry) {
         var host = document.getElementById('c3Root') || document.getElementById('view-strongholds');
         if (!host) return;
+        host.hidden = false;
         var prev = document.getElementById('c3LoadErrBox');
         if (prev) prev.remove();
         var box = document.createElement('div');
@@ -108,7 +142,8 @@
         btn.textContent = '↻ Повторить загрузку';
         btn.addEventListener('click', function() {
             box.remove();
-            loadOne(failedIdx, 0);
+            if (typeof onRetry === 'function') onRetry();
+            else loadOne(failedIdx, 0);
         });
         box.appendChild(msg);
         box.appendChild(btn);

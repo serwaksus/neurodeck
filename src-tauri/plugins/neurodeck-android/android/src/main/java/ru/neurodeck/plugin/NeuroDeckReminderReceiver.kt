@@ -31,6 +31,17 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                 nm?.cancel(REQ_CODE)
                 return
             }
+            NeuroDeckWidgetProvider.ACTION_COMPLETE_HABIT -> {
+                val habitId = intent.getLongExtra(NeuroDeckWidgetProvider.EXTRA_HABIT_ID, 0L)
+                if (habitId > 0L) {
+                    NeuroDeckWidgetProvider.completeFromNotification(context, habitId)
+                }
+                return
+            }
+            NeuroDeckWidgetProvider.ACTION_MIDNIGHT_REFRESH -> {
+                NeuroDeckWidgetProvider.refreshAll(context)
+                return
+            }
         }
         val isSnoozeFire = intent.action == ACTION_SNOOZE_FIRE
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -44,12 +55,14 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
         var hasRemaining = true
         // Sync live widget state: avoid stale yesterday counts OR stale "remaining" after 1-tap widget completions / honest skips
         try {
-            val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
-            val wRaw = wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
+            val wRaw = synchronized(NeuroDeckWidgetProvider.STATE_LOCK) {
+                val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+                wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
+            }
             if (!wRaw.isNullOrBlank()) {
                 val wObj = JSONObject(wRaw)
                 val wDay = wObj.optString("day", "")
-                val today = NeuroDeckWidgetProvider.mskToday()
+                val today = NeuroDeckWidgetProvider.logicalToday(context)
                 if (wDay.isNotEmpty() && wDay != today) {
                     title = "⚔ NeuroDeck · Новый день Королевства"
                     body = "Отметь привычки дня, чтобы усилить Королевство"
@@ -139,11 +152,27 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
             )
         }
 
+        private fun resolveTimeZone(context: Context): TimeZone {
+            val mode = synchronized(NeuroDeckWidgetProvider.STATE_LOCK) {
+                val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+                wPrefs.getString(NeuroDeckWidgetProvider.KEY_TZ_MODE, "msk") ?: "msk"
+            }
+            return if (mode == "local") TimeZone.getDefault() else TimeZone.getTimeZone("Europe/Moscow")
+        }
+
+        private fun truncateCodePoints(str: String, maxCodePoints: Int): String {
+            if (maxCodePoints <= 0 || str.isEmpty()) return ""
+            val total = str.codePointCount(0, str.length)
+            if (total <= maxCodePoints) return str
+            val endIdx = str.offsetByCodePoints(0, maxCodePoints)
+            return str.substring(0, endIdx)
+        }
+
         private fun scheduleNext(context: Context, hour: Int, min: Int) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val safeHour = hour.coerceIn(0, 23)
             val safeMin = min.coerceIn(0, 59)
-            val cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow")).apply {
+            val cal = Calendar.getInstance(resolveTimeZone(context)).apply {
                 set(Calendar.HOUR_OF_DAY, safeHour)
                 set(Calendar.MINUTE, safeMin)
                 set(Calendar.SECOND, 0)
@@ -218,12 +247,14 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
             // Quick-Action 1: Complete top unfinished habit directly from notification shade (only when habits remain)
             if (hasRemaining) {
                 try {
-                    val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
-                    val wRaw = wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
+                    val wRaw = synchronized(NeuroDeckWidgetProvider.STATE_LOCK) {
+                        val wPrefs = context.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+                        wPrefs.getString(NeuroDeckWidgetProvider.KEY_STATE, null)
+                    }
                     if (!wRaw.isNullOrBlank()) {
                         val st = JSONObject(wRaw)
                         val items = st.optJSONArray("items")
-                        val stale = st.optString("day", "").let { it.isNotEmpty() && it != NeuroDeckWidgetProvider.mskToday() }
+                        val stale = st.optString("day", "").let { it.isNotEmpty() && it != NeuroDeckWidgetProvider.logicalToday(context) }
                         if (items != null) {
                             for (i in 0 until items.length()) {
                                 val item = items.optJSONObject(i) ?: continue
@@ -231,7 +262,7 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                                 val id = item.optLong("id", 0L)
                                 val rawNm = item.optString("name", "")
                                 val cleanNm = if (stale) NeuroDeckWidgetProvider.stripTransientPrefix(rawNm) else rawNm
-                                val nmItem = cleanNm.take(22)
+                                val nmItem = truncateCodePoints(cleanNm, 22)
                                 if (!isDone && id > 0L && nmItem.isNotEmpty()) {
                                     val doneIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {
                                         action = ACTION_COMPLETE_FROM_NOTIF

@@ -208,21 +208,21 @@ MIGRATIONS[11] = function(data) {
     try {
         if (!data || typeof data !== 'object') return;
         if (data.TECHS && typeof data.TECHS === 'object' && !Array.isArray(data.TECHS)) {
-          var _ct;
-          if (data.TECHS.owned && typeof data.TECHS.owned === 'object') { // Г5-Т3 схема {owned, lvl}
-            _ct = { owned: {}, lvl: {} };
-            Object.keys(data.TECHS.owned).slice(0, 21).forEach(function(k) { if (data.TECHS.owned[k] === true) _ct.owned[k] = true; });
-            if (data.TECHS.lvl && typeof data.TECHS.lvl === 'object') Object.keys(data.TECHS.lvl).slice(0, 21).forEach(function(k) { var v = Math.round(Number(data.TECHS.lvl[k])); if (v >= 1 && v <= 5) _ct.lvl[k] = v; });
+          var _ct = { owned: {}, lvl: {} };
+          if (data.TECHS.owned && typeof data.TECHS.owned === 'object' && !Array.isArray(data.TECHS.owned)) { // Г5-Т3 схема {owned, lvl}
+            Object.keys(data.TECHS.owned).filter(function(k) { return data.TECHS.owned[k] === true; }).slice(0, 21).forEach(function(k) { _ct.owned[k] = true; });
+            if (data.TECHS.lvl && typeof data.TECHS.lvl === 'object' && !Array.isArray(data.TECHS.lvl)) {
+              Object.keys(data.TECHS.lvl).filter(function(k) { var lv = data.TECHS.lvl[k]; return typeof lv === 'number' && Number.isFinite(lv) && Math.round(lv) >= 1 && Math.round(lv) <= 5; }).slice(0, 21).forEach(function(k) { _ct.lvl[k] = Math.round(data.TECHS.lvl[k]); });
+            }
           } else { // Г5-Т/Г5-Т2 легаси: плоская карта → owned
-            _ct = { owned: {}, lvl: {} };
-            Object.keys(data.TECHS).slice(0, 21).forEach(function(k) { if (data.TECHS[k] === true) _ct.owned[k] = true; });
+            Object.keys(data.TECHS).filter(function(k) { return data.TECHS[k] === true; }).slice(0, 21).forEach(function(k) { _ct.owned[k] = true; });
           }
           data.TECHS = _ct;
         }
         if (typeof data.TECH_PTS !== 'number' || !Number.isFinite(data.TECH_PTS)) data.TECH_PTS = 0;
         data.TECH_PTS = Math.max(0, Math.min(999, Math.round(data.TECH_PTS))); // Г5-Т
         if (typeof data.TECH_IDEA !== 'undefined' && data.TECH_IDEA !== null && (typeof data.TECH_IDEA !== 'string' || ['idea_might', 'idea_wealth', 'idea_order'].indexOf(data.TECH_IDEA) < 0)) data.TECH_IDEA = null; // Г5-Т2
-        if (data.TECH_ACTIVES && typeof data.TECH_ACTIVES === 'object' && !Array.isArray(data.TECH_ACTIVES)) { var _ca = {}; Object.keys(data.TECH_ACTIVES).slice(0, 4).forEach(function(k) { if (typeof data.TECH_ACTIVES[k] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.TECH_ACTIVES[k])) _ca[k] = data.TECH_ACTIVES[k]; }); data.TECH_ACTIVES = _ca; } // Г5-Т3 Ф2
+        if (data.TECH_ACTIVES && typeof data.TECH_ACTIVES === 'object' && !Array.isArray(data.TECH_ACTIVES)) { var _ca = {}; Object.keys(data.TECH_ACTIVES).filter(function(k) { return typeof data.TECH_ACTIVES[k] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.TECH_ACTIVES[k]); }).slice(0, 4).forEach(function(k) { _ca[k] = data.TECH_ACTIVES[k]; }); data.TECH_ACTIVES = _ca; } // Г5-Т3 Ф2
     } catch(e) {}
 };
 // v11→v12 (Campaign 2.0 C4): осадные ресурсы — счётчики siege.rams / siege.ladders (дефолт 0).
@@ -251,8 +251,14 @@ MIGRATIONS[13] = function(data) {
         bs.introSeen = bs.introSeen.filter(function(n) { return Number.isInteger(n) && n >= 1 && n <= 11; })
             .filter(function(n, i, a) { return a.indexOf(n) === i; });
         if (!bs.rewardChoice || typeof bs.rewardChoice !== 'object' || Array.isArray(bs.rewardChoice)) bs.rewardChoice = {};
-        Object.keys(bs.rewardChoice).slice(0, 11).forEach(function(k) {
-            if (!/^\d+$/.test(k) || +k < 1 || +k > 11 || ['artifact', 'crown', 'ruin'].indexOf(bs.rewardChoice[k]) === -1) delete bs.rewardChoice[k];
+        var validRc = ['artifact', 'crown', 'ruin', 'tribute', 'insight'];
+        var keptRc = 0;
+        Object.keys(bs.rewardChoice).forEach(function(k) {
+            if (keptRc >= 11 || !/^[1-9]\d?$/.test(k) || +k < 1 || +k > 11 || validRc.indexOf(bs.rewardChoice[k]) === -1) {
+                delete bs.rewardChoice[k];
+            } else {
+                keptRc++;
+            }
         });
         if (!Number.isInteger(bs.pendingReward) || bs.pendingReward < 1 || bs.pendingReward > 11) bs.pendingReward = null;
     } catch(e) {}
@@ -269,12 +275,11 @@ MIGRATIONS[14] = function(data) {
     } catch(e) {}
 };
 function migrateSyncData(data) {
-    // QA3-H1: битый/отсутствующий v (строка/0/NaN) больше не реплеит миграции
-    // вниз как v4: MIGRATIONS[8] пересобирал strongholds с нуля и терял
-    // захваты/гарнизоны (вплоть до 20/20), MIGRATIONS[9] сносил season.
-    // Нет валидного числа → считаем сейв текущей схемы; признаки v10
-    // (strongholds/season/throne) тем более исключают откат.
-    var v = (typeof data.v === 'number' && Number.isFinite(data.v) && data.v > 0) ? data.v : SCHEMA_VERSION;
+    // QA3-H1: битый/отсутствующий v (строка/0/NaN/дробь) больше не реплеит миграции
+    // вниз как v4; для v > SCHEMA_VERSION выходим рано без понижения версии.
+    if (!data || typeof data !== 'object') return data;
+    if (typeof data.v === 'number' && Number.isFinite(data.v) && data.v > SCHEMA_VERSION) return data;
+    var v = (typeof data.v === 'number' && Number.isInteger(data.v) && data.v > 0) ? data.v : SCHEMA_VERSION;
     var v0 = v;
     while (v < SCHEMA_VERSION) {
         v++;
@@ -323,35 +328,62 @@ function safeTs(v, fallback) { // T2-M3: битые даты (NaN/строки/b
 var _applyingSync = false;
 function saveGameState() {
 if (_applyingSync) return;
+if (typeof window !== 'undefined' && window && window.__ndWiping) return;
 if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.syncWidget === 'function') NDNative.syncWidget();
 try {
 // Мульти-вкладка (LWW-гвард): если другая вкладка сохранила свежее поколение —
-// принимаем её состояние (adopt) перед сборкой своего снапшота, а не перетираем вслепую.
+// сливаем её состояние с текущим через NDMerge (при наличии) или принимаем его, не откатывая молча действие игрока.
 var remoteGen = 0;
 try { remoteGen = parseInt(localStorage.getItem(GEN_KEY), 10) || 0; } catch(e) {}
 if (remoteGen > stateGen && typeof applySyncData === 'function') {
 var adoptedFuture = false;
 try {
-var theirs = JSON.parse(localStorage.getItem('neurodeck_full_save') || 'null');
+var theirs = null;
+var candKeys = ['neurodeck_full_save', 'neurodeck_backup'];
+for (var ci = 0; ci < candKeys.length; ci++) {
+    try {
+        var parsed = JSON.parse(localStorage.getItem(candKeys[ci]) || 'null');
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.v === 'number') {
+            if (!theirs || ((Number(parsed.gen) || 0) > (Number(theirs.gen) || 0)) ||
+                ((Number(parsed.gen) || 0) === (Number(theirs.gen) || 0) && (Number(parsed.savedAt || parsed.t) || 0) > (Number(theirs.savedAt || theirs.t) || 0))) {
+                theirs = parsed;
+            }
+        }
+    } catch(e2) {}
+}
 if (theirs && typeof theirs.v === 'number') {
-if (applySyncData(theirs, true) === false) {
+if (theirs.v > SCHEMA_VERSION) {
+if (applySyncData(theirs, true) === false) adoptedFuture = true;
+} else {
+var tabToApply = theirs;
+var tabMerged = false;
+if (typeof NDMerge !== 'undefined' && NDMerge && typeof NDMerge.mergeSaves === 'function' && typeof buildSyncData === 'function') {
+    try {
+        var mine = buildSyncData();
+        var tabMg = NDMerge.mergeSaves(mine, theirs, { force: true });
+        if (tabMg && tabMg.ok && tabMg.merged) { tabToApply = tabMg.merged; tabMerged = true; }
+    } catch(em) {}
+}
+if (applySyncData(tabToApply, true) === false) {
 adoptedFuture = true;
 } else {
-showToast('🔄 Синхронизировано между вкладками', 'Принято состояние из другой вкладки', 'save');
+if (typeof NDDBus !== 'undefined' && NDDBus && typeof NDDBus.emit === 'function') NDDBus.emit('nd:state-applied', { gen: remoteGen, savedAt: tabToApply.savedAt || null });
+showToast('🔄 Синхронизировано между вкладками', tabMerged ? 'Объединено состояние из другой вкладки' : 'Принято состояние из другой вкладки', 'save');
+}
 }
 }
 } catch(e) {}
-if (adoptedFuture) return;
+if (adoptedFuture) return false;
 stateGen = remoteGen;
 }
-stateGen++; // живой LWW-гвард: поколение растёт при каждом сохранении (T1-H2)
+var nextGen = stateGen + 1; // живой LWW-гвард: поколение растёт при успешном сохранении (T1-H2)
 localEpoch++;
 if (FORGED.length === 0) {
 var emergency = localStorage.getItem('neurodeck_cards_backup');
 if (emergency) {
 try {
         var emergData = JSON.parse(emergency);
-if (emergData.forged && emergData.forged.length > 0) {
+if (emergData && typeof emergData === 'object' && Array.isArray(emergData.forged) && emergData.forged.length > 0) {
 FORGED = emergData.forged.map(function(c, i) { return STATE_GUARDS.sanitizeCard(c, i + 1); });
 if (emergData.forgedIdCounter) forgedIdCounter = STATE_GUARDS.sanitizeCounter(emergData.forgedIdCounter, 100);
 showToast('♻ Защита данных', 'Карточки восстановлены из аварийной копии (' + FORGED.length + ')');
@@ -360,7 +392,7 @@ showToast('♻ Защита данных', 'Карточки восстанов�
 }
 }
 const snapshot = {
-v: SCHEMA_VERSION, gen: stateGen, hero: HERO, stats: STATS, forged: FORGED, goals: GOALS, inventory: INVENTORY,
+v: SCHEMA_VERSION, gen: nextGen, hero: HERO, stats: STATS, forged: FORGED, goals: GOALS, inventory: INVENTORY,
 lastDayReset,
 forgedIdCounter, uidCounter, goalIdCounter, xpHistory, bloodOath, lastWeekReset,
 tasks: TASKS, taskIdCounter, hirePool, savedAt: Date.now()
@@ -378,21 +410,43 @@ try { var _c3s = (typeof NDC3 !== 'undefined' && NDC3 && typeof NDC3.serialize =
 try { if (typeof NDAI !== 'undefined' && NDAI && typeof NDAI.exportDmSync === 'function') { var _dmS = NDAI.exportDmSync(); if (_dmS) snapshot.dm = _dmS; } } catch(e) {} // 3.25: DM 3.0 в авто-сейве и авто-синке (лениво: 0 байт до первой сцены)
 pruneAgedHistory(HERO, 120);
 var json = JSON.stringify(snapshot);
-if (FORGED.length > 0) { try { localStorage.setItem(EVER_SAVED_KEY, '1'); } catch(e) {} } // ever_saved = «игрок с карточками»: пустой сейв не должен блокировать старт-колоду (O-10)
-try { localStorage.setItem('neurodeck_backup', json); } catch(e) {}
-if (FORGED.length > 0) {
-try { localStorage.setItem('neurodeck_cards_backup', json); } catch(e) {}
+// Пишем neurodeck_full_save ПЕРВЫМ; при QuotaExceededError освобождаем некритичные копии и повторяем.
+var fullSaveOk = false;
+var fullSaveErr = null;
+try {
+localStorage.setItem('neurodeck_full_save', json);
+fullSaveOk = true;
+} catch (eFull) {
+try { localStorage.removeItem(typeof PRE_IMPORT_KEY !== 'undefined' ? PRE_IMPORT_KEY : 'neurodeck_pre_import'); } catch(eRm1) {}
+try { localStorage.removeItem('neurodeck_backup'); } catch(eRm2) {}
+try {
+localStorage.setItem('neurodeck_full_save', json);
+fullSaveOk = true;
+} catch (eFull2) {
+fullSaveErr = eFull2;
 }
+}
+if (FORGED.length > 0) { try { localStorage.setItem(EVER_SAVED_KEY, '1'); } catch(e) {} } // ever_saved = «игрок с карточками»: пустой сейв не должен блокировать старт-колоду (O-10)
+var backupOk = false, cardsBackupOk = false;
+try { localStorage.setItem('neurodeck_backup', json); backupOk = true; } catch(e) {}
+if (FORGED.length > 0) {
+try { localStorage.setItem('neurodeck_cards_backup', json); cardsBackupOk = true; } catch(e) {}
+}
+if (fullSaveOk || backupOk || cardsBackupOk) {
+stateGen = nextGen;
 try { localStorage.setItem(GEN_KEY, String(stateGen)); } catch(e) {}
-saveToIDB(snapshot); // IDB/cloud/backup до full_save: квота localStorage не должна обрывать цепочку бэкапов (T5-M1)
+}
+saveToIDB(snapshot); // IDB/cloud/backup выполняются даже при квоте на full_save (T5-M1)
 saveGoals();
 try { autoCloudSave(json); } catch(e) {}
-localStorage.setItem('neurodeck_full_save', json);
+if (fullSaveErr) throw fullSaveErr;
 if (typeof ndTel === 'function') ndTel('save_ok', { gen: stateGen, sz: json.length });
+return true;
 } catch (e) {
 console.warn('Save failed:', e);
 if (typeof ndTelErr === 'function') ndTelErr('STORAGE_WRITE_FAILED', String(e), { gen: stateGen });
 showToast('⚠ Ошибка сохранения', 'Хранилище переполнено — экспортируйте данные!', 'blood');
+return false;
 }
 }
 var _pushInFlight = false;
@@ -443,12 +497,17 @@ function autoCloudSave(json, force, bypassConflictCheck) {
         pushCloudChunks(cs, json, function() {
             _pushInFlight = false;
             var pending = window._pendingCloudForce;
-            if (pending) { window._pendingCloudForce = null; autoCloudSave(pending.json, true, pending.bypass); }
+            if (pending) {
+                window._pendingCloudForce = null;
+                if (pending.manual && typeof saveToCloud === 'function') saveToCloud();
+                else autoCloudSave(pending.json, true, pending.bypass);
+            }
         }, prevMeta);
     });
 }
 function pushCloudChunks(cs, json, onDone, prevMeta) {
     var settled = false;
+    var aborted = false;
     var pushOk = false;
     var t0 = Date.now();
     ndClosingGuard(true); // пуш в облаке — не даём свайп-закрытию оборвать его молча
@@ -456,6 +515,7 @@ function pushCloudChunks(cs, json, onDone, prevMeta) {
     function settle() {
         if (settled) return;
         settled = true;
+        aborted = true;
         ndClosingGuard(false);
         clearTimeout(hangTimer);
         if (!pushOk && typeof ndTel === 'function') ndTel('cloud_push_interrupted', { ms: Date.now() - t0 }); // meta и чанки старого поколения не тронуты — предыдущая копия жива
@@ -465,8 +525,32 @@ function pushCloudChunks(cs, json, onDone, prevMeta) {
         var savedAt = Date.now(); // метка времени снапшота, а не завершения пуша:
         try { savedAt = JSON.parse(json).savedAt || savedAt; } catch(e) {} // иначе поздний старый пуш выглядит «новее» локального удаления (анти-воскрешение)
         var chunks = [];
-        for (var i = 0; i < json.length; i += CLOUD_MAX_CHUNK) { chunks.push(json.slice(i, i + CLOUD_MAX_CHUNK));
-        { if (chunks.length >= 200) { updateSyncBadge('offline'); if (typeof showToast === 'function') showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); settle(); return; } } }
+        if (!/[^\x00-\x7F]/.test(json)) {
+            for (var i = 0; i < json.length; i += CLOUD_MAX_CHUNK) { chunks.push(json.slice(i, i + CLOUD_MAX_CHUNK));
+            { if (chunks.length >= 200) { updateSyncBadge('offline'); if (typeof showToast === 'function') showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); settle(); return; } } }
+        } else {
+            var maxB = Math.min(CLOUD_MAX_CHUNK, 3900), ci = 0, cStart = 0, cBytes = 0;
+            while (ci < json.length) {
+                var cc = json.charCodeAt(ci), step = 1, bLen;
+                if (cc <= 0x7F) bLen = 1;
+                else if (cc <= 0x7FF) bLen = 2;
+                else if (cc >= 0xD800 && cc <= 0xDBFF && ci + 1 < json.length && json.charCodeAt(ci + 1) >= 0xDC00 && json.charCodeAt(ci + 1) <= 0xDFFF) { bLen = 4; step = 2; }
+                else bLen = 3;
+                if (cBytes + bLen > maxB && ci > cStart) {
+                    chunks.push(json.slice(cStart, ci));
+                    if (chunks.length >= 200) { updateSyncBadge('offline'); if (typeof showToast === 'function') showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); settle(); return; }
+                    cStart = ci;
+                    cBytes = 0;
+                }
+                cBytes += bLen;
+                ci += step;
+            }
+            if (cStart < json.length) {
+                if (chunks.length >= 200) { updateSyncBadge('offline'); if (typeof showToast === 'function') showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); settle(); return; }
+                chunks.push(json.slice(cStart));
+            }
+        }
+        if (chunks.length === 0) { settle(); return; }
         // Envelope v3 (аудит 2026-12-07 P1, copy-on-write): каждое поколение пишет в свой префикс nd_<saveId>_<i>,
         // НЕ перезаписывая чанки старого сохранения; nd_meta коммитится ПОСЛЕДНИМ с полем p (префикс).
         // При обрыве посреди записи старая облачная копия остаётся целиком нетронутой и открывается без ошибок.
@@ -475,9 +559,8 @@ function pushCloudChunks(cs, json, onDone, prevMeta) {
         var checksum = (typeof ndSnapshotChecksum === 'function') ? ndSnapshotChecksum(json) : '';
         if (typeof ndTel === 'function') ndTel('cloud_push_started', { n: chunks.length, sz: json.length });
         var doneCount = 0;
-        var aborted = false;
         function failChunk(err) {
-            if (aborted) return;
+            if (settled || aborted) return;
             aborted = true;
             updateSyncBadge('offline');
             if (typeof showToast === 'function') showToast('⚠ Ошибка облака', 'Часть данных не сохранена: ' + String(err), 'blood');
@@ -486,12 +569,14 @@ function pushCloudChunks(cs, json, onDone, prevMeta) {
         }
         chunks.forEach(function(chunk, idx) {
             cs.setItem(chunkPrefix + idx, chunk, function(err) {
+                if (settled || aborted) return;
                 doneCount++;
                 if (err) { failChunk(err); return; }
-                if (!aborted && doneCount === chunks.length) {
+                if (!settled && !aborted && doneCount === chunks.length) {
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(null, saveId); // P0 1.2: meta мог записаться, а колбэк не дойти — id «в полёте» тоже наш
                     cs.setItem(CLOUD_META_KEY, JSON.stringify({n: chunks.length, t: savedAt, c: checksum, id: saveId, sz: json.length, p: chunkPrefix}), function(err2) {
-                        if (err2 || aborted) { updateSyncBadge('offline'); settle(); return; }
+                        if (settled || aborted) return;
+                        if (err2) { updateSyncBadge('offline'); settle(); return; }
                         pushOk = true;
                         if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet({ id: saveId, t: savedAt });
                         clearSurplusChunks(chunks.length, chunkPrefix, prevMeta);
@@ -560,6 +645,7 @@ function smartCloudSync() {
                 if (data && !data.savedAt && meta && meta.t > 0) data.savedAt = Number(meta.t);
                 var mg = NDMerge.mergeSaves(buildLocalMergeSnap(localTime), data);
                 if (mg && mg.ok && mg.merged) {
+                    if (typeof mg.merged.v === 'number' && mg.merged.v > SCHEMA_VERSION) { applySyncData(mg.merged); return; }
                     ndSnapshotBeforeImport();
                     if (applySyncData(mg.merged) === false) return;
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
@@ -597,6 +683,7 @@ function smartCloudSync() {
                         return;
                     }
                     if (ok) {
+                        if (typeof data.v === 'number' && data.v > SCHEMA_VERSION) { applySyncData(data); return; }
                         ndSnapshotBeforeImport();
                         if (applySyncData(data) === false) return;
                         if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta); // база = эта версия облака, иначе saveGameState снова решит, что облако чужое
@@ -650,6 +737,7 @@ function syncAfterVpsClaim() {
             }
             var cloudDate = new Date((meta && meta.t) || data.savedAt || data.t || Date.now()).toLocaleString('ru');
             if (FORGED.length === 0) {
+                if (typeof data.v === 'number' && data.v > SCHEMA_VERSION) { applySyncData(data); return; }
                 ndSnapshotBeforeImport();
                 if (applySyncData(data) === false) return;
                 if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
@@ -662,6 +750,7 @@ function syncAfterVpsClaim() {
                 if (data && !data.savedAt && meta && meta.t > 0) data.savedAt = Number(meta.t);
                 var mgClaim = NDMerge.mergeSaves(buildLocalMergeSnap(), data);
                 if (mgClaim && mgClaim.ok && mgClaim.merged) {
+                    if (typeof mgClaim.merged.v === 'number' && mgClaim.merged.v > SCHEMA_VERSION) { applySyncData(mgClaim.merged); return; }
                     ndSnapshotBeforeImport();
                     if (applySyncData(mgClaim.merged) === false) return;
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
@@ -690,6 +779,7 @@ function syncAfterVpsClaim() {
                 ).then(function(ok) {
                     window._cloudDialogOpen = false;
                     if (ok) {
+                        if (typeof data.v === 'number' && data.v > SCHEMA_VERSION) { applySyncData(data); return; }
                         ndSnapshotBeforeImport();
                         if (applySyncData(data) === false) return;
                         if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
@@ -724,22 +814,37 @@ function updateSyncBadge(state) {
 }
 function loadGameState() {
 try {
-var raw = localStorage.getItem('neurodeck_full_save');
-if (!raw) raw = localStorage.getItem('neurodeck_backup');
-if (raw) {
-var data = JSON.parse(raw);
-window.__ndBootSavedAt = Number(data && data.savedAt) || 0; // P0 1.2: savedAt последнего сохранения ДО загрузочного ресейва — опора легаси-правила конфликта
-if (!data.forged || data.forged.length === 0) {
-var emerg = localStorage.getItem('neurodeck_cards_backup');
-if (emerg) {
-try {
-var emergData = JSON.parse(emerg);
-if (emergData.forged && emergData.forged.length > 0) {
-applySyncData(emergData, true);
-showToast('♻ Восстановлено', emergData.forged.length + ' карточек из аварийной копии');
-return;
+function parseSnap(key) {
+    try {
+        var r = localStorage.getItem(key);
+        if (!r) return null;
+        var obj = JSON.parse(r);
+        return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : null;
+    } catch (e) { return null; }
 }
-} catch(e) {}
+function isFresherSnap(cand, best) {
+    if (!best) return true;
+    var cg = (typeof cand.gen === 'number' && Number.isFinite(cand.gen)) ? cand.gen : 0;
+    var bg = (typeof best.gen === 'number' && Number.isFinite(best.gen)) ? best.gen : 0;
+    if (cg !== bg) return cg > bg;
+    var ct = Number(cand.savedAt || cand.t) || 0;
+    var bt = Number(best.savedAt || best.t) || 0;
+    return ct > bt;
+}
+var sFull = parseSnap('neurodeck_full_save');
+var sBak = parseSnap('neurodeck_backup');
+var sCards = parseSnap('neurodeck_cards_backup');
+var data = null;
+if (sFull && isFresherSnap(sFull, data)) data = sFull;
+if (sBak && isFresherSnap(sBak, data)) data = sBak;
+if (sCards && Array.isArray(sCards.forged) && sCards.forged.length > 0 && isFresherSnap(sCards, data)) data = sCards;
+if (data) {
+window.__ndBootSavedAt = Number(data && (data.savedAt || data.t)) || 0; // P0 1.2: savedAt последнего сохранения ДО загрузочного ресейва — опора легаси-правила конфликта
+if (!Array.isArray(data.forged) || data.forged.length === 0) {
+if (sCards && Array.isArray(sCards.forged) && sCards.forged.length > 0) {
+applySyncData(sCards, true);
+showToast('♻ Восстановлено', sCards.forged.length + ' карточек из аварийной копии');
+return;
 }
 }
 applySyncData(data, true);
@@ -751,7 +856,8 @@ try { emergFinal = localStorage.getItem('neurodeck_cards_backup'); } catch(e) {}
 if (emergFinal) {
 try {
 var emergData2 = JSON.parse(emergFinal);
-if (emergData2.forged && emergData2.forged.length > 0) {
+if (emergData2 && typeof emergData2 === 'object' && !Array.isArray(emergData2) && Array.isArray(emergData2.forged) && emergData2.forged.length > 0) {
+window.__ndBootSavedAt = Number(emergData2.savedAt || emergData2.t) || 0;
 applySyncData(emergData2, true);
 showToast('♻ Восстановлено', emergData2.forged.length + ' карточек из аварийной копии');
 return;
@@ -813,7 +919,7 @@ if (!ok) { if (typeof ndTel === 'function') ndTel('recovery_declined', { t: clou
 if (typeof ndTel === 'function') ndTel('recovery_accepted', { cards: cardCount, t: cloudT });
 if (applySyncData(data, true) === false) return;
 if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
-saveGameState();
+if (saveGameState() === false) return;
 if (typeof checkCapturedRecovery === 'function') checkCapturedRecovery(); // #49: recovery-экран твердынь
 ndSyncHaptic();
 showToast('☁ Прогресс восстановлен!', 'Из облака: ' + savedDate);
@@ -904,6 +1010,10 @@ dungeonConfirm('♻ Глубокое восстановление',
 '<br><span style="color:var(--gold-bright)">Восстановить ' + bestCount + ' ' + whatAcc + '?</span>'
 ).then(function(ok) {
 if (ok) {
+if (typeof SCHEMA_VERSION === 'number' && bestData && typeof bestData.v === 'number' && bestData.v > SCHEMA_VERSION) {
+    applySyncData(bestData);
+    return;
+}
 ndSnapshotBeforeImport();
 if (applySyncData(bestData) === false) return;
 if (bestMeta && typeof ndCloudBaseSet === 'function') ndCloudBaseSet(bestMeta);
@@ -918,7 +1028,7 @@ screenShake(6, 400);
 showToast('⚠ Ничего не найдено', 'Нет сохранений с карточками ни локально, ни в облаке', 'blood');
 }
 }
-const CLOUD_MAX_CHUNK = 4096;
+const CLOUD_MAX_CHUNK = 3900;
 const CLOUD_META_KEY = 'nd_meta';
 const CLOUD_DATA_PREFIX = 'nd_';
 // Аудит 2026-10-02 (P0 1.2): «база» синхронизации — версия облака (nd_meta.id), которую ЭТО устройство
@@ -972,7 +1082,7 @@ function getCloudStorage() {
 }
 function loadCloudChunks(meta, onDone, timeoutMs) {
     var cs = getCloudStorage();
-    if (!cs || !meta || !(meta.n > 0)) { onDone(new Error('облако недоступно или плохие метаданные'), null); return; }
+    if (!cs || !meta || !Number.isInteger(meta.n) || meta.n < 1 || meta.n > 200) { onDone(new Error('облако недоступно или плохие метаданные'), null); return; }
     var parts = new Array(meta.n);
     var loaded = 0;
     var settled = false;
@@ -985,7 +1095,7 @@ function loadCloudChunks(meta, onDone, timeoutMs) {
     }
     if (timeoutMs) timer = setTimeout(function() { if (typeof ndTelErr === 'function') ndTelErr('CLOUD_LOAD_TIMEOUT', String(timeoutMs), {}); settle(new Error('таймаут загрузки из облака'), null); }, timeoutMs);
     function check() {
-        if (loaded < meta.n) return;
+        if (settled || loaded < meta.n) return;
         for (var i = 0; i < meta.n; i++) {
             if (typeof parts[i] !== 'string') {
                 if (typeof ndTelErr === 'function') ndTelErr('CLOUD_CHUNK_MISSING', String(i), { n: meta.n });
@@ -1010,6 +1120,7 @@ function loadCloudChunks(meta, onDone, timeoutMs) {
     for (var i = 0; i < meta.n; i++) {
         (function(idx) {
             cs.getItem(prefix + idx, function(e2, val) {
+                if (settled) return;
                 loaded++;
                 if (!e2 && typeof val === 'string') parts[idx] = val;
                 check();
@@ -1109,8 +1220,14 @@ el.textContent = '☁ Облако доступно. Нет сохранений
 function saveToCloud() {
 var cs = getCloudStorage();
 if (!cs) { showToast('⚠ Недоступно', 'Откройте в Telegram', 'blood'); return; }
-ndClosingGuard(true);
 var el = document.getElementById('cloudStatus');
+if (typeof _pushInFlight !== 'undefined' && _pushInFlight) {
+if (typeof window !== 'undefined' && window) window._pendingCloudForce = { json: JSON.stringify(buildSyncData()), bypass: true, manual: true };
+if (el) el.textContent = '☁ В очереди...';
+return;
+}
+if (typeof _pushInFlight !== 'undefined') _pushInFlight = true;
+ndClosingGuard(true);
 if (el) el.textContent = '☁ Сохраняю...';
 var json = JSON.stringify(buildSyncData());
 var savedAt = Date.now();
@@ -1124,12 +1241,46 @@ if (!isVpsLinked) {
     try { if (typeof cs.getItem === 'function') cs.getItem(CLOUD_META_KEY, function(e, s) { if (!e && s) { try { prevMeta = JSON.parse(s); } catch(_) {} } }); } catch(e) {}
 }
 var finished = false;
+var hangId = null;
+function releaseFlight() {
+    if (hangId !== null) { clearTimeout(hangId); hangId = null; }
+    if (typeof _pushInFlight !== 'undefined') _pushInFlight = false;
+    if (typeof window !== 'undefined' && window && window._pendingCloudForce) {
+        var pend = window._pendingCloudForce;
+        window._pendingCloudForce = null;
+        if (pend.manual && typeof saveToCloud === 'function') saveToCloud();
+        else if (typeof autoCloudSave === 'function') autoCloudSave(pend.json, true, pend.bypass);
+    }
+}
 var chunks = [];
-for (var i = 0; i < json.length; i += CLOUD_MAX_CHUNK) { chunks.push(json.slice(i, i + CLOUD_MAX_CHUNK));
-        { if (chunks.length >= 200) { finished = true; ndClosingGuard(false); if (el) el.textContent = '⚠ Слишком много данных'; showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); return; } } }
-setTimeout(function() {
+if (!/[^\x00-\x7F]/.test(json)) {
+    for (var i = 0; i < json.length; i += CLOUD_MAX_CHUNK) { chunks.push(json.slice(i, i + CLOUD_MAX_CHUNK));
+            { if (chunks.length >= 200) { finished = true; ndClosingGuard(false); releaseFlight(); if (el) el.textContent = '⚠ Слишком много данных'; showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); return; } } }
+} else {
+    var maxB = Math.min(CLOUD_MAX_CHUNK, 3900), ci = 0, cStart = 0, cBytes = 0;
+    while (ci < json.length) {
+        var cc = json.charCodeAt(ci), step = 1, bLen;
+        if (cc <= 0x7F) bLen = 1;
+        else if (cc <= 0x7FF) bLen = 2;
+        else if (cc >= 0xD800 && cc <= 0xDBFF && ci + 1 < json.length && json.charCodeAt(ci + 1) >= 0xDC00 && json.charCodeAt(ci + 1) <= 0xDFFF) { bLen = 4; step = 2; }
+        else bLen = 3;
+        if (cBytes + bLen > maxB && ci > cStart) {
+            chunks.push(json.slice(cStart, ci));
+            if (chunks.length >= 200) { finished = true; ndClosingGuard(false); releaseFlight(); if (el) el.textContent = '⚠ Слишком много данных'; showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); return; }
+            cStart = ci;
+            cBytes = 0;
+        }
+        cBytes += bLen;
+        ci += step;
+    }
+    if (cStart < json.length) {
+        if (chunks.length >= 200) { finished = true; ndClosingGuard(false); releaseFlight(); if (el) el.textContent = '⚠ Слишком много данных'; showToast('⚠ Слишком много данных', 'Сейв не помещается в облако — используйте файл', 'blood'); return; }
+        chunks.push(json.slice(cStart));
+    }
+}
+hangId = setTimeout(function() {
 if (!finished) {
-finished = true; ndClosingGuard(false);
+finished = true; ndClosingGuard(false); releaseFlight();
 if (el) el.textContent = '⚠ Таймаут облака — используйте файл';
 showToast('⚠ Таймаут', 'Облако не ответило. Скачайте файл.', 'blood');
 }
@@ -1140,7 +1291,7 @@ function saveMeta() {
 if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(null, saveId);
 cs.setItem(CLOUD_META_KEY, JSON.stringify({n: chunks.length, t: savedAt, c: checksum, id: saveId, sz: json.length, p: chunkPrefix}), function(err) {
 if (finished) return;
-finished = true; ndClosingGuard(false);
+finished = true; ndClosingGuard(false); releaseFlight();
 if (!err) {
 if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet({ id: saveId, t: savedAt });
 clearSurplusChunks(chunks.length, chunkPrefix, prevMeta);
@@ -1160,7 +1311,7 @@ chunks.forEach(function(chunk, idx) {
 cs.setItem(chunkPrefix + idx, chunk, function(err) {
 if (finished) return;
 if (err) {
-finished = true; ndClosingGuard(false);
+finished = true; ndClosingGuard(false); releaseFlight();
 updateSyncBadge('offline');
 if (el) el.textContent = '⚠ Ошибка записи в облако';
 showToast('⚠ Ошибка облака', String(err), 'blood');
@@ -1170,7 +1321,7 @@ doneCount++;
 if (doneCount === chunks.length) saveMeta();
 });
 });
-if (chunks.length === 0) { finished = true; ndClosingGuard(false); if (el) el.textContent = '⚠ Нет данных'; }
+if (chunks.length === 0) { finished = true; ndClosingGuard(false); releaseFlight(); if (el) el.textContent = '⚠ Нет данных'; }
 }
 function loadFromCloud() {
 var cs = getCloudStorage();
@@ -1202,6 +1353,11 @@ return;
                 finished = true;
                 if (chunkErr || !data) { showToast('⚠ Ошибка', 'Данные повреждены', 'blood'); updateCloudStatus(); return; }
                 try {
+                    if (typeof data.v === 'number' && data.v > SCHEMA_VERSION) {
+                        applySyncData(data);
+                        updateCloudStatus();
+                        return;
+                    }
                     ndSnapshotBeforeImport();
                     if (applySyncData(data) === false) { updateCloudStatus(); return; }
                     if (typeof ndCloudBaseSet === 'function') ndCloudBaseSet(meta);
@@ -1318,7 +1474,13 @@ copyShareLink();
 }
 function importFromHash() {
 var hash = window.location.hash;
-if (!hash || hash.length < 3) return;
+if (!hash || hash.length < 2) return;
+var viewName = hash.slice(1).trim().toLowerCase();
+if (viewName === 'deck' || viewName === 'quests' || viewName === 'strongholds' || viewName === 'hero' || viewName === 'inv' || viewName === 'stats') {
+if (typeof switchView === 'function') switchView(viewName);
+return;
+}
+if (hash.length < 3) return;
 try {
 var encoded = hash.slice(1);
 var json = decodeURIComponent(escape(atob(encoded)));
@@ -1326,6 +1488,11 @@ var data = JSON.parse(json);
 if (!data || typeof data !== 'object' || Array.isArray(data) || !data.v || !data.hero) { window.location.hash = ''; return; }
 dungeonConfirm('📥 Данные из ссылки', 'Прогресс от <b>' + new Date(data.savedAt || data.t || Date.now()).toLocaleString('ru') + '</b>. Импортировать?<br><br><span style="color:var(--blood-bright)">Текущие данные будут перезаписаны.</span>').then(function(ok) {
 if (!ok) { window.location.hash = ''; return; }
+if (typeof SCHEMA_VERSION === 'number' && typeof data.v === 'number' && data.v > SCHEMA_VERSION) {
+applySyncData(data);
+window.location.hash = '';
+return;
+}
 ndSnapshotBeforeImport();
 if (applySyncData(data) === false) { window.location.hash = ''; return; }
 window.location.hash = '';
@@ -1349,13 +1516,19 @@ const a = document.createElement('a');
 a.href = url;
 a.download = 'neurodeck-backup-' + mskDayKey() + '.ndsync';
 a.click();
-URL.revokeObjectURL(url);
+setTimeout(function() { try { URL.revokeObjectURL(url); } catch(e) {} }, 1000);
 showToast('💾 Файл сохранён', 'Резервная копия загружена');
 } catch (e) { showToast('⚠ Ошибка', 'Не удалось сохранить файл', 'blood'); }
 }
 function importSyncFile(event) {
-const file = event.target.files[0];
+const files = event && event.target && event.target.files;
+const file = files && files[0];
 if (!file) return;
+if (typeof file.size === 'number' && file.size > 5 * 1024 * 1024) {
+showToast('⚠ Файл слишком большой', 'Максимальный размер сохранения — 5 МБ', 'blood');
+if (event && event.target) event.target.value = '';
+return;
+}
 const reader = new FileReader();
 reader.onload = function(e) {
 try {
@@ -1363,6 +1536,10 @@ var data = JSON.parse(e.target.result);
 if (!data || typeof data !== 'object' || Array.isArray(data) || (!data.hero && !Array.isArray(data.forged))) throw new Error('invalid');
 dungeonConfirm('📥 Импортировать из файла?', 'Текущие данные будут перезаписаны.').then(function(ok) {
 if (!ok) return;
+if (typeof data.v === 'number' && data.v > SCHEMA_VERSION) {
+applySyncData(data);
+return;
+}
 ndSnapshotBeforeImport();
 if (applySyncData(data) === false) return;
 showToast('✅ Импортировано', 'Данные из файла');
@@ -1375,10 +1552,10 @@ ndOfferUndoImport('Импорт из файла');
 } catch(err) { showToast('⚠ Ошибка', 'Неверный формат файла', 'blood'); }
 };
 reader.readAsText(file);
-event.target.value = '';
+if (event && event.target) event.target.value = '';
 }
 function applySyncData(data, skipRender) {
-if (!data || typeof data !== 'object') return;
+if (!data || typeof data !== 'object' || Array.isArray(data)) return;
 if (typeof data.v === 'number' && data.v > SCHEMA_VERSION) {
 if (typeof showToast === 'function') showToast('⚠ Слишком новая версия', 'Данные из более новой версии игры — обновите приложение', 'blood');
 if (typeof ndTelErr === 'function') ndTelErr('SAVE_FROM_FUTURE', String(data.v), { current: SCHEMA_VERSION });
@@ -1386,29 +1563,43 @@ return false;
 }
 _applyingSync = true;
 try {
-if (typeof data.gen === 'number' && Number.isFinite(data.gen) && data.gen > stateGen) stateGen = Math.floor(data.gen);
+if (typeof data.gen === 'number' && Number.isFinite(data.gen) && data.gen >= 0) {
+var safeGen = Math.min(1e12, Math.floor(data.gen));
+if (safeGen > stateGen) stateGen = safeGen;
+}
 migrateSyncData(data);
-if (data.hero && typeof data.hero === 'object') {
+if (data.hero && typeof data.hero === 'object' && !Array.isArray(data.hero)) {
 var sanitizedHero = STATE_GUARDS.sanitizeHero(data.hero);
 Object.keys(HERO).forEach(function(k) { if (!Object.prototype.hasOwnProperty.call(sanitizedHero, k)) delete HERO[k]; });
 Object.keys(sanitizedHero).forEach(function(k) { HERO[k] = sanitizedHero[k]; });
 }
-if (data.stats && typeof data.stats === 'object') {
+if (data.stats && typeof data.stats === 'object' && !Array.isArray(data.stats)) {
+var STAT_MAX_CAP = 100;
 Object.keys(data.stats).forEach(k => {
 if (!Object.prototype.hasOwnProperty.call(STATS, k)) return;
 var srcStat = data.stats[k];
-if (!srcStat || typeof srcStat !== 'object') return;
+if (!srcStat || typeof srcStat !== 'object' || Array.isArray(srcStat)) return;
 // P0 аудита: только числовые поля — name/icon/color статов рисуются через innerHTML, из импорта их брать нельзя
-var maxCap = STATS[k].max;
-if (typeof srcStat.max === 'number' && Number.isFinite(srcStat.max)) STATS[k].max = Math.max(1, Math.min(maxCap, Math.round(srcStat.max)));
-if (Number.isFinite(Number(srcStat.value))) STATS[k].value = Number(srcStat.value);
-if (Number.isFinite(Number(srcStat.attributePoints))) STATS[k].attributePoints = Number(srcStat.attributePoints);
-STATS[k].value = Math.max(0, Math.min(STATS[k].max || 100, STATS[k].value || 0));
-STATS[k].attributePoints = Math.max(0, STATS[k].attributePoints || 0);
+if (typeof srcStat.max === 'number' && Number.isFinite(srcStat.max)) STATS[k].max = Math.max(1, Math.min(STAT_MAX_CAP, Math.round(srcStat.max)));
+else if (!(typeof STATS[k].max === 'number' && Number.isFinite(STATS[k].max) && STATS[k].max >= 1)) STATS[k].max = STAT_MAX_CAP;
+if (typeof srcStat.value === 'number' && Number.isFinite(srcStat.value)) STATS[k].value = srcStat.value;
+if (typeof srcStat.attributePoints === 'number' && Number.isFinite(srcStat.attributePoints)) STATS[k].attributePoints = srcStat.attributePoints;
+STATS[k].value = Math.max(0, Math.min(STATS[k].max || STAT_MAX_CAP, STATS[k].value || 0));
+STATS[k].attributePoints = Math.max(0, Math.min(10000, Math.round(STATS[k].attributePoints || 0)));
 });
 }
-if (data.forged) {
-    FORGED = Array.isArray(data.forged) ? data.forged.map(function(c, i) { return STATE_GUARDS.sanitizeCard(c, i + 1); }) : [];
+if (Array.isArray(data.forged)) {
+    var _seenCardIds = Object.create(null);
+    var _cleanForged = [];
+    for (var _fi = 0; _fi < data.forged.length; _fi++) {
+        var _rawC = data.forged[_fi];
+        if (!_rawC || typeof _rawC !== 'object' || Array.isArray(_rawC)) continue;
+        var _sc = STATE_GUARDS.sanitizeCard(_rawC, _fi + 1);
+        if (_seenCardIds[_sc.id]) continue;
+        _seenCardIds[_sc.id] = true;
+        _cleanForged.push(_sc);
+    }
+    FORGED = _cleanForged;
     var _validChainMap = Object.create(null);
     FORGED.forEach(function(c) { if (c && !c.trad && c.id != null) _validChainMap[String(c.id)] = c; });
     FORGED.forEach(function(c) {
@@ -1434,7 +1625,7 @@ if (data.forged) {
         }
     });
 }
-if (data.goals) GOALS = Array.isArray(data.goals) ? data.goals.map(function(g, i) { return STATE_GUARDS.sanitizeGoal(g, i + 1); }) : [];
+if (Array.isArray(data.goals)) GOALS = data.goals.filter(function(g) { return g && typeof g === 'object' && !Array.isArray(g); }).map(function(g, i) { return STATE_GUARDS.sanitizeGoal(g, i + 1); });
 if (data.inventory) {
 var cleanInventory = STATE_GUARDS.sanitizeInventory(data.inventory, ARTIFACTS, INVENTORY.maxSlots);
 INVENTORY.backpack = cleanInventory.backpack;
@@ -1488,26 +1679,28 @@ if (typeof dailyEvent !== 'undefined' && data.dailyEvent && typeof data.dailyEve
 if (typeof season !== 'undefined' && data.season && typeof data.season === 'object') { season = STATE_GUARDS.sanitizeSeason(data.season, (typeof getMSKDayKey === 'function') ? getMSKDayKey() : null); }
 if (typeof throne !== 'undefined' && typeof data.throne === 'number' && Number.isFinite(data.throne)) throne = Math.max(0, Math.min(5, Math.round(data.throne)));
 if (typeof TECHS !== 'undefined' && data.TECHS && typeof data.TECHS === 'object' && !Array.isArray(data.TECHS)) {
-  var _ct;
-  if (data.TECHS.owned && typeof data.TECHS.owned === 'object') { // Г5-Т3 схема
-    _ct = { owned: {}, lvl: {} };
-    Object.keys(data.TECHS.owned).slice(0, 21).forEach(function(k) { if (data.TECHS.owned[k] === true) _ct.owned[k] = true; });
-    if (data.TECHS.lvl && typeof data.TECHS.lvl === 'object') Object.keys(data.TECHS.lvl).slice(0, 21).forEach(function(k) { var v = Math.round(Number(data.TECHS.lvl[k])); if (v >= 1 && v <= 5) _ct.lvl[k] = v; });
+  var _ct = { owned: {}, lvl: {} };
+  if (data.TECHS.owned && typeof data.TECHS.owned === 'object' && !Array.isArray(data.TECHS.owned)) { // Г5-Т3 схема
+    Object.keys(data.TECHS.owned).filter(function(k) { return data.TECHS.owned[k] === true; }).slice(0, 21).forEach(function(k) { _ct.owned[k] = true; });
+    if (data.TECHS.lvl && typeof data.TECHS.lvl === 'object' && !Array.isArray(data.TECHS.lvl)) {
+      Object.keys(data.TECHS.lvl).filter(function(k) { var lv = data.TECHS.lvl[k]; return typeof lv === 'number' && Number.isFinite(lv) && Math.round(lv) >= 1 && Math.round(lv) <= 5; }).slice(0, 21).forEach(function(k) { _ct.lvl[k] = Math.round(data.TECHS.lvl[k]); });
+    }
   } else { // легаси
-    _ct = { owned: {}, lvl: {} };
-    Object.keys(data.TECHS).slice(0, 21).forEach(function(k) { if (data.TECHS[k] === true) _ct.owned[k] = true; });
+    Object.keys(data.TECHS).filter(function(k) { return data.TECHS[k] === true; }).slice(0, 21).forEach(function(k) { _ct.owned[k] = true; });
   }
   TECHS = _ct;
 }
 if (typeof TECH_PTS !== 'undefined' && typeof data.TECH_PTS === 'number' && Number.isFinite(data.TECH_PTS)) TECH_PTS = Math.max(0, Math.min(999, Math.round(data.TECH_PTS))); // Г5-Т
 if (typeof TECH_IDEA !== 'undefined' && data.TECH_IDEA !== undefined) { if (data.TECH_IDEA === null || ['idea_might', 'idea_wealth', 'idea_order'].indexOf(data.TECH_IDEA) >= 0) TECH_IDEA = data.TECH_IDEA; } // Г5-Т2
-if (typeof TECH_ACTIVES !== 'undefined' && data.TECH_ACTIVES && typeof data.TECH_ACTIVES === 'object' && !Array.isArray(data.TECH_ACTIVES)) { var _caa = {}; Object.keys(data.TECH_ACTIVES).slice(0, 4).forEach(function(k) { if (typeof data.TECH_ACTIVES[k] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.TECH_ACTIVES[k])) _caa[k] = data.TECH_ACTIVES[k]; }); TECH_ACTIVES = _caa; } // Г5-Т3 Ф2
+if (typeof TECH_ACTIVES !== 'undefined' && data.TECH_ACTIVES && typeof data.TECH_ACTIVES === 'object' && !Array.isArray(data.TECH_ACTIVES)) { var _caa = {}; Object.keys(data.TECH_ACTIVES).filter(function(k) { return typeof data.TECH_ACTIVES[k] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.TECH_ACTIVES[k]); }).slice(0, 4).forEach(function(k) { _caa[k] = data.TECH_ACTIVES[k]; }); TECH_ACTIVES = _caa; } // Г5-Т3 Ф2
 if (Array.isArray(data.tasks)) {
 TASKS = data.tasks.filter(function(t) {
-return t && typeof t === 'object' && typeof t.name === 'string' && t.name.length > 0 &&
+return t && typeof t === 'object' && !Array.isArray(t) && typeof t.name === 'string' && t.name.length > 0 &&
 ['active', 'done', 'ghost', 'chest_open'].indexOf(t.status) >= 0;
 }).map(function(t, i) {
-var _tk = { id: (Number.isFinite(Number(t.id)) && Number(t.id) >= 1) ? Math.min(1000000000, Math.round(Number(t.id))) : (i + 1), name: t.name.slice(0, 200), tier: ['light', 'normal', 'urgent'].indexOf(t.tier) >= 0 ? t.tier : 'normal', deadline: safeTs(t.deadline), status: t.status, createdAt: safeTs(t.createdAt, Date.now()), doneAt: safeTs(t.doneAt), ghostSince: safeTs(t.ghostSince) };
+var _rawTid = (t.id === null || t.id === undefined || t.id === '' || typeof t.id === 'boolean' || Array.isArray(t.id)) ? NaN : Number(t.id);
+var _tid = (Number.isFinite(_rawTid) && _rawTid >= 1) ? Math.min(1000000000, Math.round(_rawTid)) : (i + 1);
+var _tk = { id: _tid, name: t.name.slice(0, 200), tier: ['light', 'normal', 'urgent'].indexOf(t.tier) >= 0 ? t.tier : 'normal', deadline: safeTs(t.deadline), status: t.status, createdAt: safeTs(t.createdAt, Date.now()), doneAt: safeTs(t.doneAt), ghostSince: safeTs(t.ghostSince) };
 if (['body', 'mind', 'spirit', 'ties'].indexOf(t.sphere) >= 0) _tk.sphere = t.sphere; // кампания 3.0: сфера задачи (лениво — старые сейвы байт-стабильны)
 return _tk;
 });
@@ -1528,6 +1721,7 @@ _applyingSync = false;
 function resetAllData() {
 dungeonConfirm('🗑 Удалить ВСЕ данные?', 'Это действие <b>нельзя отменить</b>. Весь прогресс будет потерян навсегда.').then(function(ok) {
 if (!ok) return;
+if (typeof window !== 'undefined' && window) window.__ndWiping = true;
 // Clear all NeuroDeck keys (covers current and future keys; performant for the <=20 keys we use).
 var wasVpsLinked = typeof NDVpsSync !== 'undefined' && NDVpsSync && typeof NDVpsSync.isLinked === 'function' && NDVpsSync.isLinked();
 try {
@@ -1541,16 +1735,37 @@ try {
     if (typeof NDAI !== 'undefined' && NDAI && typeof NDAI.resetDm === 'function') NDAI.resetDm();
     if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.stopFocusTimer === 'function') NDNative.stopFocusTimer();
 } catch(e) {}
+var pending = 1; // +1 for IDB clear
+var reloaded = false;
+function doReload() {
+    if (reloaded) return;
+    reloaded = true;
+    location.reload();
+}
+function stepDone() {
+    pending--;
+    if (pending <= 0) doReload();
+}
+setTimeout(doReload, 1500);
 if (!wasVpsLinked) {
-    try { var csR = getCloudStorage(); if (csR) csR.removeItem(CLOUD_META_KEY, function() {}); } catch(e) {}
+    try {
+        var csR = getCloudStorage();
+        if (csR && typeof csR.removeItem === 'function') {
+            pending++;
+            var cloudDone = false;
+            var finishCloud = function() { if (cloudDone) return; cloudDone = true; stepDone(); };
+            csR.removeItem(CLOUD_META_KEY, finishCloud);
+        }
+    } catch(e) {}
 }
 try {
-    if (!idb) { location.reload(); return; }
+    if (!idb) { stepDone(); return; }
     var tx = idb.transaction('saves', 'readwrite');
     tx.objectStore('saves').delete('latest');
-    tx.oncomplete = function() { location.reload(); };
-    tx.onerror = function() { location.reload(); };
-} catch(e) { location.reload(); }
+    tx.oncomplete = stepDone;
+    tx.onerror = stepDone;
+    tx.onabort = stepDone;
+} catch(e) { stepDone(); }
 });
 }
 if (typeof module === 'object' && module.exports) {
@@ -1577,11 +1792,19 @@ if (typeof window !== 'undefined' && window.addEventListener) {
             _tabSyncTimer = null;
             try {
                 var data = JSON.parse(localStorage.getItem('neurodeck_full_save') || 'null');
-                if (!data || typeof applySyncData !== 'function') return;
+                if (!data || typeof data !== 'object' || Array.isArray(data) || typeof applySyncData !== 'function') return;
                 if (applySyncData(data, true) === false) return;
                 // фаза 2: рендер через шину (storage не знает о UI-функциях)
                 if (typeof NDDBus !== 'undefined' && NDDBus && typeof NDDBus.emit === 'function') NDDBus.emit('nd:state-applied', { gen: (typeof data.gen === 'number') ? data.gen : null, savedAt: data.savedAt || null });
             } catch (err) {}
         }, 400);
+    });
+    window.addEventListener('hashchange', function() {
+        try {
+            var h = ((window.location && window.location.hash) || '').slice(1).trim().toLowerCase();
+            if ((h === 'deck' || h === 'quests' || h === 'strongholds' || h === 'hero' || h === 'inv' || h === 'stats') && typeof switchView === 'function') {
+                switchView(h);
+            }
+        } catch (err) {}
     });
 }

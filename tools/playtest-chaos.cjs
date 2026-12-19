@@ -7,11 +7,19 @@ const path = require('path');
 const ROOT = require('path').join(__dirname, '..');
 const OUT = '/tmp/opencode/qa-chaos';
 fs.mkdirSync(OUT, { recursive: true });
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+const mime = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp',
+  '.woff2': 'font/woff2', '.json': 'application/json', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
+};
 const srv = http.createServer((req, res) => {
-  let p = req.url.split('?')[0]; if (p === '/') p = '/index.html';
-  try { const d = fs.readFileSync(path.join(ROOT, p)); res.writeHead(200, { 'Content-Type': mime[path.extname(p)] || 'text/plain' }); res.end(d); }
-  catch (e) { res.writeHead(404); res.end('nf'); urls404.push(p); }
+  const rawUrl = (req.url || '/').split('?')[0];
+  let rel = rawUrl === '/' ? 'index.html' : rawUrl.replace(/^\/+/, '');
+  try { rel = decodeURIComponent(rel); } catch (_) { res.writeHead(400); res.end('bad'); return; }
+  const full = path.resolve(ROOT, rel);
+  if (full !== ROOT && !full.startsWith(ROOT + path.sep)) { res.writeHead(403); res.end('forbidden'); return; }
+  try { const d = fs.readFileSync(full); res.writeHead(200, { 'Content-Type': mime[path.extname(full)] || 'application/octet-stream' }); res.end(d); }
+  catch (e) { res.writeHead(404); res.end('nf'); urls404.push(rawUrl); }
 });
 const urls404 = [];
 // getMSKDayKey-семантика (UTC+3) для node-контекста: все сценарии — от относительных дат, никаких абсолютных
@@ -39,7 +47,7 @@ function finding(sev, title, evidence) { findings.push({ sev, title, evidence })
   let infraUp = false, infraTried = 0;
   while (!infraUp && infraTried < 2) { // инфра-протокол: падение = 1 повтор
     infraTried++;
-    try { await new Promise((res, rej) => { srv.once('error', rej); srv.listen(8840, res); }); infraUp = true; }
+    try { await new Promise((res, rej) => { srv.once('error', rej); srv.listen(8840, '127.0.0.1', res); }); infraUp = true; }
     catch (e) { console.error('INFRA: listen 8840 attempt ' + infraTried + ' failed: ' + e.message); }
   }
   if (!infraUp) { console.error('SKIP-infra: порт 8840 недоступен после 1 повтора'); process.exit(3); }
@@ -64,8 +72,8 @@ function finding(sev, title, evidence) { findings.push({ sev, title, evidence })
     errors.push(t);
     if (!/Failed to load resource|404/.test(t)) crashes.push(t);
   });
-  await pg.route('**/*', (r) => { r.request().url().includes('localhost') ? r.continue() : r.abort(); });
-  await pg.goto('http://localhost:8840/', { waitUntil: 'domcontentloaded' });
+  await pg.route('**/*', (r) => { r.request().url().includes('127.0.0.1') ? r.continue() : r.abort(); });
+  await pg.goto('http://127.0.0.1:8840/', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1500);
 
   // ---------- Хелперы ----------
@@ -552,5 +560,5 @@ function finding(sev, title, evidence) { findings.push({ sev, title, evidence })
   await b.close(); srv.close();
   // Аудит 30.09 (P1): exit-код обязан учитывать FAIL шагов, а не только краши страницы —
   // иначе «зелёный» прогон маскирует проваленные проверки. SKIP-infra (exit 3 выше) не тронут.
-  process.exit(crashes.length > 0 || fails > 0 ? 1 : 0);
+  process.exit(crashes.length > 0 || fails > 0 || errors.length > 0 || uniq404.length > 0 ? 1 : 0);
 })().catch((e) => { console.error('FATAL:', e); process.exit(2); });

@@ -18,6 +18,7 @@ ENV_DIR="/etc/neurodeck-config"
 ENV_FILE="$ENV_DIR/env"
 UNIT_DST="/etc/systemd/system/$UNIT_NAME"
 STATE_DIR="/var/lib/neurodeck-config"
+STATE_PRIVATE_DIR="/var/lib/private/neurodeck-config"
 PORT="${ND_CONFIG_PORT:-8095}"
 
 log() { echo "[nd-config-deploy] $*"; }
@@ -26,9 +27,23 @@ require_root() {
     if [[ "$(id -u)" -ne 0 ]]; then log "нужен root (sudo)"; exit 1; fi
 }
 
+load_env_port() {
+    if [[ -f "$ENV_FILE" ]]; then
+        local env_port=""
+        env_port="$(grep -E '^ND_CONFIG_PORT=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d "\"'\r[:space:]")" || true
+        if [[ "$env_port" =~ ^[0-9]+$ ]] && (( env_port > 0 && env_port < 65536 )); then
+            PORT="$env_port"
+        fi
+    fi
+}
+
 check_port_free() {
+    if systemctl is-active --quiet "$UNIT_NAME" 2>/dev/null; then
+        log "$UNIT_NAME уже активен — выполняю обновление на месте"
+        return 0
+    fi
     if ss -tln 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${PORT}\$"; then
-        log "ПОРТ $PORT ЗАНЯТ — отказ (узанял не мы):"; ss -tlnp 2>/dev/null | grep ":${PORT} " || true
+        log "ПОРТ $PORT ЗАНЯТ — отказ (занял не $UNIT_NAME):"; ss -tlnp 2>/dev/null | grep ":${PORT} " || true
         exit 1
     fi
 }
@@ -37,32 +52,39 @@ cmd_install() {
     require_root
     [[ -f "$SRC_DIR/server.cjs" ]] || { log "нет $SRC_DIR/server.cjs"; exit 1; }
     node --check "$SRC_DIR/server.cjs"
+    load_env_port
     check_port_free
 
     # 1) код + конфиг-артефакты (read-only для сервиса: ProtectSystem=strict + ReadOnlyPaths не нужны, /opt и так RO)
     install -d -m 0755 "$OPT_DIR/config"
     install -m 0644 "$SRC_DIR/server.cjs" "$OPT_DIR/server.cjs"
     local copied=0
-    for f in "$REPO_ROOT"/config/weekly-modifiers.v*.json; do
+    for f in "$REPO_ROOT"/config/*.v*.json; do
         [[ -f "$f" ]] || continue
-        install -m 0644 "$f" "$OPT_DIR/config/"
+        local bn
+        bn="$(basename "$f")"
+        [[ "$bn" =~ ^[a-z0-9][a-z0-9-]*\.v[0-9]+\.json$ ]] || continue
+        install -m 0644 "$f" "$OPT_DIR/config/$bn"
         copied=$((copied+1))
     done
-    [[ "$copied" -gt 0 ]] || { log "в config/ нет ни одного weekly-modifiers.vN.json"; exit 1; }
+    [[ "$copied" -gt 0 ]] || { log "в config/ нет ни одного версионированного артефакта (*.vN.json)"; exit 1; }
     log "скопировано конфиг-артефактов: $copied"
 
     # 2) env: создаётся ОДИН раз (токен не перегенерируется при повторных установках)
     if [[ ! -f "$ENV_FILE" ]]; then
         local tok
         tok="$(node -e 'process.stdout.write(require("crypto").randomBytes(24).toString("hex"))')"
-        install -d -m 0755 "$ENV_DIR"
-        {
-            echo "# создано deploy.sh $(date -u +%FT%TZ); формат — service/nd-config/env.example"
-            echo "ND_CONFIG_TOKEN=$tok"
-            echo "ND_TELEMETRY_ENABLED=0"
-            echo "ND_CONFIG_HOST=127.0.0.1"
-            echo "ND_CONFIG_PORT=$PORT"
-        } > "$ENV_FILE"
+        install -d -m 0700 "$ENV_DIR"
+        (
+            umask 077
+            {
+                echo "# создано deploy.sh $(date -u +%FT%TZ); формат — service/nd-config/env.example"
+                echo "ND_CONFIG_TOKEN=$tok"
+                echo "ND_TELEMETRY_ENABLED=0"
+                echo "ND_CONFIG_HOST=127.0.0.1"
+                echo "ND_CONFIG_PORT=$PORT"
+            } > "$ENV_FILE"
+        )
         chmod 600 "$ENV_FILE"
         log "создан $ENV_FILE (токен сгенерирован, телеметрия OFF)"
     else
@@ -73,6 +95,7 @@ cmd_install() {
     install -m 0644 "$SRC_DIR/nd-config.service" "$UNIT_DST"
     systemctl daemon-reload
     systemctl enable --now "$UNIT_NAME"
+    systemctl restart "$UNIT_NAME"
 
     # 4) healthz
     sleep 1
@@ -102,8 +125,8 @@ cmd_rollback() {
     rm -rf "$OPT_DIR"
     rm -rf "$ENV_DIR"
     if [[ "${1:-}" == "--purge-data" ]]; then
-        rm -rf "$STATE_DIR"
-        log "данные телеметрии удалены (--purge-data)"
+        rm -rf "$STATE_DIR" "$STATE_PRIVATE_DIR"
+        log "данные телеметрии удалены (--purge-data: $STATE_DIR и $STATE_PRIVATE_DIR)"
     else
         log "данные телеметрии СОХРАНЕНЫ в $STATE_DIR (полный снос: rollback --purge-data)"
     fi

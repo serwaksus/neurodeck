@@ -60,4 +60,8 @@ impl<R: Runtime> NeuroDeck<R> {
         self.0.exit(0);
         Ok(())
     }
+
+    pub fn open_external_url(&self, _url: String) -> Result<()> {
+        Ok(())
+    }
 }

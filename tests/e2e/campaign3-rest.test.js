@@ -44,11 +44,15 @@ test('отдых: объявить на завтра через кнопку, з
     await expect(page.locator('[data-c3="rest-on"]')).toBeVisible();
     await expect(page.locator('.c3-lz').filter({ hasText: 'объявлено 0 из 2' })).toBeVisible();
     await page.click('[data-c3="rest-on"]');
-    const tm = await page.evaluate(() => getMSKDayKey(Date.now() + 86400000));
+    const { tm, sameWeek } = await page.evaluate(() => {
+        const s = NDC3.getState();
+        const t = getMSKDayKey(Date.now() + 86400000);
+        return { tm: t, sameWeek: NeuroDeckC3Model.weekKey(s.day) === NeuroDeckC3Model.weekKey(t) };
+    });
     let r = await page.evaluate(() => NDC3.getState().rest || []);
     expect(r).toEqual([tm]);
     await expect(page.locator('[data-c3="rest-off"]')).toBeVisible();
-    await expect(page.locator('.c3-lz').filter({ hasText: 'объявлено 1 из 2' })).toBeVisible();
+    await expect(page.locator('.c3-lz').filter({ hasText: `объявлено ${sameWeek ? 1 : 0} из 2` })).toBeVisible();
     // закрыли сегодня (обычный день): молчание Тела → тень; закрыли завтра (отдых): то же молчание → 0
     await page.evaluate(() => {
         NDC3.onSilentMisses([1, 0, 0, 0]);

@@ -22,6 +22,8 @@ const SYNC_PAIR_TTL_MS = 10 * 60 * 1000;
 const SYNC_PAIR_MAX_CODES = 64;
 const SYNC_PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const SYNC_TOKEN_RE = /^[a-f0-9]{64}$/;
+const RATE_MAP_MAX = 2048;
+const DEFAULT_TOTAL_TIMEOUT_MS = 22000;
 const BEACON_MAX_BODY = 1024;
 const BEACON_LINES_TTL_MS = 48 * 3600 * 1000;
 const BEACON_RECORD_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -128,6 +130,23 @@ function sanitizeBeaconMeta(raw) {
         count++;
     }
     return count > 0 ? out : null;
+}
+
+function isTrustedProxyAddr(rawAddr) {
+    let addr = String(rawAddr || '').trim().toLowerCase();
+    if (!addr) return false;
+    if (addr.startsWith('::ffff:')) addr = addr.slice(7);
+    if (addr === '127.0.0.1' || addr === '::1') return true;
+    if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(addr)) return true;
+    if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(addr)) return true;
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(addr)) return true;
+    const m172 = /^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(addr);
+    if (m172) {
+        const oct = Number(m172[1]);
+        if (oct >= 16 && oct <= 31) return true;
+    }
+    if (/^(fc|fd)[0-9a-f]{2}:/.test(addr) || /^fe[89ab][0-9a-f]:/.test(addr)) return true;
+    return false;
 }
 
 function isLoopbackReq(req) {
@@ -456,7 +475,7 @@ function socks5Connect(socksUrl, targetHost, targetPort, timeoutMs) {
         const portNum = Number(targetPort);
         if (!hb.length || hb.length > 255) return reject(new Error('socks_bad_host'));
         if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return reject(new Error('socks_bad_port'));
-        const sock = net.connect({ host: u.hostname || '127.0.0.1', port: parseInt(u.port, 10) || 1080 });
+        const sock = net.connect({ host: (u.hostname || '127.0.0.1').replace(/^\[|\]$/g, ''), port: parseInt(u.port, 10) || 1080 });
         let settled = false;
         let stage = 0;
         let buf = Buffer.alloc(0);
@@ -552,6 +571,12 @@ function httpsPostJson(hostname, reqPath, headers, bodyObj, opts) {
             try { if (req && !req.destroyed) req.destroy(new Error('upstream_timeout')); } catch (_) {}
             done(new Error('upstream_timeout'));
         }, timeoutMs + 2000);
+        if (typeof o.onAbortRegister === 'function') {
+            o.onAbortRegister(() => {
+                try { if (req && !req.destroyed) req.destroy(new Error('client_aborted')); } catch (_) {}
+                done(new Error('client_aborted'));
+            });
+        }
         const reqOpts = {
             hostname,
             port: 443,
@@ -606,16 +631,26 @@ function httpsPostJson(hostname, reqPath, headers, bodyObj, opts) {
     return sendWithAgent(null);
 }
 
-async function callNvidia(cfg, spec) {
+async function callNvidia(cfg, spec, callOpts) {
+    const opts = callOpts || {};
     const keys = [cfg.nvidiaKey, cfg.nvidiaKey2].filter(Boolean);
     if (!keys.length) throw new Error('no_nvidia_key');
     const primaryModel = spec.tier === 'fast' ? cfg.fastModel : cfg.smartModel;
     const fallbackModel = spec.tier === 'fast' ? cfg.smartModel : cfg.fastModel;
     const models = primaryModel === fallbackModel ? [primaryModel] : [primaryModel, fallbackModel];
+    const totalBudgetMs = Math.max(cfg.upstreamTimeoutMs || 16000, cfg.totalTimeoutMs || DEFAULT_TOTAL_TIMEOUT_MS);
+    const deadlineMs = Date.now() + totalBudgetMs;
 
     let lastErr = null;
     for (const model of models) {
         for (const key of keys) {
+            if (opts.isAborted && opts.isAborted()) {
+                throw new Error('client_aborted');
+            }
+            const remMs = deadlineMs - Date.now();
+            if (remMs < 1500) {
+                throw lastErr || new Error('upstream_deadline');
+            }
             const payload = {
                 model,
                 messages: spec.messages,
@@ -631,7 +666,11 @@ async function callNvidia(cfg, spec) {
                     NVIDIA_PATH,
                     { Authorization: 'Bearer ' + key },
                     payload,
-                    { socksProxy: cfg.socksProxy, timeoutMs: cfg.upstreamTimeoutMs }
+                    {
+                        socksProxy: cfg.socksProxy,
+                        timeoutMs: Math.min(cfg.upstreamTimeoutMs || 16000, remMs),
+                        onAbortRegister: opts.onAbortRegister
+                    }
                 );
                 if (res.status >= 200 && res.status < 300) {
                     const data = JSON.parse(res.body);
@@ -645,10 +684,24 @@ async function callNvidia(cfg, spec) {
                 }
             } catch (e) {
                 lastErr = e;
+                const msg = String((e && e.message) || '');
+                if (msg === 'client_aborted' || msg.startsWith('socks_') || (e && e.code === 'ECONNREFUSED')) {
+                    throw e;
+                }
             }
         }
     }
     throw lastErr || new Error('upstream_failed');
+}
+
+function setBoundedMap(map, key, val) {
+    if (map.has(key)) map.delete(key);
+    else while (map.size >= RATE_MAP_MAX) {
+        const oldest = map.keys().next().value;
+        if (oldest === undefined) break;
+        map.delete(oldest);
+    }
+    map.set(key, val);
 }
 
 function createRateLimiter(perMin, perDay, perIpMin, perIpDay) {
@@ -670,8 +723,8 @@ function createRateLimiter(perMin, perDay, perIpMin, perIpDay) {
                 const id = ipDay.get(ip) || 0;
                 if (perIpMin && im >= perIpMin) return { ok: false, reason: 'rate_ip_min', remainingDay: Math.max(0, perDay - dayBucket.count) };
                 if (perIpDay && id >= perIpDay) return { ok: false, reason: 'rate_ip_day', remainingDay: Math.max(0, perDay - dayBucket.count) };
-                ipMin.set(ip, im + 1);
-                ipDay.set(ip, id + 1);
+                setBoundedMap(ipMin, ip, im + 1);
+                setBoundedMap(ipDay, ip, id + 1);
             }
             minBucket.count++;
             dayBucket.count++;
@@ -702,14 +755,21 @@ function createHandler(userCfg) {
         rateIpMin: parseInt(process.env.ND_AI_RATE_IP_MIN || '10', 10) || 10,
         rateIpDay: parseInt(process.env.ND_AI_RATE_IP_DAY || '60', 10) || 60,
         upstreamTimeoutMs: parseInt(process.env.ND_AI_TIMEOUT_MS || '16000', 10) || 16000,
+        totalTimeoutMs: parseInt(process.env.ND_AI_TOTAL_TIMEOUT_MS || String(DEFAULT_TOTAL_TIMEOUT_MS), 10) || DEFAULT_TOTAL_TIMEOUT_MS,
         beaconFile: process.env.ND_AI_BEACON_FILE || '',
         beaconSecret: process.env.ND_AI_BEACON_SECRET || '',
+        requireBeaconSecret: process.env.ND_AI_REQUIRE_BEACON_SECRET === '1',
         beaconMaxUsers: parseInt(process.env.ND_AI_BEACON_MAX_USERS || String(BEACON_MAX_USERS), 10) || BEACON_MAX_USERS,
         syncDir: process.env.ND_SYNC_DIR || '',
         syncMaxBytes: parseInt(process.env.ND_SYNC_MAX_BYTES || String(SYNC_MAX_BODY), 10) || SYNC_MAX_BODY,
+        syncMaxPayloadBytes: parseInt(process.env.ND_SYNC_MAX_PAYLOAD_BYTES || '0', 10) || 0,
         nowFn: null,
         llmCall: null // тест-хук для подмены вызова NVIDIA в юнит-тестах
     }, userCfg || {});
+
+    const effectiveSyncPayloadLimit = cfg.syncMaxPayloadBytes > 0
+        ? cfg.syncMaxPayloadBytes
+        : (cfg.syncMaxBytes > SYNC_MAX_BODY ? Math.max(SYNC_MAX_PAYLOAD_BYTES, cfg.syncMaxBytes - 32 * 1024) : SYNC_MAX_PAYLOAD_BYTES);
 
     const limiter = createRateLimiter(cfg.ratePerMin, cfg.ratePerDay, cfg.rateIpMin, cfg.rateIpDay);
     const beaconStore = new Map();
@@ -720,6 +780,9 @@ function createHandler(userCfg) {
     const syncPairRate = new Map();
     const syncClaimRate = new Map();
     const syncVaultRate = new Map();
+    const authFailRate = new Map();
+    const pingRate = new Map();
+    let warnedNoBeaconSecret = false;
     const nowMs = () => (typeof cfg.nowFn === 'function' ? cfg.nowFn() : Date.now());
     function syncTokenHash(tok) {
         return crypto.createHash('sha256').update(String(tok)).digest('hex');
@@ -792,20 +855,21 @@ function createHandler(userCfg) {
             err.status = 507;
             throw err;
         }
+        if (fp) {
+            fs.mkdirSync(cfg.syncDir, { recursive: true, mode: 0o700 });
+            const tmp = fp + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
+            try {
+                fs.writeFileSync(tmp, JSON.stringify(rec), { encoding: 'utf8', mode: 0o600 });
+                fs.renameSync(tmp, fp);
+            } catch (e) {
+                try { fs.unlinkSync(tmp); } catch (_) {}
+                throw e;
+            }
+        }
         rememberSyncToken(h);
         if (syncMemStore.has(h)) syncMemStore.delete(h);
         syncMemStore.set(h, rec);
         evictSyncMem();
-        if (!fp) return;
-        fs.mkdirSync(cfg.syncDir, { recursive: true, mode: 0o700 });
-        const tmp = fp + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
-        try {
-            fs.writeFileSync(tmp, JSON.stringify(rec), { encoding: 'utf8', mode: 0o600 });
-            fs.renameSync(tmp, fp);
-        } catch (e) {
-            try { fs.unlinkSync(tmp); } catch (_) {}
-            throw e;
-        }
     }
     function deleteSyncVault(tok) {
         const h = syncTokenHash(tok);
@@ -817,14 +881,15 @@ function createHandler(userCfg) {
     function takeWindowRate(map, key, limit, windowMs, now) {
         if (!key) return true;
         const win = Math.floor(now / windowMs);
-        if (map.size > 512) {
+        if (map.size > 512 && map._lastPruneWin !== win) {
+            map._lastPruneWin = win;
             for (const [k, v] of map.entries()) {
                 if (!v || v.w !== win) map.delete(k);
             }
         }
         const cur = map.get(key);
         if (!cur || cur.w !== win) {
-            map.set(key, { w: win, n: 1 });
+            setBoundedMap(map, key, { w: win, n: 1 });
             return true;
         }
         if (cur.n >= limit) return false;
@@ -889,14 +954,15 @@ function createHandler(userCfg) {
     }
     function takeBeaconRate(userId, now) {
         const hourKey = Math.floor(now / 3600000);
-        if (beaconRate.size > 512) {
+        if (beaconRate.size > 512 && beaconRate._lastPruneHour !== hourKey) {
+            beaconRate._lastPruneHour = hourKey;
             for (const [k, v] of beaconRate.entries()) {
                 if (!v || v.h !== hourKey) beaconRate.delete(k);
             }
         }
         const prev = beaconRate.get(userId);
         if (!prev || prev.h !== hourKey) {
-            beaconRate.set(userId, { h: hourKey, n: 1 });
+            setBoundedMap(beaconRate, userId, { h: hourKey, n: 1 });
             return true;
         }
         if (prev.n >= BEACON_RATE_PER_HOUR) return false;
@@ -905,11 +971,14 @@ function createHandler(userCfg) {
     }
 
     function clientIp(req) {
-        const xri = req.headers['x-real-ip'];
-        if (xri && typeof xri === 'string') return xri.trim().slice(0, 64);
-        const xff = req.headers['x-forwarded-for'];
-        if (xff && typeof xff === 'string') return xff.split(',')[0].trim().slice(0, 64);
-        return (req.socket && req.socket.remoteAddress) || '';
+        const remote = String((req && req.socket && req.socket.remoteAddress) || '').trim();
+        if (isTrustedProxyAddr(remote)) {
+            const xri = req.headers['x-real-ip'];
+            if (xri && typeof xri === 'string') return xri.trim().slice(0, 64);
+            const xff = req.headers['x-forwarded-for'];
+            if (xff && typeof xff === 'string') return xff.split(',')[0].trim().slice(0, 64);
+        }
+        return remote.slice(0, 64);
     }
 
     function setCors(req, res) {
@@ -923,12 +992,19 @@ function createHandler(userCfg) {
         }
     }
 
-    function sendJson(res, status, obj) {
+    function sendJson(res, status, obj, closeConn, req) {
+        if (res.writableEnded) return;
         const body = JSON.stringify(obj);
         res.statusCode = status;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Content-Type-Options', 'nosniff');
+        if (closeConn) {
+            res.setHeader('Connection', 'close');
+            if (req && req.socket && typeof req.socket.destroy === 'function' && typeof res.once === 'function') {
+                res.once('finish', () => { try { req.socket.destroy(); } catch (_) {} });
+            }
+        }
         res.end(body);
     }
 
@@ -937,27 +1013,28 @@ function createHandler(userCfg) {
         const tgInit = req.headers['x-tg-init-data'];
         const pin = req.headers['x-nd-ai-pin'];
         const pinOk = verifyPin(String(pin || ''), cfg.pin);
+        const hasTgWhitelist = cfg.allowedTgIds.length > 0;
         let tgCheck = null;
         if (tgInit && cfg.botToken) {
             tgCheck = verifyTelegramInitData(String(tgInit), cfg.botToken, { nowSec: Math.floor(nowMs() / 1000) });
             if (tgCheck.ok) {
-                if (cfg.allowedTgIds.length && cfg.allowedTgIds.includes(tgCheck.userId)) {
+                if (hasTgWhitelist && cfg.allowedTgIds.includes(tgCheck.userId)) {
                     return { ok: true, method: 'telegram', tgUserId: tgCheck.userId };
                 }
-                if (cfg.nativeOpen && origin === 'https://serwaksus.github.io') {
+                if (!hasTgWhitelist && cfg.nativeOpen && origin === 'https://serwaksus.github.io') {
                     return { ok: true, method: 'telegram-native', tgUserId: tgCheck.userId };
                 }
                 if (pinOk) {
                     return { ok: true, method: 'tg+pin', tgUserId: tgCheck.userId };
                 }
             }
-            // Поддельная/просроченная подпись Telegram (или чужой user_id при nativeOpen=0) без валидного PIN отклоняется
+            // Поддельная/просроченная подпись Telegram (или чужой user_id при allowedTgIds / nativeOpen=0) без валидного PIN отклоняется
             if (!pinOk) return { ok: false };
         }
         if (pinOk) {
             return { ok: true, method: 'pin', tgUserId: (tgCheck && tgCheck.ok) ? tgCheck.userId : null };
         }
-        if (cfg.nativeOpen && (origin === 'https://serwaksus.github.io' || origin === 'https://tauri.localhost')) {
+        if (!hasTgWhitelist && cfg.nativeOpen && (origin === 'https://serwaksus.github.io' || origin === 'https://tauri.localhost')) {
             return { ok: true, method: 'native', tgUserId: null };
         }
         return { ok: false };
@@ -1003,280 +1080,396 @@ function createHandler(userCfg) {
 
     return async function handler(req, res) {
         const t0 = Date.now();
-        setCors(req, res);
+        try {
+            setCors(req, res);
 
-        if (req.method === 'OPTIONS') {
-            res.statusCode = 204;
-            res.end();
-            return;
-        }
+            if (req.method === 'OPTIONS') {
+                res.statusCode = 204;
+                res.end();
+                return;
+            }
 
-        const urlPath = (req.url || '/').split('?')[0].replace(/^\/nd-ai(?=\/|$)/, '') || '/';
+            const urlPath = (req.url || '/').split('?')[0].replace(/^\/nd-ai(?=\/|$)/, '') || '/';
 
-        if (req.method === 'GET' && urlPath === '/healthz') {
-            return sendJson(res, 200, {
-                ok: true,
-                service: 'nd-ai-proxy',
-                version: VERSION,
-                models: { smart: cfg.smartModel, fast: cfg.fastModel }
-            });
-        }
+            if (req.method === 'GET' && urlPath === '/healthz') {
+                return sendJson(res, 200, {
+                    ok: true,
+                    service: 'nd-ai-proxy',
+                    version: VERSION,
+                    models: { smart: cfg.smartModel, fast: cfg.fastModel }
+                });
+            }
 
-        if (req.method === 'POST' && urlPath === '/v1/beacon') {
-            const now = nowMs();
-            const tgInit = req.headers['x-tg-init-data'];
-            const tgCheck = (tgInit && cfg.botToken)
-                ? verifyTelegramInitData(String(tgInit), cfg.botToken, { nowSec: Math.floor(now / 1000) })
-                : { ok: false };
-            if (!tgCheck.ok || !/^\d{1,20}$/.test(tgCheck.userId)) {
-                return sendJson(res, 401, { error: 'telegram_auth_required' });
+            if (req.method === 'POST' && urlPath === '/v1/beacon') {
+                const now = nowMs();
+                const ip = clientIp(req);
+                const tgInit = req.headers['x-tg-init-data'];
+                const tgCheck = (tgInit && cfg.botToken)
+                    ? verifyTelegramInitData(String(tgInit), cfg.botToken, { nowSec: Math.floor(now / 1000) })
+                    : { ok: false };
+                if (!tgCheck.ok || !/^\d{1,20}$/.test(tgCheck.userId)) {
+                    if (!takeWindowRate(authFailRate, ip, 30, 10 * 60 * 1000, now)) {
+                        return sendJson(res, 429, { error: 'rate_limit' });
+                    }
+                    return sendJson(res, 401, { error: 'telegram_auth_required' });
+                }
+                if (cfg.allowedTgIds.length > 0 && !cfg.allowedTgIds.includes(tgCheck.userId)) {
+                    if (!takeWindowRate(authFailRate, ip, 30, 10 * 60 * 1000, now)) {
+                        return sendJson(res, 429, { error: 'rate_limit' });
+                    }
+                    return sendJson(res, 401, { error: 'unauthorized' });
+                }
+                if (!takeBeaconRate(tgCheck.userId, now)) {
+                    return sendJson(res, 429, { error: 'beacon_rate_limit' });
+                }
+                let bBody;
+                try {
+                    const rawB = await readBody(req, BEACON_MAX_BODY);
+                    bBody = rawB ? JSON.parse(rawB) : {};
+                    if (!bBody || typeof bBody !== 'object' || Array.isArray(bBody)) throw new Error('bad_json');
+                } catch (e) {
+                    const is413 = Boolean(e && e.status === 413);
+                    return sendJson(res, is413 ? 413 : 400, { error: is413 ? 'payload_too_large' : 'invalid_json' }, is413, req);
+                }
+                const lines = sanitizeBeaconLines(bBody.lines);
+                const day = (typeof bBody.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(bBody.day)) ? bBody.day : '';
+                const meta = sanitizeBeaconMeta(bBody.meta);
+                const rec = { lines, day, at: now };
+                if (meta) rec.meta = meta;
+                if (beaconStore.has(tgCheck.userId)) beaconStore.delete(tgCheck.userId);
+                beaconStore.set(tgCheck.userId, rec);
+                pruneBeacons(now);
+                persistBeacons();
+                return sendJson(res, 200, { ok: true, stored: lines.length, hasMeta: Boolean(meta), ttlHours: 48 });
             }
-            if (cfg.allowedTgIds.length > 0 && !cfg.allowedTgIds.includes(tgCheck.userId) && !cfg.nativeOpen) {
-                return sendJson(res, 401, { error: 'unauthorized' });
-            }
-            if (!takeBeaconRate(tgCheck.userId, now)) {
-                return sendJson(res, 429, { error: 'beacon_rate_limit' });
-            }
-            let bBody;
-            try {
-                const rawB = await readBody(req, BEACON_MAX_BODY);
-                bBody = rawB ? JSON.parse(rawB) : {};
-                if (!bBody || typeof bBody !== 'object' || Array.isArray(bBody)) throw new Error('bad_json');
-            } catch (e) {
-                return sendJson(res, e.status === 413 ? 413 : 400, { error: e.status === 413 ? 'payload_too_large' : 'invalid_json' });
-            }
-            const lines = sanitizeBeaconLines(bBody.lines);
-            const day = (typeof bBody.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(bBody.day)) ? bBody.day : '';
-            const meta = sanitizeBeaconMeta(bBody.meta);
-            const rec = { lines, day, at: now };
-            if (meta) rec.meta = meta;
-            if (beaconStore.has(tgCheck.userId)) beaconStore.delete(tgCheck.userId);
-            beaconStore.set(tgCheck.userId, rec);
-            pruneBeacons(now);
-            persistBeacons();
-            return sendJson(res, 200, { ok: true, stored: lines.length, hasMeta: Boolean(meta), ttlHours: 48 });
-        }
 
-        const mBeacon = req.method === 'GET' ? urlPath.match(/^\/v1\/beacon\/(\d{1,20})$/) : null;
-        if (mBeacon) {
-            if (!isLoopbackReq(req)) {
-                return sendJson(res, 403, { error: 'loopback_only' });
+            const mBeacon = req.method === 'GET' ? urlPath.match(/^\/v1\/beacon\/(\d{1,20})$/) : null;
+            if (mBeacon) {
+                if (!isLoopbackReq(req)) {
+                    return sendJson(res, 403, { error: 'loopback_only' });
+                }
+                if (cfg.beaconSecret) {
+                    if (!timingSafeStrEq(String(req.headers['x-nd-beacon-secret'] || ''), cfg.beaconSecret)) {
+                        const nowB = nowMs();
+                        if (!takeWindowRate(authFailRate, clientIp(req), 30, 10 * 60 * 1000, nowB)) {
+                            return sendJson(res, 429, { error: 'rate_limit' });
+                        }
+                        return sendJson(res, 401, { error: 'unauthorized' });
+                    }
+                } else if (cfg.requireBeaconSecret) {
+                    return sendJson(res, 503, { error: 'beacon_secret_required' });
+                } else if (!warnedNoBeaconSecret) {
+                    warnedNoBeaconSecret = true;
+                    console.warn('[nd-ai] WARN: GET /v1/beacon served without ND_AI_BEACON_SECRET (loopback-only)');
+                }
+                const now = nowMs();
+                const uid = mBeacon[1];
+                const rec = beaconStore.get(uid);
+                if (!rec || (now - rec.at) > BEACON_RECORD_TTL_MS) {
+                    if (rec) beaconStore.delete(uid);
+                    return sendJson(res, 404, { ok: false, error: 'not_found' });
+                }
+                const ageMs = Math.max(0, now - rec.at);
+                const fresh = ageMs <= BEACON_LINES_TTL_MS;
+                const idleDays = Math.floor(ageMs / 86400000);
+                return sendJson(res, 200, {
+                    ok: true,
+                    lines: fresh ? rec.lines.slice() : [],
+                    meta: rec.meta || null,
+                    fresh,
+                    idleDays,
+                    at: rec.at,
+                    day: rec.day || ''
+                });
             }
-            if (cfg.beaconSecret && !timingSafeStrEq(String(req.headers['x-nd-beacon-secret'] || ''), cfg.beaconSecret)) {
-                return sendJson(res, 401, { error: 'unauthorized' });
-            }
-            const now = nowMs();
-            const uid = mBeacon[1];
-            const rec = beaconStore.get(uid);
-            if (!rec || (now - rec.at) > BEACON_RECORD_TTL_MS) {
-                if (rec) beaconStore.delete(uid);
-                return sendJson(res, 404, { ok: false, error: 'not_found' });
-            }
-            const ageMs = Math.max(0, now - rec.at);
-            const fresh = ageMs <= BEACON_LINES_TTL_MS;
-            const idleDays = Math.floor(ageMs / 86400000);
-            return sendJson(res, 200, {
-                ok: true,
-                lines: fresh ? rec.lines.slice() : [],
-                meta: rec.meta || null,
-                fresh,
-                idleDays,
-                at: rec.at,
-                day: rec.day || ''
-            });
-        }
 
-        if (req.method === 'POST' && urlPath === '/v1/sync/pair') {
-            const now = nowMs();
-            const ip = clientIp(req);
-            if (!takeWindowRate(syncPairRate, ip, 12, 10 * 60 * 1000, now)) {
-                return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+            if (req.method === 'POST' && urlPath === '/v1/sync/pair') {
+                const now = nowMs();
+                const ip = clientIp(req);
+                if (!takeWindowRate(syncPairRate, ip, 12, 10 * 60 * 1000, now)) {
+                    return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                }
+                const hdrTok = String(req.headers['x-nd-sync-token'] || '').trim();
+                const hasValidTok = isKnownSyncToken(hdrTok);
+                if (hdrTok && SYNC_TOKEN_RE.test(hdrTok) && !hasValidTok) {
+                    let rotate = false;
+                    const hasBody = (parseInt(req.headers['content-length'] || '0', 10) > 0) || Boolean(req.headers['transfer-encoding']);
+                    if (hasBody) {
+                        try {
+                            const rawP = await readBody(req, 1024);
+                            const pBody = rawP ? JSON.parse(rawP) : null;
+                            rotate = Boolean(pBody && typeof pBody === 'object' && !Array.isArray(pBody) && pBody.rotate === true);
+                        } catch (e) {
+                            if (e && e.status === 413) {
+                                return sendJson(res, 413, { ok: false, error: 'payload_too_large' }, true, req);
+                            }
+                            rotate = false;
+                        }
+                    }
+                    if (!rotate) {
+                        if (!takeWindowRate(authFailRate, ip, 30, 10 * 60 * 1000, now)) {
+                            return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                        }
+                        return sendJson(res, 401, { ok: false, error: 'unknown_sync_token' });
+                    }
+                }
+                if (!hasValidTok) {
+                    const pairAuth = authenticate(req);
+                    const hasPinCfg = Boolean(cfg.pin && String(cfg.pin).trim().length >= 6);
+                    const originOnlyBlocked = pairAuth.method === 'native' && (cfg.allowedTgIds.length > 0 || hasPinCfg);
+                    if (!pairAuth.ok || originOnlyBlocked) {
+                        if (!takeWindowRate(authFailRate, ip, 30, 10 * 60 * 1000, now)) {
+                            return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                        }
+                        return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+                    }
+                }
+                const syncToken = hasValidTok ? hdrTok : crypto.randomBytes(32).toString('hex');
+                rememberSyncToken(syncTokenHash(syncToken));
+                prunePairCodes(now);
+                let code = genPairCode();
+                for (let i = 0; i < 8 && syncPairCodes.has(code); i++) code = genPairCode();
+                syncPairCodes.set(code, { token: syncToken, exp: now + SYNC_PAIR_TTL_MS });
+                return sendJson(res, 200, { ok: true, code, syncToken, expiresIn: Math.floor(SYNC_PAIR_TTL_MS / 1000) });
             }
-            const hdrTok = String(req.headers['x-nd-sync-token'] || '').trim();
-            const hasValidTok = isKnownSyncToken(hdrTok);
-            if (!hasValidTok && !authenticate(req).ok) {
-                return sendJson(res, 401, { ok: false, error: 'unauthorized' });
-            }
-            const syncToken = hasValidTok ? hdrTok : crypto.randomBytes(32).toString('hex');
-            rememberSyncToken(syncTokenHash(syncToken));
-            prunePairCodes(now);
-            let code = genPairCode();
-            for (let i = 0; i < 8 && syncPairCodes.has(code); i++) code = genPairCode();
-            syncPairCodes.set(code, { token: syncToken, exp: now + SYNC_PAIR_TTL_MS });
-            return sendJson(res, 200, { ok: true, code, syncToken, expiresIn: Math.floor(SYNC_PAIR_TTL_MS / 1000) });
-        }
 
-        if (req.method === 'POST' && urlPath === '/v1/sync/claim') {
-            const now = nowMs();
-            const ip = clientIp(req);
-            if (!takeWindowRate(syncClaimRate, ip, 10, 10 * 60 * 1000, now)) {
-                return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+            if (req.method === 'POST' && urlPath === '/v1/sync/claim') {
+                const now = nowMs();
+                const ip = clientIp(req);
+                if (!takeWindowRate(syncClaimRate, ip, 10, 10 * 60 * 1000, now)) {
+                    return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                }
+                let cBody;
+                try {
+                    const rawC = await readBody(req, 1024);
+                    cBody = rawC ? JSON.parse(rawC) : {};
+                    if (!cBody || typeof cBody !== 'object' || Array.isArray(cBody)) throw new Error('bad_json');
+                } catch (e) {
+                    const is413 = Boolean(e && e.status === 413);
+                    return sendJson(res, is413 ? 413 : 400, { ok: false, error: is413 ? 'payload_too_large' : 'invalid_json' }, is413, req);
+                }
+                const code = String(cBody.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                prunePairCodes(now);
+                const entry = code.length === 6 ? syncPairCodes.get(code) : null;
+                if (!entry || now > entry.exp) {
+                    if (entry) syncPairCodes.delete(code);
+                    return sendJson(res, 404, { ok: false, error: 'invalid_or_expired' });
+                }
+                syncPairCodes.delete(code);
+                return sendJson(res, 200, { ok: true, syncToken: entry.token });
             }
-            let cBody;
-            try {
-                const rawC = await readBody(req, 1024);
-                cBody = rawC ? JSON.parse(rawC) : {};
-                if (!cBody || typeof cBody !== 'object' || Array.isArray(cBody)) throw new Error('bad_json');
-            } catch (e) {
-                return sendJson(res, e.status === 413 ? 413 : 400, { ok: false, error: e.status === 413 ? 'payload_too_large' : 'invalid_json' });
-            }
-            const code = String(cBody.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-            prunePairCodes(now);
-            const entry = code.length === 6 ? syncPairCodes.get(code) : null;
-            if (!entry || now > entry.exp) {
-                if (entry) syncPairCodes.delete(code);
-                return sendJson(res, 404, { ok: false, error: 'invalid_or_expired' });
-            }
-            syncPairCodes.delete(code);
-            return sendJson(res, 200, { ok: true, syncToken: entry.token });
-        }
 
-        if (urlPath === '/v1/sync/info' && req.method === 'GET') {
-            const now = nowMs();
-            const ip = clientIp(req);
-            if (!takeWindowRate(syncVaultRate, ip, 120, 60 * 1000, now)) {
-                return sendJson(res, 429, { ok: false, error: 'rate_limit' });
-            }
-            const tok = String(req.headers['x-nd-sync-token'] || '').trim();
-            if (!SYNC_TOKEN_RE.test(tok)) {
-                return sendJson(res, 401, { ok: false, error: 'invalid_sync_token' });
-            }
-            if (!isKnownSyncToken(tok)) {
-                return sendJson(res, 401, { ok: false, error: 'unknown_sync_token' });
-            }
-            const rec = readSyncVault(tok);
-            if (!rec) {
-                return sendJson(res, 200, { ok: true, exists: false, bytes: 0, chunks: 0, updatedAt: 0, encrypted: false });
-            }
-            const chunksArr = Array.isArray(rec.chunks) ? rec.chunks : [];
-            let payloadBytes = Buffer.byteLength(String(rec.meta || ''), 'utf8');
-            for (let i = 0; i < chunksArr.length; i++) payloadBytes += Buffer.byteLength(String(chunksArr[i] || ''), 'utf8');
-            const isEnc = Boolean(
-                (typeof rec.meta === 'string' && rec.meta.indexOf('"e2ee":1') !== -1) ||
-                (chunksArr[0] && String(chunksArr[0]).indexOf('e2ee_v1:') === 0)
-            );
-            return sendJson(res, 200, {
-                ok: true,
-                exists: true,
-                bytes: payloadBytes,
-                chunks: chunksArr.length,
-                updatedAt: rec.updatedAt || 0,
-                encrypted: isEnc
-            });
-        }
-
-        if (urlPath === '/v1/sync' && (req.method === 'GET' || req.method === 'PUT' || req.method === 'DELETE')) {
-            const now = nowMs();
-            const ip = clientIp(req);
-            if (!takeWindowRate(syncVaultRate, ip, 120, 60 * 1000, now)) {
-                return sendJson(res, 429, { ok: false, error: 'rate_limit' });
-            }
-            const tok = String(req.headers['x-nd-sync-token'] || '').trim();
-            if (!SYNC_TOKEN_RE.test(tok)) {
-                return sendJson(res, 401, { ok: false, error: 'invalid_sync_token' });
-            }
-            if (!isKnownSyncToken(tok)) {
-                return sendJson(res, 401, { ok: false, error: 'unknown_sync_token' });
-            }
-            if (req.method === 'GET') {
+            if (urlPath === '/v1/sync/info' && req.method === 'GET') {
+                const now = nowMs();
+                const ip = clientIp(req);
+                if (!takeWindowRate(syncVaultRate, ip, 120, 60 * 1000, now)) {
+                    return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                }
+                const tok = String(req.headers['x-nd-sync-token'] || '').trim();
+                if (!SYNC_TOKEN_RE.test(tok)) {
+                    if (!takeWindowRate(authFailRate, ip, 30, 10 * 60 * 1000, now)) {
+                        return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                    }
+                    return sendJson(res, 401, { ok: false, error: 'invalid_sync_token' });
+                }
+                if (!isKnownSyncToken(tok)) {
+                    if (!takeWindowRate(authFailRate, ip, 30, 10 * 60 * 1000, now)) {
+                        return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                    }
+                    return sendJson(res, 401, { ok: false, error: 'unknown_sync_token' });
+                }
                 const rec = readSyncVault(tok);
-                if (!rec) return sendJson(res, 200, { ok: true, meta: null, chunks: [], updatedAt: 0, bytes: 0 });
-                const getChunks = Array.isArray(rec.chunks) ? rec.chunks : [];
-                let getBytes = Buffer.byteLength(String(rec.meta || ''), 'utf8');
-                for (let gi = 0; gi < getChunks.length; gi++) getBytes += Buffer.byteLength(String(getChunks[gi] || ''), 'utf8');
-                return sendJson(res, 200, { ok: true, meta: rec.meta, chunks: rec.chunks, updatedAt: rec.updatedAt || 0, bytes: getBytes });
+                if (!rec) {
+                    return sendJson(res, 200, { ok: true, exists: false, bytes: 0, chunks: 0, updatedAt: 0, encrypted: false });
+                }
+                const chunksArr = Array.isArray(rec.chunks) ? rec.chunks : [];
+                let payloadBytes = Buffer.byteLength(String(rec.meta || ''), 'utf8');
+                for (let i = 0; i < chunksArr.length; i++) payloadBytes += Buffer.byteLength(String(chunksArr[i] || ''), 'utf8');
+                let metaE2ee = false;
+                if (typeof rec.meta === 'string') {
+                    try {
+                        const parsedMeta = JSON.parse(rec.meta);
+                        metaE2ee = Boolean(parsedMeta && typeof parsedMeta === 'object' && parsedMeta.e2ee === 1);
+                    } catch (_) {}
+                }
+                const isEnc = Boolean(
+                    metaE2ee ||
+                    (chunksArr[0] && String(chunksArr[0]).indexOf('e2ee_v1:') === 0)
+                );
+                return sendJson(res, 200, {
+                    ok: true,
+                    exists: true,
+                    bytes: payloadBytes,
+                    chunks: chunksArr.length,
+                    updatedAt: rec.updatedAt || 0,
+                    encrypted: isEnc
+                });
             }
-            if (req.method === 'DELETE') {
-                deleteSyncVault(tok);
-                return sendJson(res, 200, { ok: true });
+
+            if (urlPath === '/v1/sync' && (req.method === 'GET' || req.method === 'PUT' || req.method === 'DELETE')) {
+                const now = nowMs();
+                const ip = clientIp(req);
+                if (!takeWindowRate(syncVaultRate, ip, 120, 60 * 1000, now)) {
+                    return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                }
+                const tok = String(req.headers['x-nd-sync-token'] || '').trim();
+                if (!SYNC_TOKEN_RE.test(tok)) {
+                    if (!takeWindowRate(authFailRate, ip, 30, 10 * 60 * 1000, now)) {
+                        return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                    }
+                    return sendJson(res, 401, { ok: false, error: 'invalid_sync_token' });
+                }
+                if (!isKnownSyncToken(tok)) {
+                    if (!takeWindowRate(authFailRate, ip, 30, 10 * 60 * 1000, now)) {
+                        return sendJson(res, 429, { ok: false, error: 'rate_limit' });
+                    }
+                    return sendJson(res, 401, { ok: false, error: 'unknown_sync_token' });
+                }
+                if (req.method === 'GET') {
+                    const rec = readSyncVault(tok);
+                    if (!rec) return sendJson(res, 200, { ok: true, meta: null, chunks: [], updatedAt: 0, bytes: 0 });
+                    const getChunks = Array.isArray(rec.chunks) ? rec.chunks : [];
+                    let getBytes = Buffer.byteLength(String(rec.meta || ''), 'utf8');
+                    for (let gi = 0; gi < getChunks.length; gi++) getBytes += Buffer.byteLength(String(getChunks[gi] || ''), 'utf8');
+                    return sendJson(res, 200, { ok: true, meta: rec.meta, chunks: rec.chunks, updatedAt: rec.updatedAt || 0, bytes: getBytes });
+                }
+                if (req.method === 'DELETE') {
+                    deleteSyncVault(tok);
+                    return sendJson(res, 200, { ok: true });
+                }
+                let sBody;
+                try {
+                    const rawS = await readBody(req, cfg.syncMaxBytes);
+                    sBody = rawS ? JSON.parse(rawS) : {};
+                    if (!sBody || typeof sBody !== 'object' || Array.isArray(sBody)) throw new Error('bad_json');
+                } catch (e) {
+                    const is413 = Boolean(e && e.status === 413);
+                    return sendJson(res, is413 ? 413 : 400, { ok: false, error: is413 ? 'payload_too_large' : 'invalid_json' }, is413, req);
+                }
+                if (typeof sBody.meta !== 'string' || sBody.meta.length === 0 || sBody.meta.length > 4096 || !Array.isArray(sBody.chunks) || sBody.chunks.length === 0 || sBody.chunks.length > 200) {
+                    return sendJson(res, 400, { ok: false, error: 'invalid_sync_payload' });
+                }
+                let totalBytes = Buffer.byteLength(sBody.meta, 'utf8');
+                const cleanChunks = [];
+                for (let i = 0; i < sBody.chunks.length; i++) {
+                    if (typeof sBody.chunks[i] !== 'string') return sendJson(res, 400, { ok: false, error: 'invalid_chunk' });
+                    totalBytes += Buffer.byteLength(sBody.chunks[i], 'utf8');
+                    if (totalBytes > effectiveSyncPayloadLimit) return sendJson(res, 413, { ok: false, error: 'payload_too_large' }, true, req);
+                    cleanChunks.push(sBody.chunks[i]);
+                }
+                if (sBody.expectedUpdatedAt !== undefined && sBody.expectedUpdatedAt !== null) {
+                    if (typeof sBody.expectedUpdatedAt !== 'number' || !Number.isFinite(sBody.expectedUpdatedAt) || sBody.expectedUpdatedAt < 0) {
+                        return sendJson(res, 400, { ok: false, error: 'invalid_expected_updated_at' });
+                    }
+                    const curRec = readSyncVault(tok);
+                    const curTs = curRec ? (curRec.updatedAt || 0) : 0;
+                    if (curTs !== sBody.expectedUpdatedAt) {
+                        return sendJson(res, 409, { ok: false, error: 'sync_conflict', updatedAt: curTs });
+                    }
+                }
+                const updatedAt = nowMs();
+                const payloadBytes = totalBytes;
+                try {
+                    writeSyncVault(tok, { meta: sBody.meta, chunks: cleanChunks, updatedAt });
+                } catch (e) {
+                    return sendJson(res, e && e.status === 507 ? 507 : 500, { ok: false, error: e && e.status === 507 ? 'sync_vault_limit' : 'sync_write_failed' });
+                }
+                return sendJson(res, 200, { ok: true, updatedAt, bytes: payloadBytes });
             }
-            let sBody;
+
+            if (req.method !== 'POST' || urlPath !== '/v1/oracle') {
+                return sendJson(res, 404, { error: 'not_found' });
+            }
+
+            const ip = clientIp(req);
+            const now = nowMs();
+            const auth = authenticate(req);
+            if (!auth.ok) {
+                if (!takeWindowRate(authFailRate, ip, 30, 10 * 60 * 1000, now)) {
+                    return sendJson(res, 429, { error: 'rate_limit' });
+                }
+                return sendJson(res, 401, { error: 'unauthorized' });
+            }
+
+            let body;
             try {
-                const rawS = await readBody(req, cfg.syncMaxBytes);
-                sBody = rawS ? JSON.parse(rawS) : {};
-                if (!sBody || typeof sBody !== 'object' || Array.isArray(sBody)) throw new Error('bad_json');
+                const raw = await readBody(req);
+                body = raw ? JSON.parse(raw) : {};
+                if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('bad_json');
             } catch (e) {
-                return sendJson(res, e.status === 413 ? 413 : 400, { ok: false, error: e.status === 413 ? 'payload_too_large' : 'invalid_json' });
+                const is413 = Boolean(e && e.status === 413);
+                return sendJson(res, is413 ? 413 : 400, { error: is413 ? 'payload_too_large' : 'invalid_json' }, is413, req);
             }
-            if (typeof sBody.meta !== 'string' || sBody.meta.length === 0 || sBody.meta.length > 4096 || !Array.isArray(sBody.chunks) || sBody.chunks.length === 0 || sBody.chunks.length > 200) {
-                return sendJson(res, 400, { ok: false, error: 'invalid_sync_payload' });
+
+            const role = String(body.role || '').trim();
+            if (role === 'ping') {
+                if (!takeWindowRate(pingRate, ip, 30, 60 * 1000, now)) {
+                    return sendJson(res, 429, { error: 'rate_limit', remainingDay: limiter.remainingDay(now) });
+                }
+                return sendJson(res, 200, {
+                    ok: true,
+                    auth: auth.method,
+                    tgUserId: auth.tgUserId,
+                    models: { smart: cfg.smartModel, fast: cfg.fastModel },
+                    remainingDay: limiter.remainingDay(now)
+                });
             }
-            let totalBytes = Buffer.byteLength(sBody.meta, 'utf8');
-            const cleanChunks = [];
-            for (let i = 0; i < sBody.chunks.length; i++) {
-                if (typeof sBody.chunks[i] !== 'string') return sendJson(res, 400, { ok: false, error: 'invalid_chunk' });
-                totalBytes += Buffer.byteLength(sBody.chunks[i], 'utf8');
-                if (totalBytes > SYNC_MAX_PAYLOAD_BYTES) return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
-                cleanChunks.push(sBody.chunks[i]);
+
+            const spec = buildRolePrompt(role, body.payload);
+            if (!spec) {
+                return sendJson(res, 400, { error: 'invalid_role' });
             }
-            const updatedAt = nowMs();
-            const payloadBytes = totalBytes;
+
+            const rl = limiter.take(auth.method === 'native' || auth.method === 'telegram-native' ? ip : '', now);
+            if (!rl.ok) {
+                return sendJson(res, 429, { error: rl.reason, remainingDay: rl.remainingDay });
+            }
+
+            let clientClosed = false;
+            let activeAbort = null;
+            if (typeof res.on === 'function') {
+                res.on('close', () => {
+                    if (!res.writableEnded) {
+                        clientClosed = true;
+                        if (typeof activeAbort === 'function') {
+                            try { activeAbort(); } catch (_) {}
+                        }
+                    }
+                });
+            }
+
             try {
-                writeSyncVault(tok, { meta: sBody.meta, chunks: cleanChunks, updatedAt });
+                const llm = cfg.llmCall
+                    ? await cfg.llmCall(spec, role)
+                    : await callNvidia(cfg, spec, {
+                        isAborted: () => clientClosed,
+                        onAbortRegister: (fn) => { activeAbort = fn; }
+                    });
+                if (clientClosed || res.writableEnded) return;
+                const parsed = extractJsonObject(llm.content);
+                const data = sanitizeRoleOutput(role, parsed, llm.content, body.payload);
+                if (!data) {
+                    console.error('[nd-ai] role=' + role + ' model=' + llm.model + ' status=502 bad_output ms=' + (Date.now() - t0));
+                    return sendJson(res, 502, { error: 'bad_model_output' });
+                }
+                console.log('[nd-ai] role=' + role + ' auth=' + auth.method + ' model=' + llm.model + ' status=200 ms=' + (Date.now() - t0));
+                return sendJson(res, 200, {
+                    ok: true,
+                    role,
+                    model: llm.model,
+                    remainingDay: rl.remainingDay,
+                    data
+                });
             } catch (e) {
-                return sendJson(res, e && e.status === 507 ? 507 : 500, { ok: false, error: e && e.status === 507 ? 'sync_vault_limit' : 'sync_write_failed' });
+                if (clientClosed || res.writableEnded) return;
+                console.error('[nd-ai] role=' + role + ' status=502 err=' + (e && e.message ? e.message : 'err') + ' ms=' + (Date.now() - t0));
+                return sendJson(res, 502, { error: 'upstream_error' });
             }
-            return sendJson(res, 200, { ok: true, updatedAt, bytes: payloadBytes });
-        }
-
-        if (req.method !== 'POST' || urlPath !== '/v1/oracle') {
-            return sendJson(res, 404, { error: 'not_found' });
-        }
-
-        const auth = authenticate(req);
-        if (!auth.ok) {
-            return sendJson(res, 401, { error: 'unauthorized' });
-        }
-
-        let body;
-        try {
-            const raw = await readBody(req);
-            body = raw ? JSON.parse(raw) : {};
-            if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('bad_json');
-        } catch (e) {
-            return sendJson(res, e.status === 413 ? 413 : 400, { error: e.status === 413 ? 'payload_too_large' : 'invalid_json' });
-        }
-
-        const role = String(body.role || '').trim();
-        if (role === 'ping') {
-            return sendJson(res, 200, {
-                ok: true,
-                auth: auth.method,
-                tgUserId: auth.tgUserId,
-                models: { smart: cfg.smartModel, fast: cfg.fastModel },
-                remainingDay: limiter.remainingDay(nowMs())
-            });
-        }
-
-        const spec = buildRolePrompt(role, body.payload);
-        if (!spec) {
-            return sendJson(res, 400, { error: 'invalid_role' });
-        }
-
-        const rl = limiter.take(auth.method === 'native' || auth.method === 'telegram-native' ? clientIp(req) : '', nowMs());
-        if (!rl.ok) {
-            return sendJson(res, 429, { error: rl.reason, remainingDay: rl.remainingDay });
-        }
-
-        try {
-            const llm = cfg.llmCall ? await cfg.llmCall(spec, role) : await callNvidia(cfg, spec);
-            const parsed = extractJsonObject(llm.content);
-            const data = sanitizeRoleOutput(role, parsed, llm.content, body.payload);
-            if (!data) {
-                console.error('[nd-ai] role=' + role + ' model=' + llm.model + ' status=502 bad_output ms=' + (Date.now() - t0));
-                return sendJson(res, 502, { error: 'bad_model_output' });
+        } catch (err) {
+            console.error('[nd-ai] unhandled error:', err && err.message ? err.message : err);
+            if (!res.headersSent && !res.writableEnded) {
+                try { sendJson(res, 500, { error: 'internal_error' }); } catch (_) {}
             }
-            console.log('[nd-ai] role=' + role + ' auth=' + auth.method + ' model=' + llm.model + ' status=200 ms=' + (Date.now() - t0));
-            return sendJson(res, 200, {
-                ok: true,
-                role,
-                model: llm.model,
-                remainingDay: rl.remainingDay,
-                data
-            });
-        } catch (e) {
-            console.error('[nd-ai] role=' + role + ' status=502 err=' + (e && e.message ? e.message : 'err') + ' ms=' + (Date.now() - t0));
-            return sendJson(res, 502, { error: 'upstream_error' });
         }
     };
 }
@@ -1289,20 +1482,47 @@ function start() {
             if (!hosts.includes(h)) hosts.push(h);
         });
     }
+    if (!process.env.ND_AI_BEACON_SECRET) {
+        console.warn('[nd-ai] WARN: ND_AI_BEACON_SECRET is unset; GET /v1/beacon/:uid relies on loopback-only guard');
+    }
     const handler = createHandler();
     const servers = hosts.map((host) => {
         const srv = http.createServer(handler);
+        srv.requestTimeout = 30000;
+        srv.headersTimeout = 10000;
+        srv.keepAliveTimeout = 5000;
+        srv.on('error', (err) => {
+            console.error('[nd-ai] server error on ' + host + ':' + port + ':', err && err.message ? err.message : err);
+            process.exitCode = 1;
+        });
         srv.listen(port, host, () => {
             console.log('[nd-ai] listening http://' + host + ':' + port);
         });
         return srv;
     });
-    const stop = () => {
-        servers.forEach((s) => { try { s.close(); } catch (e) {} });
-        process.exit(0);
+    let stopping = false;
+    const stop = (sig) => {
+        if (stopping) return;
+        stopping = true;
+        console.log('[nd-ai] shutting down (' + sig + ')');
+        let pending = servers.length;
+        if (!pending) return process.exit(0);
+        const forceTimer = setTimeout(() => process.exit(0), 3000);
+        if (typeof forceTimer.unref === 'function') forceTimer.unref();
+        servers.forEach((s) => {
+            try {
+                s.close(() => {
+                    pending--;
+                    if (pending <= 0) { clearTimeout(forceTimer); process.exit(0); }
+                });
+            } catch (e) {
+                pending--;
+                if (pending <= 0) { clearTimeout(forceTimer); process.exit(0); }
+            }
+        });
     };
-    process.on('SIGTERM', stop);
-    process.on('SIGINT', stop);
+    process.on('SIGTERM', () => stop('SIGTERM'));
+    process.on('SIGINT', () => stop('SIGINT'));
 }
 
 module.exports = {

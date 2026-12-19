@@ -35,5 +35,26 @@ for (const rel of process.argv.slice(2)) {
     ok = ok && fileOk;
     console.log('VERIFY ' + rel + ' [' + abs + ']: ' + (fileOk ? 'PASS' : 'FAIL') + ' (' + checks.join(', ') + ')');
 }
+// Проверяем существование всех локальных url(...) во всех css/*.css (ловит битые пути вроде ../assets/art/fog.webp)
+const cssDir = path.join(root, 'css');
+const missingCssUrls = [];
+let cssUrlCount = 0;
+for (const fname of fs.readdirSync(cssDir).filter((f) => f.endsWith('.css')).sort()) {
+    const cssPath = path.join(cssDir, fname);
+    const rawCss = fs.readFileSync(cssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const m of rawCss.matchAll(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/g)) {
+        const ref = m[2].trim();
+        if (!ref || ref.startsWith('#') || ref.startsWith('data:') || /^(?:https?:)?\/\//i.test(ref)) continue;
+        cssUrlCount++;
+        const cleanRef = ref.split(/[?#]/)[0];
+        const resolved = path.resolve(cssDir, cleanRef);
+        if (!fs.existsSync(resolved)) {
+            missingCssUrls.push(`css/${fname}: ${ref} -> ${path.relative(root, resolved)}`);
+        }
+    }
+}
+const cssUrlsOk = missingCssUrls.length === 0;
+ok = ok && cssUrlsOk;
+console.log('VERIFY css/*.css url(...): ' + (cssUrlsOk ? 'PASS' : 'FAIL') + ' (' + cssUrlCount + ' checked' + (cssUrlsOk ? '' : ', missing: ' + missingCssUrls.join('; ')) + ')');
 console.log('verified: css/style.css index.html -> ' + (ok ? 'PASS' : 'FAIL'));
 process.exit(ok ? 0 : 1);

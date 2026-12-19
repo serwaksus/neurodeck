@@ -1,6 +1,6 @@
 [Unit]
 Description=NeuroDeck Telegram polling bot
-After=network-online.target
+After=network-online.target xray.service
 Wants=network-online.target
 
 [Service]
@@ -22,7 +22,7 @@ PrivateTmp=true
 ProtectKernelTunables=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
-ReadWritePaths=/opt/neurodeck-bot/data
+ReadWritePaths=-/opt/neurodeck-bot/data
 
 [Install]
 WantedBy=multi-user.target

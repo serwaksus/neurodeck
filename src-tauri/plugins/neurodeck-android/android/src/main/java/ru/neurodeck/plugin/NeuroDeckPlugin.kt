@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -29,6 +30,7 @@ import app.tauri.plugin.Plugin
 import app.tauri.plugin.Invoke
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicReference
 
 @InvokeArg
 class WidgetItemArg {
@@ -47,6 +49,9 @@ class WidgetPayloadArg {
     var pending: Int? = null
     var kingdom: String = ""
     var items: List<WidgetItemArg> = emptyList()
+    var tzMode: String? = null
+    var tzOffsetMin: Int? = null
+    var rolloverHour: Int? = null
 }
 
 @InvokeArg
@@ -56,6 +61,15 @@ class ReminderConfigArg {
     var min: Int = 0
     var title: String = "NeuroDeck"
     var body: String = "Отметь привычки дня"
+    var tzMode: String? = null
+    var tzOffsetMin: Int? = null
+    var rolloverHour: Int? = null
+    var requestPermission: Boolean = false
+}
+
+@InvokeArg
+class OpenExternalUrlArg {
+    var url: String = ""
 }
 
 @InvokeArg
@@ -73,17 +87,19 @@ class FocusTimerArg {
 
 @TauriPlugin
 class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
+    @Volatile
     private var webViewRef: WebView? = null
-    private var pendingShortcut: String = ""
+    private val pendingShortcut = AtomicReference<String>("")
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val act = intent.getStringExtra(EXTRA_SHORTCUT) ?: ""
         if (act.isNotEmpty()) {
-            pendingShortcut = act
+            pendingShortcut.set(act)
             intent.removeExtra(EXTRA_SHORTCUT)
-            webViewRef?.post {
-                webViewRef?.evaluateJavascript(
+            val wv = webViewRef
+            wv?.post {
+                wv.evaluateJavascript(
                     "window.dispatchEvent(new CustomEvent('nd-android-shortcut'));",
                     null
                 )
@@ -100,11 +116,17 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
                 activity,
                 object : OnBackPressedCallback(true) {
                     override fun handleOnBackPressed() {
-                        webViewRef?.post {
-                            webViewRef?.evaluateJavascript(
-                                "window.dispatchEvent(new CustomEvent('nd-android-back'));",
-                                null
-                            )
+                        val wv = webViewRef
+                        if (wv != null) {
+                            wv.post {
+                                wv.evaluateJavascript(
+                                    "window.dispatchEvent(new CustomEvent('nd-android-back'));",
+                                    null
+                                )
+                            }
+                        } else {
+                            isEnabled = false
+                            activity.onBackPressedDispatcher.onBackPressed()
                         }
                     }
                 }
@@ -115,57 +137,63 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun updateWidget(invoke: Invoke) {
         val args = invoke.parseArgs(WidgetPayloadArg::class.java)
-        val root = JSONObject()
-        root.put("day", args.day)
-        root.put("streak", args.streak)
-        root.put("done", args.done)
-        root.put("total", args.total)
-        root.put("kingdom", args.kingdom)
-        val prefs = activity.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
-        // Preserve any unconsumed 1-tap widget completions for the same day
-        val pendingIds = HashSet<Long>()
-        try {
-            val pendArr = JSONArray(prefs.getString(NeuroDeckWidgetProvider.KEY_PENDING, "[]") ?: "[]")
-            for (i in 0 until pendArr.length()) {
-                val it = pendArr.optJSONObject(i) ?: continue
-                val pDay = it.optString("day", "")
-                if (pDay.isEmpty() || pDay == args.day) {
-                    val pId = it.optLong("id", 0L)
-                    if (pId > 0L) pendingIds.add(pId)
+        synchronized(NeuroDeckWidgetProvider.STATE_LOCK) {
+            NeuroDeckWidgetProvider.saveTzConfig(activity, args.tzMode, args.tzOffsetMin, args.rolloverHour)
+            val root = JSONObject()
+            root.put("day", args.day)
+            root.put("streak", args.streak)
+            root.put("done", args.done)
+            root.put("total", args.total)
+            root.put("kingdom", args.kingdom)
+            val prefs = activity.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+            // Preserve any unconsumed 1-tap widget completions for the same day
+            val pendingIds = HashSet<Long>()
+            try {
+                val pendArr = JSONArray(prefs.getString(NeuroDeckWidgetProvider.KEY_PENDING, "[]") ?: "[]")
+                for (i in 0 until pendArr.length()) {
+                    val it = pendArr.optJSONObject(i) ?: continue
+                    val pDay = it.optString("day", "")
+                    if (pDay.isEmpty() || pDay == args.day) {
+                        val pId = it.optLong("id", 0L)
+                        if (pId > 0L) pendingIds.add(pId)
+                    }
                 }
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
-        }
-        var extraDone = 0
-        val arr = JSONArray()
-        for (item in args.items.take(3)) {
-            val isDone = item.done || pendingIds.contains(item.id)
-            if (!item.done && isDone) extraDone++
-            val obj = JSONObject()
-            obj.put("id", item.id)
-            obj.put("name", item.name)
-            obj.put("icon", item.icon)
-            obj.put("done", isDone)
-            arr.put(obj)
-        }
-        val mergedDone = args.done + extraDone
-        root.put("done", mergedDone.coerceIn(0, args.total.coerceAtLeast(0)))
-        val rawPending = args.pending
-        if (rawPending != null && rawPending >= 0) {
-            root.put("pending", (rawPending - extraDone).coerceAtLeast(0))
-        }
-        root.put("items", arr)
+            var extraDone = 0
+            val arr = JSONArray()
+            for (item in args.items.take(3)) {
+                val isDone = item.done || pendingIds.contains(item.id)
+                if (!item.done && isDone) extraDone++
+                val obj = JSONObject()
+                obj.put("id", item.id)
+                obj.put("name", item.name)
+                obj.put("icon", item.icon)
+                obj.put("done", isDone)
+                arr.put(obj)
+            }
+            val mergedDone = args.done + extraDone
+            root.put("done", mergedDone.coerceIn(0, args.total.coerceAtLeast(0)))
+            val rawPending = args.pending
+            if (rawPending != null && rawPending >= 0) {
+                root.put("pending", (rawPending - extraDone).coerceAtLeast(0))
+            }
+            root.put("items", arr)
 
-        prefs.edit().putString(NeuroDeckWidgetProvider.KEY_STATE, root.toString()).apply()
+            prefs.edit().putString(NeuroDeckWidgetProvider.KEY_STATE, root.toString()).apply()
+        }
         NeuroDeckWidgetProvider.refreshAll(activity)
         invoke.resolve(JSObject())
     }
 
     @Command
     fun consumePendingActions(invoke: Invoke) {
-        val prefs = activity.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
-        val raw = prefs.getString(NeuroDeckWidgetProvider.KEY_PENDING, "[]") ?: "[]"
-        prefs.edit().putString(NeuroDeckWidgetProvider.KEY_PENDING, "[]").apply()
+        val raw = synchronized(NeuroDeckWidgetProvider.STATE_LOCK) {
+            val prefs = activity.getSharedPreferences(NeuroDeckWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+            val current = prefs.getString(NeuroDeckWidgetProvider.KEY_PENDING, "[]") ?: "[]"
+            prefs.edit().putString(NeuroDeckWidgetProvider.KEY_PENDING, "[]").apply()
+            current
+        }
 
         val outArr = JSArray()
         try {
@@ -185,13 +213,23 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private fun ensureNotificationPermissionOnce() {
+        requestNotificationPermission(explicit = false)
+    }
+
+    private fun requestNotificationPermission(explicit: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val granted = ContextCompat.checkSelfPermission(
             activity,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
+        if (granted) return
         val remPrefs = activity.getSharedPreferences(NeuroDeckReminderReceiver.PREFS_NAME, Context.MODE_PRIVATE)
-        if (!granted && !remPrefs.getBoolean("asked_notif_perm", false)) {
+        val alreadyAsked = remPrefs.getBoolean("asked_notif_perm", false)
+        val canExplain = ActivityCompat.shouldShowRequestPermissionRationale(
+            activity,
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+        if (!alreadyAsked || (explicit && canExplain)) {
             remPrefs.edit().putBoolean("asked_notif_perm", true).apply()
             ActivityCompat.requestPermissions(
                 activity,
@@ -204,7 +242,10 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun scheduleReminders(invoke: Invoke) {
         val args = invoke.parseArgs(ReminderConfigArg::class.java)
-        if (args.enabled) ensureNotificationPermissionOnce()
+        NeuroDeckWidgetProvider.saveTzConfig(activity, args.tzMode, args.tzOffsetMin, args.rolloverHour)
+        if (args.enabled && args.requestPermission) {
+            requestNotificationPermission(explicit = true)
+        }
         NeuroDeckReminderReceiver.saveAndSchedule(
             activity,
             args.enabled,
@@ -364,10 +405,9 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun consumeLaunchShortcut(invoke: Invoke) {
         val ret = JSObject()
-        val raw = if (pendingShortcut.isNotEmpty()) {
-            val s = pendingShortcut
-            pendingShortcut = ""
-            s
+        val buffered = pendingShortcut.getAndSet("") ?: ""
+        val raw = if (buffered.isNotEmpty()) {
+            buffered
         } else {
             try {
                 val act = activity.intent?.getStringExtra(EXTRA_SHORTCUT) ?: ""
@@ -395,6 +435,31 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
         ret.put("granted", granted)
         ret.put("apiLevel", Build.VERSION.SDK_INT)
         invoke.resolve(ret)
+    }
+
+    @Command
+    fun openExternalUrl(invoke: Invoke) {
+        val args = invoke.parseArgs(OpenExternalUrlArg::class.java)
+        val clean = args.url.trim()
+        if (clean.length > 2048 || !clean.startsWith("https://") || clean.any { it.isISOControl() || it.isWhitespace() }) {
+            invoke.reject("Only https:// URLs are allowed")
+            return
+        }
+        try {
+            val uri = Uri.parse(clean)
+            if (!"https".equals(uri.scheme, ignoreCase = true) || uri.host.isNullOrBlank()) {
+                invoke.reject("Invalid https:// URL")
+                return
+            }
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(intent)
+            invoke.resolve(JSObject())
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "Failed to open URL")
+        }
     }
 
     @Command

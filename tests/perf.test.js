@@ -63,14 +63,28 @@ test('setMode(performance) flips effective eco off', () => {
 });
 
 test('setMode(auto) follows systemReducedMotion', () => {
-    const P = require('../js/perf.js');
-    P._resetForTests();
-    // simulate system preferring reduced motion — simulate by re-init with mocked matchMedia.
-    // Easier: explicitly check that auto mode is the default fallback.
-    P.setMode('auto');
-    assert.equal(P.getMode(), 'auto');
-    // Without a real matchMedia override, auto mirrors systemReducedMotion (false in node).
-    assert.equal(P.isEco(), false);
+    const prevMM = globalThis.matchMedia;
+    const perfPath = require.resolve('../js/perf.js');
+    try {
+        // 1) matchMedia prefers-reduced-motion: reduce -> auto becomes eco=true
+        globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+        delete require.cache[perfPath];
+        const P1 = require('../js/perf.js');
+        assert.equal(P1.getMode(), 'auto');
+        assert.equal(P1.isEco(), true, 'auto mode must reflect prefers-reduced-motion: reduce');
+
+        // 2) matchMedia matches: false -> auto becomes eco=false
+        globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+        delete require.cache[perfPath];
+        const P2 = require('../js/perf.js');
+        assert.equal(P2.getMode(), 'auto');
+        assert.equal(P2.isEco(), false, 'auto mode must be eco=false when reduced-motion is off');
+    } finally {
+        if (prevMM === undefined) delete globalThis.matchMedia;
+        else globalThis.matchMedia = prevMM;
+        delete require.cache[perfPath];
+        require('../js/perf.js');
+    }
 });
 
 test('invalid mode is rejected, current mode preserved', () => {
@@ -106,17 +120,33 @@ test('CHANGE event fires listener only on actual eco transition', () => {
 });
 
 test('localStorage round-trip: set eco, require fresh, getMode reflects storage', () => {
-    const P = require('../js/perf.js');
-    P._resetForTests();
-    P.setMode('eco');
-    var stored = null;
-    try { stored = require('../js/perf.js'); } catch (e) { /* ignore */ }
-    // Verify via second load after wipe — simulation: re-require cached, cleaner: read storage directly
-    var raw = null;
-    try { raw = globalThis.localStorage && globalThis.localStorage.getItem('neurodeck_perf_mode'); } catch (e) { /* ignore */ }
-    // Some test envs may not have localStorage (plain node). If not, skip the assert.
-    if (raw !== null && raw !== undefined) {
-        assert.equal(raw, 'eco');
+    const prevLS = globalThis.localStorage;
+    const perfPath = require.resolve('../js/perf.js');
+    const store = Object.create(null);
+    globalThis.localStorage = {
+        getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+        setItem: (k, v) => { store[k] = String(v); },
+        removeItem: (k) => { delete store[k]; }
+    };
+    try {
+        delete require.cache[perfPath];
+        const P1 = require('../js/perf.js');
+        assert.equal(P1.getMode(), 'auto');
+        P1.setMode('eco');
+        assert.equal(store['neurodeck_perf_mode'], 'eco', 'setMode(eco) persists to localStorage');
+
+        delete require.cache[perfPath];
+        const P2 = require('../js/perf.js');
+        assert.equal(P2.getMode(), 'eco', 'fresh require restores mode from localStorage');
+        assert.equal(P2.isEco(), true, 'restored eco mode activates isEco()');
+
+        P2.setMode('auto');
+        assert.equal(store['neurodeck_perf_mode'], undefined, 'auto removes explicit storage override');
+    } finally {
+        if (prevLS === undefined) delete globalThis.localStorage;
+        else globalThis.localStorage = prevLS;
+        delete require.cache[perfPath];
+        require('../js/perf.js');
     }
 });
 

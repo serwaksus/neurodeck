@@ -27,11 +27,30 @@ pub fn sanitize_text(input: &str, max_chars: usize) -> String {
     out
 }
 
+pub fn normalize_tz_mode(mode: Option<String>) -> Option<String> {
+    mode.and_then(|m| match m.trim() {
+        "local" => Some("local".to_string()),
+        "msk" => Some("msk".to_string()),
+        _ => None,
+    })
+}
+
+pub fn normalize_tz_offset_min(offset: Option<i32>) -> Option<i32> {
+    offset.map(|v| v.clamp(-720, 840))
+}
+
+pub fn normalize_rollover_hour(hour: Option<u8>) -> Option<u8> {
+    hour.map(|h| h.min(5))
+}
+
 pub fn normalize_widget_payload(mut payload: WidgetPayload) -> WidgetPayload {
     payload.day = sanitize_text(&payload.day, 16);
     payload.kingdom = sanitize_text(&payload.kingdom, 64);
     payload.done = payload.done.min(payload.total);
     payload.pending = payload.pending.map(|p| p.min(payload.total));
+    payload.tz_mode = normalize_tz_mode(payload.tz_mode);
+    payload.tz_offset_min = normalize_tz_offset_min(payload.tz_offset_min);
+    payload.rollover_hour = normalize_rollover_hour(payload.rollover_hour);
     payload.items.truncate(3);
     payload.items = payload
         .items
@@ -56,6 +75,9 @@ pub fn normalize_reminder_config(mut config: ReminderConfig) -> ReminderConfig {
     if config.body.is_empty() {
         config.body = "Отметь привычки дня".to_string();
     }
+    config.tz_mode = normalize_tz_mode(config.tz_mode);
+    config.tz_offset_min = normalize_tz_offset_min(config.tz_offset_min);
+    config.rollover_hour = normalize_rollover_hour(config.rollover_hour);
     config
 }
 
@@ -128,10 +150,16 @@ pub fn normalize_shortcut_action(raw: &str) -> String {
 }
 
 #[tauri::command]
-fn start_voice_input(app: tauri::AppHandle) -> Result<String, String> {
-    app.neurodeck()
-        .start_voice_input()
-        .map_err(|e| e.to_string())
+async fn start_voice_input(app: tauri::AppHandle) -> Result<String, String> {
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app_handle
+            .neurodeck()
+            .start_voice_input()
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -146,6 +174,25 @@ fn consume_launch_shortcut(app: tauri::AppHandle) -> Result<String, String> {
 fn get_notification_status(app: tauri::AppHandle) -> Result<NotificationStatus, String> {
     app.neurodeck()
         .get_notification_status()
+        .map_err(|e| e.to_string())
+}
+
+pub fn normalize_external_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.len() > 2048 || !trimmed.starts_with("https://") {
+        return Err("only https:// URLs are allowed".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("invalid characters in URL".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+#[tauri::command]
+fn open_external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let clean = normalize_external_url(&url)?;
+    app.neurodeck()
+        .open_external_url(clean)
         .map_err(|e| e.to_string())
 }
 
@@ -181,6 +228,7 @@ pub fn run() {
             consume_launch_shortcut,
             get_notification_status,
             exit_app,
+            open_external_url,
             get_native_info
         ])
         .run(tauri::generate_context!())
@@ -208,12 +256,18 @@ mod tests {
                     done: false,
                 })
                 .collect(),
+            tz_mode: Some("local".into()),
+            tz_offset_min: Some(1000),
+            rollover_hour: Some(9),
         };
         let clean = normalize_widget_payload(p);
         assert_eq!(clean.day, "2026-12-14");
         assert_eq!(clean.kingdom, "Нед. 3/12 · Логова 2/5");
         assert_eq!(clean.done, 4);
         assert_eq!(clean.pending, Some(4));
+        assert_eq!(clean.tz_mode.as_deref(), Some("local"));
+        assert_eq!(clean.tz_offset_min, Some(840));
+        assert_eq!(clean.rollover_hour, Some(5));
         assert_eq!(clean.items.len(), 3);
         assert!(clean.items[0].name.chars().count() <= 36);
 
@@ -225,9 +279,14 @@ mod tests {
             pending: Some(3),
             kingdom: "".into(),
             items: vec![],
+            tz_mode: Some("invalid".into()),
+            tz_offset_min: Some(-999),
+            rollover_hour: None,
         });
         assert_eq!(empty.done, 0);
         assert_eq!(empty.pending, Some(0));
+        assert_eq!(empty.tz_mode, None);
+        assert_eq!(empty.tz_offset_min, Some(-720));
     }
 
     #[test]
@@ -238,12 +297,17 @@ mod tests {
             min: 75,
             title: "   ".into(),
             body: "\n\t".into(),
+            tz_mode: Some("msk".into()),
+            tz_offset_min: Some(180),
+            rollover_hour: Some(7),
+            request_permission: false,
         };
         let clean = normalize_reminder_config(c);
         assert_eq!(clean.hour, 23);
         assert_eq!(clean.min, 59);
         assert_eq!(clean.title, "NeuroDeck");
         assert_eq!(clean.body, "Отметь привычки дня");
+        assert_eq!(clean.rollover_hour, Some(5));
     }
 
     #[test]

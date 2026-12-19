@@ -7,12 +7,14 @@ const REPO_ROOT = path.join(__dirname, '..', '..');
 const ROOT = process.env.ND_E2E_ROOT ? path.resolve(REPO_ROOT, process.env.ND_E2E_ROOT) : REPO_ROOT;
 
 const server = http.createServer((req, res) => {
-  const file = req.url.split('?')[0].slice(1) || 'index.html'; // '/?c3=0' тоже отдаёт index.html
+  const rawPath = (req.url || '/').split('?')[0];
+  let file = rawPath.slice(1) || 'index.html'; // '/?c3=0' тоже отдаёт index.html
+  try { file = decodeURIComponent(file); } catch { res.writeHead(400); res.end('Bad request'); return; }
   const p = path.resolve(ROOT, file);
-  if (!p.startsWith(ROOT)) { res.writeHead(403); res.end(); return; }
+  if (p !== ROOT && !p.startsWith(ROOT + path.sep)) { res.writeHead(403); res.end(); return; }
   try {
     const c = fs.readFileSync(p);
-    const ext = path.extname(file);
+    const ext = path.extname(p);
     const types = {
       '.html': 'text/html', '.js': 'application/javascript',
       '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png',
@@ -26,4 +28,4 @@ const server = http.createServer((req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`E2E server :${PORT}`));
+server.listen(PORT, '127.0.0.1', () => console.log(`E2E server :${PORT}`));

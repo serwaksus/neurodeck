@@ -49,7 +49,15 @@ function build(outDir, opts) {
   const isTauri = Boolean(opts && opts.tauri);
   const defaultOut = isTauri ? '_site-tauri' : '_site';
   const targetDir = path.resolve(outDir || path.join(REPO_ROOT, defaultOut));
-  if (targetDir === REPO_ROOT) throw new Error('outDir must not equal repo root');
+  const resolvedRoot = path.resolve(REPO_ROOT);
+  const relToTarget = path.relative(targetDir, resolvedRoot);
+  if (
+    targetDir === resolvedRoot ||
+    targetDir === path.parse(targetDir).root ||
+    (relToTarget !== '' && !relToTarget.startsWith('..') && !path.isAbsolute(relToTarget))
+  ) {
+    throw new Error('outDir must not equal repo root or any ancestor directory: ' + targetDir);
+  }
   fs.rmSync(targetDir, { recursive: true, force: true });
   fs.mkdirSync(targetDir, { recursive: true });
 

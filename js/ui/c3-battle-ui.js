@@ -5,6 +5,42 @@
   if (!D || !M || !B) return;
 
   var el = null, bt = null, pickedReg = null, commitRes = null, confirmExit = false, clashFx = false, clashT = null, onAutoCb = null;
+  var choreo = null, choreoTimers = [];
+  function clearChoreoTimers() {
+    while (choreoTimers.length) clearTimeout(choreoTimers.pop());
+    if (clashT) { clearTimeout(clashT); clashT = null; }
+  }
+  function clearChoreo() {
+    choreo = null;
+    clashFx = false;
+    clearChoreoTimers();
+  }
+  function snapshotBattle(b) {
+    var hp = {}, rout = {};
+    if (!b) return { hp: hp, rout: rout };
+    (b.pRegs || []).concat(b.eRegs || []).forEach(function(r) {
+      hp[r.id] = r.hp;
+      rout[r.id] = !!r.routed;
+    });
+    return { hp: hp, rout: rout };
+  }
+  function spellTone(spId) {
+    var sp = spId && D.SPELLS && D.SPELLS[spId];
+    var sc = sp && sp.school;
+    if (sc === 'body') return 'blood';
+    if (sc === 'spirit') return 'gilt';
+    if (sc === 'ties') return 'fern';
+    return 'arcane';
+  }
+  function flankVfxHtml(f) {
+    if (!choreo || !choreo.flankActive || !choreo.flankActive[f]) return '';
+    var k = choreo.kind || 'clash';
+    var inner = '<path d="M24 27L96 5M24 5l72 22"/><polygon points="60,9 65,16 60,23 55,16"/>';
+    if (k === 'spell') inner = '<circle cx="60" cy="16" r="12"/><circle cx="60" cy="16" r="6"/><path d="M60 1v5M60 26v5M44 16h5M71 16h5"/>';
+    else if (k === 'volley') inner = '<path d="M16 26Q60 2 104 10"/><path d="M28 28Q66 6 108 16"/><path d="M10 22Q52 4 94 14"/>';
+    else if (k === 'ability' || k === 'rally' || k === 'reserve') inner = '<path d="M36 23L60 6l24 17M45 27l15-11 15 11"/>';
+    return '<svg class="c3tw-vfx is-' + e(k) + '" viewBox="0 0 120 32" aria-hidden="true">' + inner + '</svg>';
+  }
   var SPH = D.SPHERES;
   var GRADE_META = {
     heroic:   { title: '🏆 Героическая победа!', cls: 'is-win' },
@@ -59,14 +95,18 @@
     var morPct = Math.max(0, Math.min(100, Math.round(r.morale)));
     var morCls = morPct < 25 ? ' is-crit' : (morPct < 50 ? ' is-low' : '');
     var ico = r.side === 'p' && r.tier ? unitIcon(r.tier) : ('<span>' + e(r.icon) + '</span>');
-    var wasHit = clashFx && (bt.lastEvents || []).some(function(ev) {
+    var dVal = (choreo && choreo.regDelta && choreo.regDelta[r.id]) || 0;
+    var wasHit = (clashFx && (bt.lastEvents || []).some(function(ev) {
       return ev.flank === r.flank && (ev.kind === 'hit' || ev.kind === 'flank' || ev.kind === 'volley' || ev.kind === 'boss') && ev.side !== r.side;
-    });
+    })) || dVal < 0;
+    var isLunge = !!(choreo && choreo.flankActive && choreo.flankActive[r.flank] && r.hp > 0 && !r.routed && (choreo.kind === 'clash' || choreo.kind === 'reserve'));
     var cls = 'c3tw-reg ' + (r.side === 'p' ? 'is-player' : 'is-enemy') +
       (r.routed ? ' is-rout' : '') + (r.hp <= 0 ? ' is-dead' : '') +
       (r.isReinforce ? ' is-reinf' : '') +
       (wasHit ? ' is-hit' : '') +
+      (isLunge ? ' is-lunge' : '') +
       (isDeploy && pickedReg === r.id ? ' is-picked' : '');
+    var deltaAttr = dVal !== 0 ? (' data-delta="' + (dVal > 0 ? '+' + dVal : dVal) + '" data-delta-kind="' + (dVal > 0 ? 'heal' : 'dmg') + '"') : '';
     var vetTag = (r.side === 'p' && r.vetRank > 0) ? '<span class="c3-vet v-' + r.vetRank + '">' + e(r.vetStars) + '</span>' : '';
     var bnrObj = r.banner ? (D.REGIMENT_BANNERS || []).filter(function(x) { return x.id === r.banner; })[0] : null;
     var bnrTag = bnrObj ? '<span class="c3tw-bnr" title="' + e(bnrObj.name + ': ' + bnrObj.desc) + '">' + bnrObj.icon + '</span>' : '';
@@ -81,9 +121,9 @@
       var vetTip = r.vetRank > 0 ? (' · ' + r.vetName + ' ' + r.vetStars + ' (' + r.vetXp + ' XP)') : (r.vetXp > 0 ? (' · опыт ' + r.vetXp + ' XP') : '');
       var mottoTip = r.motto ? (' · «' + r.motto + '»') : '';
       var canTap = isDeploy && r.hp > 0 && !r.routed;
-      return '<button type="button" class="' + cls + '" data-tw="pick" data-id="' + e(r.id) + '"' + (canTap ? '' : ' disabled') + ' title="' + e(B.roleInfo(r.role).name + vetTip + mottoTip + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</button>';
+      return '<button type="button" class="' + cls + '" data-tw="pick" data-id="' + e(r.id) + '"' + deltaAttr + (canTap ? '' : ' disabled') + ' title="' + e(B.roleInfo(r.role).name + vetTip + mottoTip + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</button>';
     }
-    return '<div class="' + cls + '" title="' + e(B.roleInfo(r.role).name + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</div>';
+    return '<div class="' + cls + '"' + deltaAttr + ' title="' + e(B.roleInfo(r.role).name + ': ' + B.roleInfo(r.role).perk) + '">' + inner + '</div>';
   }
 
   function tacticStripHtml(s) {
@@ -202,9 +242,11 @@
       return '<button type="button" data-tw="wing" data-f="' + f + '" aria-pressed="' + (bt.pendingWing === f) + '"' +
         (f !== -1 && !B.canPress(bt, f) ? ' disabled' : '') + '>' + (f < 0 ? 'Беречь' : e(B.FLANKS[f].short)) + '</button>';
     }).join('');
+    var pressPct = (bt.livingRelics && bt.livingRelics.swordDiscipline) ? 45 : 35;
+    var stdFree = !!(bt.relicAwakened && Array.isArray(bt.fieldRelics) && (bt.fieldRelics[0] === 'std' || bt.fieldRelics[1] === 'std'));
     return '<div class="c3tw-council">' + head +
       '<div class="c3tw-wings" role="group" aria-label="Где провести прорыв">' + wings + '</div>' +
-      '<span>Прорыв один раз за бой. Выбери участок для +35% атаки. Остальные потеряют 15% защиты. Подтверди приказом.</span></div>';
+      '<span>Прорыв один раз за бой. Выбери участок для +' + pressPct + '% атаки. ' + (stdFree ? 'Остальные не теряют защиты (Штандарт ✦).' : 'Остальные потеряют 15% защиты.') + ' Подтверди приказом.</span></div>';
   }
   function projectionHtml(id) {
     var p = B.previewOrder(bt, id);
@@ -316,7 +358,7 @@
     if (bt.slothTurtle) factors.push('⛓ Хранитель тишины (глухая оборона Лени)');
     if (bt.distractWeaver) factors.push('🕸 Ткач суеты (охота за флангами' + (bt.distractMirror ? ' + Зеркало' : '') + ')');
     if (bt.gloomReaper) factors.push('💀 Жнец уныния (−6 духа в Ф2)');
-    if (bt.mode === 'ghost') factors.push('👤 Дуэль Чести с Призраком Прошлого Себя (0 потерь)');
+    if (bt.mode === 'ghost') factors.push(bt.bossDuel ? ('👑 Дуэль с гвардией «' + e(bt.bossDuel.name) + '» (0 ОД, 0 потерь)') : '👤 Дуэль Чести с Призраком Прошлого Себя (0 потерь)');
     if (bt.inDebt > 0) factors.push('💸 Долг (−15 духа)');
     if (bt.starving && out.usedSupply !== 'train') factors.push('🍞 Голод (−10 духа)');
     if (bt.aiPlan && bt.aiPlan.reason) factors.push('🧠 Замысел ИИ-врага: ' + e(bt.aiPlan.reason));
@@ -324,17 +366,79 @@
       factors.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>';
 
     var repairBtn = '';
-    if (!out.win && !out.retreated && bt.faction >= 0 && window.NDAI && typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge') && M.facSum && M.facSum(s, bt.faction) >= 2) {
+    if (!out.win && !out.retreated && bt.faction >= 0 && window.NDAI && (typeof NDAI.canForge === 'function' ? NDAI.canForge() : (typeof NDAI.isEnabled === 'function' && NDAI.isEnabled('forge'))) && M.facSum && M.facSum(s, bt.faction) >= 2) {
       repairBtn = '<button type="button" class="demo-btn" data-tw="forge-repair">⚒ Перековать привычку с ИИ</button>';
     }
-    var decHtml = M.decisiveFactor ? ('<div class="c3-bline c3-decisive"><b>Решающий фактор:</b> ' + e(M.decisiveFactor(Object.assign({}, out, { stance: bt.stance, countered: bt.countered, tactic: bt.tactic, focusBreach: bt.focusBreach, atk: bt.pStartPower, def: bt.eStartPower }))) + '</div>') : '';
+    var decObj = Object.assign({}, out, {
+      stance: bt.mode === 'assault' ? bt.stance : null,
+      countered: bt.mode === 'assault' ? bt.countered : false,
+      tactic: bt.mode === 'assault' ? bt.tactic : null,
+      focusBreach: bt.focusBreach,
+      atk: bt.pStartPower,
+      def: bt.eStartPower
+    });
+    var decHtml = M.decisiveFactor ? ('<div class="c3-bline c3-decisive"><b>Решающий фактор:</b> ' + e(M.decisiveFactor(decObj)) + '</div>') : '';
+    var mvp = pickMvpRegiment(bt);
+    var mvpHtml = mvp ? ('<div class="c3tw-mvp">🏅 <b>MVP схватки:</b> ' + (mvp.tier ? unitIcon(mvp.tier) + ' ' : '') + '<b>' + e(mvp.name) + '</b>' +
+      (mvp.vetStars ? ' <span class="c3-vet v-' + mvp.vetRank + '">' + e(mvp.vetStars) + '</span>' : '') +
+      ' · ' + mvp.hp + '/' + mvp.maxHp + ' сил' +
+      (mvp.motto ? ' · <i>«' + e(mvp.motto) + '»</i>' : '') + '</div>') : '';
+    var coachHtml = (!out.win && !out.retreated) ? rematchCoachHtml(bt) : '';
+    var commitErrHtml = (commitRes && commitRes.ok === false) ? ('<div class="c3-bline c3-bad">⚠ Бой не зафиксирован' + (commitRes.reason ? (' (' + e(commitRes.reason) + ')') : '') + '</div>') : '';
+    var bossWinHtml = (bt.bossDuel && out.win && (!commitRes || commitRes.ok !== false))
+      ? ('<div class="c3tw-savebadge">👑 Гвардия «' + e(bt.bossDuel.name) + '» разбита! ' + (cr.firstWin && cr.gold > 0 ? ('Награда за первую победу: +' + cr.gold + ' 💰 (0 ОД)') : 'Тренировочный реванш пройден (0 ОД, 0 потерь)') + '</div>')
+      : '';
     return '<div class="c3tw-grade ' + gm.cls + '">' + gm.title + '</div>' +
+      commitErrHtml +
+      bossWinHtml +
       bonusBadge +
+      mvpHtml +
       decHtml +
+      coachHtml +
       '<div class="c3-bline"><b>Потери:</b> ' + lossLine + (out.routCount > 0 ? ' · <span class="c3-ok">обращено в бегство полков врага: ' + out.routCount + '</span>' : '') + '</div>' +
       breakHtml +
       extra +
       '<div class="c3tw-foot">' + repairBtn + '<button type="button" class="demo-btn primary" data-tw="close">🗺 На карту</button></div>';
+  }
+
+  function pickMvpRegiment(b) {
+    if (!b || !Array.isArray(b.pRegs) || !b.pRegs.length) return null;
+    var best = null, bestSc = -1;
+    b.pRegs.forEach(function(r) {
+      if (!r || r.hp <= 0 || r.routed) return;
+      var sc = r.hp + (r.maxHp || 0) * 0.5 + (r.motto ? 5 : 0) + (r.vetRank || 0) * 4;
+      if (sc > bestSc) { bestSc = sc; best = r; }
+    });
+    return best;
+  }
+
+  function rematchCoachHtml(b) {
+    if (!b) return '';
+    var tip = 'Усиль армию в городе или подведи соседнего героя для подкрепления во 2-й фазе.';
+    if (b.mode === 'assault' && !b.playerWalls && b.terrains && b.terrains[1] === 'walls' && !b.hasRam && !b.focusBreach) {
+      tip = 'Стены дали врагу +25% защиты — начни осадный Таран или Фокус-осаду для пролома.';
+    } else if (b.mode === 'assault' && b.stance && !b.countered && D.STANCES && D.STANCES[b.stance]) {
+      var st = D.STANCES[b.stance];
+      var cntNm = (st.counter && D.TACTICS && D.TACTICS[st.counter]) ? D.TACTICS[st.counter].name : 'контр-тактику';
+      tip = 'Враг держал «' + st.name + '» — выбери тактику «' + cntNm + '» (×2) перед штурмом.';
+    } else if (b.starving && b.supplyPick !== 'train') {
+      tip = 'Армия шла с голодом (−10 духа) — снабди героя в городе или возьми Обоз.';
+    } else if (b.mode === 'ghost') {
+      tip = 'Переставь полки под рельеф флангов и усиль армию в городах перед следующим вызовом.';
+    }
+    return '<div class="c3tw-coach">💡 <b>Совет реванша:</b> ' + e(tip) + '</div>';
+  }
+
+  function arenaStripHtml(b) {
+    if (!b || !Array.isArray(b.terrains)) return '';
+    var seen = {}, chips = [];
+    b.terrains.forEach(function(tk) {
+      if (seen[tk]) return;
+      seen[tk] = true;
+      var t = B.TERRAIN[tk];
+      if (t) chips.push('<span class="c3tw-tchip" title="' + e(t.desc) + '">' + t.icon + ' ' + e(t.name) + ': ' + e(t.desc) + '</span>');
+    });
+    return chips.length ? ('<div class="c3tw-arena-strip" aria-label="Рельеф флангов">' + chips.join('') + '</div>') : '';
   }
 
   function render() {
@@ -375,7 +479,7 @@
       return '<div class="c3tw-col' + (bt.pendingWing === f ? ' is-press' : '') + (isSpTgt ? ' is-sptgt' : '') + (canDrop ? ' is-drop' : '') + '">' +
         head +
         '<div class="c3tw-stack">' + (eList.length ? eList.map(function(r) { return regHtml(r, false); }).join('') : '<div class="c3tw-empty">Пусто</div>') + '</div>' +
-        '<div class="c3tw-mid">' + mid + '</div>' +
+        '<div class="c3tw-mid">' + flankVfxHtml(f) + mid + '</div>' +
         '<div class="c3tw-stack">' + (pList.length ? pList.map(function(r) { return regHtml(r, canPickRegs); }).join('') : '<div class="c3tw-empty">Фланг пуст</div>') + '</div>' +
       '</div>';
     }).join('');
@@ -451,8 +555,10 @@
       eOrdHtml +
       '<div class="c3tw-phase"><b>' + e(ph.title) + '</b><span>' + e(pickedReg ? 'Выбери фланг ↪ куда перенести полк' : ph.sub) + '</span></div>' +
       (isDeploy ? '<div class="c3tw-intent">👁 Разведка: ' + e(bt.enemyIntent) + '</div>' : '') +
+      (bt.bossDuel ? ('<div class="c3tw-boss-banner">' + artImg('boss-' + bt.bossDuel.pad, 'c3tw-boss-pic') + '<div><b>👑 ' + e(bt.bossDuel.name) + '</b><div class="c3tw-boss-line">«' + e(bt.bossDuel.intro) + '»</div></div></div>') : '') +
       (bt.aiPlan && bt.aiPlan.taunt && bt.phase < 4 ? '<div class="c3tw-ai-taunt"><b>🧠 ' + e(bt.nemesis ? bt.nemesis.name : bt.enemyProfile) + ':</b> «' + e(bt.aiPlan.taunt) + '»</div>' : '') +
-      '<div class="c3tw-field' + (clashFx ? ' is-clash' : '') + '">' + bgImg + '<div class="c3tw-cols">' + cols + '</div></div>' +
+      arenaStripHtml(bt) +
+      '<div class="c3tw-field' + (clashFx ? ' is-clash' : '') + '"' + (choreo ? (' data-choreo="' + e(choreo.kind) + '" data-stage="' + e(choreo.stage) + '" data-tone="' + e(choreo.tone) + '"') : '') + '>' + bgImg + '<div class="c3tw-cols">' + cols + '</div></div>' +
       reserveBoxHtml() +
       logHtml +
       controlsHtml(s) +
@@ -461,11 +567,35 @@
 
   function finishAndCommit() {
     if (!bt || !bt.outcome || commitRes) return;
-    if (bt.mode === 'ghost') commitRes = NDC3.act.resolveGhostDuel(bt.hero, bt.outcome, !!bt.externalGhost);
+    var playedBossHorn = false;
+    if (bt.mode === 'ghost') {
+      if (bt.bossDuel) {
+        commitRes = { ok: true, win: Boolean(bt.outcome.win), losses: {}, attritionPct: 0, firstWin: false, gold: 0 };
+        if (bt.outcome.win && window.NDHorizon2 && typeof NDHorizon2.recordBossDuelWin === 'function') {
+          var bdw = NDHorizon2.recordBossDuelWin(bt.bossDuel.num, NDC3.getState());
+          if (bdw && bdw.ok === false) {
+            commitRes.ok = false;
+            commitRes.reason = bdw.reason || 'storage_error';
+          } else if (bdw) {
+            commitRes.firstWin = Boolean(bdw.firstWin);
+            commitRes.gold = Number(bdw.gold) || 0;
+            if (commitRes.firstWin && NDC3.save) NDC3.save();
+            if (commitRes.firstWin && window.NDAudio && NDAudio.foley) { NDAudio.foley('horn'); playedBossHorn = true; }
+          }
+        }
+      } else {
+        commitRes = NDC3.act.resolveGhostDuel(bt.hero, bt.outcome, !!bt.externalGhost);
+      }
+    }
     else if (bt.mode === 'convoy') commitRes = NDC3.act.resolveCaptiveManual(bt.hero, bt.outcome);
     else if (bt.mode === 'defense') commitRes = NDC3.act.engageDefense(bt.hero, bt.faction, bt.outcome);
     else commitRes = NDC3.act.engageManual(bt.hero, bt.node, bt.tactic, bt.outcome);
-    sfx(bt.outcome.win ? 'win' : 'lose');
+    if (!commitRes || !commitRes.ok) {
+      var errWhy = (commitRes && commitRes.reason) ? commitRes.reason : 'state';
+      if (typeof showToast === 'function') showToast('⚠ Бой не зафиксирован', 'Причина: ' + errWhy, 'blood');
+      return;
+    }
+    if (!playedBossHorn) sfx(bt.outcome.win ? 'win' : 'lose');
     tapHaptic(bt.outcome.win ? 'heavy' : 'light');
     if (window.NDAI && typeof NDAI.triggerSpirit === 'function') {
       var evK = bt.mode === 'ghost' ? (bt.outcome.win ? 'ghost_win' : 'battle_lose')
@@ -474,18 +604,59 @@
     }
   }
 
-  function triggerClash() {
-    if (noMotion()) return;
-    clashFx = true;
-    if (clashT) clearTimeout(clashT);
-    clashT = setTimeout(function() {
-      clashFx = false; clashT = null;
-      if (el) {
-        var fld = el.querySelector('.c3tw-field.is-clash');
-        if (fld) fld.classList.remove('is-clash');
-        el.querySelectorAll('.c3tw-reg.is-hit').forEach(function(x) { x.classList.remove('is-hit'); });
+  function startChoreo(pre, kind, opts) {
+    clearChoreoTimers();
+    if (noMotion() || !bt) { choreo = null; clashFx = false; return; }
+    var regDelta = {}, flankActive = [false, false, false];
+    (bt.pRegs || []).concat(bt.eRegs || []).forEach(function(r) {
+      var prevHp = (pre && pre.hp && pre.hp[r.id] !== undefined) ? pre.hp[r.id] : r.hp;
+      var d = r.hp - prevHp;
+      if (d !== 0) {
+        regDelta[r.id] = d;
+        if (r.flank >= 0 && r.flank <= 2) flankActive[r.flank] = true;
+      } else if (kind === 'reserve' && opts && opts.flank === r.flank && r.side === 'p') {
+        flankActive[r.flank] = true;
       }
-    }, 280);
+    });
+    (bt.lastEvents || []).forEach(function(ev) {
+      if (ev && ev.flank >= 0 && ev.flank <= 2) flankActive[ev.flank] = true;
+    });
+    if (opts && typeof opts.flank === 'number' && opts.flank >= 0 && opts.flank <= 2) {
+      flankActive[opts.flank] = true;
+    }
+    if (!flankActive[0] && !flankActive[1] && !flankActive[2]) flankActive = [true, true, true];
+    clashFx = true;
+    choreo = { kind: kind || 'clash', stage: 'hitstop', tone: (opts && opts.tone) || 'gilt', regDelta: regDelta, flankActive: flankActive };
+    choreoTimers.push(setTimeout(function() {
+      if (!choreo) return;
+      choreo.stage = 'lunge';
+      var f1 = el && el.querySelector('.c3tw-field');
+      if (f1) f1.setAttribute('data-stage', 'lunge');
+    }, 38));
+    choreoTimers.push(setTimeout(function() {
+      if (!choreo) return;
+      choreo.stage = 'impact';
+      var f2 = el && el.querySelector('.c3tw-field');
+      if (f2) f2.setAttribute('data-stage', 'impact');
+    }, 310));
+    choreoTimers.push(setTimeout(function() {
+      choreo = null; clashFx = false; clearChoreoTimers();
+      if (!el) return;
+      var fld = el.querySelector('.c3tw-field');
+      if (fld) {
+        fld.classList.remove('is-clash');
+        fld.removeAttribute('data-choreo');
+        fld.removeAttribute('data-stage');
+        fld.removeAttribute('data-tone');
+      }
+      el.querySelectorAll('.c3tw-reg.is-hit, .c3tw-reg.is-lunge').forEach(function(x) { x.classList.remove('is-hit', 'is-lunge'); });
+      el.querySelectorAll('.c3tw-reg[data-delta]').forEach(function(x) { x.removeAttribute('data-delta'); x.removeAttribute('data-delta-kind'); });
+      el.querySelectorAll('.c3tw-vfx').forEach(function(x) { x.remove(); });
+    }, 760));
+  }
+
+  function triggerClash() {
+    startChoreo(null, 'clash', { tone: 'gilt' });
   }
 
   function onClick(ev) {
@@ -497,7 +668,7 @@
     var act = b.dataset.tw, s = NDC3.getState();
     if (act === 'tg-fs') { if (window.ndTgToggleFullscreen) window.ndTgToggleFullscreen(); render(); return; }
     if (act === 'x') {
-      if (bt.phase >= 1 && bt.phase <= 3) { confirmExit = !confirmExit; render(); return; }
+      if (bt.phase >= 1 && bt.phase <= 3) { clearChoreo(); confirmExit = !confirmExit; render(); return; }
       close(); return;
     }
     if (act === 'close') { close(); return; }
@@ -508,12 +679,17 @@
       var fCards = allCards.filter(function(c) { return D.SPHERE_OF_STAT[c.stat] === spF; });
       fCards.sort(function(a, b) { return (a.streak || 0) - (b.streak || 0); });
       var tgtC = fCards[0] || allCards[0] || null;
-      close();
-      if (tgtC) NDAI.openForgeModal(tgtC.id, { mode: 'repair', battleCtx: 'Поражение у «' + ndNm + '» против «' + facName + '»' });
+      if (!tgtC) {
+        if (typeof showToast === 'function') showToast('⚒ Нет привычек для перековки', 'Сначала создай карточку в Колоде', 'save');
+        return;
+      }
+      var openedForge = NDAI.openForgeModal(tgtC.id, { mode: 'repair', battleCtx: 'Поражение у «' + ndNm + '» против «' + facName + '»' });
+      if (openedForge !== false) close();
       return;
     }
-    if (act === 'stay') { confirmExit = false; render(); return; }
+    if (act === 'stay') { clearChoreo(); confirmExit = false; render(); return; }
     if (act === 'force-retreat') {
+      clearChoreo();
       confirmExit = false;
       pickedReg = null;
       bt.phase = 3;
@@ -522,6 +698,7 @@
       render(); return;
     }
     if (act === 'pick' && (bt.phase === 0 || (bt.phase === 2 && !bt.reserve && bt.maneuverLeft > 0))) {
+      clearChoreo();
       var id = b.dataset.id;
       pickedReg = (pickedReg === id) ? null : id;
       tapHaptic('light'); render(); return;
@@ -532,6 +709,7 @@
       return;
     }
     if (act === 'maneuver' && bt.phase === 2 && pickedReg) {
+      clearChoreo();
       var mfl = parseInt(b.dataset.f, 10);
       var mRes = B.maneuverFlank(bt, pickedReg, mfl);
       if (mRes && mRes.ok) { confirmExit = false; pickedReg = null; tapHaptic('medium'); sfx('move'); render(); }
@@ -547,8 +725,9 @@
     }
     if (act === 'deploy-res' && bt.phase === 2) {
       var dfl = parseInt(b.dataset.f, 10);
+      var preRes = snapshotBattle(bt);
       var dRes = B.deployReserve(bt, dfl);
-      if (dRes && dRes.ok) { confirmExit = false; pickedReg = null; triggerClash(); tapHaptic('heavy'); sfx('horn'); render(); }
+      if (dRes && dRes.ok) { confirmExit = false; pickedReg = null; startChoreo(preRes, 'reserve', { flank: dfl, tone: 'gilt' }); tapHaptic('heavy'); sfx('horn'); render(); }
       return;
     }
     if (act === 'supply' && bt.phase === 0) {
@@ -568,15 +747,18 @@
       tapHaptic('light'); sfx('move'); render(); return;
     }
     if (act === 'ability' && bt.phase >= 1 && bt.phase <= 3 && !bt.abilityUsed) {
+      var preAb = snapshotBattle(bt);
       var abRes = B.useAbility(bt);
       if (!abRes || !abRes.ok) return;
       confirmExit = false;
-      triggerClash();
+      var abFlank = (abRes.events && abRes.events[0] && typeof abRes.events[0].flank === 'number') ? abRes.events[0].flank : bt.spellTarget;
+      startChoreo(preAb, 'ability', { flank: abFlank, tone: 'gilt' });
       if (abRes.done) { pickedReg = null; finishAndCommit(); }
       else { sfx('rally'); tapHaptic('heavy'); }
       render(); return;
     }
     if (act === 'sp-target' && bt.phase >= 1 && bt.phase <= 3 && B.setSpellTarget) {
+      clearChoreo();
       var stCard0 = el && el.querySelector('.c3tw-card');
       var stTop = stCard0 ? stCard0.scrollTop : 0;
       B.setSpellTarget(bt, Number(b.dataset.f));
@@ -586,12 +768,14 @@
       return;
     }
     if (act === 'spell' && bt.phase >= 1 && bt.phase <= 3 && bt.spellPhase !== bt.phase && B.castBattleSpell) {
+      var preSp = snapshotBattle(bt);
       var spRes = B.castBattleSpell(bt, b.dataset.sp);
       if (!spRes || !spRes.ok) return;
       confirmExit = false;
-      triggerClash();
+      var spFlank = (typeof spRes.flank === 'number' && spRes.flank >= 0) ? spRes.flank : bt.spellTarget;
+      startChoreo(preSp, 'spell', { flank: spFlank, tone: spellTone(b.dataset.sp) });
       if (spRes.done) { pickedReg = null; finishAndCommit(); }
-      else { sfx('rally'); tapHaptic('heavy'); }
+      else { sfx('spell'); tapHaptic('heavy'); }
       render(); return;
     }
     if (act === 'tac' && bt.phase === 0) {
@@ -623,6 +807,7 @@
       tapHaptic('medium'); sfx('horn'); render(); return;
     }
     if (act === 'wing') {
+      clearChoreo();
       var wing = Number(b.dataset.f);
       if (!B.planWing(bt, wing)) return;
       var wCard0 = el && el.querySelector('.c3tw-card');
@@ -636,6 +821,8 @@
     }
     if (act === 'order' && bt.phase >= 1 && bt.phase <= 3) {
       var ord = b.dataset.o;
+      var preOrd = snapshotBattle(bt);
+      var wingFlank = bt.pendingWing;
       var impact = B.pressImpact(bt, ord);
       var step = B.stepPhase(bt, ord, B.volleyTarget(bt));
       if (!step || !step.ok) return;
@@ -645,7 +832,8 @@
         bt.pressImpact = impact;
         bt.log.push(impactText(impact));
       }
-      triggerClash();
+      var chKind = ord === 'rally' ? 'rally' : (ord === 'volley' ? 'volley' : 'clash');
+      startChoreo(preOrd, chKind, { flank: wingFlank >= 0 ? wingFlank : -1, tone: ord === 'rally' ? 'fern' : 'gilt' });
       var hasRout = (step.events || []).some(function(x) { return x.kind === 'rout'; });
       if (step.done) finishAndCommit();
       else {
@@ -678,8 +866,9 @@
     var defTac = pickBestTactic(s, h, nodeId, offer);
     var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
     bt = B.createBattle(s, h, nodeId, defTac, offer, { mode: 'assault', bossCount: bossCount });
-    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = onAuto || null;
+    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; choreo = null; clearChoreoTimers(); onAutoCb = onAuto || null;
     mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
     render();
     if (window.NDAI && typeof NDAI.requestCommanderPlan === 'function') {
       var curBt = bt;
@@ -701,8 +890,9 @@
     var tgtNode = (fc && fc.node >= 0) ? fc.node : s.heroes[h].node;
     var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
     bt = B.createBattle(s, h, tgtNode, null, [], { mode: 'defense', defenseFac: f, bossCount: bossCount });
-    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
+    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; choreo = null; clearChoreoTimers(); onAutoCb = null;
     mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
     render();
     if (window.NDAI && typeof NDAI.requestCommanderPlan === 'function') {
       var curDef = bt;
@@ -723,8 +913,9 @@
     if (!externalGhost && (!s.gh || s.gh.beaten)) return false;
     var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
     bt = B.createBattle(s, h, s.heroes[h].node, null, [], { mode: 'ghost', externalGhost: externalGhost || null, bossCount: bossCount });
-    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
+    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; choreo = null; clearChoreoTimers(); onAutoCb = null;
     mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
     render();
     return true;
   }
@@ -735,16 +926,43 @@
     if (!chk.ok) return false;
     var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
     bt = B.createBattle(s, h, chk.node, null, [], { mode: 'convoy', bossCount: bossCount });
-    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
+    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; choreo = null; clearChoreoTimers(); onAutoCb = null;
     mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
     render();
     return true;
   }
 
   function close() {
-    bt = null; pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; onAutoCb = null;
-    if (clashT) { clearTimeout(clashT); clashT = null; }
+    bt = null; pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; choreo = null; onAutoCb = null;
+    clearChoreoTimers();
     if (el) { el.remove(); el = null; }
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('camp');
+  }
+
+  function openBossShowdown(h, bossNum) {
+    var s = NDC3.getState(); if (!s || s.done || !s.heroes[h]) return false;
+    if (M.isHeroCaptive && M.isHeroCaptive(s, h)) return false;
+    if (!window.NDHorizon2 || typeof NDHorizon2.getBossGuardSeal !== 'function') return false;
+    var seal = NDHorizon2.getBossGuardSeal(bossNum, s);
+    var n = seal.bossNum || Math.max(1, Math.min(11, Math.floor(Number(bossNum)) || 1));
+    var bossCount = (typeof NDC3.bossDefeatedCount === 'function') ? NDC3.bossDefeatedCount() : 0;
+    var terrainsOverride = (Array.isArray(seal.terrains) && seal.terrains.length === 3) ? seal.terrains.slice() : null;
+    bt = B.createBattle(s, h, s.heroes[h].node, null, [], { mode: 'ghost', externalGhost: seal, bossCount: bossCount, terrainsOverride: terrainsOverride });
+    var bd = window.BossesData && Array.isArray(window.BossesData.BOSSES) ? window.BossesData.BOSSES.filter(function(x) { return x.num === n; })[0] : null;
+    bt.bossDuel = {
+      num: n,
+      name: (bd && bd.name) || seal.pillar || 'Поверенный Тьмы',
+      pad: (n < 10 ? '0' : '') + n,
+      intro: (bd && bd.dialogues && bd.dialogues.intro) || 'Покажи, чего стоит твоё войско!'
+    };
+    bt.enemyProfile = seal.pillar || bt.bossDuel.name;
+    bt.enemyIntent = 'Гвардия Поверенного Тьмы «' + bt.bossDuel.name + '» · 0 ОД, 0 потерь';
+    pickedReg = null; commitRes = null; confirmExit = false; clashFx = false; choreo = null; clearChoreoTimers(); onAutoCb = null;
+    mountSheet();
+    if (window.NDAudio && NDAudio.setScene) NDAudio.setScene('battle');
+    render();
+    return true;
   }
 
   window.NDC3BattleUI = {
@@ -752,9 +970,12 @@
     openDefense: openDefense,
     openConvoy: openConvoy,
     openGhost: openGhost,
+    openBossShowdown: openBossShowdown,
+    pickMvpRegiment: pickMvpRegiment,
     close: close,
     syncFullscreen: function() { if (bt && el) render(); },
     isOpen: function() { return !!el; },
-    getBattle: function() { return bt; }
+    getBattle: function() { return bt; },
+    getChoreo: function() { return choreo; }
   };
 })();

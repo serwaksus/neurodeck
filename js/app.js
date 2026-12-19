@@ -115,13 +115,14 @@ var chance = getLootChance(card);
 if (n >= 25) { HERO.pityCounter = 0; return true; }
 var cid = (card && card.id != null) ? card.id : '0';
 var day = (typeof getMSKDayKey === 'function') ? getMSKDayKey() : new Date().toISOString().slice(0, 10);
-return ndMulberry32(ndHashStr(cid + '|' + day + '|' + n))() < chance;
+if (ndMulberry32(ndHashStr(cid + '|' + day + '|' + n))() < chance) { HERO.pityCounter = 0; return true; }
+return false;
 }
 const STARTER_DECK = [
     { name: 'Зарядка 10 мин',     stat: 'str', time: 'утро',  duration: 10 },
     { name: 'Читать 20 мин',      stat: 'int', time: 'вечер', duration: 20 },
     { name: 'Цифровой детокс',    stat: 'wil', time: 'утро',  duration: 0  },
-    { name: 'Прогулка 30 мин',    stat: 'end', time: 'день',  duration: 30 }
+    { name: 'Внимание близким',   stat: 'cha', time: 'вечер', duration: 15 }
 ];
 const RANK_COLORS = {
 C: { color: '#9ca3af', bg: 'rgba(156, 163, 175, 0.15)', glow: 'rgba(156, 163, 175, 0.5)' },
@@ -155,7 +156,7 @@ case 'vps-copy-code': if (window.NDVpsSync && NDVpsSync.getLastPairCode()) { var
 case 'vps-claim': if (window.NDVpsSync) { var _inp = document.getElementById('vpsPairInput'); NDVpsSync.claimPairCode(_inp ? _inp.value : '').then(function() { if (_inp) _inp.value = ''; showToast('✓ Устройства связаны', 'Загружаю общий прогресс...', 'save'); syncAfterVpsClaim(); }).catch(function() { showToast('Код не найден', 'Проверь 6 знаков (действует 10 мин)', 'blood'); }); } break;
 case 'vps-unlink': if (window.NDVpsSync) { NDVpsSync.unlink(); showToast('Общий синк отключён', 'Локальный сейв сохранён', 'save'); } break;
 case 'native-rem-save': if (window.NDNative) { var _en = document.getElementById('nativeRemEnabled'), _tm = document.getElementById('nativeRemTime'), _p = (_tm && _tm.value ? _tm.value : '21:00').split(':'), _h = parseInt(_p[0], 10), _m = parseInt(_p[1], 10); NDNative.syncReminders({ enabled: Boolean(_en && _en.checked), hour: Number.isFinite(_h) ? _h : 21, min: Number.isFinite(_m) ? _m : 0 }).then(function() { showToast('🔔 Напоминания сохранены', '', 'save'); }); } break;
-case 'check-apk-update': if (window.NDNative && typeof NDNative.checkAppUpdate === 'function') { NDNative.checkAppUpdate(true).then(function(u) { if (!u) showToast('📱 Android APK', 'Не удалось проверить обновления', 'save'); else if (u.hasUpdate) showToast('✨ Доступна v' + u.latest, 'Установлена v' + u.current, 'crit', u.url ? { label: '⬇ Скачать', fn: function() { window.open(u.url, '_blank', 'noopener'); } } : undefined); else showToast('✓ Актуальная версия', 'Установлена v' + u.current, 'save'); }); } break;
+case 'check-apk-update': if (window.NDNative && typeof NDNative.checkAppUpdate === 'function') { NDNative.checkAppUpdate(true).then(function(u) { var _okU = u && typeof u.url === 'string' && /^https:\/\//i.test(u.url); if (!u) showToast('📱 Android APK', 'Не удалось проверить обновления', 'save'); else if (u.hasUpdate) showToast('✨ Доступна v' + u.latest, 'Установлена v' + u.current, 'crit', _okU ? { label: '⬇ Скачать', fn: function() { window.open(u.url, '_blank', 'noopener'); } } : undefined); else showToast('✓ Актуальная версия', 'Установлена v' + u.current, 'save'); }); } break;
 case 'copy-day-digest': if (window.NDSmart && typeof NDSmart.formatDayDigestText === 'function') { var _dg = NDSmart.formatDayDigestText(FORGED, HERO, (window.NDC3 && typeof NDC3.getState === 'function') ? NDC3.getState() : null, getMSKDayKey(), getMSKDayKey, ndSched()); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(_dg).then(function() { showToast('📋 Итог скопирован', 'Готово для Telegram или заметок', 'save'); }).catch(function() { fallbackCopy(_dg, '📋 Итог скопирован', 'Готово для Telegram или заметок'); }); else fallbackCopy(_dg, '📋 Итог скопирован', 'Готово для Telegram или заметок'); } break;
 case 'toggle-deck-now': toggleDeckNow(); break;
 case 'open-day-ritual': openDayRitual(); break;
@@ -180,6 +181,8 @@ case 'deep-recovery': deepRecovery(); break;
 case 'set-perf': if (el.dataset.mode && window.NeuroDeckPerf) { var prevPerfMode = window.NeuroDeckPerf.getMode(); if (window.NeuroDeckPerf.setMode(el.dataset.mode) && prevPerfMode !== el.dataset.mode) { renderPerfStatus(); showToast('⚡ Режим изменён', { 'auto': 'Авто — эффекты зависят от системных настроек', 'eco': 'Эко — минимальная графика', 'performance': 'Все эффекты включены', 'low': 'Экономный режим — меньше анимаций', 'effects-off': 'Анимации отключены' }[el.dataset.mode] || el.dataset.mode); } } break;
 case 'audio-mute': toggleAudioMute(String(el.dataset.cat || '')); break; // P21: мьют категории микшера
 case 'audio-reset': resetAudioMixer(); break; // P21: вернуть громкости/мьюты по умолчанию
+case 'set-tz-mode': setTzMode(String(el.dataset.tzMode || 'msk')); break;
+case 'toggle-starter-tz': toggleStarterTz(); break;
 case 'close-return-modal': closeReturnModal(); break;
 case 'return-go-deck': closeReturnModal(); switchView('deck'); showToast('⚔ Одна карточка', 'Выполни первую попавшуюся — остальное догонит', 'save'); break; // G1: comeback-план
 case 'select-evolution': (function(sel) { document.querySelectorAll('#editEvolutionChips .stat-chip').forEach(function(c) { c.classList.toggle('selected', c === sel); }); pendingEvolutionPath = sel.dataset.path || null; })(el); break;
@@ -195,6 +198,7 @@ case 'pomodoro-toggle': togglePomodoro(parseInt(el.dataset.id)); break;
 case 'pomodoro-stop': stopPomodoro(el.dataset.id); break;
 case 'km-chronicle-open': showChronicle(); break;
 case 'km-chronicle-close': closeChronicle(); break;
+case 'grimoire-toggle': (function(g) { if (g) g.hidden = !g.hidden; })(document.querySelector('#grimoireBox .grimoire-grid')); break;
 case 'accept-starter-deck': acceptStarterDeck(); break;
 case 'close-starter-deck': closeStarterDeck(); break;
 case 'toggle-help': toggleHelp(); break;
@@ -314,7 +318,22 @@ if (mult >= 1.2) return { label: '🔥 ×' + mult.toFixed(2) + ' (+' + pct + '%)
 return { label: '🔥 ×' + mult.toFixed(2), cls: 'streak-low' };
 }
 const MSK_OFFSET_MS = 3 * 60 * 60 * 1000;
-function getMSKDate(ts) { return new Date((ts || Date.now()) + MSK_OFFSET_MS); }
+function getMSKDate(ts) {
+    var now = (ts !== undefined && ts !== null) ? Number(ts) : Date.now();
+    var offMs = 3 * 60 * 60 * 1000;
+    try {
+        var raw = (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('neurodeck_tz_cfg') : null;
+        if (raw) {
+            var cfg = JSON.parse(raw);
+            if (cfg && typeof cfg === 'object') {
+                var rh = Math.max(0, Math.min(5, Math.floor(Number(cfg.rolloverHour) || 0)));
+                var tzMin = cfg.mode === 'local' ? (-new Date(now).getTimezoneOffset()) : 180;
+                offMs = (tzMin * 60 - rh * 3600) * 1000;
+            }
+        }
+    } catch (e) {}
+    return new Date(now + offMs);
+}
 var HOLIDAYS = { // #8: календарные праздники (MSK-дата), в сейв не пишутся — детерминировано датой
     '01-01': { label: 'Новый год', tip: 'Тик казны ×1.5 сегодня', tickMult: 1.5 },
     '10-31': { label: 'Хэллоуин', tip: 'Призраки не списывают золото', ghostsFree: true },
@@ -535,7 +554,7 @@ function applyVoiceTranscript(text) {
     var dEl = document.getElementById('taskDeadline');
     var tEl = document.getElementById('taskDeadlineTime');
     if (parsed.deadline) {
-        var md = getMSKDate(parsed.deadline);
+        var md = (window.NDSmart && NDSmart.mskClockDate) ? NDSmart.mskClockDate(parsed.deadline) : getMSKDate(parsed.deadline);
         if (dEl) dEl.value = md.getUTCFullYear() + '-' + String(md.getUTCMonth() + 1).padStart(2, '0') + '-' + String(md.getUTCDate()).padStart(2, '0');
         if (tEl) tEl.value = String(md.getUTCHours()).padStart(2, '0') + ':' + String(md.getUTCMinutes()).padStart(2, '0');
     } else {
@@ -610,7 +629,9 @@ function renderDeckFilterBar(all, planned, tk) {
     }).join('');
     bar.hidden = false;
 }
+var _renderSeq = 0;
 function renderCards() {
+var _seq = ++_renderSeq;
 var _nowBtn = document.getElementById('deckSortNowBtn');
 if (_nowBtn) _nowBtn.classList.toggle('is-on', deckSortByNow);
 const grid = document.getElementById('cardGrid');
@@ -666,7 +687,8 @@ if (all.length <= 100) {
 all = planned.concat(offday);
 var splitAt = offday.length ? planned.length : -1;
 var _ri = 0;
-(function renderChunk() { // QA2-H3: чанкованный рендер (50/rAF) — 500 карт больше не блокируют кадр
+(function renderChunk() {
+    if (_seq !== _renderSeq) return;
     var end = Math.min(_ri + 50, all.length);
     for (; _ri < end; _ri++) if (_ri === splitAt) { appendDivider(); renderOneCard(all[_ri], grid); } else renderOneCard(all[_ri], grid);
     if (_ri < all.length) requestAnimationFrame(renderChunk); else renderGrimoire();
@@ -966,17 +988,15 @@ rankUpHappened = true;
 sfxRankUp(); haptic('medium');
 updateStrongholdProgress();
 setTimeout(() => triggerRankUpEffect(card, oldRank, nextRank, x, y), 300);
-var rankUpCard = document.querySelector('.card [data-id="' + card.id + '"]'); // scoped: первый [data-id] в DOM — кнопка «Приоритет дня» на dashboardBar, она вне .card
-if (rankUpCard) { var glowEl = rankUpCard.closest('.card'); if (glowEl) { glowEl.classList.add('rankup-glow'); setTimeout(function() { glowEl.classList.remove('rankup-glow'); }, 1800); } } // glowEl снят один раз: rankUpCard мог быть пере-рендерен к моменту таймаута
 } else {
 card.mastery = card.masteryThreshold;
 showToast('👑 МАКСИМУМ!', card.name + ' достигла SSS', 'crit');
 spiritSay('«Легенда... Твоя дисциплина несокрушима.»');
 }
 }
-if (rankUpHappened) ndC3Pend('onCardRankUp', card.stat); // кампания 3.0: ранг-ап карточки ослабляет логово фракции её сферы (§3 «как ослабить»)
+if (rankUpHappened) ndC3Pend('onCardRankUp', card.stat);
 goldGain(dayMult, 'card');
-checkCombos(finalXp); // Г2-4: комбо статов дня — после счётчика и награды карты, до тостов
+checkCombos(finalXp);
 dqProgress('cards');
 hintOnce('firstcard', 'За выполнение капает 💰, а Мастерство растит ранг карточки — ранг-ап качает атрибут.');
 if (lootPityCheck(card)) dropRandomLoot(x, y, card);
@@ -986,6 +1006,10 @@ var _nextStackCard = (window.NDSmart && typeof NDSmart.nextStackedCard === 'func
     : null;
 _stackNextId = (_nextStackCard && _nextStackCard.id) || null;
 renderCards();
+if (rankUpHappened) {
+var rankUpCard = document.querySelector('.card [data-id="' + card.id + '"]');
+if (rankUpCard) { var glowEl = rankUpCard.closest('.card'); if (glowEl) { glowEl.classList.add('rankup-glow'); setTimeout(function() { glowEl.classList.remove('rankup-glow'); }, 1800); } }
+}
 renderDashboard();
 updateHeroUI();
 if (!rankUpHappened) {
@@ -995,7 +1019,7 @@ var _chainAct = (_nextStackCard && _nextStackCard.afterCardId != null && Number(
     ? { label: '⛓ ' + String(_nextStackCard.name || 'Дальше').slice(0, 16), fn: (function(nid) { return function() { scrollToCard(nid); }; })(_nextStackCard.id) }
     : null;
 showToast('✅ Выполнено', '+' + finalXp + ' XP' + streakBonusTxt + ' · +' + dayMult + ' 💰 · 🔥 ' + card.streak + _wkTxt + (dayMult > 1 ? ' · ✨ Карта дня' : ''), 'save', _chainAct);
-sfxHit(); haptic('light');
+sfxHit(); if (typeof NDAudio !== 'undefined' && NDAudio.foley) NDAudio.foley('seal'); haptic('light');
 }
 saveGameState();
 onBloodOathComplete(id);
@@ -1063,8 +1087,8 @@ function ndSilentMisses(dayKey, opts) { // карточки с историей,
     });
     return Math.min(SILENT_MISS_CAP, n);
 }
-function ndC3Pend(hook, by) { // кампания 3.0: срывы суток. Модули c3 грузятся лениво и checkDailyReset идёт раньше — до загрузки копим в window.__ndC3Early, NDC3.boot() отдаст рантайму до закрытия суток
-    if (window.NDC3 && NDC3.enabled()) { NDC3[hook](by); return; }
+function ndC3Pend(hook, by) {
+    if (window.NDC3 && NDC3.enabled()) { var _fn = NDC3[hook] || (hook === 'onBonusGold' ? NDC3.onGold : null); if (typeof _fn === 'function') _fn(by); return; }
     var on = false; try { on = localStorage.getItem('nd_c3') !== '0'; } catch (e) { on = true; }
     if (!on || window.NDC3) return;
     (window.__ndC3Early = window.__ndC3Early || []).push([hook, by]);
@@ -1165,14 +1189,14 @@ if (card.lastFailDay === getMSKDayKey()) {
 showToast('Карта уже отмечена пропущенной сегодня', '', 'save');
 return;
 }
-var undo = { streak: card.streak || 0, shields: HERO.streakShields || 0, gold: HERO.gold || 0 }; // #89: снимок до пропуска
 var oathBreak = bloodOath && bloodOath.status === 'active' && bloodOath.cardId === id;
+var hadShield = !oathBreak && (card.streak || 0) > 0 && (HERO.streakShields || 0) > 0;
+var undo = { streak: card.streak || 0, hadShield: hadShield, gold: HERO.gold || 0 };
  card.lastFailDay = getMSKDayKey();
- haptic('light'); // Ф5: честный пропуск без крови, тряски и резкого звука (Deflated Failure / Pit Crew)
+ haptic('light');
  HERO.dailySkips++;
- ndC3Pend('onHonestSkip', card.stat); // кампания 3.0: 0.5 тени фракции сферы дела
- ndC3Pend('onCardMiss', card.id); // 3.10: присяга ветеранского полка к карточке
- var hadShield = !oathBreak && (HERO.streakShields || 0) > 0;
+ ndC3Pend('onHonestSkip', card.stat);
+ ndC3Pend('onCardMiss', card.id);
  if (hadShield) {
 ndGuardDay(card, card.lastFailDay, card.lastFailDay);
 HERO.streakShields--;
@@ -1180,7 +1204,7 @@ showToast('🛡 Щит стрика сработал', '«' + card.name + '» �
 } else {
 card.streak = 0;
 ndGold(-1);
-showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 тени (вдвое меньше молчания; при <1 порок не ходит), −1 💰', 'save', (!oathBreak && ndGoldNow() >= 1) ? { label: '↩ Отменить (−1💰)', fn: function() { undoSkip(id, undo); } } : null); // Ф5 + #89: спокойный отклик, клятву не отменяем
+showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 тени (вдвое меньше молчания; при <1 порок не ходит), −1 💰', 'save', (!oathBreak && ndGoldNow() >= 1) ? { label: '↩ Отменить (−1💰)', fn: function() { undoSkip(id, undo); } } : null);
 }
  renderCards(); updateHeroUI();
  renderDashboard();
@@ -1188,15 +1212,15 @@ showToast('📋 Честный пропуск', '«' + card.name + '» — +0,5 
  onBloodOathSkip(id);
  saveGameState();
 }
-function undoSkip(id, undo) { // #89: восстановить прогресс/стрик, пошлина −1💰
+function undoSkip(id, undo) {
 var card = findCard(id);
 if (!card || card.lastFailDay !== getMSKDayKey() || (typeof ndCardDoneOnDay === 'function' ? ndCardDoneOnDay(card, getMSKDayKey()) : (card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === getMSKDayKey()))) return;
-if (undo.shields > 0) ndGold(-1); // «Королевство»: пошлина из казны
+var _usedSh = Boolean(undo.hadShield || (undo.hadShield === undefined && undo.shields > (HERO.streakShields || 0)));
+if (_usedSh) { ndGold(-1); HERO.streakShields = Math.min(100, (HERO.streakShields || 0) + 1); }
 card.streak = undo.streak;
 card.lastFailDay = null;
 HERO.dailySkips = Math.max(0, (HERO.dailySkips || 0) - 1);
-ndC3Pend('onUndoSkip', { stat: card.stat, cardId: id }); // кампания 3.0: отменённый честный пропуск не даёт тень фракции
-HERO.streakShields = undo.shields;
+ndC3Pend('onUndoSkip', { stat: card.stat, cardId: id });
 showToast('↩ Отменено', '«' + card.name + '» — стрик восстановлен, пошлина −1 💰', 'save');
 renderCards(); updateHeroUI(); renderDashboard(); saveGameState();
 }
@@ -1412,7 +1436,17 @@ const gear = getTotalGearBonuses();
 const totalInt = STATS.int.value + gear.int;
 const mult = (1 + (totalInt - 3) * 0.01).toFixed(2);
 document.getElementById('statXpMult').textContent = '×' + mult;
-document.getElementById('statStrongholds').textContent = capturedCount() + ' / 20';
+var shLbl = document.getElementById('statStrongholdsLabel');
+var shVal = document.getElementById('statStrongholds');
+if (window.NDC3 && typeof NDC3.enabled === 'function' && NDC3.enabled() && typeof NDC3.getState === 'function' && window.NeuroDeckC3Model) {
+    var _c3s = NDC3.getState();
+    var _taken = _c3s ? (5 - NeuroDeckC3Model.lairsLeft(_c3s)) : 0;
+    if (shLbl) shLbl.textContent = 'Оплоты Королевства';
+    if (shVal) shVal.textContent = _taken + ' / 5';
+} else {
+    if (shLbl) shLbl.textContent = 'Твердынь';
+    if (shVal) shVal.textContent = capturedCount() + ' / 20';
+}
 }
 function heroPathInfo() { // #55: путь героя по высшему стату (str/end/agi; ничья → end/Страж)
     var cands = [{ k: 'str', icon: '⚔', name: 'Воин' }, { k: 'end', icon: '🛡', name: 'Страж' }, { k: 'agi', icon: '🏹', name: 'Следопыт' }];
@@ -1452,8 +1486,8 @@ if (avatarWrap) { avatarWrap.classList.add('levelup-glow'); setTimeout(function(
 renderStats();
 spiritSay('«Уровень ' + HERO.level + '... Бремя стало легче.»');
 showToast('🏆 Уровень ' + HERO.level, '+30 💰 в казну · Следующий: ' + HERO.xpToNext + ' XP');
-if (HERO.level === 5) setTimeout(() => { addArtifactToBackpack(ARTIFACTS.crownArchon); saveGameState(); }, 1500);
-if (HERO.level === 10) setTimeout(() => { addArtifactToBackpack(ARTIFACTS.capeShadows); saveGameState(); }, 1500);
+if (HERO.level === 5) { addArtifactToBackpack(ARTIFACTS.crownArchon); saveGameState(); }
+if (HERO.level === 10) { addArtifactToBackpack(ARTIFACTS.capeShadows); saveGameState(); }
 setTimeout(() => { ov.classList.remove('show'); bn.classList.remove('show'); }, 2500);
 }
 function triggerRankUpEffect(card, oldRank, newRank, x, y) {
@@ -1630,9 +1664,9 @@ const newStat = selectedStatChip ? selectedStatChip.dataset.stat : card.stat;
 const newTime = document.getElementById('editCardTime').value;
 const _rawEditDur = parseInt(document.getElementById('editCardDuration').value, 10);
 const newDuration = Number.isFinite(_rawEditDur) ? Math.max(0, Math.min(240, _rawEditDur)) : 15;
-var _wantMastery = parseInt(document.getElementById('editCardMastery').value) || 7;
-// Ф0.3: порог ранг-апа — не ниже MASTERY_MIN и правится только вверх: иначе «2 выполнения до ранга» превращают ранги (и допуск к артефактам) в бесплатные
-const newMastery = Math.max(MASTERY_MIN, card.masteryThreshold || 0, _wantMastery);
+var _rawM = parseInt(document.getElementById('editCardMastery').value, 10);
+var _wantMastery = Number.isFinite(_rawM) ? Math.min(50, _rawM) : (card.masteryThreshold || 7);
+const newMastery = Math.min(50, Math.max(MASTERY_MIN, card.masteryThreshold || 0, _wantMastery));
 if (_wantMastery < newMastery) showToast('🔒 Порог не снижается', 'Выполнений до ранг-апа можно только увеличить (сейчас ' + newMastery + ')', 'blood');
 var newSched = readSchedulePicker('edit');
 if (newSched === false) return;
@@ -1833,12 +1867,13 @@ function reforgeRelics(rank) { // 3.12: перековка реликвий од
     if (same.length < need) return;
     var picked = Object.values(ARTIFACTS).find(function(a) { return a.rank === nextRank && !armOwned(a.id); });
     if (!picked) { showToast('Коллекция полна', 'Все предметы ранга ' + nextRank + ' уже собраны.'); return; }
-    if (ndC3On() && window.NDC3 && NDC3.act && typeof NDC3.act.payReforge === 'function') {
-        var pr = NDC3.act.payReforge();
-        if (!pr || !pr.ok) {
-            showToast('⚒ Не хватает ресурсов', pr && pr.reason === 'steel' ? 'Нужно 3 ⚒ стали Королевства' : 'Нужно 30 💰 золота Королевства', 'blood');
-            sfxError(); haptic('warning'); return;
-        }
+    if (!window.NDC3 || !NDC3.act || typeof NDC3.act.payReforge !== 'function') {
+        showToast('⚒ Подожди секунду', 'Королевство ещё загружается', 'save'); return;
+    }
+    var pr = NDC3.act.payReforge();
+    if (!pr || !pr.ok) {
+        showToast('⚒ Не хватает ресурсов', pr && pr.reason === 'steel' ? 'Нужно 3 ⚒ стали Королевства' : 'Нужно 30 💰 золота Королевства', 'blood');
+        sfxError(); haptic('warning'); return;
     }
     var drop = same.slice(0,need);
     INVENTORY.backpack = INVENTORY.backpack.filter(function(it) { return !drop.includes(it); });
@@ -1882,15 +1917,18 @@ function showTextTooltip(title, subtitle, lines, anchor) {
 }
 function hideTextTooltip() { if (tooltipEl) tooltipEl.classList.remove('show'); }
 
-// ===================== Performance Mode integration =====================
-// __ndSetEcoMode is invoked by js/perf.js whenever the effective eco flag
-// changes. We pause the dust + burst particle loops when eco is on so the
-// CPU drops close to idle. The dust canvas / mist layer are also hidden via
-// CSS :root.perf-eco rule, so even passive frames stop drawing.
 window.__ndSetEcoMode = function(isEco) {
-    try { var wasD = dustRunning; dustRunning = !isEco; if (!isEco && !wasD) animateDust(); } catch (e) { /* bot restored mid-init */ }
-    try { var wasP = particlesRunning; particlesRunning = !isEco; if (!isEco && !wasP) animate(); } catch (e) { /* same */ }
-    try { var dc = document.getElementById('dustCanvas'); if (dc) dc.style.visibility = isEco ? 'hidden' : ''; } catch (e) {} // QA2-L6: прямой вызов мимо perf.js — прячем канву вручную
+    try {
+        dustRunning = !isEco;
+        if (isEco) { if (_dustRaf) { cancelAnimationFrame(_dustRaf); _dustRaf = 0; } }
+        else if (!document.hidden && !_dustRaf) animateDust();
+    } catch (e) {}
+    try {
+        particlesRunning = !isEco;
+        if (isEco) { if (_partRaf) { cancelAnimationFrame(_partRaf); _partRaf = 0; } }
+        else if (!document.hidden && !_partRaf) animate();
+    } catch (e) {}
+    try { var dc = document.getElementById('dustCanvas'); if (dc) dc.style.visibility = isEco ? 'hidden' : ''; } catch (e) {}
 };
 // The fitting room is deliberately transient. Saves, combat and portraits
 // always read INVENTORY.equipped, including when a locked item is on display.
@@ -2038,6 +2076,7 @@ function renderPaperdollFigure() {
     zoom.setAttribute('aria-pressed',String(!!focus));
     var total = Object.values(eq).filter(Boolean).length;
     document.getElementById('armIdentity').textContent = HERO.name + ' · ур. ' + HERO.level;
+    if (window.NDHorizon2 && NDHorizon2.syncArmoryCrownBadge) NDHorizon2.syncArmoryCrownBadge();
     document.getElementById('armStatus').textContent = trying ? 'Примерка' : 'Надето ' + total + ' / 9';
     canvas.setAttribute('aria-label',(trying ? 'Примерка. ' : 'Надето. ') +
         (Object.values(display).filter(Boolean).map(function(it) { return it.name; }).join(', ') || 'Без снаряжения'));
@@ -2326,7 +2365,7 @@ function createGoal() {
     const deadlineTime = document.getElementById('goalDeadlineTime').value || '23:00';
     var deadline = null;
     if (deadlineDate) {
-        deadline = new Date(deadlineDate + 'T' + deadlineTime + ':00+03:00');
+        deadline = (window.NDSmart && NDSmart.parseDeadlineMs) ? new Date(NDSmart.parseDeadlineMs(deadlineDate, deadlineTime) || NaN) : new Date(deadlineDate + 'T' + deadlineTime + ':00+03:00');
         if (isNaN(deadline.getTime()) || deadline < new Date()) { showToast('⚠ Ошибка', 'Дедлайн не может быть в прошлом', 'blood'); return; }
     }
     const totalSteps = Math.max(1, Math.min(50, parseInt(document.getElementById('goalSteps').value, 10) || 3));
@@ -2575,21 +2614,24 @@ function makeStarterCard(spec) {
 function renderStarterDeck() {
     var list = document.getElementById('starterDeckList');
     if (!list) return;
+    var heroTag = { body: 'Тело · Воитель', mind: 'Разум · Мудрец', spirit: 'Дух · Подвижник', ties: 'Связи · Посол' };
     var html = '';
     STARTER_DECK.forEach(function(spec, idx) {
         var st = STATS[spec.stat];
         if (!st) return;
+        var sp = ND_SPHERE_OF_STAT[spec.stat];
         var checked = ' checked';
-        html += '<label class="starter-card" data-sphere="' + ND_SPHERE_OF_STAT[spec.stat] + '">' +
+        html += '<label class="starter-card" data-sphere="' + sp + '">' +
                 '<input type="checkbox" class="starter-cb" data-idx="' + idx + '"' + checked + '>' +
                 '<div class="starter-info">' +
                 '<div class="starter-icon">' + ndIcon(spec.stat) + '</div>' +
                 '<div class="starter-meta">' +
-                '<div class="starter-name">' + esc(spec.name) + '</div>' +
+                '<div class="starter-name">' + esc(spec.name) + '<span class="starter-hero-tag">' + (heroTag[sp] || '') + '</span></div>' +
                 '<div class="starter-desc">+1 к пулу ' + st.name + ' · ' + spec.duration + ' мин · ' + spec.time + '</div>' +
                 '</div></div></label>';
     });
     list.innerHTML = html;
+    renderStarterTzHint();
 }
 
 function showStarterDeck() {
@@ -2615,7 +2657,7 @@ function acceptStarterDeck() {
     if (added > 0) {
         renderCards();
         saveGameState();
-        showToast('🎴 Колода создана', added + ' ' + pluralRu(added, 'карточка добавлена', 'карточки добавлены', 'карточек добавлено') + '. Добро пожаловать в подземелье.');
+        showToast('⚔ Колода выкована', added + ' ' + pluralRu(added, 'карточка добавлена', 'карточки добавлены', 'карточек добавлено') + '. ' + ndT('Добро пожаловать в подземелье.', 'st_welcome'));
         spiritSay('«Первые испытания выкованы. Время показать, на что ты способен.»');
         sfxForge();
         burstParticles(window.innerWidth / 2, window.innerHeight / 2, 60, { color: '#d4a574', speed: 8, decay: 0.01, size: 3, shape: 'spark', gravity: 0.08 });
@@ -2633,20 +2675,28 @@ function switchView(view) {
 cancelPendingModal(); // Г5-Ф: ручная навигация отменяет отложенные модалки (гонка weeklyReport блокировала extended-e2e)
 var _wr = document.getElementById('weeklyReportModal'); // Г5-Ф: уже показанный пассивный отчёт закрывается навигацией — намерение игрока приоритетно
 if (_wr && _wr.classList.contains('show')) closeWeeklyReportModal();
+var navView = (view === 'quests') ? 'deck' : (view === 'inv' ? 'hero' : view);
 document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-document.querySelectorAll('.tab[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === view)));
+document.querySelectorAll('.tab[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === navView)));
 document.querySelectorAll('.bnav-btn').forEach(t => { t.classList.remove('active'); t.removeAttribute('aria-current'); });
+document.querySelectorAll('.nd-subtab').forEach(t => {
+    var on = t.dataset.view === view;
+    t.classList.toggle('active', on);
+    if (on) t.setAttribute('aria-current', 'page');
+    else t.removeAttribute('aria-current');
+});
 // DS2.0: направление перехода — захватить ДО снятия .active
 var _dsFrom = -1;
 try { var _dsPrev = document.querySelector('.view.active'); if (_dsPrev) _dsFrom = VIEW_ORDER.indexOf(_dsPrev.id.replace('view-', '')); } catch (e) {}
 document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-var tabEl = document.querySelector('.tab[data-view="' + view + '"]');
-var bnavEl = document.querySelector('.bnav-btn[data-view="' + view + '"]');
+var tabEl = document.querySelector('.tab[data-view="' + navView + '"]');
+var bnavEl = document.querySelector('.bnav-btn[data-view="' + navView + '"]');
 if (tabEl) tabEl.classList.add('active');
 if (bnavEl) { bnavEl.classList.add('active'); bnavEl.setAttribute('aria-current', 'page'); }
 var _dsTarget = document.getElementById('view-' + view);
 _dsTarget.classList.add('active');
 try { document.body.dataset.view = view; } catch (e) {} // свет по вкладкам (CSS body[data-view])
+if (typeof NDAudio !== 'undefined' && NDAudio.setScene) NDAudio.setScene(view === 'inv' ? 'town' : 'camp');
 try {
     var _dsTo = VIEW_ORDER.indexOf(view);
     if (_dsFrom > -1 && _dsTo !== _dsFrom) {
@@ -2668,8 +2718,9 @@ if (view === 'stats') renderStatsView();
 if (typeof window.__ndSetCombatActive === 'function') window.__ndSetCombatActive(view === 'boss');
 if (typeof updateBackButton === 'function') updateBackButton(); // волна 2: вне «Колоды» BackButton ведёт домой
 if (typeof updateMainButton === 'function') updateMainButton(); // волна 2: CTA штурма только во вкладке Твердынь
+var skipShHint = view === 'strongholds' && window.NDC3 && typeof NDC3.enabled === 'function' && NDC3.enabled();
 var vh = view === 'strongholds' ? ndT(VIEW_HINTS.strongholds, 'vh_sh') : VIEW_HINTS[view];
-if (vh) hintOnce('view_' + view, vh);
+if (vh && !skipShHint) hintOnce('view_' + view, vh);
 haptic('light'); // QA5-M1: тактильный отклик на смену вкладки (как complete-card)
 }
 var VIEW_ORDER = ['deck', 'quests', 'strongholds', 'hero', 'inv', 'stats'];
@@ -2718,6 +2769,7 @@ function requestBossChallenge(num) {
     ensureBossesState();
     var b = bossOf(num);
     if (!b) return;
+    if (HERO.bosses.defeated.indexOf(num) !== -1) { showToast('🏆 Уже повержен', b.name, 'save'); return; }
     var tk = getMSKDayKey();
     if (!bossAttemptAvailable()) { showToast('⚔ Попытка уже была', 'Один вызов в день — возвращайся завтра', 'blood'); sfxError(); return; }
     if (HERO.bosses.activeNum !== num) { HERO.bosses.activeNum = num; HERO.bosses.phase = 0; } // новый босс — фазы с нуля; повторный вызов того же босса продолжает
@@ -2846,15 +2898,17 @@ function bossRewardOptionHtml(key, emoji, title, desc, enabled, reason) {
         '<span class="boss-reward-text"><b>' + title + '</b><span>' + desc + '</span>' +
         (enabled ? '' : '<em>' + reason + '</em>') + '</span></button>';
 }
-function showBossRewardChoice(b) { // модалка итогов Поверенного Тьмы: получение трофея для Королевства
+function showBossRewardChoice(b) {
     ensureBossesState();
     var modal = document.getElementById('bossRewardModal');
     if (!b || !modal) return;
-    var _artDesc = (typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 Королевство: ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
-    modal.querySelector('.modal-body').innerHTML =
-    '<div class="digest-head">🏆 ' + b.name + ' повержен</div>' +
-    bossRewardOptionHtml('artifact', '🏆', 'Трофей: ' + b.artifact.name, _artDesc, true, '') +
-    '<div class="boss-reward-note">Трофей навсегда усилит Королевство (0 ОД). Закроешь сейчас — награда вернётся во вкладке «Королевство».</div>';
+    var _ad = (typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
+    var _c3d = Boolean(typeof window !== 'undefined' && window.NDC3 && NDC3.getState && NDC3.getState() && NDC3.getState().done);
+    modal.querySelector('.modal-body').innerHTML = '<div class="digest-head">🏆 ' + b.name + ' повержен</div>' +
+        bossRewardOptionHtml('artifact', '🏆', 'Трофей: ' + b.artifact.name, _ad, true, '') +
+        bossRewardOptionHtml('tribute', '💰', 'Контрибуция', '+60 💰 и +2 рес. (0 ОД)', !_c3d, _c3d ? 'Карта завершена' : '') +
+        bossRewardOptionHtml('insight', '🎖', 'Венец Полководца', '+150 XP и +30 💰 (0 ОД)', true, '') +
+        '<div class="boss-reward-note">Выбери 1 из 3 (0 ОД). Закроешь — вернётся в «Королевстве».</div>';
     modal.classList.add('show');
     if (typeof ndMotionOk === 'function' && ndMotionOk()) {
         modal.classList.add('reveal');
@@ -2864,24 +2918,33 @@ function showBossRewardChoice(b) { // модалка итогов Поверен
         if (typeof hapticFor === 'function') hapticFor('boss.reward.reveal');
     }
 }
-function closeBossRewardModal() {
-    var modal = document.getElementById('bossRewardModal');
-    if (modal) modal.classList.remove('show');
-}
+function closeBossRewardModal() { var m = document.getElementById('bossRewardModal'); if (m) m.classList.remove('show'); }
 function chooseBossReward(choice) {
     ensureBossesState();
     var num = HERO.bosses.pendingReward;
     if (num === null) { closeBossRewardModal(); return; }
     var b = bossOf(num);
     if (!b) { HERO.bosses.pendingReward = null; closeBossRewardModal(); return; }
-    if (choice !== 'artifact') return;
-    HERO.bosses.rewardChoice[num] = 'artifact';
+    if (choice !== 'artifact' && choice !== 'tribute' && choice !== 'insight') return;
+    var _tt = '🏆 Трофей твой: ' + b.artifact.name;
+    var _td = (typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
+    if (choice !== 'artifact') {
+        var h2 = (typeof window !== 'undefined' && window.NDHorizon2 && window.NDHorizon2.grantBossSpoil) ? window.NDHorizon2 : null;
+        if (!h2) { showToast('⚠ Подожди', 'Королевство ещё догружается', 'save'); return; }
+        var sp = h2.grantBossSpoil(choice, num, { skipXp: true });
+        if (!sp || !sp.ok) { showToast('⚠ Награда недоступна', choice === 'tribute' ? 'Карта завершена — выбери Трофей или Венец' : 'Попробуй ещё раз', 'save'); return; }
+        if (choice === 'insight') {
+            if (typeof addXpReward === 'function') addXpReward(150);
+            else { HERO.xp = (Number(HERO.xp) || 0) + 150; HERO.totalXp = (Number(HERO.totalXp) || 0) + 150; if (typeof recordXpEvent === 'function') recordXpEvent(150); if (typeof checkHeroLevelUp === 'function') checkHeroLevelUp(); if (typeof updateHeroUI === 'function') updateHeroUI(); }
+        }
+        _tt = choice === 'tribute' ? '💰 Контрибуция' : '🎖 Венец Полководца';
+        _td = choice === 'tribute' ? ('+' + (sp.grantedGold || 0) + ' 💰 и +' + (sp.grantedRes || 0) + ' рес. (0 ОД)') : ('+150 XP' + (sp.grantedGold ? ' и +' + sp.grantedGold + ' 💰' : '') + ' (0 ОД)');
+    }
+    HERO.bosses.rewardChoice[num] = choice;
     HERO.bosses.pendingReward = null;
-    var _tDesc = (typeof ndC3BossTrophyDesc === 'function' && ndC3BossTrophyDesc(b.num)) ? ('🗺 ' + ndC3BossTrophyDesc(b.num)) : b.artifact.desc;
-    showToast('🏆 Трофей твой: ' + b.artifact.name, _tDesc, 'save');
-    if (typeof addChronicle === 'function') addChronicle('🏆', 'Награда за ' + b.name + ': трофей «' + b.artifact.name + '»');
-    closeBossRewardModal();
-    sfxGoalComplete();
+    showToast(_tt, _td, 'save');
+    if (typeof addChronicle === 'function') addChronicle('🏆', b.name + ': ' + _tt);
+    closeBossRewardModal(); sfxGoalComplete();
     if (typeof hapticFor === 'function') hapticFor('boss.reward.claim'); else haptic('success');
     if (typeof renderStrongholds === 'function') renderStrongholds();
     if (typeof ndC3SyncRelics === 'function') ndC3SyncRelics(true);
@@ -2919,13 +2982,16 @@ function dqProgress(counter, n) {
 function goldGain(n, src) {
     n = Math.round(Number(n)) || 0;
     if (n <= 0) return;
-    ndGold(n); // «Королевство»: в казну кампании, потолок дня — в модели
+    var _bn = src === 'level' || src === 'streak' || src === 'loot' || src === 'goal';
+    if (_bn && typeof window !== 'undefined' && window.NDC3 && typeof NDC3.onBonusGold === 'function') NDC3.onBonusGold(n);
+    else if (_bn && (typeof window === 'undefined' || !window.NDC3)) ndC3Pend('onBonusGold', n);
+    else ndGold(n);
     dqProgress('gold', n);
     checkDailyGoldGoal();
-    bossProgressTick(); // Г2-1: gold-фазы боссов
+    bossProgressTick();
 }
-var DAILY_GOLD_BASE = 50; // #71: цель дня по золоту
-function dailyGoldGoal() { return Math.min(200 * Math.pow(1.2, HERO.ascension || 0), Math.round((DAILY_GOLD_BASE + 10 * capturedCount()) * Math.pow(1.2, HERO.ascension || 0))); } // #71: 50+10×captured, кап 200 · Г2-5: ×1.2^N (кап тоже ×1.2^N → 600 при N=3+)
+var DAILY_GOLD_BASE = 50;
+function dailyGoldGoal() { var m = Math.pow(1.2, HERO.ascension || 0); return Math.min(Math.round(200 * m), Math.round((DAILY_GOLD_BASE + 10 * capturedCount()) * m)); }
 // Ф0.5: флаги суток живут в сейве (HERO.dayFlags), а не только в localStorage — очистка site data больше не «перезаряжает» дневные награды.
 function dayFlags() {
     var k = getMSKDayKey();
@@ -3047,7 +3113,7 @@ function updateHeroAvatarSprites() {
         var mp = mini && mini.querySelector('.arm-portrait'); if (mp) mp.remove();
     }
 }
-function capturedCount() { ensureStrongholdState(); return strongholds.filter(function(s) { return s && s.captured; }).length; }
+function capturedCount() { ensureStrongholdState(); var c = strongholds.filter(function(s) { return s && s.captured; }).length; var k = (typeof window !== 'undefined' && window.NDC3 && typeof window.NDC3.worldLightCount === 'function') ? window.NDC3.worldLightCount() : 0; return Math.max(c, k); }
 function applyKingdomAtmosphere(n) {
     try {
         var f = Math.max(0, Math.min(1, (n || 0) / 20)), r = document.documentElement.style;
@@ -3107,7 +3173,7 @@ var name = validDisplayText(document.getElementById('taskName').value, 120);
 if (!name) { showToast('⚠ Ошибка', 'Название задачи: добавь буквы или цифры', 'blood'); sfxError(); return; }
 var dateVal = document.getElementById('taskDeadline').value;
 var timeVal = document.getElementById('taskDeadlineTime').value || '19:00';
-var deadline = dateVal ? new Date(dateVal + 'T' + timeVal + ':00+03:00').getTime() : null;
+var deadline = dateVal ? ((typeof window !== 'undefined' && window.NDSmart && typeof window.NDSmart.parseDeadlineMs === 'function') ? window.NDSmart.parseDeadlineMs(dateVal, timeVal) : new Date(dateVal + 'T' + timeVal + ':00+03:00').getTime()) : null;
 if (deadline && isNaN(deadline)) deadline = null;
 var createdTier = selectedTaskTier;
 TASKS.unshift({ id: taskIdCounter++, name: name, tier: createdTier, deadline: deadline, status: 'active', createdAt: Date.now(), doneAt: null, ghostSince: null });
@@ -3167,18 +3233,27 @@ function expireGhostTasks(yesterdayKey) {
 var changed = false;
 var newGhosts = 0, ghostSph = { body: 0, mind: 0, spirit: 0, ties: 0 };
 var _yHol = holidayBonus(yesterdayKey);
-var ghostFree = !!(_yHol && _yHol.ghostsFree); // #8: Хэллоуин — призраки праздникуют (C3: событие ghostfree удалено)
+var ghostFree = !!(_yHol && _yHol.ghostsFree);
+var _yMs = (typeof yesterdayKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(yesterdayKey)) ? Date.parse(yesterdayKey + 'T12:00:00Z') : Date.now();
+if (typeof yesterdayKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(yesterdayKey) && getMSKDayKey(_yMs) !== yesterdayKey) _yMs += (getMSKDayKey(_yMs) < yesterdayKey ? 1 : -1) * 43200000;
 TASKS.forEach(function(t) {
 var tier = TASK_TIERS[t.tier] || TASK_TIERS.normal;
 if (t.status === 'active' && t.deadline && getMSKDayKey(t.deadline) <= yesterdayKey) {
-t.status = 'ghost'; t.ghostSince = Date.now(); newGhosts++; changed = true;
-ghostSph[(t.sphere && ghostSph[t.sphere] !== undefined) ? t.sphere : 'mind']++; // кампания 3.0: просрочка идёт фракции сферы задачи
+t.status = 'ghost'; t.ghostSince = _yMs; newGhosts++; changed = true;
+ghostSph[(t.sphere && ghostSph[t.sphere] !== undefined) ? t.sphere : 'mind']++;
 } else if (t.status === 'done' && t.doneAt) {
 if (daysBetween(getMSKDayKey(t.doneAt), yesterdayKey) >= tier.doneGraceDays) {
 var half = Math.floor(tier.gold / 2);
-goldGain(half, 'autochest');
+var _df = typeof dayFlags === 'function' ? dayFlags() : null;
+var _cap = typeof TASK_CHEST_DAILY_CAP === 'number' ? TASK_CHEST_DAILY_CAP : 5;
+var _over = Boolean(_df && (_df.chests || 0) >= _cap);
+var _got = 0;
+if (!_over && half > 0) {
+if (_df) _df.chests = (_df.chests || 0) + 1;
+_got = typeof ndGoldCredit === 'function' ? ndGoldCredit(half, 'autochest') : (goldGain(half, 'autochest'), half);
+}
 t.status = 'chest_open'; changed = true;
-showToast('📦 Сундук открыт сам', '«' + t.name + '»: +' + half + ' 💰 (не выбрал сам)', 'save');
+showToast('📦 Сундук открыт сам', '«' + t.name + '»: ' + (_over ? 'лимит сундуков дня' : '+' + _got + ' 💰 (не выбрал сам)'), 'save');
 }
 } else if (t.status === 'ghost' && t.ghostSince) {
 if (daysBetween(getMSKDayKey(t.ghostSince), yesterdayKey) >= tier.ghostDays) {
@@ -3188,15 +3263,15 @@ showToast('👻 Призрак ушёл', '«' + t.name + '» растворил
 }
 });
 TASKS = TASKS.filter(function(t) { return t.status !== 'gone' && t.status !== 'chest_open'; });
-if (newGhosts > 0) ndC3Pend('onTaskOverdue', [ghostSph.body, ghostSph.mind, ghostSph.spirit, ghostSph.ties]); // кампания 3.0: просрочка = тень фракции сферы задачи
+if (newGhosts > 0) ndC3Pend('onTaskOverdue', [ghostSph.body, ghostSph.mind, ghostSph.spirit, ghostSph.ties]);
 if (ghostFree) {
 if (changed || newGhosts > 0) { renderTasks(); renderDashboard(); updateHeroUI(); saveSoon(); }
-return { ghostNights: 0, free: true }; // «Духи дремлют»: переходы и уходы работают, списаний нет
+return { ghostNights: 0, free: true };
 }
 var ghostNights = 0;
 TASKS.forEach(function(t) { if (t.status === 'ghost') ghostNights++; });
 if (ghostNights > 0) {
-var p = Math.min(5, ghostNights); // кап 5💰/ночь — анти-спираль (BALANCE круг 7)
+var p = Math.min(5, ghostNights);
 ndGold(-p);
 showToast('👻 Призраки ночью', '−' + p + ' 💰 (' + ghostNights + ' ' + pluralRu(ghostNights, 'призрак', 'призрака', 'призраков') + ' · кап 5)', 'blood');
 }
@@ -3209,12 +3284,13 @@ if (!t || t.status !== 'active' || !t.deadline) return;
 var todayKey = getMSKDayKey();
 if (getMSKDayKey(t.deadline) < todayKey) { showToast('⚠ Уже просрочена', 'Просроченную задачу нельзя перенести', 'blood'); return; }
 var maxDl = Date.now() + 30 * 86400000;
-var nextDl = t.deadline + 86400000;
+var _isLoc = Boolean(window.NDSmart && NDSmart.getTzCfg && NDSmart.getTzCfg().mode === 'local');
+var nextDl = _isLoc ? (function(d) { d.setDate(d.getDate() + 1); return d.getTime(); })(new Date(t.deadline)) : (t.deadline + 86400000);
 if (nextDl > maxDl) { showToast('📅 Предел переноса', 'Максимум +30 дней от сегодня', 'save'); return; }
 t.deadline = nextDl;
 renderTasks(); renderDashboard(); saveGameState();
 haptic('light');
-var md = getMSKDate(nextDl);
+var md = (window.NDSmart && NDSmart.mskClockDate) ? NDSmart.mskClockDate(nextDl) : getMSKDate(nextDl);
 showToast('📅 Перенесено +1 день', '«' + t.name + '» → ' + String(md.getUTCDate()).padStart(2, '0') + '.' + String(md.getUTCMonth() + 1).padStart(2, '0'), 'save');
 }
 function taskCard(t) {
@@ -3223,7 +3299,8 @@ var todayKey = getMSKDayKey();
 var overdue = t.status === 'active' && t.deadline && getMSKDayKey(t.deadline) < todayKey;
 var dl = 'без срока';
 if (t.deadline) {
-    try { dl = new Date(t.deadline).toLocaleString('ru', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+    var _locT = Boolean(window.NDSmart && NDSmart.getTzCfg && NDSmart.getTzCfg().mode === 'local');
+    try { dl = new Date(t.deadline).toLocaleString('ru', _locT ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
     catch (e) { dl = new Date(t.deadline).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
 }
 var cls = t.status === 'ghost' ? 'ghost' : t.status === 'done' ? 'done' : overdue ? 'overdue' : '';
@@ -3289,7 +3366,7 @@ if (taskFilter === 'urgent') shown = active.filter(function(t) { return t.status
 else if (taskFilter === 'chests') shown = active.filter(function(t) { return t.status === 'done'; });
 else if (taskFilter !== 'all') shown = active.filter(function(t) { return (t.sphere || 'mind') === taskFilter; });
 activeEl.innerHTML = active.length === 0
-    ? '<div class="empty-state">Задач нет. Жми «📋 Задача».</div>'
+    ? '<div class="empty-state">Задач нет. Жми «+ Задача».</div>'
     : (shown.length === 0
         ? '<div class="empty-state"><div>В этой группе задач нет</div><button type="button" class="demo-btn" data-action="set-task-filter" data-filter="all">Показать все</button></div>'
         : shown.map(taskCard).join(''));
@@ -3314,8 +3391,13 @@ if (xpHistory.length > 90) xpHistory = xpHistory.slice(-90);
 function renderStatsView() {
 const container = document.getElementById('statsContent');
 if (!container) return;
-const last7 = xpHistory.slice(-7);
-while (last7.length < 7) { last7.unshift({ date: '—', xp: 0 }); }
+var _sTk = getMSKDayKey(), _sS = ndSched(), _xpMap = Object.create(null);
+xpHistory.forEach(function(x) { if (x && x.date) _xpMap[x.date] = x.xp || 0; });
+const last7 = [];
+for (var _s7 = 6; _s7 >= 0; _s7--) {
+    var _dk = _sS ? _sS.shiftDayKey(_sTk, -_s7) : getMSKDayKey(Date.now() - _s7 * 86400000);
+    last7.push({ date: _dk, xp: _xpMap[_dk] || 0 });
+}
 const maxXp = Math.max(1, ...last7.map(d => d.xp));
 let totalXp7 = last7.reduce((a, d) => a + d.xp, 0);
 let totalCompletions = FORGED.reduce((a, c) => a + (c.totalCompletions || 0), 0);
@@ -3385,7 +3467,7 @@ var a = document.createElement('a');
 a.href = url;
 a.download = 'neurodeck-export-' + getMSKDayKey() + '.json';
 a.click();
-URL.revokeObjectURL(url);
+setTimeout(function() { try { URL.revokeObjectURL(url); } catch (e) {} }, 1000);
 showToast('📋 JSON экспортирован', 'Файл загружен');
 } catch (e) { showToast('⚠ Ошибка', 'Не удалось экспортировать', 'blood'); }
 }
@@ -3394,23 +3476,22 @@ var BLOOD_OATH_REQUIRED = 5;
 var BLOOD_OATH_BONUS_XP = 500;
 
 function checkBloodOath() {
-    var msk = new Date(Date.now() + 3 * 3600000);
-    var dayOfWeek = msk.getUTCDay();
     if (bloodOath && bloodOath.status === 'active') return;
-    if (dayOfWeek !== 1) return;
+    if (getMSKDate().getUTCDay() !== 1) return;
     if (FORGED.length === 0) return;
-    var lastAssignMonday = bloodOath ? bloodOath.assignedMonday : null;
-    var thisMonday = getMSKDayKey();
+    var thisMonday = getThisMondayKey();
+    var lastAssignMonday = (bloodOath && bloodOath.assignedMonday) || HERO.lastOathMonday || null;
     if (lastAssignMonday === thisMonday) return;
     assignBloodOath();
 }
 
 function getThisMondayKey() {
-    var msk = new Date(Date.now() + MSK_OFFSET_MS);
-    var day = msk.getUTCDay();
-    var diff = day === 0 ? 6 : day - 1;
-    msk.setUTCDate(msk.getUTCDate() - diff);
-    return msk.getUTCFullYear() + '-' + String(msk.getUTCMonth()+1).padStart(2,'0') + '-' + String(msk.getUTCDate()).padStart(2,'0');
+    var tk = getMSKDayKey();
+    if (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && typeof NeuroDeckSchedule.mondayOf === 'function') return NeuroDeckSchedule.mondayOf(tk);
+    var m = getMSKDate();
+    var diff = m.getUTCDay() === 0 ? 6 : m.getUTCDay() - 1;
+    m.setUTCDate(m.getUTCDate() - diff);
+    return m.getUTCFullYear() + '-' + String(m.getUTCMonth() + 1).padStart(2, '0') + '-' + String(m.getUTCDate()).padStart(2, '0');
 }
 
 function assignBloodOath() {
@@ -3468,8 +3549,9 @@ function checkBloodOathDaily(preProtected) {
     if (!card || card.trad) { bloodOath = null; return; }
     var cardDoneToday = (typeof ndCardDoneOnDay === 'function') ? ndCardDoneOnDay(card, todayKey) : Boolean(card.lastCompletedAt && getMSKDayKey(card.lastCompletedAt) === todayKey);
     if (!cardDoneToday) {
-        // Аудит 2026-10-02: сверка идёт со ВЧЕРАШНИМ днём (lastDayReset уже = сегодня к моменту вызова из checkDailyReset)
-        var yesterdayKey = getMSKDayKey(Date.now() - 86400000);
+        var yesterdayKey = (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && typeof NeuroDeckSchedule.shiftDayKey === 'function')
+            ? NeuroDeckSchedule.shiftDayKey(todayKey, -1)
+            : getMSKDayKey(Date.now() - 86400000);
         if (bloodOath.assignedMonday && yesterdayKey < bloodOath.assignedMonday) return;
         if (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule &&
             !NeuroDeckSchedule.isRequiredForOath(card, yesterdayKey, (typeof HERO !== 'undefined' && HERO && HERO.cardHistory) || null)) {
@@ -3511,6 +3593,7 @@ function failBloodOath(reason) {
     burstParticles(window.innerWidth / 2, window.innerHeight / 2, 100, { color: '#c73e4d', speed: 10, decay: 0.01, size: 4, shape: 'spark', gravity: 0.15 });
     showToast('🩸 КЛЯТВА ПРОВАЛЕНА', cardName + ' — уничтожена. ' + reason, 'blood');
     spiritSay('«Кровь пролита впустую... «' + cardName + '» больше не существует. Пусть это станет уроком.»');
+    HERO.lastOathMonday = bloodOath.assignedMonday || getThisMondayKey();
     bloodOath = null;
     renderCards();
     saveGameState();
@@ -3531,6 +3614,7 @@ function completeBloodOath() {
     screenShake(12, 600);
     showToast('🩸⚠️ КЛЯТВА ВЫПОЛНЕНА!', '+' + reward + ' XP' + _oExtra + '! «' + cardName + '» — ты выстоял!', 'crit');
     spiritSay('«Кровь высохла на клинке. Ты прошёл испытание. ' + cardName + ' — теперь это часть твоей сути.»');
+    HERO.lastOathMonday = bloodOath.assignedMonday || getThisMondayKey();
     bloodOath = null;
     renderCards();
     saveGameState();
@@ -3591,59 +3675,30 @@ function showReturnScreen() {
 }
 function closeReturnModal() { document.getElementById('returnModal').classList.remove('show'); }
 
+var _helpCloseFn = null;
 function toggleHelp(e) {
     if (e) e.stopPropagation();
     var btn = (e && e.currentTarget) || document.querySelector('[data-action="toggle-help"]');
+    if (_helpCloseFn) { document.removeEventListener('click', _helpCloseFn); _helpCloseFn = null; }
     if (tooltipEl && tooltipEl.classList.contains('show') && btn && btn.dataset.helpOpen === '1') {
-        hideTextTooltip();
-        if (btn) { btn.dataset.helpOpen = '0'; btn.classList.remove('active'); }
-        return;
+        hideTextTooltip(); btn.dataset.helpOpen = '0'; btn.classList.remove('active'); return;
     }
-    if (btn && btn.getBoundingClientRect) {
-        var r = btn.getBoundingClientRect();
-        showTextTooltip(
-            '📖 Награды и риски',
-            'Что получишь и чем рискуешь',
-            [
-                '✅ За выполнение: +15 XP, +1 💰, +1 очко атрибута',
-                '✅ За ранг-ап: карточка растёт, +1 очко атрибута, +1 к побегу',
-                '⚠️ За пропуск: −1 💰 и стрик сбрасывается',
-                '🔥 Стрик: каждый день делает карточку сильнее (макс ×2)',
-                ndT('💰 Золото трать на Твердыни: постройки и наём армии', 'h1'),
-                ndT('🏰 Каждая захваченная твердыня платит золото каждый день', 'h2')
-            ],
-            { color: '#fbbf24', rect: r }
-        );
-        btn.dataset.helpOpen = '1';
-        btn.classList.add('active');
-        setTimeout(function() {
-            document.addEventListener('click', function closeHelp(ev) {
-                if (!ev.target.closest('[data-action="toggle-help"]') && !ev.target.closest('#tooltip')) {
-                    hideTextTooltip();
-                    if (btn) { btn.dataset.helpOpen = '0'; btn.classList.remove('active'); }
-                    document.removeEventListener('click', closeHelp);
-                }
-            });
-        }, 50);
-    } else {
-        showTextTooltip(
-            '📖 Награды и риски',
-            'Что получишь и чем рискуешь',
-            [
-                '✅ За выполнение: +15 XP, +1 💰, +1 очко атрибута',
-                '✅ За ранг-ап: +1 очко атрибута, +1 к побегу',
-                '⚠️ За пропуск: −1 💰 и стрик сбрасывается',
-                '🔥 Стрик: каждый день делает карточку сильнее (макс ×2)',
-                ndT('💰 Золото — крепи Твердыни. 🏰 Налог платят ежедневно.', 'h3')
-            ],
-            null
-        );
+    var lines = ['✅ За выполнение: +15 XP, +1 💰, +1 очко атрибута', ndT('✅ За ранг-ап: карточка растёт, +1 очко атрибута, +1 к побегу', 'hlp_rank'), '⚠️ За пропуск: −1 💰 и стрик сбрасывается', '🔥 Стрик: каждый день делает карточку сильнее (макс ×2)', ndT('💰 Золото трать на Твердыни: постройки и наём армии', 'h1'), ndT('🏰 Каждая захваченная твердыня платит золото каждый день', 'h2')];
+    var anchor = (btn && btn.getBoundingClientRect) ? { color: '#fbbf24', rect: btn.getBoundingClientRect() } : null;
+    showTextTooltip('📖 Награды и риски', 'Что получишь и чем рискуешь', lines, anchor);
+    if (anchor && btn) {
+        btn.dataset.helpOpen = '1'; btn.classList.add('active');
+        _helpCloseFn = function(ev) {
+            if (!ev.target.closest('[data-action="toggle-help"]') && !ev.target.closest('#tooltip')) {
+                hideTextTooltip(); btn.dataset.helpOpen = '0'; btn.classList.remove('active');
+                document.removeEventListener('click', _helpCloseFn); _helpCloseFn = null;
+            }
+        };
+        setTimeout(function() { if (_helpCloseFn) document.addEventListener('click', _helpCloseFn); }, 50);
     }
 }
 
-var POMODORO_SECS = 25 * 60; // #65: помодоро 25:00 — таймер в сейве, переживает reload
-// Ф0.5 (аудит 2026-10-03): флаги помодоро живут в сейве (HERO.pomodoro), не в localStorage —
-// чистка site data / старых ключей таймера больше не сбрасывает кап «1 награда/карта/день».
+var POMODORO_SECS = 25 * 60;
 function pomodoroState() {
     if (!HERO.pomodoro || typeof HERO.pomodoro !== 'object') HERO.pomodoro = { active: {}, done: {} };
     if (!HERO.pomodoro.active || typeof HERO.pomodoro.active !== 'object') HERO.pomodoro.active = {};
@@ -3653,13 +3708,14 @@ function pomodoroState() {
 var _pomSweepQueued = false;
 function activePomodoro() {
     var st = pomodoroState(), latest = null, dirty = false, hasExpired = false;
-    var now = Date.now();
+    var now = Date.now(), maxEnd = now + POMODORO_SECS * 1000;
     Object.keys(st.active).forEach(function(id) {
         var end = st.active[id];
         if (!Number.isFinite(end)) { delete st.active[id]; dirty = true; return; }
         var card = findCard(parseInt(id, 10));
-        if (!card || card.trad) { delete st.active[id]; dirty = true; return; } // карточка удалена или стала Традицией — таймер мусор
-        if (end <= now) { hasExpired = true; return; } // истёкший таймер НЕ удаляем здесь — награду выдаст sweepExpiredPomodoros
+        if (!card || card.trad) { delete st.active[id]; dirty = true; return; }
+        if (end > maxEnd + 60000) { end = maxEnd; st.active[id] = end; dirty = true; }
+        if (end <= now) { hasExpired = true; return; }
         if (!latest || end > latest.end) latest = { id: card.id, name: card.name, end: end };
     });
     if (dirty) saveSoon();
@@ -3694,10 +3750,12 @@ function stopPomodoro(pid) {
     renderCards();
     renderDashboard();
 }
-function togglePomodoro(id) { // #65: клик = старт/перезапуск/отмена; награда +5 XP кап 1/карта/день
+function togglePomodoro(id) {
     var card = findCard(id);
     if (!card || card.trad) return;
     var st = pomodoroState(), dk = id + '_' + getMSKDayKey();
+    if (st.active[id] && Number.isFinite(st.active[id]) && st.active[id] <= Date.now()) { sweepExpiredPomodoros(); return; }
+    sweepExpiredPomodoros();
     if (st.active[id]) {
         delete st.active[id];
         if (window.NDC3 && NDC3.act && NDC3.act.abortFocusSiegeIfCard) NDC3.act.abortFocusSiegeIfCard(id);
@@ -3715,12 +3773,13 @@ function togglePomodoro(id) { // #65: клик = старт/перезапуск
     saveGameState();
     renderCards(); renderDashboard();
 }
-function sweepExpiredPomodoros() { // награда за досидевший таймер (в т.ч. после reload)
-    var st = pomodoroState(), tk = getMSKDayKey(), dirty = false;
-    Object.keys(st.done).forEach(function(k) { if (st.done[k] !== tk) { delete st.done[k]; dirty = true; } }); // хвосты вчерашних капов
+function sweepExpiredPomodoros() {
+    var st = pomodoroState(), tk = getMSKDayKey(), dirty = false, now = Date.now(), maxEnd = now + POMODORO_SECS * 1000;
+    Object.keys(st.done).forEach(function(k) { if (st.done[k] !== tk) { delete st.done[k]; dirty = true; } });
     Object.keys(st.active).forEach(function(id) {
         var end = st.active[id];
-        if (!Number.isFinite(end) || end > Date.now()) return;
+        if (Number.isFinite(end) && end > maxEnd + 60000) { st.active[id] = maxEnd; dirty = true; return; }
+        if (!Number.isFinite(end) || end > now) return;
         delete st.active[id]; dirty = true;
         var card = findCard(parseInt(id, 10));
         if (!card || card.trad) return;
@@ -3767,8 +3826,8 @@ function renderDashboard() {
         html += '<div class="dash-line"><span class="dash-chip" title="Помодоро: ' + esc(pom.name) + '">🍅 ' + esc(pom.name) + ' · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '</span> <button class="dash-mini-btn danger" data-action="pomodoro-stop" data-id="' + pom.id + '" title="Отменить таймер" aria-label="Отменить таймер">✕</button></div>';
     }
     var goal = dailyGoldGoal();
-    var gp = ((dailyQuests && dailyQuests.progress) || {})['gold'] || 0;
-    html += '<div class="dash-line"><span class="dash-chip daily-target" title="Цель дня: заработай золото любым способом">' + ndIcon('gold') + ' Цель дня: ' + Math.min(gp, goal) + '/' + goal + '</span><progress class="dash-meter" value="' + Math.min(gp, goal) + '" max="' + goal + '" aria-label="Золото за сегодня"></progress></div>'; // #71: дневная цель золота
+    var gp = (dailyQuests && dailyQuests.day === getMSKDayKey() && dailyQuests.progress && dailyQuests.progress['gold']) || 0;
+    html += '<div class="dash-line"><span class="dash-chip daily-target" title="Цель дня: заработай золото любым способом">' + ndIcon('gold') + ' Цель дня: ' + Math.min(gp, goal) + '/' + goal + '</span><progress class="dash-meter" value="' + Math.min(gp, goal) + '" max="' + goal + '" aria-label="Золото за сегодня"></progress></div>';
     var evoCnt = ndRankupQueueCount();
     if (evoCnt > 0) html += '<div class="dash-line"><button type="button" class="dash-chip is-evo" data-action="open-evo-batch" title="Усилить карточки после повышения ранга за сегодня">✨ Эволюция дня (' + evoCnt + ')</button></div>';
     if (typeof ndTgCanAddHome === 'function' && ndTgCanAddHome()) html += '<div class="dash-line nd-home-line"><button type="button" class="dash-chip is-evo" data-action="tg-add-home" title="Добавить ярлык NeuroDeck на главный экран">📲 На главный экран</button> <button type="button" class="dash-mini-btn" data-action="tg-dismiss-home" title="Скрыть" aria-label="Скрыть">✕</button></div>';
@@ -3857,8 +3916,8 @@ function pickTodayCard(cards, todayKey, mskKey, cardHistory) {
         var ra = (a.streak || 0) > 0 ? 1 : 0, rb = (b.streak || 0) > 0 ? 1 : 0;
         if (ra !== rb) return rb - ra; // со стриком — вперёд (стрик под угрозой)
         if ((b.streak || 0) !== (a.streak || 0)) return (b.streak || 0) - (a.streak || 0); // больший стрик ценнее
-        var la = Math.max(0, (a.masteryThreshold || 0) - (a.mastery || 0));
-        var lb = Math.max(0, (b.masteryThreshold || 0) - (b.mastery || 0));
+        var la = Math.max(0, (a.masteryThreshold || 7) - (a.mastery || 0));
+        var lb = Math.max(0, (b.masteryThreshold || 7) - (b.mastery || 0));
         return la - lb; // ближе к ранг-апу
     })[0];
     return { card: best, doneToday: done.length, total: planned.length };
@@ -4129,7 +4188,8 @@ function showTreasuryBreakdown() {
 }
 function checkDailyReset() {
 const todayKey = getMSKDayKey();
-const yesterdayKey = getMSKDayKey(Date.now() - 86400000);
+var _S = (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && typeof NeuroDeckSchedule.shouldBreakStreak === 'function') ? NeuroDeckSchedule : null;
+const yesterdayKey = (_S && typeof _S.shiftDayKey === 'function') ? _S.shiftDayKey(todayKey, -1) : getMSKDayKey(Date.now() - 86400000);
 if (lastDayReset !== todayKey) {
 var _prevDay = lastDayReset;
 lastDayReset = todayKey;
@@ -4137,9 +4197,8 @@ if (_prevDay !== null) {
 var gapDays = Math.max(1, daysBetween(_prevDay, todayKey));
 if (gapDays > 7) gapDays = 7;
 for (var gd = gapDays; gd >= 1; gd--) {
-expireGhostTasks(getMSKDayKey(Date.now() - gd * 86400000));
+expireGhostTasks((_S && typeof _S.shiftDayKey === 'function') ? _S.shiftDayKey(todayKey, -gd) : getMSKDayKey(Date.now() - gd * 86400000));
 }
-var _S = (typeof NeuroDeckSchedule === 'object' && NeuroDeckSchedule && typeof NeuroDeckSchedule.shouldBreakStreak === 'function') ? NeuroDeckSchedule : null;
 var currentMonday = getThisMondayKey();
 var _schedOpts = null;
 if (_S && _prevDay && lastWeekReset && lastWeekReset !== currentMonday) {
@@ -4147,7 +4206,7 @@ if (_S && _prevDay && lastWeekReset && lastWeekReset !== currentMonday) {
     if (_closedSun >= _prevDay) _schedOpts = { closedSunday: _closedSun };
 }
 var _anyReqYest = (_S && FORGED.length > 0) ? _S.anyRequiredOnDay(FORGED, yesterdayKey, HERO.cardHistory, _schedOpts) : true;
-if (HERO.dailyCompletions > 0 && HERO.dailySkips === 0) {
+if (gapDays === 1 && HERO.dailyCompletions > 0 && HERO.dailySkips === 0) {
 HERO.consecutivePerfectDays = (HERO.consecutivePerfectDays || 0) + 1;
 if (HERO.consecutivePerfectDays > 0 && HERO.consecutivePerfectDays % 7 === 0) {
 HERO.streakShields = (HERO.streakShields || 0) + 1;
@@ -4155,8 +4214,7 @@ showToast('🛡 Щит стрика!', 'Идеальная неделя: +1 щи
 spiritSay('«Твоя неделя безупречна. Тьма отступает — щит готов.»');
 burstParticles(window.innerWidth / 2, window.innerHeight / 2, 80, { color: '#34d399', speed: 10, decay: 0.01, size: 4, shape: 'star', gravity: 0.08 });
 }
-} else if (FORGED.length > 0 && HERO.dailySkips === 0 && !_anyReqYest) {
-// Ф2: общий выходной по расписанию — серия идеальных дней замораживается, не сгорает
+} else if (gapDays === 1 && FORGED.length > 0 && HERO.dailySkips === 0 && !_anyReqYest) {
 } else {
 HERO.consecutivePerfectDays = 0;
 }
@@ -4205,6 +4263,7 @@ renderTasks();
 }
 }
 function checkGoalDeadlines() {
+if (typeof document !== 'undefined' && !document.getElementById('goalsList')) return;
 var now = Date.now();
 var changed = false;
 GOALS.forEach(function(goal) {
@@ -4238,19 +4297,20 @@ if (dayKey !== lastNotifDay) { lastNotifDay = dayKey; scheduleNotifs(); }
 setInterval(checkGoalDeadlines, 30000);
 checkGoalDeadlines();
 var _saveSoonTimer = null;
-function saveSoon() { if (_saveSoonTimer) return; _saveSoonTimer = setTimeout(function() { _saveSoonTimer = null; saveGameState(); }, 300); } // QA2-H1: дебаунс некритичных тиков; критические пути зовут saveGameState напрямую
-function flushSaveSoon() { if (_saveSoonTimer) { clearTimeout(_saveSoonTimer); _saveSoonTimer = null; saveGameState(); } }
-window.addEventListener('beforeunload', function() { flushSaveSoon(); saveGameState(); forceCloudSave(); });
-window.addEventListener('pagehide', function() { flushSaveSoon(); saveGameState(); forceCloudSave(); }); // QA1-H1: iOS Telegram шлёт pagehide надёжнее beforeunload (свайп-килл)
-window.addEventListener('offline', function() { updateSyncBadge('offline'); }); // QA1-M6
-window.addEventListener('online', function() { updateSyncBadge('syncing'); try { smartCloudSync(); } catch (e) {} }); // QA1-M6: retry облака после возврата онлайн
+function saveSoon() { if (_saveSoonTimer) return; _saveSoonTimer = setTimeout(function() { _saveSoonTimer = null; saveGameState(); }, 300); }
+function flushSaveSoon() { if (_saveSoonTimer) { clearTimeout(_saveSoonTimer); _saveSoonTimer = null; saveGameState(); return true; } return false; }
+function _ndOnUnload() { if (window.__ndWiping) return; if (!flushSaveSoon()) saveGameState(); forceCloudSave(); }
+window.addEventListener('beforeunload', _ndOnUnload);
+window.addEventListener('pagehide', _ndOnUnload);
+window.addEventListener('offline', function() { updateSyncBadge('offline'); });
+window.addEventListener('online', function() { updateSyncBadge('syncing'); try { smartCloudSync(); } catch (e) {} });
 var notifEnabled = false;
 try { notifEnabled = localStorage.getItem('neurodeck_notif') === '1'; } catch(e) {}
 function toggleNotif() {
 if (!('Notification' in window)) { showToast('⚠ Не поддерживается', 'Браузер не поддерживает уведомления', 'blood'); return; }
 if (Notification.permission === 'granted') {
 notifEnabled = !notifEnabled;
-localStorage.setItem('neurodeck_notif', notifEnabled ? '1' : '0');
+try { localStorage.setItem('neurodeck_notif', notifEnabled ? '1' : '0'); } catch (e) {}
 updateNotifBtn();
 if (notifEnabled) scheduleNotifs(); else clearNotifTimers();
 showToast(notifEnabled ? '🔔 Уведомления включены' : '🔕 Уведомления выключены', '');
@@ -4260,7 +4320,7 @@ showToast('⚠ Заблокировано', 'Разрешите уведомле
 Notification.requestPermission().then(function(perm) {
 if (perm === 'granted') {
 notifEnabled = true;
-localStorage.setItem('neurodeck_notif', '1');
+try { localStorage.setItem('neurodeck_notif', '1'); } catch (e) {}
 updateNotifBtn();
 showToast('🔔 Уведомления включены', '');
 scheduleNotifs();
@@ -4281,14 +4341,13 @@ while (_notifTimers.length) clearTimeout(_notifTimers.pop());
 }
 function scheduleNotifs() {
 clearNotifTimers();
-if (!notifEnabled || Notification.permission !== 'granted') return;
+if (!notifEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
 _notifTimers.push(setTimeout(function() {
 if (!notifEnabled) return;
-var now = new Date();
-var mskNow = new Date(now.getTime() + MSK_OFFSET_MS);
-var h = mskNow.getUTCHours(), m = mskNow.getUTCMinutes();
+var clkNow = (window.NDSmart && NDSmart.mskClockDate) ? NDSmart.mskClockDate(Date.now()) : getMSKDate(Date.now());
+var h = clkNow.getUTCHours(), m = clkNow.getUTCMinutes();
 var diff = ((22 - h) * 60 - m) * 60;
-if (diff > 0 && diff <= 7200) {
+if (diff > 0 && diff < 86400) {
 _notifTimers.push(setTimeout(function() {
 if (!notifEnabled) return;
 var tk = getMSKDayKey();
@@ -4301,20 +4360,22 @@ if (window.NDSmart && typeof NDSmart.isCardSparkedOnDay === 'function' && NDSmar
 return true;
 });
 if (uncompleted.length > 0) {
-new Notification('NeuroDeck ⚔', { body: 'Осталось ' + uncompleted.length + ' ' + pluralRu(uncompleted.length, 'карточка', 'карточки', 'карточек') + '! ' + ndT('Доход твердынь капает каждый день.', 'ntf'), icon: '🗡', tag: 'nd-warn' });
+try { new Notification('NeuroDeck ⚔', { body: 'Осталось ' + uncompleted.length + ' ' + pluralRu(uncompleted.length, 'карточка', 'карточки', 'карточек') + '! ' + ndT('Доход твердынь капает каждый день.', 'ntf'), icon: '🗡', tag: 'nd-warn' }); } catch (e) {}
 }
 }, diff * 1000));
 }
+if (document.getElementById('goalsList')) {
 GOALS.forEach(function(goal) {
 if (goal.completed || goal.failed || !goal.deadline) return;
 var remaining = goal.deadline - Date.now();
 if (remaining > 0 && remaining < 86400000) {
 _notifTimers.push(setTimeout(function() {
 if (!notifEnabled) return;
-new Notification('NeuroDeck 🎯', { body: '«' + goal.name + '» — скоро истечёт дедлайн!', icon: '🎯', tag: 'nd-goal-' + goal.id });
+try { new Notification('NeuroDeck 🎯', { body: '«' + goal.name + '» — скоро истечёт дедлайн!', icon: '🎯', tag: 'nd-goal-' + goal.id }); } catch (e) {}
 }, Math.max(0, remaining - 1800000)));
 }
 });
+}
 }, 5000));
 }
 function renderPerfStatus() {
@@ -4402,11 +4463,46 @@ function initAudioSettings() {
     });
     try { // пере-рендер при каждом открытии модалки (как renderPerfStatus)
         var mo = new MutationObserver(function(muts){
-            for (var i=0;i<muts.length;i++) { if (muts[i].target && muts[i].target.classList && muts[i].target.classList.contains('show')) { renderAudioSettings(); break; } }
+            for (var i=0;i<muts.length;i++) { if (muts[i].target && muts[i].target.classList && muts[i].target.classList.contains('show')) { renderAudioSettings(); renderTzSettings(); break; } }
         });
         var sm = document.getElementById('syncModal');
         if (sm) mo.observe(sm, { attributes: true, attributeFilter: ['class'] });
     } catch(e) {}
+    initTzSettings();
+}
+function renderStarterTzHint() { if (window.NDSmart && NDSmart.renderStarterTzHint) NDSmart.renderStarterTzHint(document); }
+function renderTzSettings() { if (window.NDSmart && NDSmart.renderTzSettings) NDSmart.renderTzSettings(document, getMSKDayKey); }
+function applyTzCfg(patch) {
+    if (!window.NDSmart || !NDSmart.saveTzCfg) return null;
+    var next = NDSmart.saveTzCfg(Object.assign({}, NDSmart.getTzCfg(), patch));
+    renderTzSettings(); renderStarterTzHint();
+    try { renderCards(); renderDashboard(); updateHeroUI(); if (window.NDC3 && typeof renderCampaign3 === 'function') renderCampaign3(); } catch (e) {}
+    if (window.NDNative) {
+        try { if (typeof NDNative.syncWidget === 'function') NDNative.syncWidget(); } catch (e) {}
+        try { if (typeof NDNative.syncReminders === 'function') NDNative.syncReminders(); } catch (e) {}
+    }
+    return next;
+}
+function setTzMode(mode) {
+    var next = applyTzCfg({ mode: mode });
+    if (!next) return;
+    var tzLbl = next.mode === 'local' ? ('локальный (' + NDSmart.formatUtcOffset(-new Date().getTimezoneOffset()) + ')') : 'Москва (UTC+3)';
+    showToast('⏱ Часовой пояс', tzLbl + ', отбой ' + String(next.rolloverHour).padStart(2, '0') + ':00', 'save');
+}
+function toggleStarterTz() {
+    var cur = window.NDSmart && NDSmart.getTzCfg ? NDSmart.getTzCfg() : { mode: 'msk' };
+    setTzMode(cur.mode === 'local' ? 'msk' : 'local');
+}
+function initTzSettings() {
+    renderTzSettings();
+    var sel = document.getElementById('tzRolloverSelect');
+    if (sel && !sel.dataset.bound) {
+        sel.dataset.bound = '1';
+        sel.addEventListener('change', function() {
+            var next = applyTzCfg({ rolloverHour: parseInt(sel.value, 10) || 0 });
+            if (next) showToast('⏱ Смена суток', 'Новый день начинается в ' + String(next.rolloverHour).padStart(2, '0') + ':00', 'save');
+        });
+    }
 }
 initAudioSettings();
 function initNotifs() {
@@ -4427,18 +4523,13 @@ function initPerfMode() {
     }
 }
 initPerfMode();
-document.getElementById('syncModal').addEventListener('click', (e) => { if (e.target.id === 'syncModal') closeSyncModal(); });
-document.getElementById('starterDeckModal').addEventListener('click', (e) => { if (e.target.id === 'starterDeckModal') closeStarterDeck(); });
-(function(m) { if (m) m.addEventListener('click', (e) => { if (e.target.id === 'bossRewardModal') closeBossRewardModal(); }); })(document.getElementById('bossRewardModal')); // C5
 document.getElementById('syncFileInput').addEventListener('change', importSyncFile);
-(function(el) { if (el) el.addEventListener('change', renderStepInputs); })(document.getElementById('goalSteps')); // CSP: бывший inline onchange
-document.getElementById('taskName').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); createTask(); } }); // QA1-M4: Enter сабмитит форму задачи
-// ===================== Модалки: очередь, a11y-хром, фокус-ловушка, BackButton (QA1-M2/M7, QA5-H1) =====================
-var _pendingModal = null;
+(function(el) { if (el) el.addEventListener('change', renderStepInputs); })(document.getElementById('goalSteps'));
+document.getElementById('taskName').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); createTask(); } });
+var _pendingModals = [];
 var _modalTimers = [];
-function scheduleModal(fn, ms) { var t = setTimeout(function() { _modalTimers = _modalTimers.filter(function(x) { return x !== t; }); enqueueModal(fn); }, ms); _modalTimers.push(t); } // Г5-Ф: отслеживаемые таймеры
-function cancelPendingModal() { while (_modalTimers.length) clearTimeout(_modalTimers.pop()); _pendingModal = null; } // Г5-Ф: полная отмена (все таймеры + очередь)
-/* ===================== Г5-Ф: хроника кампании (localStorage, cap 50 — вне сейва: байт-стабильность) ===================== */
+function scheduleModal(fn, ms) { var t = setTimeout(function() { _modalTimers = _modalTimers.filter(function(x) { return x !== t; }); enqueueModal(fn); }, ms); _modalTimers.push(t); }
+function cancelPendingModal() { while (_modalTimers.length) clearTimeout(_modalTimers.pop()); _pendingModals.length = 0; }
 function addChronicle(icon, text) {
   try {
     var list = JSON.parse(localStorage.getItem('neurodeck_chronicle') || '[]');
@@ -4452,18 +4543,19 @@ function showChronicle() {
   var modal = document.getElementById('chronicleModal');
   if (!modal) return;
   var rows = chronicleList().map(function(e) {
-    return '<div class="km-chron-row"><span class="km-chron-ico">' + e.icon + '</span><span class="km-chron-text">' + esc(e.text) + '</span><span class="km-chron-day">' + esc(e.d) + '</span></div>';
+    return '<div class="km-chron-row"><span class="km-chron-ico">' + esc(e.icon) + '</span><span class="km-chron-text">' + esc(e.text) + '</span><span class="km-chron-day">' + esc(e.d) + '</span></div>';
   });
   document.getElementById('chronicleBody').innerHTML = rows.length ? rows.join('') : '<div class="empty-state">Летопись пуста — история ещё не началась.</div>';
   modal.classList.add('show');
 }
 function closeChronicle() { var m = document.getElementById('chronicleModal'); if (m) m.classList.remove('show'); }
+function _hasOpenOverlay() { return Boolean(document.querySelector('.modal-overlay.show, .c3-sheet, .ndai-modal.is-open')); }
 function enqueueModal(fn) {
-    if (document.querySelectorAll('.modal-overlay.show').length === 0) { haptic('light'); fn(); } // волна 2: тактильный отклик на открытие модалки
-    else _pendingModal = fn; // QA1-M2: returnModal и weeklyReport показываются ПО ОДНОЙ
+    if (!_hasOpenOverlay()) { haptic('light'); fn(); }
+    else _pendingModals.push(fn);
 }
 function dequeuePendingModal() {
-    if (_pendingModal && document.querySelectorAll('.modal-overlay.show').length === 0) { var fn = _pendingModal; _pendingModal = null; haptic('light'); fn(); }
+    if (_pendingModals.length && !_hasOpenOverlay()) { var fn = _pendingModals.shift(); haptic('light'); fn(); }
 }
 var _prevShown = 0;
 function updateModalChrome() {
@@ -4489,14 +4581,14 @@ function activeViewName() {
     return el ? el.id.replace('view-', '') : 'deck';
 }
 var C3_SHEET_STACK = [
+    ['.ndai-modal.is-open', '[data-ndai="forge-close"], [data-evo="close"], .ndai-close'],
     ['#c3PromptSheet', '[data-pr="cancel"]'],
     ['#c3TwBattle', '[data-tw="x"], [data-tw="close"]'],
     ['#c3Battle', '[data-c3="battle-close"]'],
     ['#c3FocusSiege', '[data-c3="fs-close"]'],
     ['#c3Dossier', '[data-dos="close"]'],
     ['#c3Town', '[data-c3="town-close"]'],
-    ['#c3Chronicle', '[data-c3="chron-close"]'],
-    ['.ndai-modal.is-open', '[data-ndai="forge-close"], [data-evo="close"], .ndai-close']
+    ['#c3Chronicle', '[data-c3="chron-close"]']
 ];
 function closeTopC3Sheet() {
     for (var ci = 0; ci < C3_SHEET_STACK.length; ci++) {
@@ -4557,6 +4649,27 @@ document.addEventListener('keydown', function(e) {
     try {
         var mo = new MutationObserver(function() { updateModalChrome(); });
         document.querySelectorAll('.modal-overlay').forEach(function(o) { mo.observe(o, { attributes: true, attributeFilter: ['class'] }); });
+        var bmo = new MutationObserver(function(muts) {
+            for (var i = 0; i < muts.length; i++) {
+                var mu = muts[i];
+                if (mu.type === 'attributes') {
+                    if (mu.target && mu.target.classList && mu.target.classList.contains('ndai-modal')) { updateBackButton(); dequeuePendingModal(); break; }
+                } else {
+                    var hit = false;
+                    [mu.addedNodes, mu.removedNodes].forEach(function(nl) {
+                        for (var j = 0; nl && j < nl.length; j++) {
+                            var nd = nl[j];
+                            if (nd && nd.classList && (nd.classList.contains('c3-sheet') || nd.classList.contains('ndai-modal'))) {
+                                hit = true;
+                                if (nl === mu.addedNodes && nd.classList.contains('ndai-modal')) bmo.observe(nd, { attributes: true, attributeFilter: ['class'] });
+                            }
+                        }
+                    });
+                    if (hit) { updateBackButton(); dequeuePendingModal(); break; }
+                }
+            }
+        });
+        if (document.body) bmo.observe(document.body, { childList: true });
     } catch (e) {}
     updateModalChrome();
 })();
@@ -4600,10 +4713,11 @@ if (e.key === 'Escape') {
     closeOverlayEl(top);
     return;
 }
-if (e.ctrlKey || e.metaKey || e.altKey || !window.NDSmart || typeof NDSmart.resolveHotkey !== 'function') return;
+if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !window.NDSmart || typeof NDSmart.resolveHotkey !== 'function') return;
 var tgt = e.target;
 if (tgt && (tgt.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tgt.tagName))) return;
 if (document.querySelector('#confirmOverlay.show, .modal-overlay.show, .c3-sheet, .ndai-modal.is-open')) return;
+if (window.NDI18n && window.NDI18n._shortcutsBound && (/^[1-4]$/.test(e.key) || (/^[rк]$/i.test(e.key) && activeViewName() === 'strongholds'))) return;
 var hk = NDSmart.resolveHotkey(e.key);
 if (!hk) return;
 e.preventDefault();
@@ -4629,17 +4743,17 @@ draw(ctx) { ctx.save(); ctx.globalAlpha = this.alpha; ctx.fillStyle = this.color
 }
 for (var i = 0; i < 60; i++) dustParticles.push(new Dust());
 var dustRunning = !ecoOn();
-var _dustTs = 0;
+var _dustTs = 0, _dustRaf = 0;
 function animateDust(ts) {
-if (!dustRunning) return;
-requestAnimationFrame(animateDust);
-if (ts && ts - _dustTs < 33) return; // QA2-M1: ~30fps троттлинг (пропуск кадров)
+if (!dustRunning || document.hidden) { _dustRaf = 0; return; }
+_dustRaf = requestAnimationFrame(animateDust);
+if (ts && ts - _dustTs < 33) return;
 _dustTs = ts || 0;
 dustCtx.clearRect(0, 0, dustCanvas.width, dustCanvas.height);
 dustCanvas.style.opacity = 0.6;
 dustParticles.forEach(d => { d.update(); d.draw(dustCtx); });
 }
-if (dustRunning) animateDust();
+if (dustRunning && !document.hidden) animateDust();
 const canvas = document.getElementById('particles');
 const ctx = canvas.getContext('2d');
 let particles = [];
@@ -4665,16 +4779,20 @@ ctx.restore();
 }
 var particlesRunning = !ecoOn();
 function burstParticles(x, y, count, o) { o = o || {}; var MAX_PARTICLES = 500; if (particles.length + count > MAX_PARTICLES) { particles.splice(0, particles.length + count - MAX_PARTICLES); } for (var i = 0; i < count; i++) { var a = (i / count) * Math.PI * 2; var sp = (o.speed !== undefined ? o.speed : 6) * (0.5 + Math.random() * 0.5); particles.push(new Particle(x, y, Object.assign({}, o, { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp }))); } }
-var _partTs = 0, _hadPart = false;
-function animate(ts) { if (!particlesRunning) return; requestAnimationFrame(animate); if (ts && ts - _partTs < 33) return; _partTs = ts || 0; if (!particles.length) { if (_hadPart) { ctx.clearRect(0, 0, canvas.width, canvas.height); _hadPart = false; } return; } _hadPart = true; ctx.clearRect(0, 0, canvas.width, canvas.height); particles = particles.filter(p => p.life > 0); particles.forEach(p => { p.update(); p.draw(ctx); }); } // QA2-M1: ~30fps троттлинг
-if (particlesRunning) animate();
+var _partTs = 0, _hadPart = false, _partRaf = 0;
+function animate(ts) { if (!particlesRunning || document.hidden) { _partRaf = 0; return; } _partRaf = requestAnimationFrame(animate); if (ts && ts - _partTs < 33) return; _partTs = ts || 0; if (!particles.length) { if (_hadPart) { ctx.clearRect(0, 0, canvas.width, canvas.height); _hadPart = false; } return; } _hadPart = true; ctx.clearRect(0, 0, canvas.width, canvas.height); particles = particles.filter(p => p.life > 0); particles.forEach(p => { p.update(); p.draw(ctx); }); }
+if (particlesRunning && !document.hidden) animate();
 document.addEventListener('visibilitychange', function() {
 if (document.hidden) {
-dustRunning = false;
-particlesRunning = false;
-} else if (!ecoOn()) {
-if (!dustRunning) { dustRunning = true; animateDust(); }
-if (!particlesRunning) { particlesRunning = true; animate(); }
+dustRunning = false; particlesRunning = false;
+if (_dustRaf) { cancelAnimationFrame(_dustRaf); _dustRaf = 0; }
+if (_partRaf) { cancelAnimationFrame(_partRaf); _partRaf = 0; }
+} else {
+sweepExpiredPomodoros();
+if (!ecoOn()) {
+dustRunning = true; if (!_dustRaf) animateDust();
+particlesRunning = true; if (!_partRaf) animate();
+}
 }
 });
 const shakeWrap = document.getElementById('shakeWrap');
@@ -4789,7 +4907,7 @@ ndT('Ходы двигают героев по карте Королевства
 overlay.querySelector('button').addEventListener('click', function() {
 overlay.classList.remove('show');
 setTimeout(function() { overlay.remove(); }, 300);
-localStorage.setItem('neurodeck_onboarding_done', '1');
+try { localStorage.setItem('neurodeck_onboarding_done', '1'); } catch (e) {}
 spiritSay('«Дорога ждёт, Владыка. Отбей своё золото у лени.»');
 burstParticles(window.innerWidth / 2, window.innerHeight / 2, 30, { color: '#d4a574', speed: 4, decay: 0.015, size: 2, shape: 'spark', gravity: 0.05 });
 });
@@ -4815,6 +4933,8 @@ function showReminderFreqToast(mode) { openBotSettings(mode); } // легаси-
 function fullWipeAll() {
 dungeonConfirm('💀 ПОЛНЫЙ СБРОС', 'Удалить ВСЁ: карточки, уровень, казну, Королевство, квесты?<br><b class="ret-loss">Это полный вайп. Необратимо.</b>').then(function(ok) {
 if (!ok) return;
+window.__ndWiping = true;
+if (_saveSoonTimer) { clearTimeout(_saveSoonTimer); _saveSoonTimer = null; }
 HERO.level = 1; HERO.xp = 0; HERO.xpToNext = 50; HERO.totalXp = 0; HERO.gold = 30;
 HERO.name = 'Странник'; HERO.title = '«Тот, кто только начал путь»';
 HERO.consecutivePerfectDays = 0; HERO.dailyCompletions = 0; HERO.dailySkips = 0;
@@ -4877,7 +4997,7 @@ dailyQuests = null; throne = 0; lastDayReset = null; lastWeekReset = getThisMond
 season = STATE_GUARDS.sanitizeSeason({ num: 1, start: getMSKDayKey() }, getMSKDayKey());
 xpHistory = []; bloodOath = null;
 window.__ndC3Raw = undefined; window.__ndC3Early = null;
-try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('neurodeck_goals'); localStorage.removeItem('nd_c3_lastwk'); localStorage.removeItem('nd_cloud_base'); } catch(e) {}
+try { localStorage.removeItem('neurodeck_full_save'); localStorage.removeItem('neurodeck_backup'); localStorage.removeItem('neurodeck_cards_backup'); localStorage.removeItem('neurodeck_goals'); localStorage.removeItem('nd_c3_lastwk'); localStorage.removeItem('nd_cloud_base'); localStorage.removeItem('neurodeck_chronicle'); localStorage.removeItem('nd_boss_duels_v1'); localStorage.removeItem('nd_crown_shards_v1'); } catch(e) {}
 if (window.NDC3 && typeof NDC3.reset === 'function') NDC3.reset();
 if (window.NDAI && typeof NDAI.resetDm === 'function') NDAI.resetDm();
 syncNativePomodoroTimer();
@@ -4900,6 +5020,7 @@ try { if (navigator.webdriver) document.documentElement.classList.add('nd-webdri
 ensureStrongholdState();
 if (!dailyQuests || typeof dailyQuests !== 'object') dailyQuests = { day: getMSKDayKey(), done: {}, quests: [], progress: {} };
 loadGameState();
+ensureSeason();
 migratePomodoroFlags(); // Ф0.5: одноразовая миграция флагов помодоро из localStorage в сейв (до чеков суток, чтобы sweep ниже уже работал с сейвом)
 checkDailyReset();
 checkBloodOath();
@@ -5031,14 +5152,8 @@ window.ndTgIsFullscreen = ndTgIsFullscreen;
 window.ndTgToggleFullscreen = ndTgToggleFullscreen;
 window.ndTgSyncSafeArea = ndTgSyncSafeArea;
 window.__tgReady = function(){ try{ var tg=window.Telegram&&window.Telegram.WebApp; if(tg){ tg.ready&&tg.ready(); tg.expand&&tg.expand(); tg.setHeaderColor&&tg.setHeaderColor('#0a0a0f'); tg.setBackgroundColor&&tg.setBackgroundColor('#0a0a0f'); tg.disableVerticalSwipes&&tg.disableVerticalSwipes(); applyTelegramTheme(tg); initTelegram8(tg); } }catch(e){} };
-// Форс-дарк (аудит 2026-09-28): прежняя light-ветка (body.tg-light) покрывала 7 селекторов
-// и выглядела сломанной — тёмные карточки на светлом фоне + рассинхрон шапки. Держим
-// фирменную тьму в любой теме клиента; шапка/фон TG всегда #0a0a0f (см. __tgReady выше).
 function applyTelegramTheme(tg) { try { document.body.classList.remove('tg-light'); } catch (e) {} }
 window.__tgReady();
-
-// Фаза 2 (шаг state-store №1): UI реагирует на событие состояния, а не вызывается из storage.
-// Полный состав рендеров — 1:1 с прежним прямым блоком applySyncData (никто не потерян).
 if (typeof NDDBus !== 'undefined' && NDDBus && typeof NDDBus.on === 'function') {
     NDDBus.on('nd:state-applied', function () {
         renderCards(); renderStats(); updateHeroUI(); renderGoals();
@@ -5047,14 +5162,10 @@ if (typeof NDDBus !== 'undefined' && NDDBus && typeof NDDBus.on === 'function') 
         renderTasks(); renderDashboard(); syncNativePomodoroTimer();
     });
 }
-// Визуал-план фаза 1: шапка сжимается при прокрутке контента (строка «Твердыни/сезон/осада» уходит), возвращается у верха.
-// Гистерезис 32/4 px — без дрожания на границе; без анимации высоты (reduced-motion/eco эквивалентны).
 (function initHeaderCompact() {
     try {
         var content = document.querySelector('.content'), app = document.querySelector('.app');
         if (!content || !app) return;
-        // В авто-браузерах (webdriver) сжатие шапки выключено: оно сдвигает раскладку на 28 px ПОСЛЕ прокрутки к цели клика,
-        // и харнессы промахивались по кнопкам (acceptance/chaos). Для собственных тестов — флаг nd_force_compact.
         var forced = false; try { forced = localStorage.getItem('nd_force_compact') === '1'; } catch (e2) {}
         if (document.documentElement.classList.contains('nd-webdriver') && !forced) return;
         var on = false, ticking = false;
@@ -5072,24 +5183,20 @@ if (typeof NDDBus !== 'undefined' && NDDBus && typeof NDDBus.on === 'function') 
 })();
 window.addEventListener('load', function(){ window.__tgReady(); });
 if (FORGED.length === 0) {
-    // Пустая колода — новый игрок ИЛИ очищенное хранилище (ITP-чистка iOS после
-    // 7 дней, новое устройство). tryCloudRecovery из loadGameState уже проверяет
-    // облако; старт-колоду придерживаем до его ответа: восстановление важнее онбординга.
     try { pendingOnboarding = !localStorage.getItem('neurodeck_onboarding_done'); } catch(e) { pendingOnboarding = false; }
     if (!getCloudStorage()) { setTimeout(function() { updateSyncBadge('offline'); }, 1500); }
     setTimeout(function holdStarterDeck(attempt) {
         attempt = attempt || 0;
-        // P0 1.3: восстановление важнее онбординга — ждём проверку облака (meta ≤5 c + чанки ≤15 c) и, без лимита, пока игрок отвечает на диалог восстановления
-        var _cfmOpen = false; try { var _co = document.getElementById('confirmOverlay'); _cfmOpen = !!(_co && _co.classList.contains('show')); } catch(e) {} // R2 M4: открытый диалог (импорт по ссылке) важнее старт-колоды
+        var _cfmOpen = false; try { var _co = document.getElementById('confirmOverlay'); _cfmOpen = !!(_co && _co.classList.contains('show')); } catch(e) {}
         if ((window.__ndCloudCheckPending && attempt < 100) || (window.__ndIdbCheckPending && attempt < 40) || window.__ndRecoveryOpen || _cfmOpen) { setTimeout(function() { holdStarterDeck(attempt + 1); }, 250); return; }
-        if (FORGED.length > 0) return; // восстановились из облака — старт-колода не нужна
+        if (FORGED.length > 0) return;
         showStarterDeck();
     }, 900);
 } else {
 if (!getCloudStorage()) { setTimeout(function() { updateSyncBadge('offline'); }, 1500); }
 else { setTimeout(function() { updateSyncBadge('syncing'); smartCloudSync(); }, 2500); }
 if (HERO.lastSessionAt && Date.now() - HERO.lastSessionAt > 86400000 && FORGED.length > 0) {
-setTimeout(function() { enqueueModal(showReturnScreen); }, 1500);
+scheduleModal(showReturnScreen, 1500);
 } else {
 HERO.lastSessionAt = Date.now();
 }
@@ -5117,7 +5224,8 @@ if (window.NDAI && typeof NDAI.init === 'function') {
             if (pk.path && !card.evolutionPath && card.rank !== 'SSS' && ['depth', 'frequency', 'stability'].indexOf(pk.path) >= 0) { card.evolutionPath = pk.path; changed = true; }
             if (pk.addMin) {
                 var st = STATS[card.stat] || STATS.str, mp = (card.meta || '').split(' · ');
-                var dur = Math.min(90, (parseInt(((card.meta || '').match(/\d+/) || [])[0], 10) || 15) + 5);
+                var _em = (card.meta || '').match(/\d+/), _ed = _em ? parseInt(_em[0], 10) : NaN;
+                var dur = Math.min(90, (Number.isFinite(_ed) ? _ed : 15) + 5);
                 card.meta = st.icon + ' ' + dur + ' мин · ' + (mp[1] || 'утро');
                 changed = true;
             }

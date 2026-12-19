@@ -1,6 +1,6 @@
 [Unit]
 Description=NeuroDeck AI Oracle Proxy (NVIDIA NIM, owner-only, localhost/bridge:8096)
-After=network-online.target
+After=network-online.target xray.service
 Wants=network-online.target
 
 [Service]
@@ -9,6 +9,9 @@ Type=simple
 DynamicUser=yes
 StateDirectory=neurodeck-ai
 Environment=ND_SYNC_DIR=/var/lib/neurodeck-ai/sync
+Environment=ND_AI_BEACON_FILE=/var/lib/neurodeck-ai/beacons.json
+Environment=ND_SYNC_MAX_BYTES=557056
+Environment=ND_SYNC_MAX_PAYLOAD_BYTES=524288
 EnvironmentFile=/etc/neurodeck-ai/env
 ExecStart=/usr/bin/env node /opt/neurodeck-ai/server.cjs
 Restart=always
