@@ -180,6 +180,17 @@
                 : (wk <= 12 ? ('Нед. ' + wk + '/12') : ('Нед. ' + wk));
             kingdom = wkPart + ' · Логова ' + lairs + '/5';
         }
+        var sphereAp = '';
+        if (c3State && Array.isArray(c3State.ap)) {
+            var spIcons = ['💪', '🧠', '🕯', '🤝'];
+            var parts = [];
+            for (var si = 0; si < 4; si++) {
+                var v = Math.max(0, Math.floor(Number(c3State.ap[si]) || 0));
+                if (v > 0) parts.push(spIcons[si] + v);
+            }
+            sphereAp = parts.join(' ');
+        }
+        var curLang = (root && root.NDI18n && typeof root.NDI18n.isEn === 'function' && root.NDI18n.isEn()) ? 'en' : 'ru';
         var tz = getTzConfig();
         return {
             day: String(dayKey || ''),
@@ -191,7 +202,9 @@
             items: itemsOut,
             tzMode: tz.tzMode,
             tzOffsetMin: tz.tzOffsetMin,
-            rolloverHour: tz.rolloverHour
+            rolloverHour: tz.rolloverHour,
+            lang: curLang,
+            sphereAp: sphereAp || undefined
         };
     }
 
@@ -306,7 +319,7 @@
     }
 
     function syncReminders(cfgOverride) {
-        if (!isAndroid()) return Promise.resolve(null);
+        if (!isTauri()) return Promise.resolve(null);
         var cfg = cfgOverride ? saveReminderConfig(cfgOverride) : getReminderConfig();
         var payload = hooks ? buildWidgetPayload(
             hooks.getCards ? hooks.getCards() : [],
@@ -315,10 +328,15 @@
             hooks.getDayKey ? hooks.getDayKey() : '',
             hooks.getDayKey,
             hooks.getSched ? hooks.getSched() : null
-        ) : { done: 0, total: 0, kingdom: '' };
+        ) : { done: 0, total: 0, kingdom: '', lang: 'ru' };
         var left = typeof payload.pending === 'number' ? payload.pending : Math.max(0, payload.total - payload.done);
-        var title = left > 0 ? ('⚔ NeuroDeck · Осталось дел: ' + left) : '⚔ NeuroDeck · Королевство ждёт';
-        var body = payload.kingdom ? (payload.kingdom + ' · Отметь привычки дня') : 'Отметь привычки дня, чтобы усилить Королевство';
+        var en = payload.lang === 'en';
+        var title = left > 0
+            ? (en ? ('⚔ NeuroDeck · Deeds left: ' + left) : ('⚔ NeuroDeck · Осталось дел: ' + left))
+            : (en ? '⚔ NeuroDeck · Kingdom awaits' : '⚔ NeuroDeck · Королевство ждёт');
+        var body = payload.kingdom
+            ? (payload.kingdom + (en ? ' · Complete today\'s deeds' : ' · Отметь привычки дня'))
+            : (en ? 'Complete today\'s deeds to empower the Kingdom' : 'Отметь привычки дня, чтобы усилить Королевство');
         var tz = getTzConfig();
         var resP = invoke('schedule_reminders', {
             config: {
@@ -330,7 +348,8 @@
                 tzMode: tz.tzMode,
                 tzOffsetMin: tz.tzOffsetMin,
                 rolloverHour: tz.rolloverHour,
-                requestPermission: Boolean(cfgOverride)
+                requestPermission: Boolean(cfgOverride),
+                lang: payload.lang || 'ru'
             }
         }).catch(function() { return null; });
         if (cfgOverride) {
@@ -402,19 +421,21 @@
     }
 
     function startFocusTimer(cfg) {
-        if (!isAndroid() || !cfg) return Promise.resolve(null);
+        if (!isTauri() || !cfg) return Promise.resolve(null);
+        var curLang = (root && root.NDI18n && typeof root.NDI18n.isEn === 'function' && root.NDI18n.isEn()) ? 'en' : 'ru';
         return invoke('start_focus_timer', {
             config: {
-                label: trunc(cfg.label || 'Фокус-осада', 48),
-                target: trunc(cfg.target || 'Оплот Порока', 48),
+                label: trunc(cfg.label || (curLang === 'en' ? 'Focus Siege' : 'Фокус-осада'), 48),
+                target: trunc(cfg.target || (curLang === 'en' ? 'Vice Stronghold' : 'Оплот Порока'), 48),
                 durationSecs: Math.max(60, Math.min(7200, Math.round(Number(cfg.durationSecs) || 1500))),
-                startedAtMs: Math.round(Number(cfg.startedAtMs) || Date.now())
+                startedAtMs: Math.round(Number(cfg.startedAtMs) || Date.now()),
+                lang: curLang
             }
         }).catch(function() { return null; });
     }
 
     function stopFocusTimer() {
-        if (!isAndroid()) return Promise.resolve(null);
+        if (!isTauri()) return Promise.resolve(null);
         return invoke('stop_focus_timer').catch(function() { return null; });
     }
 
@@ -457,7 +478,7 @@
     function openExternalUrl(url) {
         var clean = safeHttpsUrl(url);
         if (!clean) return Promise.resolve(false);
-        if (isAndroid()) {
+        if (isTauri()) {
             return invoke('open_external_url', { url: clean }).then(function() { return true; }, function() { return false; });
         }
         try {

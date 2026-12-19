@@ -26,6 +26,10 @@ pub struct WidgetPayload {
     pub tz_offset_min: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rollover_hour: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sphere_ap: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +62,8 @@ pub struct ReminderConfig {
     pub rollover_hour: Option<u8>,
     #[serde(default)]
     pub request_permission: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -79,6 +85,8 @@ pub struct FocusTimerConfig {
     pub target: String,
     pub duration_secs: u32,
     pub started_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

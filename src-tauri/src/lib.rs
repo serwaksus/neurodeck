@@ -43,6 +43,18 @@ pub fn normalize_rollover_hour(hour: Option<u8>) -> Option<u8> {
     hour.map(|h| h.min(5))
 }
 
+pub fn normalize_lang(lang: Option<String>) -> Option<String> {
+    lang.and_then(|l| match l.trim().to_ascii_lowercase().as_str() {
+        "en" => Some("en".to_string()),
+        "ru" => Some("ru".to_string()),
+        _ => None,
+    })
+}
+
+pub fn clamp_window_size(width: u32, height: u32) -> (u32, u32) {
+    (width.clamp(360, 4096), height.clamp(640, 2560))
+}
+
 pub fn normalize_widget_payload(mut payload: WidgetPayload) -> WidgetPayload {
     payload.day = sanitize_text(&payload.day, 16);
     payload.kingdom = sanitize_text(&payload.kingdom, 64);
@@ -51,6 +63,11 @@ pub fn normalize_widget_payload(mut payload: WidgetPayload) -> WidgetPayload {
     payload.tz_mode = normalize_tz_mode(payload.tz_mode);
     payload.tz_offset_min = normalize_tz_offset_min(payload.tz_offset_min);
     payload.rollover_hour = normalize_rollover_hour(payload.rollover_hour);
+    payload.lang = normalize_lang(payload.lang);
+    payload.sphere_ap = payload
+        .sphere_ap
+        .map(|s| sanitize_text(&s, 40))
+        .filter(|s| !s.is_empty());
     payload.items.truncate(3);
     payload.items = payload
         .items
@@ -78,6 +95,7 @@ pub fn normalize_reminder_config(mut config: ReminderConfig) -> ReminderConfig {
     config.tz_mode = normalize_tz_mode(config.tz_mode);
     config.tz_offset_min = normalize_tz_offset_min(config.tz_offset_min);
     config.rollover_hour = normalize_rollover_hour(config.rollover_hour);
+    config.lang = normalize_lang(config.lang);
     config
 }
 
@@ -121,6 +139,7 @@ pub fn normalize_focus_timer_config(mut config: FocusTimerConfig) -> FocusTimerC
     }
     config.duration_secs = config.duration_secs.clamp(60, 7200);
     config.started_at_ms = config.started_at_ms.max(0);
+    config.lang = normalize_lang(config.lang);
     config
 }
 
@@ -145,6 +164,7 @@ pub fn normalize_shortcut_action(raw: &str) -> String {
         "day_ritual" => "day_ritual".to_string(),
         "strongholds" => "strongholds".to_string(),
         "deck" => "deck".to_string(),
+        "focus_siege" => "focus_siege".to_string(),
         _ => String::new(),
     }
 }
@@ -215,7 +235,7 @@ fn get_native_info() -> NativeInfo {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_neurodeck::init())
         .invoke_handler(tauri::generate_handler![
             sync_widget_state,
@@ -230,7 +250,42 @@ pub fn run() {
             exit_app,
             open_external_url,
             get_native_info
-        ])
+        ]);
+
+    #[cfg(desktop)]
+    let builder = builder.setup(|app| {
+        use tauri::{LogicalSize, Manager, Size, WindowEvent};
+        if let Some(win) = app.get_webview_window("main") {
+            if let Ok(dir) = app.path().app_config_dir() {
+                let state_path = dir.join("window-state.json");
+                if let Ok(raw) = std::fs::read_to_string(&state_path) {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                        if let (Some(w), Some(h)) = (v.get("w").and_then(|x| x.as_u64()), v.get("h").and_then(|x| x.as_u64())) {
+                            let (cw, ch) = clamp_window_size(w as u32, h as u32);
+                            let _ = win.set_size(Size::Logical(LogicalSize::new(cw as f64, ch as f64)));
+                        }
+                    }
+                }
+                let win_clone = win.clone();
+                win.on_window_event(move |ev| {
+                    if matches!(ev, WindowEvent::Resized(_) | WindowEvent::CloseRequested { .. }) {
+                        if let Ok(sz) = win_clone.inner_size() {
+                            let scale = win_clone.scale_factor().unwrap_or(1.0).max(0.5);
+                            let (cw, ch) = clamp_window_size(
+                                (sz.width as f64 / scale).round() as u32,
+                                (sz.height as f64 / scale).round() as u32,
+                            );
+                            let _ = std::fs::create_dir_all(&dir);
+                            let _ = std::fs::write(&state_path, format!("{{\"w\":{},\"h\":{}}}", cw, ch));
+                        }
+                    }
+                });
+            }
+        }
+        Ok(())
+    });
+
+    builder
         .run(tauri::generate_context!())
         .expect("error while running NeuroDeck Tauri application");
 }
@@ -259,6 +314,8 @@ mod tests {
             tz_mode: Some("local".into()),
             tz_offset_min: Some(1000),
             rollover_hour: Some(9),
+            lang: Some("EN".into()),
+            sphere_ap: Some("💪2 🧠1 🕯0 🤝3\n".into()),
         };
         let clean = normalize_widget_payload(p);
         assert_eq!(clean.day, "2026-12-14");
@@ -268,6 +325,8 @@ mod tests {
         assert_eq!(clean.tz_mode.as_deref(), Some("local"));
         assert_eq!(clean.tz_offset_min, Some(840));
         assert_eq!(clean.rollover_hour, Some(5));
+        assert_eq!(clean.lang.as_deref(), Some("en"));
+        assert_eq!(clean.sphere_ap.as_deref(), Some("💪2 🧠1 🕯0 🤝3"));
         assert_eq!(clean.items.len(), 3);
         assert!(clean.items[0].name.chars().count() <= 36);
 
@@ -282,11 +341,15 @@ mod tests {
             tz_mode: Some("invalid".into()),
             tz_offset_min: Some(-999),
             rollover_hour: None,
+            lang: Some("de".into()),
+            sphere_ap: Some("   ".into()),
         });
         assert_eq!(empty.done, 0);
         assert_eq!(empty.pending, Some(0));
         assert_eq!(empty.tz_mode, None);
         assert_eq!(empty.tz_offset_min, Some(-720));
+        assert_eq!(empty.lang, None);
+        assert_eq!(empty.sphere_ap, None);
     }
 
     #[test]
@@ -301,6 +364,7 @@ mod tests {
             tz_offset_min: Some(180),
             rollover_hour: Some(7),
             request_permission: false,
+            lang: Some("ru".into()),
         };
         let clean = normalize_reminder_config(c);
         assert_eq!(clean.hour, 23);
@@ -308,6 +372,7 @@ mod tests {
         assert_eq!(clean.title, "NeuroDeck");
         assert_eq!(clean.body, "Отметь привычки дня");
         assert_eq!(clean.rollover_hour, Some(5));
+        assert_eq!(clean.lang.as_deref(), Some("ru"));
     }
 
     #[test]
@@ -317,12 +382,14 @@ mod tests {
             target: "\t".into(),
             duration_secs: 5,
             started_at_ms: -500,
+            lang: Some("en".into()),
         };
         let clean = normalize_focus_timer_config(cfg);
         assert_eq!(clean.duration_secs, 60);
         assert_eq!(clean.started_at_ms, 0);
         assert_eq!(clean.label, "Фокус-осада");
         assert_eq!(clean.target, "Оплот Порока");
+        assert_eq!(clean.lang.as_deref(), Some("en"));
     }
 
     #[test]
@@ -331,7 +398,15 @@ mod tests {
         assert_eq!(normalize_shortcut_action(" day_ritual "), "day_ritual");
         assert_eq!(normalize_shortcut_action("strongholds"), "strongholds");
         assert_eq!(normalize_shortcut_action("deck"), "deck");
+        assert_eq!(normalize_shortcut_action("focus_siege"), "focus_siege");
         assert_eq!(normalize_shortcut_action("javascript:alert(1)"), "");
         assert_eq!(normalize_shortcut_action(""), "");
+    }
+
+    #[test]
+    fn window_size_clamps_to_safe_bounds() {
+        assert_eq!(clamp_window_size(100, 200), (360, 640));
+        assert_eq!(clamp_window_size(1280, 800), (1280, 800));
+        assert_eq!(clamp_window_size(9999, 9999), (4096, 2560));
     }
 }

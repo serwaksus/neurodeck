@@ -48,6 +48,7 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
         const val KEY_TZ_MODE = "tz_mode"
         const val KEY_TZ_OFFSET_MIN = "tz_offset_min"
         const val KEY_ROLLOVER_HOUR = "rollover_hour"
+        const val KEY_LANG = "lang"
         const val ACTION_COMPLETE_HABIT = "ru.neurodeck.action.COMPLETE_HABIT"
         const val ACTION_MIDNIGHT_REFRESH = "ru.neurodeck.action.MIDNIGHT_REFRESH"
         const val EXTRA_HABIT_ID = "habit_id"
@@ -78,6 +79,22 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                     ed.putInt(KEY_ROLLOVER_HOUR, rolloverHour.coerceIn(0, 5))
                 }
                 ed.apply()
+            }
+        }
+
+        fun saveLang(context: Context, lang: String?) {
+            if (lang == null) return
+            val norm = if (lang.trim().equals("en", ignoreCase = true)) "en" else "ru"
+            synchronized(STATE_LOCK) {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_LANG, norm).apply()
+            }
+        }
+
+        fun isEn(context: Context): Boolean {
+            return synchronized(STATE_LOCK) {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getString(KEY_LANG, "ru") == "en"
             }
         }
 
@@ -291,9 +308,13 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 prefs.getString(KEY_STATE, null)
             }
+            val en = isEn(context)
             if (raw.isNullOrBlank()) {
                 views.setTextViewText(R.id.nd_widget_title, "⚔ NeuroDeck")
-                views.setTextViewText(R.id.nd_widget_sub, "Открой приложение, чтобы синхронизировать дела")
+                views.setTextViewText(
+                    R.id.nd_widget_sub,
+                    if (en) "Open the app to sync today's deeds" else "Открой приложение, чтобы синхронизировать дела"
+                )
                 for (rowId in ROW_IDS) views.setViewVisibility(rowId, View.GONE)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
                 return
@@ -310,19 +331,24 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                     else if (state.has("pending")) state.optInt("pending", (total - done).coerceAtLeast(0)).coerceAtLeast(0)
                     else (total - done).coerceAtLeast(0)
                 val kingdom = state.optString("kingdom", "")
+                val sphereAp = state.optString("sphereAp", "")
                 val items = state.optJSONArray("items") ?: JSONArray()
 
                 val allDone = total > 0 && (done >= total || pendingLeft == 0)
+                val dUnit = if (en) "d" else "д"
                 views.setTextViewText(
                     R.id.nd_widget_title,
-                    if (allDone) "⚔ NeuroDeck · ✓ $done/$total · 🔥 ${streak}д" else "⚔ NeuroDeck · 🔥 ${streak}д · $done/$total"
+                    if (allDone) "⚔ NeuroDeck · ✓ $done/$total · 🔥 ${streak}$dUnit" else "⚔ NeuroDeck · 🔥 ${streak}$dUnit · $done/$total"
                 )
+                val subBase = when {
+                    allDone && kingdom.isNotBlank() -> (if (en) "✓ All deeds done · " else "✓ Все дела закрыты · ") + kingdom
+                    allDone -> if (en) "✓ All daily deeds complete!" else "✓ Все дела дня закрыты!"
+                    kingdom.isNotBlank() -> kingdom
+                    else -> if (en) "Daily Habits" else "Привычки дня"
+                }
                 views.setTextViewText(
                     R.id.nd_widget_sub,
-                    if (allDone && kingdom.isNotBlank()) "✓ Все дела закрыты · $kingdom"
-                    else if (allDone) "✓ Все дела дня закрыты!"
-                    else if (kingdom.isNotBlank()) kingdom
-                    else "Привычки дня"
+                    if (sphereAp.isNotBlank()) "$subBase · $sphereAp" else subBase
                 )
 
                 for (i in 0 until 3) {
@@ -344,7 +370,7 @@ class NeuroDeckWidgetProvider : AppWidgetProvider() {
                                 else -> "$icon $name"
                             }
                         )
-                        views.setTextViewText(BTN_IDS[i], if (isDone) "✓" else "Готово")
+                        views.setTextViewText(BTN_IDS[i], if (isDone) "✓" else if (en) "Done" else "Готово")
                         views.setViewVisibility(BTN_IDS[i], if (isDone) View.INVISIBLE else View.VISIBLE)
 
                         val doneIntent = Intent(context, NeuroDeckReminderReceiver::class.java).apply {

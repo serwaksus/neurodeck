@@ -47,8 +47,9 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_ENABLED, false)) return
 
+        val en = NeuroDeckWidgetProvider.isEn(context)
         var title = prefs.getString(KEY_TITLE, "⚔ NeuroDeck") ?: "⚔ NeuroDeck"
-        var body = prefs.getString(KEY_BODY, "Отметь привычки дня") ?: "Отметь привычки дня"
+        var body = prefs.getString(KEY_BODY, if (en) "Complete today's deeds" else "Отметь привычки дня") ?: (if (en) "Complete today's deeds" else "Отметь привычки дня")
         val hour = prefs.getInt(KEY_HOUR, 21)
         val min = prefs.getInt(KEY_MIN, 0)
 
@@ -64,8 +65,8 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                 val wDay = wObj.optString("day", "")
                 val today = NeuroDeckWidgetProvider.logicalToday(context)
                 if (wDay.isNotEmpty() && wDay != today) {
-                    title = "⚔ NeuroDeck · Новый день Королевства"
-                    body = "Отметь привычки дня, чтобы усилить Королевство"
+                    title = if (en) "⚔ NeuroDeck · New Kingdom Day" else "⚔ NeuroDeck · Новый день Королевства"
+                    body = if (en) "Complete daily deeds to empower the Kingdom" else "Отметь привычки дня, чтобы усилить Королевство"
                     hasRemaining = true
                 } else if (wDay == today) {
                     val total = wObj.optInt("total", 0)
@@ -81,12 +82,13 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                         }
                         if (left == 0) {
                             hasRemaining = false
-                            title = "⚔ NeuroDeck · Все дела закрыты! ✓"
-                            body = if (kingdom.isNotBlank()) "$kingdom · Отличный день!" else "Отличный день — проверь ходы героев в Королевстве"
+                            title = if (en) "⚔ NeuroDeck · All deeds done! ✓" else "⚔ NeuroDeck · Все дела закрыты! ✓"
+                            body = if (en) (if (kingdom.isNotBlank()) "$kingdom · Strong day!" else "Great day — spend hero moves in the Kingdom")
+                                else (if (kingdom.isNotBlank()) "$kingdom · Отличный день!" else "Отличный день — проверь ходы героев в Королевстве")
                         } else {
                             hasRemaining = true
-                            title = "⚔ NeuroDeck · Осталось дел: $left"
-                            if (kingdom.isNotBlank()) body = "$kingdom · Отметь привычки дня"
+                            title = if (en) "⚔ NeuroDeck · Deeds left: $left" else "⚔ NeuroDeck · Осталось дел: $left"
+                            if (kingdom.isNotBlank()) body = if (en) "$kingdom · Complete today's deeds" else "$kingdom · Отметь привычки дня"
                         }
                     }
                 }
@@ -295,7 +297,7 @@ class NeuroDeckReminderReceiver : BroadcastReceiver() {
                     snoozeIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
-                builder.addAction(0, "⏳ +1 ч", snoozePi)
+                builder.addAction(0, if (NeuroDeckWidgetProvider.isEn(context)) "⏳ +1h" else "⏳ +1 ч", snoozePi)
             }
 
             try {

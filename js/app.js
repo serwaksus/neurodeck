@@ -4781,6 +4781,9 @@ if (typeof NDNative !== 'undefined' && NDNative && typeof NDNative.init === 'fun
                 switchView('strongholds');
             } else if (act === 'deck') {
                 switchView('deck');
+            } else if (act === 'focus_siege') {
+                switchView('strongholds');
+                if (window.NDHorizon2 && typeof NDHorizon2.openCardFocus === 'function') NDHorizon2.openCardFocus();
             }
         },
         toast: function(t, b, k) { showToast(t, b, k); }
