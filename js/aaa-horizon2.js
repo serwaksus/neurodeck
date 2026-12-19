@@ -39,10 +39,41 @@
     var audioBound = false;
     var deckBound = false;
     var gridObserver = null;
+    var viewObserver = null;
+    var busBound = false;
+    var _memBossDuels = Object.create(null);
+    var _completeTimers = Object.create(null);
+    var _stampTimers = Object.create(null);
+    var _chargeTimer = null;
 
     function ls() {
         try { return (root && root.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null); }
         catch (e) { return null; }
+    }
+
+    function getHeroObj(heroArg) {
+        if (heroArg && typeof heroArg === 'object') return heroArg;
+        if (root && root.HERO && typeof root.HERO === 'object') return root.HERO;
+        if (typeof HERO !== 'undefined' && HERO && typeof HERO === 'object') return HERO;
+        return null;
+    }
+
+    function getForgedList(forgedArg) {
+        if (Array.isArray(forgedArg)) return forgedArg;
+        if (root && root.NDC3 && typeof root.NDC3.forgedCards === 'function') {
+            var list = root.NDC3.forgedCards();
+            if (Array.isArray(list)) return list;
+        }
+        if (root && Array.isArray(root.FORGED)) return root.FORGED;
+        if (typeof FORGED !== 'undefined' && Array.isArray(FORGED)) return FORGED;
+        return [];
+    }
+
+    function safeInt(x) { return Math.max(0, Math.floor(Number(x) || 0)); }
+
+    function normBossNum(bossNum) {
+        var n = Number(bossNum);
+        return (Number.isInteger(n) && n >= 1 && n <= 11) ? n : 0;
     }
 
     function readJson(key, fallback) {
@@ -58,8 +89,10 @@
     function writeJson(key, obj) {
         try {
             var box = ls();
-            if (box) box.setItem(key, JSON.stringify(obj));
-        } catch (e) {}
+            if (!box) return false;
+            box.setItem(key, JSON.stringify(obj));
+            return true;
+        } catch (e) { return false; }
     }
 
     function escHtml(s) {
@@ -85,7 +118,6 @@
     // 1. Wave AAA-6: Dark Steel Foley Audio Bridge
     function bindAudioBridge() {
         if (audioBound || !root) return false;
-        audioBound = true;
         var map = {
             sfxForge: 'anvil',
             sfxRankUp: 'seal',
@@ -94,9 +126,11 @@
             sfxLevelUp: 'horn',
             sfxBossDefeated: 'horn'
         };
+        var wrappedCount = 0;
         Object.keys(map).forEach(function(fnName) {
             var orig = root[fnName];
-            if (typeof orig !== 'function' || orig.__ndH2Wrapped) return;
+            if (typeof orig !== 'function') return;
+            if (orig.__ndH2Wrapped) { wrappedCount++; return; }
             var foleyKind = map[fnName];
             var wrapped = function() {
                 var r = orig.apply(this, arguments);
@@ -107,15 +141,18 @@
             };
             wrapped.__ndH2Wrapped = true;
             root[fnName] = wrapped;
+            wrappedCount++;
         });
-        return true;
+        if (wrappedCount > 0) audioBound = true;
+        return wrappedCount > 0;
     }
 
     // 2. Wave AAA-7: Card v4 ADSR Seal Stamp, Soul-Spark Arc & 1-Tap Card Focus Siege
     function launchSoulSpark(x0, y0, sphere) {
         if (!motionOk() || !root || !root.document || !root.document.body) return false;
         var doc = root.document;
-        var target = doc.querySelector('#c3Moves [data-sphere="' + sphere + '"]') ||
+        var safeSph = SPHERES.indexOf(sphere) >= 0 ? sphere : 'body';
+        var target = doc.querySelector('#c3Moves [data-sphere="' + safeSph + '"]') ||
                      doc.querySelector('.bnav-btn[data-view="strongholds"]') ||
                      doc.querySelector('.tab[data-view="strongholds"]');
         if (!target || typeof target.getBoundingClientRect !== 'function') return false;
@@ -125,7 +162,7 @@
         var y1 = tr.top + tr.height / 2;
         var spark = doc.createElement('span');
         spark.className = 'nd-soul-spark';
-        spark.setAttribute('data-sphere', sphere);
+        spark.setAttribute('data-sphere', safeSph);
         spark.setAttribute('aria-hidden', 'true');
         spark.style.left = Math.round(x0) + 'px';
         spark.style.top = Math.round(y0) + 'px';
@@ -135,7 +172,8 @@
         setTimeout(function() {
             if (target && target.classList) {
                 target.classList.add('is-charged');
-                setTimeout(function() { target.classList.remove('is-charged'); }, 420);
+                if (_chargeTimer) clearTimeout(_chargeTimer);
+                _chargeTimer = setTimeout(function() { _chargeTimer = null; target.classList.remove('is-charged'); }, 420);
             }
             spark.remove();
         }, 400);
@@ -181,7 +219,7 @@
         var s = root.NDC3.getState();
         var D = root.NeuroDeckC3Data, M = root.NeuroDeckC3Model;
         if (!s || s.done || (M.focusSiege && M.focusSiege(s))) return { ok: false, reason: 'busy' };
-        var cards = typeof root.NDC3.forgedCards === 'function' ? root.NDC3.forgedCards() : (Array.isArray(root.FORGED) ? root.FORGED : []);
+        var cards = getForgedList();
         var card = cards.filter(function(c) { return c && Number(c.id) === Number(cardId); })[0];
         if (!card) return { ok: false, reason: 'card' };
         var sp = SPH_OF_STAT[card.stat] || 'body';
@@ -199,8 +237,8 @@
         if (!target) return { ok: false, reason: 'no_target' };
         var res = root.NDC3.act && root.NDC3.act.startFocusSiege ? root.NDC3.act.startFocusSiege(hIdx, target.id, card) : null;
         if (res && res.ok) {
-            if (root.NDAudio && typeof root.NDAudio.setScene === 'function') root.NDAudio.setScene('hearth');
-            if (typeof root.NDC3.openFocusSiege === 'function') root.NDC3.openFocusSiege(true);
+            if (typeof root.NDC3.openFocusSiege === 'function') root.NDC3.openFocusSiege(true, 'hearth');
+            else if (root.NDAudio && typeof root.NDAudio.setScene === 'function') root.NDAudio.setScene('hearth');
             decorateDeckCards();
         }
         return res || { ok: false };
@@ -208,59 +246,96 @@
 
     function bindDeckTactile() {
         var doc = root && root.document;
-        if (!doc || deckBound) return;
-        deckBound = true;
-
-        doc.addEventListener('click', function(ev) {
-            var h2Btn = ev.target && ev.target.closest ? ev.target.closest('[data-h2]') : null;
-            if (h2Btn) {
-                var act = h2Btn.getAttribute('data-h2');
-                if (act === 'card-focus-siege') {
-                    ev.stopPropagation();
-                    var res = startCardFocusSiege(h2Btn.getAttribute('data-id'));
-                    if (!res || !res.ok) {
-                        if (typeof root.showToast === 'function') root.showToast('🎯 Фокус-осада', 'Нет доступной вражеской цели или осада уже идёт', 'save');
+        if (!doc) return;
+        if (!deckBound) {
+            deckBound = true;
+            doc.addEventListener('click', function(ev) {
+                var h2Btn = ev.target && ev.target.closest ? ev.target.closest('[data-h2]') : null;
+                if (h2Btn) {
+                    var act = h2Btn.getAttribute('data-h2');
+                    if (act === 'card-focus-siege') {
+                        ev.stopPropagation();
+                        var res = startCardFocusSiege(h2Btn.getAttribute('data-id'));
+                        if (!res || !res.ok) {
+                            if (typeof root.showToast === 'function') root.showToast('🎯 Фокус-осада', 'Нет доступной вражеской цели или осада уже идёт', 'save');
+                        }
+                        return;
                     }
+                    if (act === 'export-seal') {
+                        downloadSeasonSeal();
+                        return;
+                    }
+                }
+
+                var fsBtn = ev.target && ev.target.closest ? ev.target.closest('[data-c3^="fs-"]') : null;
+                if (fsBtn) {
+                    setTimeout(decorateDeckCards, 60);
                     return;
                 }
-                if (act === 'export-seal') {
-                    downloadSeasonSeal();
-                    return;
-                }
-            }
 
-            var compBtn = ev.target && ev.target.closest ? ev.target.closest('[data-action="complete-card"]') : null;
-            if (!compBtn) return;
-            var cardEl = compBtn.closest('.card');
-            var sphere = (cardEl && cardEl.dataset && cardEl.dataset.sphere) || 'body';
-            var rect = compBtn.getBoundingClientRect ? compBtn.getBoundingClientRect() : null;
-            var cx = rect ? rect.left + rect.width / 2 : 195;
-            var cy = rect ? rect.top + rect.height / 2 : 300;
-            var cid = compBtn.getAttribute('data-id');
+                var compBtn = ev.target && ev.target.closest ? ev.target.closest('[data-action="complete-card"]') : null;
+                if (!compBtn) return;
+                var cardEl = compBtn.closest('.card');
+                if (cardEl && cardEl.classList.contains('done-today')) return;
+                var sphere = (cardEl && cardEl.dataset && cardEl.dataset.sphere) || 'body';
+                var rect = compBtn.getBoundingClientRect ? compBtn.getBoundingClientRect() : null;
+                var cx = rect ? rect.left + rect.width / 2 : 195;
+                var cy = rect ? rect.top + rect.height / 2 : 300;
+                var cid = compBtn.getAttribute('data-id');
+                if (cid == null) return;
 
-            setTimeout(function() {
-                if (!motionOk()) return;
-                if (root.NDAudio && typeof root.NDAudio.foley === 'function') root.NDAudio.foley('seal');
-                var doneCard = doc.querySelector('#cardGrid .card.done-today [data-id="' + cid + '"]');
-                var seal = doneCard && doneCard.closest('.card') && doneCard.closest('.card').querySelector('.card-seal');
-                if (seal) {
-                    seal.classList.add('is-stamped');
-                    setTimeout(function() { seal.classList.remove('is-stamped'); }, 520);
-                }
-                launchSoulSpark(cx, cy, sphere);
-                decorateDeckCards();
-            }, 30);
-        }, true);
+                if (_completeTimers[cid]) clearTimeout(_completeTimers[cid]);
+                _completeTimers[cid] = setTimeout(function() {
+                    delete _completeTimers[cid];
+                    decorateDeckCards();
+                    if (!motionOk()) return;
+                    var btns = doc.querySelectorAll('#cardGrid .card.done-today [data-action="complete-card"]');
+                    var doneBtn = null;
+                    for (var i = 0; i < btns.length; i++) {
+                        if (btns[i].getAttribute('data-id') === cid) { doneBtn = btns[i]; break; }
+                    }
+                    if (!doneBtn) return;
+                    var doneCardEl = doneBtn.closest('.card');
+                    var seal = doneCardEl && doneCardEl.querySelector('.card-seal');
+                    if (seal) {
+                        seal.classList.add('is-stamped');
+                        if (_stampTimers[cid]) clearTimeout(_stampTimers[cid]);
+                        _stampTimers[cid] = setTimeout(function() {
+                            delete _stampTimers[cid];
+                            seal.classList.remove('is-stamped');
+                        }, 520);
+                    }
+                    launchSoulSpark(cx, cy, sphere);
+                }, 30);
+            }, true);
+        }
 
         var grid = doc.getElementById('cardGrid');
         if (grid && typeof MutationObserver === 'function' && !gridObserver) {
             var decTimer = null;
             gridObserver = new MutationObserver(function() {
-                if (decTimer) return;
+                if (decTimer) clearTimeout(decTimer);
                 decTimer = setTimeout(function() { decTimer = null; decorateDeckCards(); }, 45);
             });
             gridObserver.observe(grid, { childList: true });
             decorateDeckCards();
+        }
+
+        if (doc.body && typeof MutationObserver === 'function' && !viewObserver) {
+            viewObserver = new MutationObserver(function() {
+                if (doc.body.dataset && doc.body.dataset.view === 'deck') decorateDeckCards();
+                if (doc.body.dataset && doc.body.dataset.view === 'inv') syncArmoryCrownBadge();
+            });
+            viewObserver.observe(doc.body, { attributes: true, attributeFilter: ['data-view'] });
+        }
+
+        var bus = (root && root.NDDBus) || (typeof NDDBus !== 'undefined' ? NDDBus : null);
+        if (!busBound && bus && typeof bus.on === 'function') {
+            busBound = true;
+            bus.on('nd:state-applied', function() {
+                decorateDeckCards();
+                syncArmoryCrownBadge();
+            });
         }
     }
 
@@ -282,51 +357,72 @@
     }
 
     function canBossDuel(bossNum) {
+        var n = normBossNum(bossNum);
+        if (!n) return false;
+        var key = String(n);
+        if (_memBossDuels[key]) return false;
         var map = readJson(BOSS_DUEL_KEY, {});
-        return !map[String(Number(bossNum) || 1)];
+        return !Object.prototype.hasOwnProperty.call(map, key);
     }
 
     function recordBossDuelWin(bossNum, c3State) {
-        var key = String(Number(bossNum) || 1);
-        var map = readJson(BOSS_DUEL_KEY, {});
-        var firstWin = !map[key];
-        map[key] = Date.now();
-        writeJson(BOSS_DUEL_KEY, map);
-        var gold = 0;
-        if (firstWin && c3State && c3State.res && !c3State.done) {
-            gold = 20;
-            c3State.res.g = (Number(c3State.res.g) || 0) + gold;
+        var n = normBossNum(bossNum);
+        if (!n) return { ok: false, reason: 'invalid_boss', firstWin: false, gold: 0 };
+        if (!c3State || !c3State.res || c3State.done) {
+            return { ok: false, reason: (c3State && c3State.done) ? 'season_done' : 'no_c3', firstWin: false, gold: 0 };
         }
-        return { ok: true, firstWin: firstWin, gold: gold };
+        var key = String(n);
+        var map = readJson(BOSS_DUEL_KEY, {});
+        var firstWin = !_memBossDuels[key] && !Object.prototype.hasOwnProperty.call(map, key);
+        if (!firstWin) return { ok: true, firstWin: false, gold: 0 };
+        var ts = Date.now();
+        map[key] = ts;
+        if (!writeJson(BOSS_DUEL_KEY, map)) {
+            _memBossDuels[key] = ts;
+            return { ok: false, reason: 'storage_error', firstWin: false, gold: 0 };
+        }
+        _memBossDuels[key] = ts;
+        var gold = 20;
+        c3State.res.g = (Number(c3State.res.g) || 0) + gold;
+        return { ok: true, firstWin: true, gold: gold };
     }
 
-    function grantBossSpoil(choice, bossNum) {
+    function grantBossSpoil(choice, bossNum, opts) {
         var c3 = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
         if (choice === 'tribute') {
-            if (c3 && c3.res && !c3.done) {
-                c3.res.g = (Number(c3.res.g) || 0) + 60;
-                c3.res.fe = (Number(c3.res.fe) || 0) + 2;
-                c3.res.cr = (Number(c3.res.cr) || 0) + 2;
-                c3.res.re = (Number(c3.res.re) || 0) + 2;
-                c3.res['in'] = (Number(c3.res['in']) || 0) + 2;
-                if (root.NDC3 && typeof root.NDC3.save === 'function') root.NDC3.save();
+            if (!c3 || !c3.res || c3.done) {
+                return { ok: false, reason: (c3 && c3.done) ? 'season_done' : 'no_c3', choice: 'tribute', gold: 0, res: 0, grantedGold: 0, grantedRes: 0, grantedXp: 0 };
             }
-            return { ok: true, choice: 'tribute', gold: 60, res: 2 };
+            c3.res.g = (Number(c3.res.g) || 0) + 60;
+            c3.res.st = (Number(c3.res.st) || 0) + 2;
+            c3.res.kn = (Number(c3.res.kn) || 0) + 2;
+            c3.res.wl = (Number(c3.res.wl) || 0) + 2;
+            c3.res['in'] = (Number(c3.res['in']) || 0) + 2;
+            if (root.NDC3 && typeof root.NDC3.save === 'function') root.NDC3.save();
+            return { ok: true, choice: 'tribute', gold: 60, res: 2, grantedGold: 60, grantedRes: 2, grantedXp: 0 };
         }
         if (choice === 'insight') {
-            if (root && root.HERO && typeof root.HERO === 'object') {
-                root.HERO.xp = (Number(root.HERO.xp) || 0) + 150;
-                root.HERO.totalXp = (Number(root.HERO.totalXp) || 0) + 150;
-                if (typeof root.checkHeroLevelUp === 'function') root.checkHeroLevelUp();
-                if (typeof root.updateHeroUI === 'function') root.updateHeroUI();
+            var grantedXp = 0, grantedGold = 0;
+            if (!(opts && opts.skipXp)) {
+                var h = getHeroObj();
+                if (h) {
+                    h.xp = (Number(h.xp) || 0) + 150;
+                    h.totalXp = (Number(h.totalXp) || 0) + 150;
+                    grantedXp = 150;
+                    if (root && typeof root.recordXpEvent === 'function') root.recordXpEvent(150);
+                    if (root && typeof root.checkHeroLevelUp === 'function') root.checkHeroLevelUp();
+                    if (root && typeof root.updateHeroUI === 'function') root.updateHeroUI();
+                }
             }
             if (c3 && c3.res && !c3.done) {
                 c3.res.g = (Number(c3.res.g) || 0) + 30;
+                grantedGold = 30;
                 if (root.NDC3 && typeof root.NDC3.save === 'function') root.NDC3.save();
             }
-            return { ok: true, choice: 'insight', xp: 150, gold: 30 };
+            var okInsight = Boolean((opts && opts.skipXp) || grantedXp > 0 || grantedGold > 0);
+            return { ok: okInsight, choice: 'insight', xp: grantedXp, gold: grantedGold, grantedXp: grantedXp, grantedGold: grantedGold, grantedRes: 0 };
         }
-        return { ok: false, reason: 'unknown' };
+        return { ok: false, reason: 'unknown', grantedGold: 0, grantedRes: 0, grantedXp: 0 };
     }
 
     // 4. Wave AAA-10: Endgame Modular Vows («Осколки Короны», Map 2+)
@@ -356,20 +452,25 @@
         var k = String(mNum);
         var arr = Array.isArray(st.activeByMp[k]) ? st.activeByMp[k].slice() : [];
         var idx = arr.indexOf(vowId);
+        var titheTax = 0;
         if (idx >= 0) {
             if (vowId === 'tithe') return { ok: false, reason: 'irrevocable' };
             arr.splice(idx, 1);
         } else {
-            if (vowId === 'tithe' && c3State.res) {
-                var tax = Math.floor((Number(c3State.res.g) || 0) * 0.25);
-                c3State.res.g = Math.max(0, (Number(c3State.res.g) || 0) - tax);
+            if (vowId === 'tithe') {
+                var curG = (c3State.res && Number(c3State.res.g)) || 0;
+                if (curG < 10) return { ok: false, reason: 'low_gold' };
+                titheTax = Math.min(curG, Math.max(10, Math.floor(curG * 0.25)));
             }
             arr.push(vowId);
         }
         st.activeByMp[k] = arr;
-        writeJson(CROWN_VOW_KEY, st);
+        if (!writeJson(CROWN_VOW_KEY, st)) return { ok: false, reason: 'storage_error' };
+        if (titheTax > 0 && c3State.res) {
+            c3State.res.g = Math.max(0, (Number(c3State.res.g) || 0) - titheTax);
+        }
         syncArmoryCrownBadge();
-        return { ok: true, active: arr, added: idx < 0 };
+        return { ok: true, active: arr, added: idx < 0, tax: titheTax };
     }
 
     function onMapVictory(c3State) {
@@ -378,7 +479,7 @@
         if (mNum < 2) return { earned: 0 };
         var st = readVowState();
         var k = String(mNum);
-        if (st.wonMaps[k]) return { earned: 0, already: true };
+        if (Object.prototype.hasOwnProperty.call(st.wonMaps, k)) return { earned: 0, already: true };
         var active = Array.isArray(st.activeByMp[k]) ? st.activeByMp[k] : [];
         var wk = (c3State.victory && c3State.victory.wk) ? c3State.victory.wk : ((c3State.wk || 0) + 1);
         var earned = 0;
@@ -390,7 +491,7 @@
         });
         st.wonMaps[k] = earned;
         st.wonShards += earned;
-        writeJson(CROWN_VOW_KEY, st);
+        if (!writeJson(CROWN_VOW_KEY, st)) return { earned: 0, reason: 'storage_error' };
         syncArmoryCrownBadge();
         return { earned: earned, total: st.wonShards };
     }
@@ -424,38 +525,60 @@
         var el = doc.getElementById('armIdentity');
         if (!el || sh <= 0) return;
         var tag = '❖ ' + sh;
-        if (el.textContent.indexOf('❖') < 0) {
-            el.textContent = (el.textContent ? el.textContent + ' · ' : '') + tag;
-        }
+        var txt = el.textContent || '';
+        if (txt.indexOf('❖') >= 0) el.textContent = txt.replace(/❖\s*\d+/, tag);
+        else el.textContent = (txt ? txt + ' · ' : '') + tag;
     }
 
     // 5. Wave AAA-10: Journal 2.0 Behavioral Telemetry & Privacy-Safe Heraldic Season Seal SVG
-    function computeTelemetry60d(hero, c3State) {
-        var hist = (hero && hero.cardHistory && typeof hero.cardHistory === 'object') ? hero.cardHistory : {};
+    function computeTelemetry60d(hero, c3State, forged) {
+        var h = getHeroObj(hero);
+        var hist = (h && h.cardHistory && typeof h.cardHistory === 'object') ? h.cardHistory : {};
         var keys = Object.keys(hist).filter(function(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k); }).sort().slice(-60);
-        var full = 0, sparks = 0;
+        var full = 0, sparkSet = Object.create(null);
         keys.forEach(function(dk) {
             var row = hist[dk];
             if (!row || typeof row !== 'object') return;
             Object.keys(row).forEach(function(cid) {
                 var v = row[cid];
-                if (v === 'spark') sparks++;
+                if (v === 'spark') sparkSet[dk + '|' + cid] = true;
                 else if (v === true || v === 1 || v === 'done') full++;
             });
         });
+        var cards = Array.isArray(forged) ? forged : getForgedList();
+        var refKey = (root && typeof root.getMSKDayKey === 'function') ? root.getMSKDayKey() : (keys.length ? keys[keys.length - 1] : '');
+        var minMs = refKey && /^\d{4}-\d{2}-\d{2}$/.test(refKey) ? (Date.parse(refKey + 'T00:00:00Z') - 60 * 86400000) : 0;
+        cards.forEach(function(c) {
+            if (!c || typeof c !== 'object') return;
+            var cid = String(c.id == null ? '' : c.id);
+            var dates = [];
+            if (c.spk && typeof c.spk === 'object') {
+                if (c.spk.d) dates.push(c.spk.d);
+                if (c.spk.n === 2 && c.spk.p) dates.push(c.spk.p);
+            }
+            if (Array.isArray(c.guardDays)) {
+                c.guardDays.forEach(function(gd) { dates.push(gd); });
+            }
+            dates.forEach(function(sd) {
+                if (typeof sd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(sd)) return;
+                if (minMs && Date.parse(sd + 'T00:00:00Z') < minMs) return;
+                sparkSet[sd + '|' + cid] = true;
+            });
+        });
+        var sparks = Object.keys(sparkSet).length;
         var restDays = (c3State && Array.isArray(c3State.rest)) ? c3State.rest.length : 0;
         return { days: keys.length, full: full, sparks: sparks, restDays: restDays, shards: totalCrownShards() };
     }
 
     function journalEnhancementHtml(c3State, forged, hero) {
-        var tel = computeTelemetry60d(hero || (root && root.HERO), c3State);
+        var tel = computeTelemetry60d(getHeroObj(hero), c3State, getForgedList(forged));
         var en = isEn();
         return '<div class="nd-seal-panel">' +
             '<div class="nd-seal-meta">' +
-              '<span>⚔ ' + (en ? 'Full deeds (60d)' : 'Полных дел (60д)') + ': <b>' + tel.full + '</b></span>' +
-              '<span>⚡ ' + (en ? 'Sparks' : 'Искр') + ': <b>' + tel.sparks + '</b></span>' +
-              '<span>🏕 ' + (en ? 'Rest' : 'Отдых') + ': <b>' + tel.restDays + '</b></span>' +
-              '<span>❖ ' + (en ? 'Crown Shards' : 'Осколки') + ': <b>' + tel.shards + '</b></span>' +
+              '<span>⚔ ' + (en ? 'Full deeds (60d)' : 'Полных дел (60д)') + ': <b>' + safeInt(tel.full) + '</b></span>' +
+              '<span>⚡ ' + (en ? 'Sparks' : 'Искр') + ': <b>' + safeInt(tel.sparks) + '</b></span>' +
+              '<span>🏕 ' + (en ? 'Rest' : 'Отдых') + ': <b>' + safeInt(tel.restDays) + '</b></span>' +
+              '<span>❖ ' + (en ? 'Crown Shards' : 'Осколки') + ': <b>' + safeInt(tel.shards) + '</b></span>' +
             '</div>' +
             '<button type="button" class="demo-btn nd-seal-btn" data-h2="export-seal">📜 ' +
               (en ? 'Export Heraldic Season Seal (SVG)' : 'Скачать Геральдическую Печать (SVG)') +
@@ -464,14 +587,18 @@
 
     function buildSeasonSealSvg(c3State, forged, hero) {
         var s = c3State || (root && root.NDC3 && root.NDC3.getState ? root.NDC3.getState() : null) || {};
-        var h = hero || (root && root.HERO) || { level: 1, totalXp: 0, bosses: { defeated: [] } };
-        var tel = computeTelemetry60d(h, s);
-        var lairs = (s.own && typeof s.own === 'string') ? [7, 15, 23, 31, 32].filter(function(i) { return s.own.charAt(i) === '1'; }).length : 0;
-        var bosses = (h.bosses && Array.isArray(h.bosses.defeated)) ? h.bosses.defeated.length : 0;
-        var mp = s.mp || 1;
-        var wk = s.victory ? s.victory.wk : ((s.wk || 0) + 1);
-        var lvl = h.level || 1;
-        var totalCards = Array.isArray(forged) ? forged.length : 0;
+        var h = getHeroObj(hero) || { level: 1, totalXp: 0, bosses: { defeated: [] } };
+        var cards = getForgedList(forged);
+        var tel = computeTelemetry60d(h, s, cards);
+        var lairs = safeInt((s.own && typeof s.own === 'string') ? [7, 15, 23, 31, 32].filter(function(i) { return s.own.charAt(i) === '1'; }).length : 0);
+        var bosses = safeInt((h.bosses && Array.isArray(h.bosses.defeated)) ? h.bosses.defeated.length : 0);
+        var mp = safeInt(s.mp || 1) || 1;
+        var wk = safeInt(s.victory ? s.victory.wk : ((Number(s.wk) || 0) + 1)) || 1;
+        var lvl = safeInt(h.level || 1) || 1;
+        var totalCards = safeInt(cards.length);
+        var shards = safeInt(tel.shards);
+        var full = safeInt(tel.full);
+        var sparks = safeInt(tel.sparks);
         // Zero personal habit or task titles are ever included in the exported SVG!
         return '<?xml version="1.0" encoding="UTF-8"?>' +
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">' +
@@ -481,16 +608,16 @@
             '<rect x="28" y="28" width="1144" height="574" rx="18" fill="none" stroke="url(#gilt)" stroke-width="3"/>' +
             '<rect x="42" y="42" width="1116" height="546" rx="12" fill="none" stroke="#2c334a" stroke-width="1"/>' +
             '<text x="600" y="122" text-anchor="middle" fill="#f4c896" font-family="Cinzel, Georgia, serif" font-size="44" letter-spacing="8">NEURODECK</text>' +
-            '<text x="600" y="164" text-anchor="middle" fill="#9ca8c4" font-family="Georgia, serif" font-size="22" letter-spacing="3">HERALDIC SEASON SEAL · MAP ' + mp + ' · WEEK ' + wk + '</text>' +
+            '<text x="600" y="164" text-anchor="middle" fill="#9ca8c4" font-family="Georgia, serif" font-size="22" letter-spacing="3">HERALDIC SEASON SEAL · MAP ' + escHtml(mp) + ' · WEEK ' + escHtml(wk) + '</text>' +
             '<line x1="240" y1="198" x2="960" y2="198" stroke="#39415c" stroke-width="1.5"/>' +
             '<g font-family="Georgia, serif" text-anchor="middle">' +
-              '<text x="240" y="290" fill="#9ca8c4" font-size="18">WARDEN LEVEL</text><text x="240" y="346" fill="#f4c896" font-size="46" font-weight="bold">LVL ' + lvl + '</text>' +
-              '<text x="480" y="290" fill="#9ca8c4" font-size="18">VICE LAIRS</text><text x="480" y="346" fill="#f4c896" font-size="46" font-weight="bold">' + lairs + ' / 5</text>' +
-              '<text x="720" y="290" fill="#9ca8c4" font-size="18">BOSSES SLAIN</text><text x="720" y="346" fill="#f4c896" font-size="46" font-weight="bold">' + bosses + ' / 11</text>' +
-              '<text x="960" y="290" fill="#9ca8c4" font-size="18">CROWN SHARDS</text><text x="960" y="346" fill="#f4c896" font-size="46" font-weight="bold">❖ ' + tel.shards + '</text>' +
+              '<text x="240" y="290" fill="#9ca8c4" font-size="18">WARDEN LEVEL</text><text x="240" y="346" fill="#f4c896" font-size="46" font-weight="bold">LVL ' + escHtml(lvl) + '</text>' +
+              '<text x="480" y="290" fill="#9ca8c4" font-size="18">VICE LAIRS</text><text x="480" y="346" fill="#f4c896" font-size="46" font-weight="bold">' + escHtml(lairs) + ' / 5</text>' +
+              '<text x="720" y="290" fill="#9ca8c4" font-size="18">BOSSES SLAIN</text><text x="720" y="346" fill="#f4c896" font-size="46" font-weight="bold">' + escHtml(bosses) + ' / 11</text>' +
+              '<text x="960" y="290" fill="#9ca8c4" font-size="18">CROWN SHARDS</text><text x="960" y="346" fill="#f4c896" font-size="46" font-weight="bold">❖ ' + escHtml(shards) + '</text>' +
             '</g>' +
             '<line x1="240" y1="414" x2="960" y2="414" stroke="#39415c" stroke-width="1.5"/>' +
-            '<text x="600" y="476" text-anchor="middle" fill="#dce3f4" font-family="Georgia, serif" font-size="24">60-Day Deeds: ' + tel.full + ' · Sparks: ' + tel.sparks + ' · Active Vows: ' + totalCards + '</text>' +
+            '<text x="600" y="476" text-anchor="middle" fill="#dce3f4" font-family="Georgia, serif" font-size="24">60-Day Deeds: ' + escHtml(full) + ' · Sparks: ' + escHtml(sparks) + ' · Active Vows: ' + escHtml(totalCards) + '</text>' +
             '<text x="600" y="544" text-anchor="middle" fill="#6f7a96" font-family="Georgia, serif" font-size="16">Only real deeds grant moves · Dark Steel Edition</text>' +
             '</svg>';
     }
@@ -499,7 +626,7 @@
         var doc = root && root.document;
         if (!doc || typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
         var c3 = (root.NDC3 && root.__ndC3Raw === undefined && typeof root.NDC3.getState === 'function') ? root.NDC3.getState() : null;
-        var svg = buildSeasonSealSvg(c3, root.FORGED || [], root.HERO || {});
+        var svg = buildSeasonSealSvg(c3, getForgedList(), getHeroObj() || {});
         var blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
         var url = URL.createObjectURL(blob);
         var a = doc.createElement('a');
@@ -521,6 +648,7 @@
     }
 
     function _resetForTests() {
+        _memBossDuels = Object.create(null);
         try {
             var box = ls();
             if (box && typeof box.removeItem === 'function') {
@@ -551,6 +679,7 @@
         onMapVictory: onMapVictory,
         totalCrownShards: totalCrownShards,
         vowsPanelHtml: vowsPanelHtml,
+        syncArmoryCrownBadge: syncArmoryCrownBadge,
         computeTelemetry60d: computeTelemetry60d,
         journalEnhancementHtml: journalEnhancementHtml,
         buildSeasonSealSvg: buildSeasonSealSvg,

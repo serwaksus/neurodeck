@@ -53,6 +53,7 @@
     var _ctx = null;            // AudioContext (лениво, только из unlock/тона после unlock)
     var _masterGain = null;
     var _catGain = {};          // cat → GainNode → _masterGain → destination
+    var _catRevGain = {};       // cat → GainNode (post-fader wet bus) → _reverbNode → _reverbGain → _masterGain
     var _reverbNode = null;     // ConvolverNode (каменный свод 0.75с)
     var _reverbGain = null;
     var _noiseBuf = null;       // Кэшированный буфер шума для Foley и ветра
@@ -143,6 +144,7 @@
             if (!AC) return null;
             _ctx = new AC();
             _masterGain = _ctx.createGain();
+            _masterGain.gain.value = state.master.muted ? 0 : state.master.vol;
             _masterGain.connect(_ctx.destination);
             buildChamberReverb(_ctx);
             applyGainNodes();
@@ -153,9 +155,19 @@
     function catNode(ctx, cat) {
         if (_catGain[cat]) return _catGain[cat];
         var g = ctx.createGain();
+        g.gain.value = state[cat] && !state[cat].muted ? state[cat].vol : 0;
         g.connect(_masterGain);
         _catGain[cat] = g;
-        applyGainNodes();
+        return g;
+    }
+
+    function catRevNode(ctx, cat) {
+        if (!_reverbNode || !ctx) return null;
+        if (_catRevGain[cat]) return _catRevGain[cat];
+        var g = ctx.createGain();
+        g.gain.value = state[cat] && !state[cat].muted ? state[cat].vol : 0;
+        g.connect(_reverbNode);
+        _catRevGain[cat] = g;
         return g;
     }
 
@@ -208,11 +220,20 @@
         hearth: { fA: 110.0, fB: 164.81, fSub: 55.0, cut: 340, lfoHz: 0.09, wind: 0.018, tickMs: 3600, notes: [220.0, 261.63, 293.66, 329.63, 246.94] }
     };
 
+    function rampParam(param, target, endTime, now) {
+        if (!param || typeof param.linearRampToValueAtTime !== 'function') return;
+        if (typeof param.cancelScheduledValues === 'function') param.cancelScheduledValues(now);
+        if (typeof param.setValueAtTime === 'function') param.setValueAtTime(param.value, now);
+        param.linearRampToValueAtTime(target, endTime);
+    }
+
     function playAmbientPulse() {
         if (!_musicOn || !_unlocked || !_ctx || mix('music') <= 0 || isDocHidden()) return;
+        if (_ctx.state && _ctx.state !== 'running') return;
         var cfg = SCENE_CFG[_scene] || SCENE_CFG.camp;
         var t = _ctx.currentTime || 0;
         var out = catNode(_ctx, 'music');
+        var revOut = catRevNode(_ctx, 'music');
         try {
             if (_scene === 'battle') {
                 // Ритуальный боевой барабан (глухой том)
@@ -226,7 +247,7 @@
                 dg.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
                 drum.connect(dg);
                 dg.connect(out);
-                if (_reverbNode) dg.connect(_reverbNode);
+                if (revOut) dg.connect(revOut);
                 drum.onended = function() { try { drum.disconnect(); dg.disconnect(); } catch (e2) {} };
                 drum.start(t);
                 drum.stop(t + 0.30);
@@ -244,7 +265,7 @@
                 g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
                 osc.connect(g);
                 g.connect(out);
-                if (_reverbNode) g.connect(_reverbNode);
+                if (revOut) g.connect(revOut);
                 osc.onended = function() { try { osc.disconnect(); g.disconnect(); } catch (e2) {} };
                 osc.start(t);
                 osc.stop(t + dur + 0.02);
@@ -257,12 +278,15 @@
         var cfg = SCENE_CFG[_scene] || SCENE_CFG.camp;
         var t = _ctx.currentTime || 0;
         try {
-            if (_musicNodes.oscA && _musicNodes.oscA.frequency) _musicNodes.oscA.frequency.linearRampToValueAtTime(cfg.fA, t + 0.45);
-            if (_musicNodes.oscB && _musicNodes.oscB.frequency) _musicNodes.oscB.frequency.linearRampToValueAtTime(cfg.fB, t + 0.45);
-            if (_musicNodes.oscSub && _musicNodes.oscSub.frequency) _musicNodes.oscSub.frequency.linearRampToValueAtTime(cfg.fSub, t + 0.45);
-            if (_musicNodes.filter && _musicNodes.filter.frequency) _musicNodes.filter.frequency.linearRampToValueAtTime(cfg.cut, t + 0.45);
-            if (_musicNodes.lfo && _musicNodes.lfo.frequency) _musicNodes.lfo.frequency.setValueAtTime(cfg.lfoHz, t);
-            if (_musicNodes.windGain && _musicNodes.windGain.gain) _musicNodes.windGain.gain.linearRampToValueAtTime(cfg.wind, t + 0.45);
+            if (_musicNodes.oscA && _musicNodes.oscA.frequency) rampParam(_musicNodes.oscA.frequency, cfg.fA, t + 0.45, t);
+            if (_musicNodes.oscB && _musicNodes.oscB.frequency) rampParam(_musicNodes.oscB.frequency, cfg.fB, t + 0.45, t);
+            if (_musicNodes.oscSub && _musicNodes.oscSub.frequency) rampParam(_musicNodes.oscSub.frequency, cfg.fSub, t + 0.45, t);
+            if (_musicNodes.filter && _musicNodes.filter.frequency) rampParam(_musicNodes.filter.frequency, cfg.cut, t + 0.45, t);
+            if (_musicNodes.lfo && _musicNodes.lfo.frequency) {
+                if (typeof _musicNodes.lfo.frequency.cancelScheduledValues === 'function') _musicNodes.lfo.frequency.cancelScheduledValues(t);
+                _musicNodes.lfo.frequency.setValueAtTime(cfg.lfoHz, t);
+            }
+            if (_musicNodes.windGain && _musicNodes.windGain.gain) rampParam(_musicNodes.windGain.gain, cfg.wind, t + 0.45, t);
         } catch (e) {}
         if (_musicTimer) { clearInterval(_musicTimer); _musicTimer = null; }
         _musicTimer = setInterval(playAmbientPulse, cfg.tickMs);
@@ -272,18 +296,29 @@
         if (_musicOn || !_unlocked || mix('music') <= 0 || isDocHidden()) return false;
         var ctx = ensureCtx();
         if (!ctx) return false;
-        _musicOn = true;
         if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
-            try { var rp = ctx.resume(); if (rp && typeof rp.catch === 'function') rp.catch(function() {}); } catch (e) {}
+            try {
+                var rp = ctx.resume();
+                if (rp && typeof rp.then === 'function') {
+                    rp.then(function() { if (!isDocHidden()) syncMusic(); }, function() {});
+                }
+            } catch (e) {}
         }
+        if (ctx.state && ctx.state !== 'running') return false;
+        _musicOn = true;
+        var nodes = {};
+        _musicNodes = nodes;
         try {
             var cfg = SCENE_CFG[_scene] || SCENE_CFG.camp;
             var t = ctx.currentTime || 0;
             var out = catNode(ctx, 'music');
+            var revOut = catRevNode(ctx, 'music');
             var g = ctx.createGain();
+            nodes.gain = g;
             g.gain.setValueAtTime(0.0005, t);
             g.gain.linearRampToValueAtTime(0.085, t + 0.9);
             var flt = typeof ctx.createBiquadFilter === 'function' ? ctx.createBiquadFilter() : null;
+            nodes.filter = flt;
             if (flt) {
                 flt.type = 'lowpass';
                 flt.frequency.setValueAtTime(cfg.cut, t);
@@ -292,16 +327,20 @@
             }
             g.connect(out);
             var revSend = null;
-            if (_reverbNode) {
+            if (revOut) {
                 revSend = ctx.createGain();
+                nodes.revSend = revSend;
                 revSend.gain.value = 0.36;
                 g.connect(revSend);
-                revSend.connect(_reverbNode);
+                revSend.connect(revOut);
             }
             var dest = flt || g;
             var oscA = ctx.createOscillator();
+            nodes.oscA = oscA;
             var oscB = ctx.createOscillator();
+            nodes.oscB = oscB;
             var oscSub = ctx.createOscillator();
+            nodes.oscSub = oscSub;
             oscA.type = 'sawtooth'; oscA.frequency.setValueAtTime(cfg.fA, t);
             oscB.type = 'triangle'; oscB.frequency.setValueAtTime(cfg.fB, t);
             oscSub.type = 'sine'; oscSub.frequency.setValueAtTime(cfg.fSub, t);
@@ -309,7 +348,9 @@
             var lfo = null, lfoGain = null;
             if (flt) {
                 lfo = ctx.createOscillator();
+                nodes.lfo = lfo;
                 lfoGain = ctx.createGain();
+                nodes.lfoGain = lfoGain;
                 lfo.type = 'sine';
                 lfo.frequency.setValueAtTime(cfg.lfoHz, t);
                 lfoGain.gain.setValueAtTime(65, t);
@@ -321,16 +362,17 @@
             var nb = getNoiseBuf(ctx);
             if (nb && typeof ctx.createBufferSource === 'function') {
                 windSrc = ctx.createBufferSource();
+                nodes.windSrc = windSrc;
                 windSrc.buffer = nb;
                 windSrc.loop = true;
                 windGain = ctx.createGain();
+                nodes.windGain = windGain;
                 windGain.gain.setValueAtTime(cfg.wind, t);
                 windSrc.connect(windGain);
                 windGain.connect(dest);
                 windSrc.start(t);
             }
             oscA.start(t); oscB.start(t); oscSub.start(t);
-            _musicNodes = { gain: g, filter: flt, oscA: oscA, oscB: oscB, oscSub: oscSub, lfo: lfo, lfoGain: lfoGain, windSrc: windSrc, windGain: windGain, revSend: revSend };
             if (_musicTimer) { clearInterval(_musicTimer); _musicTimer = null; }
             _musicTimer = setInterval(playAmbientPulse, cfg.tickMs);
             return true;
@@ -348,13 +390,32 @@
         }
     }
 
+    function setGainSmooth(node, target) {
+        if (!node || !node.gain) return;
+        var p = node.gain;
+        if (_ctx && typeof p.setTargetAtTime === 'function') {
+            var t = _ctx.currentTime || 0;
+            try {
+                if (typeof p.cancelScheduledValues === 'function') p.cancelScheduledValues(t);
+                if (typeof p.setValueAtTime === 'function') p.setValueAtTime(p.value, t);
+                p.setTargetAtTime(target, t, 0.015);
+                return;
+            } catch (e) {}
+        }
+        p.value = target;
+    }
+
     // Громкости узлов синхронны с state (setVol/setMuted меняют и state, и живые GainNode).
     function applyGainNodes() {
         if (_masterGain && _ctx) {
-            _masterGain.gain.value = state.master.muted ? 0 : state.master.vol;
+            setGainSmooth(_masterGain, state.master.muted ? 0 : state.master.vol);
             for (var cat in _catGain) {
                 if (!_catGain.hasOwnProperty(cat) || !state[cat]) continue;
-                _catGain[cat].gain.value = state[cat].muted ? 0 : state[cat].vol;
+                setGainSmooth(_catGain[cat], state[cat].muted ? 0 : state[cat].vol);
+            }
+            for (var rcat in _catRevGain) {
+                if (!_catRevGain.hasOwnProperty(rcat) || !state[rcat]) continue;
+                setGainSmooth(_catRevGain[rcat], state[rcat].muted ? 0 : state[rcat].vol);
             }
         }
     }
@@ -364,28 +425,76 @@
         syncMusic();
     }
 
+    function bindUnlockEvents() {
+        if (_unlocked || typeof document === 'undefined' || !document.addEventListener) return;
+        ['click', 'keydown', 'touchstart'].forEach(function(ev) {
+            try { if (document.removeEventListener) document.removeEventListener(ev, unlock, true); } catch (e) {}
+            try { document.addEventListener(ev, unlock, { once: true, passive: true, capture: true }); } catch (e) {}
+        });
+        try { if (document.removeEventListener) document.removeEventListener('touchend', unlock, true); } catch (e) {}
+        try { document.addEventListener('touchend', unlock, { once: true, passive: true, capture: true }); } catch (e) {}
+    }
+
     function unlock() {
-        _unlocked = true;
         var ctx = ensureCtx();
-        if (ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted')) {
-            try { var up = ctx.resume(); if (up && typeof up.catch === 'function') up.catch(function() {}); } catch (e) {}
+        if (!ctx) {
+            _unlocked = true;
+            syncMusic();
+            return;
         }
-        syncMusic();
+        if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+            try {
+                var up = ctx.resume();
+                if (ctx.state === 'running') {
+                    _unlocked = true;
+                    syncMusic();
+                    return;
+                }
+                if (up && typeof up.then === 'function') {
+                    up.then(function() {
+                        if (_ctx && _ctx.state === 'running') {
+                            _unlocked = true;
+                            syncMusic();
+                        } else if (!_unlocked) {
+                            bindUnlockEvents();
+                        }
+                    }, function() {
+                        if (!_unlocked) bindUnlockEvents();
+                    });
+                    return;
+                }
+            } catch (e) {
+                if (!_unlocked) bindUnlockEvents();
+                return;
+            }
+        }
+        if (!ctx.state || ctx.state === 'running') {
+            _unlocked = true;
+            syncMusic();
+        } else if (!_unlocked) {
+            bindUnlockEvents();
+        }
     }
 
     function attachUnlock() {
         if (_unlockBound || typeof document === 'undefined' || !document.addEventListener) return;
         _unlockBound = true;
-        ['click', 'keydown', 'touchstart'].forEach(function(ev) {
-            try { document.addEventListener(ev, unlock, { once: true, passive: true, capture: true }); } catch (e) {}
-        });
+        bindUnlockEvents();
         try {
             document.addEventListener('visibilitychange', function() {
                 if (document.hidden) {
                     if (_musicOn) stopMusic(true);
+                    if (_ctx && typeof _ctx.suspend === 'function' && _ctx.state === 'running') {
+                        try { var sp = _ctx.suspend(); if (sp && typeof sp.catch === 'function') sp.catch(function() {}); } catch (e) {}
+                    }
                 } else if (_unlocked && _ctx) {
                     if (_ctx.state === 'suspended' || _ctx.state === 'interrupted') {
-                        try { var p = _ctx.resume(); if (p && typeof p.catch === 'function') p.catch(function() {}); } catch (e) {}
+                        try {
+                            var p = _ctx.resume();
+                            if (p && typeof p.then === 'function') {
+                                p.then(function() { if (!isDocHidden()) syncMusic(); }, function() {});
+                            }
+                        } catch (e) {}
                     }
                     syncMusic();
                 }
@@ -394,12 +503,17 @@
     }
 
     function noiseBurst(cat, duration, filterType, freqStart, freqEnd, q, vol, sendRev) {
-        if (!_unlocked) return;
+        if (!_unlocked || isDocHidden()) return;
         if (!hasCat(cat)) cat = 'ui';
         if (mix(cat) <= 0) return;
         var ctx = ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+            try { var rp = ctx.resume(); if (rp && typeof rp.catch === 'function') rp.catch(function() {}); } catch (e) {}
+        }
+        if (ctx.state && ctx.state !== 'running') return;
         var nb = getNoiseBuf(ctx);
-        if (!ctx || !nb || typeof ctx.createBufferSource !== 'function') return;
+        if (!nb || typeof ctx.createBufferSource !== 'function') return;
         try {
             var t = ctx.currentTime || 0;
             var src = ctx.createBufferSource();
@@ -420,7 +534,8 @@
             g.gain.linearRampToValueAtTime(vol || 0.10, t + Math.min(0.01, duration * 0.25));
             g.gain.exponentialRampToValueAtTime(0.0008, t + duration);
             g.connect(catNode(ctx, cat));
-            if (sendRev && _reverbNode) g.connect(_reverbNode);
+            var revOut = sendRev ? catRevNode(ctx, cat) : null;
+            if (revOut) g.connect(revOut);
             src.onended = function() { try { src.disconnect(); if (flt) flt.disconnect(); g.disconnect(); } catch (e2) {} };
             src.start(t);
             src.stop(t + duration + 0.01);
@@ -429,6 +544,7 @@
 
     function tone(cat, freq, duration, type, vol, slide) {
         if (!_unlocked) return; // правило 20: тишина до первого взаимодействия
+        if (isDocHidden()) return;
         if (!hasCat(cat)) cat = 'ui';
         if (mix(cat) <= 0) return; // мьют/нулевая громкость — даже не строим граф
         var ctx = ensureCtx();
@@ -436,6 +552,7 @@
         if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
             try { var rp = ctx.resume(); if (rp && typeof rp.catch === 'function') rp.catch(function() {}); } catch (e) {}
         }
+        if (ctx.state && ctx.state !== 'running') return;
         try {
             var t = ctx.currentTime || 0;
             var osc = ctx.createOscillator();
@@ -461,7 +578,8 @@
                 osc.connect(gain);
             }
             gain.connect(catNode(ctx, cat));
-            if ((cat === 'siege' || cat === 'reward') && _reverbNode) gain.connect(_reverbNode);
+            var revOut = (cat === 'siege' || cat === 'reward') ? catRevNode(ctx, cat) : null;
+            if (revOut) gain.connect(revOut);
             osc.onended = function() { try { osc.disconnect(); if (flt) flt.disconnect(); gain.disconnect(); } catch (e2) {} };
             osc.start(t);
             osc.stop(t + duration + 0.01);

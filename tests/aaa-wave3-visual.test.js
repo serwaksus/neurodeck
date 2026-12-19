@@ -141,7 +141,19 @@ test('AAA-3.3: Total War battle choreography (hitstop -> lunge -> impact, VFX & 
 
 test('AAA-3.4: Living Kingdom Map atmosphere with eco & reduced-motion guards', () => {
     const css = read('css/campaign3.css');
+    const battleCss = read('css/c3-battle.css');
     for (const tok of ['.c3-map::before', 'fog.webp', 'c3MapMist', 'c3LairPulse', 'c3RouteMarch', ':root.perf-eco .c3-map::before']) {
         assert.ok(css.includes(tok), 'campaign3.css contains ' + tok);
     }
+    const cssDir = path.join(root, 'css');
+    let fogChecks = 0;
+    for (const [name, src] of [['campaign3.css', css], ['c3-battle.css', battleCss]]) {
+        for (const m of src.matchAll(/url\(\s*(['"]?)([^)'"]*fog\.webp[^)'"]*)\1\s*\)/g)) {
+            const ref = m[2].split(/[?#]/)[0];
+            const resolved = path.resolve(cssDir, ref);
+            assert.ok(fs.existsSync(resolved), `${name}: fog.webp reference "${ref}" must exist on disk (${path.relative(root, resolved)})`);
+            fogChecks++;
+        }
+    }
+    assert.ok(fogChecks >= 2, 'verified fog.webp asset paths in campaign3.css and c3-battle.css');
 });

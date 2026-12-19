@@ -44,13 +44,13 @@ check(
 // 2. Uniform SW cache pin & 23 HTML pins
 const html = read('index.html');
 const sw = read('sw.js');
-const htmlPins = html.match(/v=\d+/g) || [];
-const swPin = Number((sw.match(/nd-shell-v(\d+)/) || [])[1]);
+const htmlPins = [...html.matchAll(/(?:src|href)="[^"?]+\?v=(\d+)"/g)].map((m) => Number(m[1]));
+const swPin = Number((sw.match(/const VERSION = 'nd-shell-v(\d+)';/) || sw.match(/nd-shell-v(\d+)/) || [])[1]);
 const swUrlPins = [...sw.matchAll(/\?v=(\d+)/g)].map((m) => Number(m[1]));
 check(htmlPins.length === 23 && new Set(htmlPins).size === 1, `index.html pins x${htmlPins.length}/23 uniform`);
-check(swPin >= 259, `sw.js VERSION pin (${swPin}) >= 259`);
+check(Number.isInteger(swPin) && swPin >= 259, `sw.js VERSION pin (${swPin}) >= 259`);
 check(swUrlPins.length >= 20 && new Set(swUrlPins).size === 1 && swUrlPins[0] === swPin, `sw.js SHELL pins uniform (${swUrlPins[0]}) === VERSION (${swPin})`);
-check(htmlPins[0] === `v=${swPin}`, `index.html pin (${htmlPins[0]}) === sw.js (v=${swPin})`);
+check(htmlPins.length > 0 && htmlPins[0] === swPin, `index.html pin (v=${htmlPins[0]}) === sw.js (v=${swPin})`);
 
 // 3. PWA manifest.json store readiness
 const manifest = JSON.parse(read('manifest.json'));
@@ -65,6 +65,7 @@ for (const ic of (manifest.icons || [])) {
 const shellBlock = (sw.match(/const SHELL = \[([\s\S]*?)\];/) || [])[1] || '';
 const shellEntries = [...shellBlock.matchAll(/'([^']+)'/g)].map((m) => m[1].split('?')[0]);
 const missingShell = shellEntries.filter((u) => u !== './' && !fs.existsSync(path.join(ROOT, u)));
+check(shellBlock.length > 0 && shellEntries.length >= 20, `sw.js SHELL array parsed (${shellEntries.length} entries >= 20)`);
 check(missingShell.length === 0, `sw.js SHELL files on disk (${shellEntries.length} checked, missing=${missingShell.length})`);
 check(shellEntries.includes('js/social.js') && shellEntries.includes('js/i18n.js') && shellEntries.includes('js/aaa-horizon2.js') && shellEntries.includes('config/social-front.v1.json'), 'sw.js SHELL includes Wave AAA-5..10 modules');
 

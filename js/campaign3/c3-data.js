@@ -145,17 +145,23 @@
     // 3.5 Э4: каталог 8 приказов и 24 событий узлов — из config/c3-events.v1.json (в Node — require, в браузере — setCatalog из c3-loader.js).
     var ORDER_KEYS = ['march', 'drill', 'supply', 'purge', 'convoy', 'watch', 'raid', 'muster'];
     var ORDERS = [], EVENTS = [], CHRONICLE_EVENTS = [], CHAIN_EVENTS = [], CHAIN_BY_ID = {}, CHAIN_TRIGGERS = {};
+    function isPlainObj(v) { return !!(v && typeof v === 'object' && !Array.isArray(v)); }
     function setCatalog(raw) {
-        if (!raw || typeof raw !== 'object') return false;
-        if (Array.isArray(raw.orders) && raw.orders.length) { ORDERS.length = 0; raw.orders.forEach(function(o) { ORDERS.push(o); }); }
-        if (Array.isArray(raw.events) && raw.events.length) { EVENTS.length = 0; raw.events.forEach(function(ev) { EVENTS.push(ev); }); }
+        if (!isPlainObj(raw)) return false;
+        if (!Array.isArray(raw.orders) || !raw.orders.length || !Array.isArray(raw.events) || !raw.events.length) return false;
+        if (!raw.orders.every(isPlainObj) || !raw.events.every(isPlainObj)) return false;
+        if (raw.chronicleEvents !== undefined && (!Array.isArray(raw.chronicleEvents) || !raw.chronicleEvents.every(isPlainObj))) return false;
+        if (raw.chainEvents !== undefined && (!Array.isArray(raw.chainEvents) || !raw.chainEvents.every(isPlainObj))) return false;
+        if (raw.chainTriggers !== undefined && !isPlainObj(raw.chainTriggers)) return false;
+        ORDERS.length = 0; raw.orders.forEach(function(o) { ORDERS.push(o); });
+        EVENTS.length = 0; raw.events.forEach(function(ev) { EVENTS.push(ev); });
         if (Array.isArray(raw.chronicleEvents)) { CHRONICLE_EVENTS.length = 0; raw.chronicleEvents.forEach(function(ev) { CHRONICLE_EVENTS.push(ev); }); }
         if (Array.isArray(raw.chainEvents)) {
             CHAIN_EVENTS.length = 0;
             Object.keys(CHAIN_BY_ID).forEach(function(k) { delete CHAIN_BY_ID[k]; });
             raw.chainEvents.forEach(function(ev) { CHAIN_EVENTS.push(ev); if (ev && ev.id) CHAIN_BY_ID[ev.id] = ev; });
         }
-        if (raw.chainTriggers && typeof raw.chainTriggers === 'object') {
+        if (isPlainObj(raw.chainTriggers)) {
             Object.keys(CHAIN_TRIGGERS).forEach(function(k) { delete CHAIN_TRIGGERS[k]; });
             Object.keys(raw.chainTriggers).forEach(function(k) { CHAIN_TRIGGERS[k] = raw.chainTriggers[k]; });
         }
@@ -216,18 +222,31 @@
         TOWN_HALL: TOWN_HALL
     };
     function setWorld(data) {
-        if (!data || typeof data !== 'object') return;
-        Object.keys(WORLD_OBJS).forEach(function(k) {
+        if (!isPlainObj(data)) return false;
+        var objKeys = Object.keys(WORLD_OBJS);
+        var arrKeys = Object.keys(WORLD_ARRS);
+        for (var i = 0; i < objKeys.length; i++) {
+            var ov = data[objKeys[i]];
+            if (!isPlainObj(ov) || !Object.keys(ov).length) return false;
+        }
+        for (var j = 0; j < arrKeys.length; j++) {
+            var av = data[arrKeys[j]];
+            if (!Array.isArray(av) || !av.length) return false;
+        }
+        objKeys.forEach(function(k) {
             var src = data[k], dst = WORLD_OBJS[k];
-            if (src && typeof src === 'object') {
-                Object.keys(dst).forEach(function(x) { delete dst[x]; });
-                Object.keys(src).forEach(function(x) { dst[x] = src[x]; });
-            }
+            Object.keys(dst).forEach(function(x) { delete dst[x]; });
+            Object.keys(src).forEach(function(x) { dst[x] = src[x]; });
         });
-        Object.keys(WORLD_ARRS).forEach(function(k) {
+        arrKeys.forEach(function(k) {
             var src = data[k], dst = WORLD_ARRS[k];
-            if (Array.isArray(src)) { dst.length = 0; src.forEach(function(x) { dst.push(x); }); }
+            dst.length = 0;
+            src.forEach(function(x) { dst.push(x); });
         });
+        return true;
+    }
+    function isWorldReady() {
+        return TOWN_HALL.length > 0 && Object.keys(DWELLING).length > 0 && Object.keys(TACTICS).length > 0;
     }
     try { if (typeof require === 'function') setWorld(require('../../config/c3-world.v1.json')); } catch (e) {}
 
@@ -260,5 +279,5 @@
         ORDER_KEYS: ORDER_KEYS, ORDERS: ORDERS, EVENTS: EVENTS,
         CHRONICLE_EVENTS: CHRONICLE_EVENTS, CHAIN_EVENTS: CHAIN_EVENTS, CHAIN_BY_ID: CHAIN_BY_ID, CHAIN_TRIGGERS: CHAIN_TRIGGERS,
         allEvents: function() { return EVENTS.concat(CHRONICLE_EVENTS, CHAIN_EVENTS); },
-        setCatalog: setCatalog, setWorld: setWorld, C: C };
+        setCatalog: setCatalog, setWorld: setWorld, isWorldReady: isWorldReady, C: C };
 });

@@ -36,6 +36,7 @@
   var advisorBusy = false;
   var advisorExpanded = false;
   var lastAdvisorErr = '';
+  var cfgEpoch = 0;
   var dmBusy = false;
   var dmReplyOpen = false;
   var dmReplyBusy = false;
@@ -81,10 +82,26 @@
   }
 
   function normalizeUrl(raw) {
-    var s = String(raw || '').trim().replace(/\/+$/, '');
-    if (!s) return '';
-    if (/^https:\/\/[^\s/$.?#].[^\s]*$/i.test(s)) return s;
-    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/[^\s]*)?$/i.test(s)) return s;
+    var s = String(raw || '').trim();
+    if (!s || /[\s?#]/.test(s)) return '';
+    var URLCtor = (root && typeof root.URL === 'function') ? root.URL : (typeof URL === 'function' ? URL : null);
+    if (URLCtor) {
+      try {
+        var u = new URLCtor(s);
+        if (u.username || u.password || u.search || u.hash) return '';
+        var isHttps = u.protocol === 'https:';
+        var isLocalHttp = u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+        if (!isHttps && !isLocalHttp) return '';
+        if (!u.hostname) return '';
+        return u.origin + (u.pathname || '').replace(/\/+$/, '');
+      } catch (e) {
+        return '';
+      }
+    }
+    var trimmed = s.replace(/\/+$/, '');
+    if (/@/.test(trimmed.split('/')[2] || '')) return '';
+    if (/^https:\/\/[^\s/$.?#][^/\s@]*(\/[^\s?#]*)?$/i.test(trimmed)) return trimmed;
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/[^\s?#]*)?$/i.test(trimmed)) return trimmed;
     return '';
   }
 
@@ -139,11 +156,13 @@
         });
       }
     }
+    cfgEpoch++;
     storageSet(CFG_KEY, JSON.stringify(cur));
     return cur;
   }
 
   function clearConfig() {
+    cfgEpoch++;
     storageDel(CFG_KEY);
     var prevCache = getCache();
     if (prevCache && prevCache.dm) {
@@ -153,10 +172,41 @@
     }
     lastAdvisorErr = '';
     advisorBusy = false;
+    dmBusy = false;
+    dmReplyBusy = false;
+    dmRetryAfter = 0;
   }
 
   var UNSAFE_DM_KEYS = { '__proto__': 1, 'constructor': 1, 'prototype': 1 };
   function isSafeDmKey(k) { return typeof k === 'string' && k.length > 0 && k.length <= 64 && !UNSAFE_DM_KEYS[k]; }
+  function putLru(obj, key, val, limit) {
+    if (!obj || !isSafeDmKey(key)) return;
+    delete obj[key];
+    obj[key] = val;
+    var ks = Object.keys(obj);
+    if (ks.length > limit) {
+      for (var i = 0; i < ks.length - limit; i++) delete obj[ks[i]];
+    }
+  }
+  function sanitizeVoices(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    for (var i = 0; i < raw.length && out.length < 4; i++) {
+      var v = raw[i];
+      if (!v || typeof v !== 'object') continue;
+      var h = v.h;
+      if (typeof h !== 'number' || !Number.isInteger(h) || h < 0 || h > 3) continue;
+      if (typeof v.text !== 'string' || !v.text.trim()) continue;
+      out.push({ h: h, text: v.text.trim().slice(0, 240) });
+    }
+    return out;
+  }
+  function heroMeta(hMap, h) {
+    var key = String(h);
+    if (hMap && Object.prototype.hasOwnProperty.call(hMap, key) && hMap[key] && typeof hMap[key] === 'object') return hMap[key];
+    if (Object.prototype.hasOwnProperty.call(HERO_DEF, key)) return HERO_DEF[key];
+    return { icon: '⚔', name: 'Герой' };
+  }
   function defaultDm(map) {
     var m = Math.max(1, Math.min(99, Math.floor(Number(map) || 1)));
     return { map: m, act: 1, sageFate: '', stance: { iron: 0, guile: 0, vow: 0 }, trust: [0, 0, 0, 0], seen: {}, wkSeen: {}, facts: [], scenes: {}, replies: {} };
@@ -180,8 +230,38 @@
         };
       });
     }
-    if (raw.scenes && typeof raw.scenes === 'object' && !Array.isArray(raw.scenes)) Object.keys(raw.scenes).filter(isSafeDmKey).slice(-8).forEach(function(k) { if (raw.scenes[k] && typeof raw.scenes[k] === 'object') d.scenes[k] = raw.scenes[k]; });
-    if (raw.replies && typeof raw.replies === 'object' && !Array.isArray(raw.replies)) Object.keys(raw.replies).filter(isSafeDmKey).slice(-6).forEach(function(k) { if (raw.replies[k] && typeof raw.replies[k] === 'object') d.replies[k] = raw.replies[k]; });
+    if (raw.scenes && typeof raw.scenes === 'object' && !Array.isArray(raw.scenes)) {
+      Object.keys(raw.scenes).filter(isSafeDmKey).slice(-8).forEach(function(k) {
+        var sc0 = raw.scenes[k];
+        if (!sc0 || typeof sc0 !== 'object' || typeof sc0.narration !== 'string' || !sc0.narration.trim()) return;
+        var cn = {};
+        if (sc0.choiceNotes && typeof sc0.choiceNotes === 'object' && !Array.isArray(sc0.choiceNotes)) {
+          Object.keys(sc0.choiceNotes).filter(isSafeDmKey).slice(0, 8).forEach(function(ck) {
+            if (typeof sc0.choiceNotes[ck] === 'string') cn[ck] = sc0.choiceNotes[ck].slice(0, 140);
+          });
+        }
+        d.scenes[k] = {
+          sig: typeof sc0.sig === 'string' ? sc0.sig.slice(0, 160) : '',
+          title: typeof sc0.title === 'string' ? sc0.title.slice(0, 100) : '',
+          narration: sc0.narration.slice(0, 1200),
+          voices: sanitizeVoices(sc0.voices),
+          choiceNotes: cn,
+          model: typeof sc0.model === 'string' ? sc0.model.slice(0, 80) : ''
+        };
+      });
+    }
+    if (raw.replies && typeof raw.replies === 'object' && !Array.isArray(raw.replies)) {
+      Object.keys(raw.replies).filter(isSafeDmKey).slice(-6).forEach(function(k) {
+        var rp0 = raw.replies[k];
+        if (!rp0 || typeof rp0 !== 'object') return;
+        d.replies[k] = {
+          speech: typeof rp0.speech === 'string' ? rp0.speech.slice(0, 140) : '',
+          voices: sanitizeVoices(rp0.voices),
+          trustDelta: (rp0.trustDelta && typeof rp0.trustDelta === 'object' && !Array.isArray(rp0.trustDelta)) ? rp0.trustDelta : null,
+          memoryLine: typeof rp0.memoryLine === 'string' ? rp0.memoryLine.slice(0, 160) : ''
+        };
+      });
+    }
     return d;
   }
   function getCache() {
@@ -332,20 +412,28 @@
       body: JSON.stringify({ role: role, payload: payload || {} }),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function(res) {
-      return res.json().catch(function(je) {
-        if (ctrl && ctrl.signal && ctrl.signal.aborted) throw je;
-        return {};
-      }).then(function(json) {
+      return res.json().then(function(json) {
         clearT();
         if (!res.ok) {
           var err = new Error((json && json.error) || ('http_' + res.status));
           err.status = res.status;
           throw err;
         }
+        if (!json || typeof json !== 'object') {
+          throw new Error('invalid_json');
+        }
         return json;
-      }, function(err) {
+      }, function(je) {
         clearT();
-        throw err;
+        if (ctrl && ctrl.signal && ctrl.signal.aborted) throw je;
+        if (!res.ok) {
+          var err = new Error('http_' + res.status);
+          err.status = res.status;
+          throw err;
+        }
+        var jerr = new Error('invalid_json');
+        jerr.cause = je;
+        throw jerr;
       });
     }, function(err) {
       clearT();
@@ -354,10 +442,13 @@
   }
 
   function ping(overrideCfg) {
+    var reqEpoch = cfgEpoch;
     return postOracle('ping', {}, { config: overrideCfg, timeoutMs: 8000 }).then(function(res) {
-      var cache = getCache();
-      cache.lastAuth = res.auth || 'ok';
-      saveCache(cache);
+      if (cfgEpoch === reqEpoch) {
+        var cache = getCache();
+        cache.lastAuth = typeof res.auth === 'string' ? res.auth : 'ok';
+        saveCache(cache);
+      }
       return res;
     });
   }
@@ -427,7 +518,12 @@
     var cardNameById = Object.create(null);
     cards.forEach(function(c) { if (c && c.id != null) cardNameById[String(c.id)] = String(c.name || '').slice(0, 40); });
     var heroHist = hero && hero.cardHistory && typeof hero.cardHistory === 'object' ? hero.cardHistory : null;
-    var cardList = cards.filter(function(c) { return c && !c.trad; }).slice(0, 12).map(function(c) {
+    var activeCards = cards.filter(function(c) { return c && !c.trad; });
+    var totalDone = 0;
+    for (var ai = 0; ai < activeCards.length; ai++) {
+      if (isCardDoneToday(activeCards[ai], today)) totalDone++;
+    }
+    var cardList = activeCards.slice(0, 12).map(function(c) {
       var sparked = Boolean(
         (root && root.NDSmart && typeof root.NDSmart.isCardSparkedOnDay === 'function')
           ? root.NDSmart.isCardSparkedOnDay(c, today, heroHist)
@@ -448,13 +544,18 @@
     var snap = {
       day: today,
       heroLvl: hero ? (hero.level || 1) : 1,
-      cardsDone: cardList.filter(function(c) { return c.done; }).length,
-      cardsTotal: cardList.length,
+      cardsDone: totalDone,
+      cardsTotal: activeCards.length,
       cards: cardList
     };
     if (s && D) {
       var bio = (M && typeof M.biomeMeta === 'function') ? M.biomeMeta(s) : null;
       var gp = (M && typeof M.ghostPace === 'function') ? M.ghostPace(s) : null;
+      var lairsLeft = (M && typeof M.lairsLeft === 'function')
+        ? M.lairsLeft(s)
+        : (typeof s.own === 'string'
+            ? [7, 15, 23, 31, 32].filter(function(idx) { return s.own.charAt(idx) !== '1'; }).length
+            : 5);
       var facs = Array.isArray(s.fac) ? s.fac : [];
       var shadows = facs.map(function(fc) {
         if (M && typeof M.facShadow === 'function') return Math.round(M.facShadow(fc) * 10) / 10;
@@ -472,6 +573,7 @@
         biome: bio ? bio.name : '',
         gold: s.res ? s.res.g : 0,
         debt: s.deb || 0,
+        lairsLeft: lairsLeft,
         apLeft: Array.isArray(s.ap) ? s.ap.slice(0, 4) : [0, 0, 0, 0],
         shadow: shadows,
         wounds: (s.wn || []).filter(function(w) { return w && (w.d > 0 || w.need > 0); }).length,
@@ -521,17 +623,24 @@
     var cached = getCachedAdvisor();
     if (!force && cached && cached.sig === sig) return Promise.resolve(cached);
 
+    var reqEpoch = cfgEpoch;
     advisorBusy = true;
     lastAdvisorErr = '';
     if (hooks.rerender) hooks.rerender();
 
     return postOracle('advisor', snap, { timeoutMs: 15000 }).then(function(res) {
       advisorBusy = false;
+      if (cfgEpoch !== reqEpoch || !isEnabled('advisor')) return null;
+      if (!res || !res.data || typeof res.data !== 'object') {
+        lastAdvisorErr = 'invalid_response';
+        if (hooks.rerender) hooks.rerender();
+        return null;
+      }
       var entry = {
         day: snap.day,
         sig: sig,
         ts: Date.now(),
-        model: res.model || '',
+        model: typeof res.model === 'string' ? res.model : '',
         data: res.data
       };
       var cache = getCache();
@@ -544,6 +653,7 @@
       return entry;
     }).catch(function(err) {
       advisorBusy = false;
+      if (cfgEpoch !== reqEpoch || !isEnabled('advisor')) return null;
       lastAdvisorErr = err && err.message ? err.message : 'offline';
       var fb = buildLocalAdvisor(snap);
       if (fb) {
@@ -562,15 +672,20 @@
   function buildLocalAdvisor(snap) {
     snap = snap || {};
     var cards = Array.isArray(snap.cards) ? snap.cards : [];
-    var pending = cards.filter(function(c) { return c && !c.doneToday; });
+    var pending = cards.filter(function(c) { return c && !(c.done || c.doneToday); });
     pending.sort(function(a, b) { return (a.streak || 0) - (b.streak || 0); });
     var pick = pending[0] || cards[0] || null;
+    var leftCount = (typeof snap.cardsTotal === 'number' && typeof snap.cardsDone === 'number')
+      ? Math.max(0, snap.cardsTotal - snap.cardsDone)
+      : pending.length;
     var k = snap.kingdom || null;
-    var verdict = k && k.lairsLeft <= 1
+    var lairsLeft = (k && typeof k.lairsLeft === 'number' && isFinite(k.lairsLeft)) ? k.lairsLeft : 5;
+    var wkNum = (k && typeof k.wk === 'number' && isFinite(k.wk)) ? k.wk : 1;
+    var verdict = k && lairsLeft <= 1
       ? 'Цитадель на расстоянии удара — держи ритм без срывов.'
-      : (pending.length ? ('Осталось дел на сегодня: ' + pending.length + ' — закрой главное, чтобы накормить фронт.') : 'Дневная норма закрыта — переводи ОД в наступление на карте.');
+      : (leftCount ? ('Осталось дел на сегодня: ' + leftCount + ' — закрой главное, чтобы накормить фронт.') : 'Дневная норма закрыта — переводи ОД в наступление на карте.');
     var habitAction = pick ? ('Закрой «' + pick.name + '» (серия ' + (pick.streak || 0) + ' дн.) для свежего ОД.') : 'Выполни первую привычку дня, чтобы дать ход герою.';
-    var mapMove = k ? ('Неделя ' + k.wk + ', логов осталось ' + k.lairsLeft + '/5 — проверь «Угрозы недели» и укрепи слабый узел.') : 'Открой Королевство и распредели ходы героев.';
+    var mapMove = k ? ('Неделя ' + wkNum + ', логов осталось ' + lairsLeft + '/5 — проверь «Угрозы недели» и укрепи слабый узел.') : 'Открой Королевство и распредели ходы героев.';
     return {
       verdict: verdict,
       habitAction: habitAction,
@@ -677,7 +792,7 @@
       return '<div class="ndai-advisor is-compact"><div class="ndai-head"><b>🧠 Разбор:</b><span class="ndai-verdict">' + esc(d.verdict || '') + '</span><div class="ndai-dm-hbtns">' + headRight + '</div></div>' + focusBtn + '</div>';
     }
     var wkLine = d.weekOrder ? ('<div class="ndai-week">⚜ Девиз недели: <i>«' + esc(d.weekOrder) + '»</i></div>') : '';
-    var mdl = entry.model ? ('<span class="ndai-mdl">' + esc(entry.model.split('/').pop()) + '</span>') : '';
+    var mdl = (typeof entry.model === 'string' && entry.model) ? ('<span class="ndai-mdl">' + esc(entry.model.split('/').pop()) + '</span>') : '';
     return '<div class="ndai-advisor">' +
       '<div class="ndai-head"><b>🧠 Совет Стратега ' + mdl + '</b><div class="ndai-dm-hbtns">' + headRight + '</div></div>' +
       '<div class="ndai-verdict">' + esc(d.verdict || '') + '</div>' +
@@ -707,8 +822,8 @@
     var weakCards = cards.filter(function(c) { return c && !c.trad && ((c.streak || 0) === 0 || !isCardDoneToday(c, today)); })
       .slice(0, 4).map(function(c) { return c.name; });
     var flP = [0, 0, 0], flE = [0, 0, 0];
-    (bt.pRegs || []).forEach(function(r) { if (r.hp > 0 && !r.routed) flP[r.flank] += r.hp; });
-    (bt.eRegs || []).forEach(function(r) { if (r.hp > 0 && !r.routed) flE[r.flank] += r.hp; });
+    (bt.pRegs || []).forEach(function(r) { if (r && r.hp > 0 && !r.routed && (r.flank === 0 || r.flank === 1 || r.flank === 2)) flP[r.flank] += r.hp; });
+    (bt.eRegs || []).forEach(function(r) { if (r && r.hp > 0 && !r.routed && (r.flank === 0 || r.flank === 1 || r.flank === 2)) flE[r.flank] += r.hp; });
     return {
       enemyProfile: bt.enemyProfile || '',
       nemesis: bt.nemesis ? { name: bt.nemesis.name, lvl: bt.nemesis.lvl, exposed: Boolean(bt.nemesisExposed) } : null,
@@ -734,24 +849,25 @@
 
   function requestCommanderPlan(bt, onReady) {
     if (!bt || bt.mode === 'ghost' || !isEnabled('commander')) return Promise.resolve(null);
+    var reqEpoch = cfgEpoch;
     var snap = buildCommanderSnapshot(bt);
     return postOracle('commander', snap, { timeoutMs: 7000 }).then(function(res) {
       // После расстановки игрок уже видит расчёт приказов. Не подменять
       // намерение противника, если ответ пришёл после начала первой фазы.
-      if (bt.phase > 0 || !res || !res.data) return null;
+      if (cfgEpoch !== reqEpoch || !isEnabled('commander') || bt.phase > 0 || !res || !res.data) return null;
       var orders = sanitizeLegalOrders(res.data.orders);
       var plan = {
         taunt: res.data.taunt || '',
         orders: orders,
         reason: res.data.reason || '',
-        model: res.model || ''
+        model: typeof res.model === 'string' ? res.model : ''
       };
       bt.aiPlan = plan;
       if (Object.keys(orders).length) bt.aiOrders = orders;
       if (typeof onReady === 'function') onReady(plan);
       return plan;
     }).catch(function() {
-      if (!bt || bt.phase > 0) return null;
+      if (cfgEpoch !== reqEpoch || !isEnabled('commander') || !bt || bt.phase > 0) return null;
       var fb = buildLocalCommanderPlan(bt, snap);
       if (fb) {
         bt.aiPlan = fb;
@@ -820,6 +936,7 @@
       history: forgeState.history.slice(-8)
     };
     var curForge = forgeState;
+    var reqEpoch = cfgEpoch;
     if (!isConfigured()) {
       forgeState.busy = false;
       var loc0 = buildLocalForgeTurn(forgeState, userText);
@@ -830,6 +947,7 @@
     }
     postOracle('forge', payload, { timeoutMs: 16000 }).then(function(res) {
       if (forgeState !== curForge) return;
+      if (cfgEpoch !== reqEpoch) { forgeState.busy = false; return; }
       forgeState.busy = false;
       var d = res && res.data;
       if (d) {
@@ -839,6 +957,7 @@
       renderForgeModal();
     }).catch(function() {
       if (forgeState !== curForge) return;
+      if (cfgEpoch !== reqEpoch) { forgeState.busy = false; return; }
       forgeState.busy = false;
       forgeState.err = '';
       var loc = buildLocalForgeTurn(forgeState, userText);
@@ -976,25 +1095,26 @@
     var aiOn = isEnabled('forge');
     var rows = q.map(function(it) {
       var c = byId[String(it.id)]; if (!c) return '';
+      var cidEsc = esc(c.id);
       var pk = evoPicks[String(c.id)] || {};
       var dur = parseInt(((c.meta || '').match(/\d+/) || [])[0], 10) || 15;
       var pathRow = (!c.evolutionPath && c.rank !== 'SSS') ? (
         '<div class="ndai-evo-paths" role="group" aria-label="Путь эволюции">' +
         [['depth', '🧘 Глубже'], ['frequency', '⚡ Чаще'], ['stability', '🌟 Стабильнее']].map(function(p) {
           var on = pk.path === p[0];
-          return '<button type="button" class="ndai-chip' + (on ? ' is-on' : '') + '" data-evo="path" data-id="' + c.id + '" data-val="' + p[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + p[1] + '</button>';
+          return '<button type="button" class="ndai-chip' + (on ? ' is-on' : '') + '" data-evo="path" data-id="' + cidEsc + '" data-val="' + p[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + p[1] + '</button>';
         }).join('') + '</div>'
       ) : '';
-      return '<div class="ndai-evo-item" data-id="' + c.id + '">' +
+      return '<div class="ndai-evo-item" data-id="' + cidEsc + '">' +
         '<div class="ndai-evo-head"><b>' + esc(c.name) + '</b><span class="ndai-evo-rk">' + esc(it.oldRank) + ' → <b>' + esc(it.newRank) + '</b></span></div>' +
-        '<div class="ndai-muted">' + esc(c.meta || '') + ' · порог ' + (c.masteryThreshold || 7) + '</div>' +
+        '<div class="ndai-muted">' + esc(c.meta || '') + ' · порог ' + esc(c.masteryThreshold || 7) + '</div>' +
         pathRow +
         '<div class="ndai-evo-acts">' +
-          '<button type="button" class="ndai-chip' + (pk.addMin ? ' is-on' : '') + '" data-evo="min" data-id="' + c.id + '">+5 мин (' + (dur + 5) + ')</button>' +
-          '<button type="button" class="ndai-chip' + (pk.addThr ? ' is-on' : '') + '" data-evo="thr" data-id="' + c.id + '">+2 порог</button>' +
-          (aiOn ? ('<button type="button" class="ndai-chip" data-evo="ai" data-id="' + c.id + '">⚔ ИИ-Кузня</button>') : '') +
-          '<button type="button" class="ndai-chip" data-evo="manual" data-id="' + c.id + '">✏ Вручную</button>' +
-          '<button type="button" class="ndai-chip" data-evo="skip" data-id="' + c.id + '">Оставить</button>' +
+          '<button type="button" class="ndai-chip' + (pk.addMin ? ' is-on' : '') + '" data-evo="min" data-id="' + cidEsc + '">+5 мин (' + (dur + 5) + ')</button>' +
+          '<button type="button" class="ndai-chip' + (pk.addThr ? ' is-on' : '') + '" data-evo="thr" data-id="' + cidEsc + '">+2 порог</button>' +
+          (aiOn ? ('<button type="button" class="ndai-chip" data-evo="ai" data-id="' + cidEsc + '">⚔ ИИ-Кузня</button>') : '') +
+          '<button type="button" class="ndai-chip" data-evo="manual" data-id="' + cidEsc + '">✏ Вручную</button>' +
+          '<button type="button" class="ndai-chip" data-evo="skip" data-id="' + cidEsc + '">Оставить</button>' +
         '</div></div>';
     }).join('');
     evoEl.innerHTML = '<div class="ndai-dialog ndai-evo-dialog" role="document">' +
@@ -1092,10 +1212,12 @@
       if (fallbackText && say) say(fallbackText);
       return Promise.resolve(null);
     }
+    var reqEpoch = cfgEpoch;
     var dmM = getDmMemory();
     var payload = { event: String(eventType || 'milestone'), detail: detail || {}, sageFate: dmM.sageFate || '', storyFacts: dmMemorySummary(3) };
     return postOracle('spirit', payload, { timeoutMs: 4000 }).then(function(res) {
-      var line = res && res.data && res.data.line;
+      if (cfgEpoch !== reqEpoch || !isEnabled('spirit')) return null;
+      var line = res && res.data && typeof res.data.line === 'string' ? res.data.line : '';
       if (!line) {
         if (fallbackText && say) say(fallbackText);
         return null;
@@ -1111,6 +1233,7 @@
       saveCache(cache);
       return line;
     }).catch(function() {
+      if (cfgEpoch !== reqEpoch) return null;
       if (fallbackText && say) say(fallbackText);
       return null;
     });
@@ -1206,12 +1329,12 @@
     dm.map = s.mp; dm.act = 1; dm.seen = {}; dm.wkSeen = {}; dm.scenes = {}; dm.replies = {};
     dm.trust = (dm.trust || [0, 0, 0, 0]).map(function(v) { return v > 0 ? v - 1 : (v < 0 ? v + 1 : 0); });
     dm.facts = (dm.facts || []).slice(-2);
-    saveCache(cache); dmExpanded = false; dmReplyOpen = false; dmReqSig = '';
+    saveCache(cache); dmExpanded = false; dmReplyOpen = false; dmReqSig = ''; dmRetryAfter = 0;
     return dm;
   }
   function resetCampaignStory() {
     var cache = getCache(); cache.dm = defaultDm(1); cache.chronicle = []; saveCache(cache);
-    dmExpanded = false; dmReplyOpen = false; dmReqSig = '';
+    dmExpanded = false; dmReplyOpen = false; dmReqSig = ''; dmRetryAfter = 0;
   }
   function onCaptivityResolved(kind, capHero, rescuerHero) {
     if (kind !== 'intercept' && kind !== 'exchange' && kind !== 'escape') return;
@@ -1430,21 +1553,53 @@
     if (!sc) return Promise.resolve(null);
     if (!force && (sc.source === 'ai' || (dmReqSig === sc.sig && Date.now() < dmRetryAfter))) return Promise.resolve(sc);
     var reqMap = s.mp || 1;
+    var reqEpoch = cfgEpoch;
     dmBusy = true; dmReqSig = sc.sig; dmRetryAfter = Infinity;
     if (hooks.rerender) hooks.rerender();
     return postOracle('dm', buildDmSnapshot(s, sc), { timeoutMs: 12000 }).then(function(res) {
       dmBusy = false;
-      if (res && res.data && res.data.narration) {
+      if (cfgEpoch !== reqEpoch || !isEnabled('spirit')) {
+        dmRetryAfter = 0;
+        return null;
+      }
+      if (res && res.data && typeof res.data.narration === 'string' && res.data.narration.trim()) {
         var cache = getCache();
-        if ((cache.dm.map || 1) !== reqMap) return null;
-        cache.dm.scenes[sc.seenKey] = { sig: sc.sig, title: res.data.title || sc.title, narration: res.data.narration, voices: Array.isArray(res.data.voices) ? res.data.voices : [], choiceNotes: res.data.choiceNotes || {}, model: res.model || '' };
-        if (res.data.memoryLine) cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: sc.id, line: res.data.memoryLine }]).slice(-6);
+        if ((cache.dm.map || 1) !== reqMap) {
+          dmRetryAfter = 0;
+          return null;
+        }
+        var cn = {};
+        if (res.data.choiceNotes && typeof res.data.choiceNotes === 'object' && !Array.isArray(res.data.choiceNotes)) {
+          Object.keys(res.data.choiceNotes).filter(isSafeDmKey).slice(0, 8).forEach(function(ck) {
+            if (typeof res.data.choiceNotes[ck] === 'string') cn[ck] = res.data.choiceNotes[ck].slice(0, 140);
+          });
+        }
+        putLru(cache.dm.scenes, sc.seenKey, {
+          sig: sc.sig,
+          title: (typeof res.data.title === 'string' && res.data.title.trim()) ? res.data.title.slice(0, 100) : sc.title,
+          narration: res.data.narration.slice(0, 1200),
+          voices: sanitizeVoices(res.data.voices),
+          choiceNotes: cn,
+          model: typeof res.model === 'string' ? res.model.slice(0, 80) : ''
+        }, 8);
+        if (typeof res.data.memoryLine === 'string' && res.data.memoryLine.trim()) {
+          cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: sc.id, line: res.data.memoryLine.slice(0, 160) }]).slice(-6);
+        }
         saveCache(cache);
+        dmRetryAfter = 0;
+      } else {
+        dmRetryAfter = Date.now() + 30000;
       }
       if (hooks.rerender) hooks.rerender();
       var curS = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : s;
       return resolveDmScene(curS || s);
-    }).catch(function() { dmBusy = false; dmRetryAfter = Date.now() + 30000; if (hooks.rerender) hooks.rerender(); return null; });
+    }).catch(function() {
+      dmBusy = false;
+      if (cfgEpoch !== reqEpoch) { dmRetryAfter = 0; return null; }
+      dmRetryAfter = Date.now() + 30000;
+      if (hooks.rerender) hooks.rerender();
+      return null;
+    });
   }
   function syncDmTrustToModel(s, delta, stanceKey) {
     var M = root && root.NeuroDeckC3Model;
@@ -1455,13 +1610,21 @@
   }
   function sendDmTone(tone) {
     var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
-    var D = root && root.NeuroDeckC3Data, tpl = D && D.DM_OFFLINE_REPLIES && D.DM_OFFLINE_REPLIES[tone];
+    var D = root && root.NeuroDeckC3Data;
+    var tpl = (D && D.DM_OFFLINE_REPLIES && typeof tone === 'string' && Object.prototype.hasOwnProperty.call(D.DM_OFFLINE_REPLIES, tone))
+      ? D.DM_OFFLINE_REPLIES[tone]
+      : null;
     if (!s || !tpl) return false;
-    var sc = resolveDmScene(s); if (!sc || sc.reply) return false;
+    var sc = resolveDmScene(s); if (!sc || sc.reply || sc.resolved) return false;
     var cache = getCache();
-    cache.dm.replies[sc.seenKey] = { speech: tpl.speech, voices: tpl.voices, trustDelta: tpl.trust, memoryLine: tpl.memoryLine };
+    putLru(cache.dm.replies, sc.seenKey, { speech: tpl.speech, voices: sanitizeVoices(tpl.voices), trustDelta: tpl.trust, memoryLine: tpl.memoryLine }, 6);
+    if (cache.dm.stance && Object.prototype.hasOwnProperty.call(cache.dm.stance, tone)) {
+      cache.dm.stance[tone] = (cache.dm.stance[tone] || 0) + 1;
+    }
     applyTrust(cache.dm, tpl.trust);
-    cache.dm.facts.push({ day: readDayKey(), act: cache.dm.act, tag: 'reply_' + sc.seenKey, text: tpl.memoryLine.slice(0, 120) });
+    var rTag = 'reply_' + sc.seenKey;
+    cache.dm.facts = (cache.dm.facts || []).filter(function(f) { return f.tag !== rTag; });
+    cache.dm.facts.push({ day: readDayKey(), act: cache.dm.act, tag: rTag, text: String(tpl.memoryLine || '').slice(0, 120) });
     cache.dm.facts = cache.dm.facts.slice(-8);
     saveCache(cache);
     syncDmTrustToModel(s, tpl.trust, tone);
@@ -1473,21 +1636,27 @@
     var txt = String(speech || '').trim().slice(0, 120);
     var s = root && root.NDC3 && typeof root.NDC3.getState === 'function' ? root.NDC3.getState() : null;
     if (!txt || !s || dmReplyBusy || !isConfigured()) return Promise.resolve(null);
-    var sc = resolveDmScene(s); if (!sc || sc.reply) return Promise.resolve(null);
+    var sc = resolveDmScene(s); if (!sc || sc.reply || sc.resolved) return Promise.resolve(null);
     var reqMap = s.mp || 1;
+    var reqEpoch = cfgEpoch;
     dmReplyBusy = true;
     if (hooks.rerender) hooks.rerender();
     var snap = buildDmSnapshot(s, sc); snap.speech = txt;
     return postOracle('dm_reply', snap, { timeoutMs: 12000 }).then(function(res) {
       dmReplyBusy = false; dmReplyOpen = false;
+      if (cfgEpoch !== reqEpoch || !isConfigured()) return null;
       if (res && res.data && (res.data.voices || res.data.memoryLine)) {
         var cache = getCache();
         if ((cache.dm.map || 1) !== reqMap) { if (hooks.rerender) hooks.rerender(); return null; }
-        cache.dm.replies[sc.seenKey] = { speech: txt, voices: res.data.voices || [], trustDelta: res.data.trustDelta || null, memoryLine: res.data.memoryLine || '' };
+        var cleanVoices = sanitizeVoices(res.data.voices);
+        var memLine = typeof res.data.memoryLine === 'string' ? res.data.memoryLine.slice(0, 160) : '';
+        putLru(cache.dm.replies, sc.seenKey, { speech: txt, voices: cleanVoices, trustDelta: res.data.trustDelta || null, memoryLine: memLine }, 6);
         if (res.data.trustDelta) applyTrust(cache.dm, res.data.trustDelta);
-        if (res.data.memoryLine) {
-          cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: 'dm_reply', line: res.data.memoryLine }]).slice(-6);
-          cache.dm.facts.push({ day: readDayKey(), act: cache.dm.act, tag: 'reply_' + sc.seenKey, text: res.data.memoryLine.slice(0, 120) });
+        if (memLine) {
+          cache.chronicle = (cache.chronicle || []).concat([{ ts: Date.now(), day: readDayKey(), event: 'dm_reply', line: memLine }]).slice(-6);
+          var rTag = 'reply_' + sc.seenKey;
+          cache.dm.facts = (cache.dm.facts || []).filter(function(f) { return f.tag !== rTag; });
+          cache.dm.facts.push({ day: readDayKey(), act: cache.dm.act, tag: rTag, text: memLine.slice(0, 120) });
           cache.dm.facts = cache.dm.facts.slice(-8);
         }
         saveCache(cache);
@@ -1496,7 +1665,7 @@
       }
       if (hooks.rerender) hooks.rerender();
       return res && res.data;
-    }).catch(function() { dmReplyBusy = false; if (hooks.rerender) hooks.rerender(); return null; });
+    }).catch(function() { dmReplyBusy = false; if (cfgEpoch === reqEpoch && hooks.rerender) hooks.rerender(); return null; });
   }
   function dmCardHtml(s) {
     if (!isDmVisible(s)) return '';
@@ -1508,15 +1677,15 @@
       var chObj = sc.choices.filter(function(x) { return x.id === sc.resolved; })[0];
       return '<div class="ndai-dm is-done" role="region" aria-label="Хроника Мастера"><div class="ndai-head"><b>📜 ' + esc(sc.actLabel) + '</b><div class="ndai-dm-hbtns">' + badge + '<button type="button" class="ndai-mini-btn" data-ndai="dm-toggle">📖 Совет</button></div></div><div class="ndai-muted">' + esc(chObj ? chObj.label : sc.title) + '</div></div>';
     }
-    var voicesHtml = (sc.voices || []).map(function(v) {
-      var hm = hMap[String(v.h)] || HERO_DEF[v.h] || { icon: '⚔', name: 'Герой' };
-      return '<div class="ndai-dm-voice"><b>' + hm.icon + ' ' + esc(hm.name) + ':</b> «' + esc(v.text) + '»</div>';
+    var voicesHtml = sanitizeVoices(sc.voices).map(function(v) {
+      var hm = heroMeta(hMap, v.h);
+      return '<div class="ndai-dm-voice"><b>' + esc(hm.icon || '⚔') + ' ' + esc(hm.name || 'Герой') + ':</b> «' + esc(v.text) + '»</div>';
     }).join('');
     var repHtml = '';
     if (sc.reply) {
-      repHtml = '<div class="ndai-dm-replyout"><div class="ndai-dm-voice"><b>👑 Ты:</b> «' + esc(sc.reply.speech) + '»</div>' + (sc.reply.voices || []).map(function(v) {
-        var hm = hMap[String(v.h)] || HERO_DEF[v.h] || { icon: '⚔', name: 'Герой' };
-        return '<div class="ndai-dm-voice"><b>' + hm.icon + ' ' + esc(hm.name) + ':</b> «' + esc(v.text) + '»</div>';
+      repHtml = '<div class="ndai-dm-replyout"><div class="ndai-dm-voice"><b>👑 Ты:</b> «' + esc(sc.reply.speech) + '»</div>' + sanitizeVoices(sc.reply.voices).map(function(v) {
+        var hm = heroMeta(hMap, v.h);
+        return '<div class="ndai-dm-voice"><b>' + esc(hm.icon || '⚔') + ' ' + esc(hm.name || 'Герой') + ':</b> «' + esc(v.text) + '»</div>';
       }).join('') + '</div>';
     } else if (isConfigured()) {
       repHtml = dmReplyOpen
@@ -1571,8 +1740,8 @@
     var execRes = hooks.dmExec ? hooks.dmExec(choiceId, s, dmContextMeta(s)) : { ok: true };
     if (execRes && execRes.ok === false) return false;
     if (execRes && (execRes.focusOnly || execRes.resolvedCaptivity === false)) { if (hooks.rerender) hooks.rerender(); return true; }
-    var cache = getCache(); cache.dm.seen[sc.seenKey] = choiceId;
-    if (sc.id.indexOf('wk_') === 0) cache.dm.wkSeen[(s.mp || 1) + ':' + (s.wk || 0)] = sc.id;
+    var cache = getCache(); putLru(cache.dm.seen, sc.seenKey, choiceId, 16);
+    if (sc.id.indexOf('wk_') === 0) putLru(cache.dm.wkSeen, (s.mp || 1) + ':' + (s.wk || 0), sc.id, 12);
     if (sc.act > cache.dm.act) cache.dm.act = sc.act;
     var needModelSync = !(execRes && execRes.resolvedCaptivity);
     if (needModelSync && ch.trust) applyTrust(cache.dm, ch.trust);
@@ -1636,10 +1805,13 @@
       var cb = doc.getElementById('ndAiRole_' + r);
       roles[r] = cb ? Boolean(cb.checked) : true;
     });
-    var nextCfg = setConfig({ url: parsed.url, pin: parsed.pin, enabled: true, roles: roles });
-    var targetUrl = effectiveUrl(nextCfg) || DEFAULT_PROXY_URL;
+    var candidateCfg = { url: parsed.url, pin: parsed.pin, enabled: true, roles: roles };
+    var targetUrl = effectiveUrl(candidateCfg) || DEFAULT_PROXY_URL;
+    var testEpoch = cfgEpoch;
     if (stEl) { stEl.textContent = '⏳ Проверка связи с NVIDIA…'; stEl.className = 'ndai-status'; }
-    ping(Object.assign({}, nextCfg, { url: targetUrl })).then(function(res) {
+    ping(Object.assign({}, candidateCfg, { url: targetUrl })).then(function(res) {
+      if (cfgEpoch !== testEpoch) return;
+      setConfig(candidateCfg);
       syncSettingsUI();
       if (stEl) {
         var tgInfo = res.tgUserId ? (' · TG ID ' + res.tgUserId) : '';
@@ -1650,6 +1822,7 @@
       if (hooks.toast) hooks.toast('🧠 ИИ готов', 'NVIDIA NIM активен · все выбранные роли включены.', 'crit');
       if (hooks.rerender) hooks.rerender();
     }).catch(function(err) {
+      if (cfgEpoch !== testEpoch) return;
       if (stEl) {
         var msg = err && err.status === 401 ? 'Ошибка 401: проверь PIN или Telegram ID' : ('Ошибка: ' + (err && err.message ? err.message : 'нет связи'));
         stEl.textContent = '⚠ ' + msg;
@@ -1664,6 +1837,10 @@
       var cur = getConfig();
       if (cur.enabled) {
         setConfig({ enabled: false });
+        advisorBusy = false;
+        dmBusy = false;
+        dmReplyBusy = false;
+        dmRetryAfter = 0;
         var preservedCache = getCache();
         preservedCache.advisor = null;
         preservedCache.weekOrder = null;
@@ -1805,7 +1982,7 @@
       if (!o.force) {
         try {
           var prev = JSON.parse(storageGet(BEACON_KEY) || 'null');
-          if (prev && Number.isFinite(prev.at) && (now - prev.at) < BEACON_INTERVAL_MS) {
+          if (prev && Number.isFinite(prev.at) && now >= prev.at && (now - prev.at) < BEACON_INTERVAL_MS) {
             return Promise.resolve({ skipped: 'throttled' });
           }
         } catch (e) {}
@@ -1836,7 +2013,7 @@
 
   function init(h) {
     if (h && typeof h === 'object') {
-      Object.keys(h).forEach(function(k) { if (k in hooks) hooks[k] = h[k]; });
+      Object.keys(h).forEach(function(k) { if (Object.prototype.hasOwnProperty.call(hooks, k)) hooks[k] = h[k]; });
     }
     if (root && root.document && !keydownBound) {
       keydownBound = true;

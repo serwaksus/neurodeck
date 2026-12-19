@@ -22,7 +22,6 @@
 .hf .pf { stroke: var(--hf-aura); stroke-width: 1.4; stroke-linejoin: round; }
 .hf-av .pf { fill: url(#hfa-steel); }
 .hf .pf-cape { fill: url(#hfa-cloth); stroke-opacity: 0.6; }
-.hf-pd .pf-cape { fill: url(#hfp-cloth); }
 .hf .pf-legs, .hf .pf-tasset, .hf .pf-neck { stroke-opacity: 0.6; }
 .hf .pf-line { fill: none; stroke: var(--hf-aura); stroke-opacity: 0.35; stroke-width: 1; stroke-linecap: round; }
 .hf .pf-slit { fill: var(--s0); }

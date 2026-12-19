@@ -1,5 +1,5 @@
 /* Кампания 3.0 / 3.5 — панель «Королевство» */
-.c3 { container: realm / inline-size; --sp-body: #60a5fa; --sp-mind: #c084fc; --sp-spirit: #fbbf24; --sp-ties: #34d399; --sp-vice: #da5565; margin: 0 0 var(--sp-4); padding: var(--sp-3); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--border-hi); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
+.c3 { container: realm / inline-size; --sp-body: var(--ac-info); --sp-mind: var(--ac-arcane); --sp-spirit: var(--ac-reward); --sp-ties: var(--ac-success); --sp-vice: var(--ac-threat); margin: 0 0 var(--sp-4); padding: var(--sp-3); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--border-hi); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
 .c3-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .c3-head-r { display: inline-flex; align-items: center; gap: 6px; }
 .c3-fs-btn { position: relative; min-width: 32px; min-height: 32px; padding: 0 6px; border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--s2); color: var(--tx-1); font: inherit; font-size: var(--t-sm); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
@@ -25,8 +25,8 @@
 .c3-done { margin-bottom: var(--sp-3); padding: var(--sp-3); font-size: var(--t-sm); color: var(--ac-success); border: 1px solid var(--ac-success); border-radius: var(--r-md); background: color-mix(in srgb, var(--ac-success) 10%, var(--s1)); }
 
 .c3-mapwrap { overflow: hidden; margin-bottom: var(--sp-2); border: 1px solid var(--border-hi); border-radius: var(--r-md); background: var(--s0); box-shadow: inset 0 0 24px color-mix(in srgb, var(--s0) 80%, transparent); }
-.c3-map { position: relative; overflow: hidden; width: 100%; max-width: 560px; margin: 0 auto; aspect-ratio: 1 / 1; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 14%, var(--s1)), var(--s0) 70%); }
-.c3-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.c3-map { position: relative; isolation: isolate; overflow: hidden; width: 100%; max-width: 560px; margin: 0 auto; aspect-ratio: 1 / 1; --c3-map-tint: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 8%, transparent), color-mix(in srgb, var(--s0) 42%, transparent) 80%); background-color: var(--s0); background-image: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 14%, var(--s1)), var(--s0) 70%); }
+.c3-edges { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .c3-q { fill: var(--s0); fill-opacity: 0; }
 .c3-q-body { fill: var(--mat-steel-edge); fill-opacity: 0.07; }
 .c3-q-mind { fill: var(--mat-arcane-edge); fill-opacity: 0.08; }
@@ -41,13 +41,13 @@
 .c3-route { fill: none; stroke: var(--ac-info); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 8; vector-effect: non-scaling-stroke; }
 .c3-route-now { fill: none; stroke: var(--ac-success); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .c3-caproute { fill: none; stroke: var(--ac-threat); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
-.c3-qname { position: absolute; padding: 2px var(--sp-2); font-family: var(--font-display); font-size: var(--t-xs); letter-spacing: 1px; text-transform: uppercase; color: var(--tx-2); background: color-mix(in srgb, var(--s0) 70%, transparent); border: 1px solid var(--hairline); border-radius: var(--r-pill); pointer-events: none; }
+.c3-qname { position: absolute; z-index: var(--z-lift); padding: 2px var(--sp-2); font-family: var(--font-display); font-size: var(--t-xs); letter-spacing: 1px; text-transform: uppercase; color: var(--tx-2); background: color-mix(in srgb, var(--s0) 70%, transparent); border: 1px solid var(--hairline); border-radius: var(--r-pill); pointer-events: none; }
 .c3-qn-body { color: var(--mat-steel-text); }
 .c3-qn-mind { color: var(--mat-arcane-edge); }
 .c3-qn-spirit { color: var(--mat-gilded-edge); }
 .c3-qn-ties { color: var(--ac-success); }
 
-.c3-node { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
+.c3-node { position: absolute; z-index: var(--z-lift); transform: translate(-50%, -50%); display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
 .c3-node.sp-body { --own: var(--sp-body); }
 .c3-node.sp-mind { --own: var(--sp-mind); }
 .c3-node.sp-spirit { --own: var(--sp-spirit); }
@@ -164,6 +164,8 @@ html.nd-kingdom #toast .t-body { white-space: pre-line; }
 .c3-bph { padding: 2px 0; }
 .c3-bph.is-now { color: var(--tx-1); }
 .c3-bph.is-done { color: var(--ac-success); }
+.c3-boss .c3-acts { display: flex; flex-wrap: nowrap; gap: var(--sp-1); }
+.c3-boss .c3-acts > button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 8px; white-space: normal; line-height: 1.2; text-align: center; }
 .c3-quests { margin-bottom: var(--sp-2); }
 
 /* число непотраченных ходов на кнопке вкладки и строка ходов на «Колоде» */
@@ -173,7 +175,7 @@ html.nd-kingdom #toast .t-body { white-space: pre-line; }
 .c3-moves b { color: var(--gold-bright); }
 
 /* «Летопись Твердынь» — лист только для просмотра */
-.c3-sheet { position: fixed; inset: 0; z-index: 400; display: flex; align-items: flex-end; justify-content: center; padding: var(--sp-3); background: color-mix(in srgb, var(--s0) 88%, transparent); }
+.c3-sheet { position: fixed; inset: 0; z-index: var(--z-modal); display: flex; align-items: flex-end; justify-content: center; padding: var(--sp-3); background: color-mix(in srgb, var(--s0) 88%, transparent); }
 .c3-sheet-card { width: 100%; max-width: 560px; max-height: 86vh; overflow-y: auto; padding: var(--sp-4); background: linear-gradient(180deg, var(--s2), var(--s1)); border: 1px solid var(--border-hi); border-radius: var(--r-lg); box-shadow: var(--elev-1); }
 .c3-sheet-h { font-family: var(--font-display); font-size: var(--t-lg); color: var(--gold-bright); letter-spacing: 1px; }
 .c3-sheet-h2 { margin-top: var(--sp-3); font-size: var(--t-sm); color: var(--tx-1); }
@@ -222,7 +224,7 @@ html.nd-kingdom #toast .t-body { white-space: pre-line; }
 .nd-medal.c3-vface.has-img > .c3-mimg { border-radius: calc(var(--r-md) - 2px); }
 
 html.has-art .c3-map {
-  background-image: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ac-threat) 8%, transparent), color-mix(in srgb, var(--s0) 42%, transparent) 80%), var(--art-c3-map);
+  background-image: var(--c3-map-tint), var(--art-c3-map);
   background-size: cover;
   background-position: center;
 }
@@ -586,7 +588,7 @@ html.nd-kingdom #view-strongholds > .view-subtitle { margin-bottom:var(--sp-2); 
   display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:left;
   min-height:44px; min-width:0; padding:var(--sp-2); border:1px solid var(--glass-edge);
   border-radius:var(--r-md); background:var(--slate); color:var(--ivory);
-  font:500 var(--t-sm)/1.25 var(--font-ui); cursor:pointer; overflow-wrap:anywhere;
+  font:500 var(--t-sm)/1.25 var(--font-body); cursor:pointer; overflow-wrap:anywhere;
 }
 #c3Root .c3-spbtn:hover:not(:disabled) { border-color:var(--gilt); }
 #c3Root .c3-spbtn.is-on { border-color:var(--fern); box-shadow:var(--inner-light); }
@@ -702,14 +704,14 @@ details.c3-front[open] { padding-bottom:var(--sp-2); }
 
 /* AAA Wave 3: Living Kingdom Map atmosphere (drifting mist, lair aura & marching routes) */
 .c3-map::before {
-  content:''; position:absolute; inset:-8%;
-  background:url('../assets/art/fog.webp') center / cover no-repeat;
+  content:''; position:absolute; inset:-8%; z-index:0;
+  background:url('../img/fog.webp') center / cover no-repeat;
   opacity:.16; mix-blend-mode:screen; pointer-events:none;
   animation:c3MapMist 34s ease-in-out infinite alternate;
 }
 .c3-map[data-crisis="black_winter"]::before, .c3-map[data-biome="frost_march"]::before { opacity:.26; }
 .c3-map::after {
-  content:''; position:absolute; inset:0;
+  content:''; position:absolute; inset:0; z-index:0;
   background:radial-gradient(circle at 50% 50%, transparent 54%, color-mix(in srgb,var(--s0) 62%,transparent) 100%);
   pointer-events:none;
 }
@@ -750,7 +752,7 @@ details.c3-front[open] { padding-bottom:var(--sp-2); }
 .c3-soc-chron { margin-bottom:var(--sp-2); }
 @media (min-width:1101px) {
   #c3Root .c3 { padding:var(--sp-4); }
-  #c3Root .c3-stage { display:grid; grid-template-columns:minmax(420px,1.2fr) minmax(360px,1fr); gap:var(--sp-4); align-items:start; }
+  #c3Root .c3-stage { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(320px,1fr); gap:var(--sp-4); align-items:start; }
   #c3Root .c3-map { max-width:540px; }
   #c3Root .c3-inspector { position:sticky; top:var(--sp-3); }
 }

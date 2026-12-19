@@ -252,8 +252,10 @@
       return _mode === 'eco' || _mode === 'low' || _mode === 'effects-off' || (_mode === 'auto' && _systemReduced);
     },
     onEcoModeChange: function (fn) {
+      if (typeof fn !== 'function') return;
       onChange(function (status) {
-        fn(status.isLowEffect || status.mode === 'eco', status.mode);
+        var eco = status.mode === 'eco' || status.mode === 'low' || status.mode === 'effects-off' || (status.mode === 'auto' && status.prefersReducedMotion);
+        fn(eco, status.mode);
       });
     },
     // Полезно для тестов: получить raw состояние системы

@@ -32,12 +32,13 @@ const DEFAULTS = {
     maxBody: 64 * 1024,        // потолок тела POST (клиентский dump() заведённо меньше)
     maxStore: 5 * 1024 * 1024, // ротация telemetry.jsonl после 5 МиБ
     keepRotated: 2,            // хранить .1 .2 (итого ≤ ~15 МиБ)
-    rateLimit: 60              // POST/мин суммарно: защита от расшедшейся петли клиента
+    rateLimit: 60,             // POST/мин суммарно: защита от расшедшейся петли клиента
+    authFailLimit: 30          // 401/мин отдельно от валидного лимита
 };
 
-// Разрешены ТОЛЬКО имена артефактов этого вида — путь собрать невозможно (нет сепараторов),
+// Разрешены ТОЛЬКО версионированные имена артефактов <slug>.vN.json — путь собрать невозможно (нет сепараторов),
 // каталог-обход исключён регуляркой, а не фильтрацией.
-const CONFIG_FILE_RE = /^weekly-modifiers\.v\d+\.json$/;
+const CONFIG_FILE_RE = /^[a-z0-9][a-z0-9-]*\.v\d+\.json$/;
 
 function envBool(v) {
     return v === '1' || v === 'true' || v === 'yes';
@@ -76,6 +77,7 @@ function sendJson(res, status, obj, extraHeaders) {
     const headers = Object.assign({
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
         'Content-Length': Buffer.byteLength(body)
     }, extraHeaders || {});
     res.writeHead(status, headers);
@@ -88,15 +90,34 @@ function readBody(req, maxBody) {
     return new Promise((resolve) => {
         const chunks = [];
         let size = 0;
-        let over = false;
+        let settled = false;
+        let ended = false;
+        const done = (val) => {
+            if (settled) return;
+            settled = true;
+            resolve(val);
+        };
+        const cl = parseInt(req.headers['content-length'] || '0', 10);
+        if (cl > maxBody) {
+            req.resume();
+            return done({ ok: false, over: true });
+        }
         req.on('data', (c) => {
-            if (over) return;
+            if (settled) return;
             size += c.length;
-            if (size > maxBody) { over = true; resolve({ ok: false, over: true }); return; }
+            if (size > maxBody) {
+                req.resume();
+                return done({ ok: false, over: true });
+            }
             chunks.push(c);
         });
-        req.on('end', () => { if (!over) resolve({ ok: true, body: Buffer.concat(chunks) }); });
-        req.on('error', () => { if (!over) resolve({ ok: false, over: false }); });
+        req.on('end', () => {
+            ended = true;
+            done({ ok: true, body: Buffer.concat(chunks) });
+        });
+        req.on('aborted', () => done({ ok: false, over: false }));
+        req.on('close', () => { if (!ended) done({ ok: false, over: false }); });
+        req.on('error', () => done({ ok: false, over: false }));
     });
 }
 
@@ -110,7 +131,7 @@ function rotateStore(storePath, keepRotated) {
 }
 
 function appendTelemetry(dataDir, storePath, payload, maxStore, keepRotated) {
-    fs.mkdirSync(dataDir, { recursive: true });
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     try {
         const st = fs.statSync(storePath);
         if (st.size >= maxStore) rotateStore(storePath, keepRotated);
@@ -127,11 +148,12 @@ function createApp(options) {
     const telemetryOn = !!opts.telemetryEnabled && typeof opts.token === 'string' && opts.token.length >= 16;
     const storePath = path.join(opts.dataDir, 'telemetry.jsonl');
 
-    // Rate limit: скользящее окно в 60 с, счётчик общий (сервис localhost + токен —
-    // задача лимита не авторизация, а страховка от клиентской петли).
+    // Rate limit: скользящее окно в 60 с, отдельный лимит на 401 до списания postCount.
     const windowMs = 60 * 1000;
     let windowStart = Date.now();
     let postCount = 0;
+    let authFailCount = 0;
+    const authFailLimit = opts.authFailLimit || DEFAULTS.authFailLimit;
 
     const server = http.createServer((req, res) => {
         const started = Date.now();
@@ -139,6 +161,7 @@ function createApp(options) {
         const method = (req.method || 'GET').toUpperCase();
 
         function finish(status, obj, extraHeaders) {
+            if (res.writableEnded) return;
             sendJson(res, status, obj, extraHeaders);
             // одна строка в journald: без IP (localhost), без содержимого payload
             console.log(JSON.stringify({ t: new Date().toISOString(), method, path: url, status, ms: Date.now() - started }));
@@ -152,7 +175,7 @@ function createApp(options) {
                 service: SERVICE_NAME, version: SERVICE_VERSION,
                 endpoints: {
                     'GET /healthz': 'живость',
-                    'GET /config/<weekly-modifiers.vN.json>': 'read-only конфиг-артефакт',
+                    'GET /config/<name.vN.json>': 'read-only конфиг-артефакт',
                     'POST /v1/telemetry': 'opt-in приём (токен; default off)'
                 }
             });
@@ -170,7 +193,7 @@ function createApp(options) {
                 const etag = '"' + crypto.createHash('sha1').update(buf).digest('hex') + '"';
                 const inm = req.headers['if-none-match'];
                 if (inm && inm.indexOf(etag) !== -1) {
-                    res.writeHead(304, { ETag: etag });
+                    res.writeHead(304, { ETag: etag, 'X-Content-Type-Options': 'nosniff' });
                     res.end();
                     console.log(JSON.stringify({ t: new Date().toISOString(), method, path: url, status: 304, ms: Date.now() - started }));
                     return;
@@ -179,6 +202,7 @@ function createApp(options) {
                 res.writeHead(200, {
                     'Content-Type': 'application/json; charset=utf-8',
                     'Cache-Control': 'public, max-age=300',
+                    'X-Content-Type-Options': 'nosniff',
                     'ETag': etag
                 });
                 res.end(buf);
@@ -198,14 +222,18 @@ function createApp(options) {
                     return finish(503, { error: 'telemetry_disabled' });
                 }
                 const now = Date.now();
-                if (now - windowStart > windowMs) { windowStart = now; postCount = 0; }
+                if (now - windowStart > windowMs) { windowStart = now; postCount = 0; authFailCount = 0; }
+                const provided = extractToken(req);
+                if (!tokenOk(provided, opts.token)) {
+                    authFailCount++;
+                    if (authFailCount > authFailLimit) {
+                        return finish(429, { error: 'rate_limited' });
+                    }
+                    return finish(401, { error: 'unauthorized' });
+                }
                 postCount++;
                 if (postCount > opts.rateLimit) {
                     return finish(429, { error: 'rate_limited' });
-                }
-                const provided = extractToken(req);
-                if (!tokenOk(provided, opts.token)) {
-                    return finish(401, { error: 'unauthorized' });
                 }
                 let payload;
                 try { payload = JSON.parse(r.body.toString('utf8')); } catch (e) { return finish(400, { error: 'invalid_json' }); }
@@ -219,11 +247,16 @@ function createApp(options) {
                     return finish(500, { error: 'storage_failed' });
                 }
                 return finish(202, { ok: true, stored: true });
+            }).catch((err) => {
+                console.error(JSON.stringify({ t: new Date().toISOString(), level: 'error', where: 'telemetry', message: String(err && err.message || err) }));
+                if (!res.headersSent && !res.writableEnded) finish(500, { error: 'internal_error' });
             });
             return;
         }
         return finish(404, { error: 'not_found' });
     });
+    server.requestTimeout = 15000;
+    server.headersTimeout = 10000;
     server.ndOptions = opts; // для тестов/диагностики
     return server;
 }
@@ -231,6 +264,10 @@ function createApp(options) {
 function main() {
     const opts = Object.assign({}, DEFAULTS, envOptions());
     const server = createApp(opts);
+    server.on('error', (err) => {
+        console.error(JSON.stringify({ t: new Date().toISOString(), level: 'error', where: 'server', message: String(err && err.message || err) }));
+        process.exitCode = 1;
+    });
     server.listen(opts.port, opts.host, () => {
         console.log(JSON.stringify({
             t: new Date().toISOString(), msg: 'nd-config listening',

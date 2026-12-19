@@ -1,7 +1,7 @@
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else { root.NeuroDeckStateGuards = factory(); root.STATE_GUARDS = root.NeuroDeckStateGuards; }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function() {
+  if (typeof module === 'object' && module.exports) module.exports = factory(root);
+  else { root.NeuroDeckStateGuards = factory(root); root.STATE_GUARDS = root.NeuroDeckStateGuards; }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function(root) {
   'use strict';
 
   var RANK_PROGRESSION = ['C', 'CC', 'CCC', 'B', 'BB', 'BBB', 'A', 'AA', 'AAA', 'S', 'SS', 'SSS'];
@@ -11,23 +11,70 @@
   var EQUIP_SLOTS = ['head', 'amulet', 'chest', 'cape', 'weapon', 'shield', 'ring1', 'ring2', 'boots'];
   var EQUIP_SLOT_SET = EQUIP_SLOTS.reduce(function(acc, slot) { acc[slot] = true; return acc; }, Object.create(null));
 
-  function clampNumber(value, min, max, fallback) {
+  function toFiniteNum(value) {
+    if (value === null || value === undefined || typeof value === 'boolean' || Array.isArray(value)) return NaN;
+    if (typeof value === 'string' && value.trim() === '') return NaN;
     var n = Number(value);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function clampNumber(value, min, max, fallback) {
+    var n = toFiniteNum(value);
     if (!Number.isFinite(n)) return fallback;
     return Math.max(min, Math.min(max, n));
   }
 
   function safeTimestamp(value, fallback) {
-    if (value === null || value === undefined || value === '' || typeof value === 'boolean') return fallback;
-    var n = Number(value);
+    var n = toFiniteNum(value);
     return (Number.isFinite(n) && n > 0 && n < 8.64e15) ? Math.round(n) : fallback;
+  }
+
+  function sliceSafe(str, maxLen) {
+    if (str.length <= maxLen) return str;
+    var cut = maxLen;
+    if (cut > 0) {
+      var cc = str.charCodeAt(cut - 1);
+      if (cc >= 0xD800 && cc <= 0xDBFF) cut--;
+    }
+    return str.slice(0, cut);
   }
 
   function safeString(value, fallback, maxLen) {
     if (typeof value !== 'string') return fallback;
     var trimmed = value.trim();
     if (!trimmed) return fallback;
-    return trimmed.slice(0, maxLen);
+    var sliced = sliceSafe(trimmed, maxLen).trim();
+    return sliced || fallback;
+  }
+
+  function isValidDayKey(v) {
+    if (typeof v !== 'string' || !DAY_KEY_RE.test(v)) return false;
+    var ms = Date.parse(v + 'T00:00:00Z');
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === v;
+  }
+
+  function currentGameDayKey() {
+    var now = Date.now();
+    try {
+      if (root && root.NeuroDeckSchedule && typeof root.NeuroDeckSchedule.mskDayFromTs === 'function') {
+        var sd = root.NeuroDeckSchedule.mskDayFromTs(now);
+        if (sd) return sd;
+      }
+    } catch (e) {}
+    var offMs = 3 * 3600000;
+    try {
+      var ls = (typeof localStorage !== 'undefined' && localStorage) ? localStorage : (root && root.localStorage);
+      var raw = ls ? ls.getItem('neurodeck_tz_cfg') : null;
+      if (raw) {
+        var cfg = JSON.parse(raw);
+        if (cfg && typeof cfg === 'object') {
+          var rh = Math.max(0, Math.min(5, Math.floor(Number(cfg.rolloverHour) || 0)));
+          var tzMin = cfg.mode === 'local' ? (-new Date(now).getTimezoneOffset()) : 180;
+          offMs = (tzMin * 60 - rh * 3600) * 1000;
+        }
+      }
+    } catch (e) {}
+    return new Date(now + offMs).toISOString().slice(0, 10);
   }
 
   function sanitizeRank(rank) {
@@ -41,7 +88,7 @@
       var seen = Object.create(null);
       var days = [];
       for (var i = 0; i < arr.length; i++) {
-        var d = Math.round(Number(arr[i]));
+        var d = Math.round(toFiniteNum(arr[i]));
         if (d >= 1 && d <= 7 && !seen[d]) { seen[d] = true; days.push(d); }
       }
       days.sort(function(a, b) { return a - b; });
@@ -49,7 +96,7 @@
       return { type: 'days', days: days };
     }
     if (raw.type === 'weekly') {
-      var t = Math.round(Number(raw.target));
+      var t = Math.round(toFiniteNum(raw.target));
       if (!Number.isFinite(t) || t >= 7) return null;
       return { type: 'weekly', target: Math.max(1, Math.min(6, t)) };
     }
@@ -59,7 +106,7 @@
   function sanitizeCard(card, fallbackId) {
     card = card && typeof card === 'object' ? card : {};
     var masteryThreshold = Math.round(clampNumber(card.masteryThreshold, 2, 50, 7));
-    var rawId = Number(card.id);
+    var rawId = toFiniteNum(card.id);
     var id = Number.isFinite(rawId) && rawId >= 1 ? Math.round(Math.min(1000000000, rawId)) : (fallbackId || 1);
     var out = {
       id: id,
@@ -85,7 +132,7 @@
       if (sched.type === 'weekly' && typeof card.wkKey === 'string' && DAY_KEY_RE.test(card.wkKey) && Array.isArray(card.wkDays)) {
         var wSeen = Object.create(null), wDays = [];
         for (var wi = 0; wi < card.wkDays.length; wi++) {
-          var wd = Math.round(Number(card.wkDays[wi]));
+          var wd = Math.round(toFiniteNum(card.wkDays[wi]));
           if (wd >= 1 && wd <= 7 && !wSeen[wd]) { wSeen[wd] = true; wDays.push(wd); }
         }
         wDays.sort(function(a, b) { return a - b; });
@@ -114,11 +161,11 @@
       }
     }
     if (typeof card.cue === 'string') {
-      var cleanCue = card.cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+      var cleanCue = sliceSafe(card.cue.replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim(), 40).trim();
       if (cleanCue) out.cue = cleanCue;
     }
     if (card.afterCardId != null) {
-      var afterId = Math.round(Number(card.afterCardId));
+      var afterId = Math.round(toFiniteNum(card.afterCardId));
       if (Number.isFinite(afterId) && afterId > 0 && afterId !== out.id) out.afterCardId = afterId;
     }
     if (card.trad && typeof card.trad === 'object' && typeof card.trad.s === 'string' && DAY_KEY_RE.test(card.trad.s)) {
@@ -145,15 +192,20 @@
   }
 
   function sanitizeInventory(input, catalog, maxSlots) {
-    var clean = { backpack: [], equipped: createEmptyEquipped(), maxSlots: Math.max(1, (Number.isFinite(Number(maxSlots)) ? Math.min(60, Math.max(0, Number(maxSlots))) : 30)) };
+    var clean = { backpack: [], equipped: createEmptyEquipped(), maxSlots: Math.round(clampNumber(maxSlots, 1, 60, 30)) };
     var usedIds = Object.create(null);
     var usedUids = Object.create(null);
     var displaced = [];
     input = input && typeof input === 'object' ? input : {};
+    function pickFallbackUid(prefix, startIdx) {
+      var n = startIdx;
+      while (usedUids[prefix + n]) n++;
+      return prefix + n;
+    }
 
     EQUIP_SLOTS.forEach(function(slot, idx) {
       var item = input.equipped && input.equipped[slot];
-      var cleanItem = sanitizeArtifactItem(item, catalog, slot, 'eq' + idx);
+      var cleanItem = sanitizeArtifactItem(item, catalog, slot, pickFallbackUid('eq', idx));
       if (!cleanItem || usedIds[cleanItem.id] || usedUids[cleanItem.uid]) return;
       if (cleanItem.slot !== slot) { displaced.push(cleanItem); return; }
       clean.equipped[slot] = cleanItem;
@@ -164,7 +216,7 @@
     var bag = Array.isArray(input.backpack) ? input.backpack : [];
     bag.concat(displaced).forEach(function(item, idx) {
         if (clean.backpack.length >= clean.maxSlots) return;
-        var cleanItem = sanitizeArtifactItem(item, catalog, null, 'bp' + idx);
+        var cleanItem = sanitizeArtifactItem(item, catalog, null, pickFallbackUid('bp', idx));
         if (!cleanItem || usedIds[cleanItem.id] || usedUids[cleanItem.uid]) return;
         clean.backpack.push(cleanItem);
         usedIds[cleanItem.id] = true;
@@ -204,38 +256,59 @@
     var out = {};
     if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
     var validStatuses = { done: 1, spark: 1, skip: 1, miss: 1 };
-    var keys = Object.keys(input).filter(isSafeObjKey).sort().slice(-180);
-    for (var i = 0; i < keys.length; i++) {
-      var k = keys[i];
+    var rawKeys = Object.keys(input);
+    var validOuter = [];
+    for (var i = 0; i < rawKeys.length; i++) {
+      var k = rawKeys[i];
+      if (!isSafeObjKey(k)) continue;
       if (!DAY_KEY_RE.test(k) && !/^\d{1,9}$/.test(k)) continue;
       var inner = input[k];
       if (!inner || typeof inner !== 'object' || Array.isArray(inner)) continue;
-      var cleanInner = {};
-      var inKeys = Object.keys(inner).filter(isSafeObjKey).sort().slice(-120);
-      var hasAny = false;
-      for (var j = 0; j < inKeys.length; j++) {
-        var ik = inKeys[j];
-        if (!/^\d{1,9}$/.test(ik) && !DAY_KEY_RE.test(ik)) continue;
-        var v = inner[ik];
-        if (v === true || v === false) { cleanInner[ik] = v; hasAny = true; }
-        else if (v === 1) { cleanInner[ik] = true; hasAny = true; }
-        else if (typeof v === 'string' && validStatuses[v]) { cleanInner[ik] = v; hasAny = true; }
-      }
-      if (hasAny) out[k] = cleanInner;
+      validOuter.push(k);
     }
+    validOuter.sort();
+    var entries = [];
+    for (var oi = 0; oi < validOuter.length; oi++) {
+      var ok = validOuter[oi];
+      var inObj = input[ok];
+      var rawInKeys = Object.keys(inObj);
+      var validInKeys = [];
+      for (var j = 0; j < rawInKeys.length; j++) {
+        var ik = rawInKeys[j];
+        if (!isSafeObjKey(ik)) continue;
+        if (!/^\d{1,9}$/.test(ik) && !DAY_KEY_RE.test(ik)) continue;
+        var v = inObj[ik];
+        if (v === true || v === false || v === 1 || (typeof v === 'string' && validStatuses[v])) {
+          validInKeys.push(ik);
+        }
+      }
+      if (!validInKeys.length) continue;
+      validInKeys.sort();
+      if (validInKeys.length > 120) validInKeys = validInKeys.slice(-120);
+      var cleanInner = {};
+      for (var vj = 0; vj < validInKeys.length; vj++) {
+        var vik = validInKeys[vj];
+        var vv = inObj[vik];
+        cleanInner[vik] = (vv === 1) ? true : vv;
+      }
+      entries.push([ok, cleanInner]);
+    }
+    if (entries.length > 180) entries = entries.slice(-180);
+    for (var ei = 0; ei < entries.length; ei++) out[entries[ei][0]] = entries[ei][1];
     return out;
   }
 
   function sanitizeStreakMilestones(input) {
     var out = {};
     if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
-    Object.keys(input).filter(isSafeObjKey).slice(0, 64).forEach(function(k) {
-      if (!/^[a-zA-Z0-9_-]{1,32}$/.test(k)) return;
-      var v = input[k];
-      if (typeof v === 'boolean') out[k] = v;
-      else if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.round(clampNumber(v, 0, 1e9, 0));
-      else if (typeof v === 'string') out[k] = safeString(v, '', 32);
-    });
+    var keys = Object.keys(input).filter(function(k) { return isSafeObjKey(k) && /^[a-zA-Z0-9_-]{1,32}$/.test(k); });
+    var count = 0;
+    for (var i = 0; i < keys.length && count < 64; i++) {
+      var k = keys[i], v = input[k];
+      if (typeof v === 'boolean') { out[k] = v; count++; }
+      else if (typeof v === 'number' && Number.isFinite(v)) { out[k] = Math.round(clampNumber(v, 0, 1e9, 0)); count++; }
+      else if (typeof v === 'string') { out[k] = safeString(v, '', 32); count++; }
+    }
     return out;
   }
 
@@ -243,7 +316,9 @@
     var out = {};
     if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
     var validStats = { str: 1, end: 1, int: 1, cha: 1, wil: 1, agi: 1 };
-    Object.keys(input).filter(isSafeObjKey).sort().slice(-90).forEach(function(k) {
+    Object.keys(input).filter(function(k) {
+      return isSafeObjKey(k) && (validStats[k] || DAY_KEY_RE.test(k));
+    }).sort().slice(-90).forEach(function(k) {
       var v = input[k];
       if (validStats[k]) {
         if (typeof v === 'boolean') out[k] = v;
@@ -328,11 +403,14 @@
           .filter(function(n) { return n !== null; })
           .filter(function(n, i, a) { return a.indexOf(n) === i; }); // C5: лор-вступления
         var rc = {};
+        var VALID_RC = ['artifact', 'crown', 'ruin', 'tribute', 'insight'];
         if (bs.rewardChoice && typeof bs.rewardChoice === 'object' && !Array.isArray(bs.rewardChoice)) {
-          Object.keys(bs.rewardChoice).slice(0, 11).forEach(function(k) {
-            if (/^\d+$/.test(k) && bossNum(parseInt(k, 10)) !== null && ['artifact', 'crown', 'ruin'].indexOf(bs.rewardChoice[k]) !== -1) rc[k] = bs.rewardChoice[k];
+          Object.keys(bs.rewardChoice).filter(function(k) {
+            return /^[1-9]\d?$/.test(k) && bossNum(parseInt(k, 10)) !== null && VALID_RC.indexOf(bs.rewardChoice[k]) !== -1;
+          }).slice(0, 11).forEach(function(k) {
+            rc[k] = bs.rewardChoice[k];
           });
-        } // C5: num → 'artifact'|'crown'|'ruin'
+        } // C5 + AAA-H2: num → 'artifact'|'crown'|'ruin'|'tribute'|'insight'
         return {
           defeated: (Array.isArray(bs.defeated) ? bs.defeated : []).map(bossNum).filter(function(n, i, a) { return n !== null && a.indexOf(n) === i; }),
           activeNum: bossNum(bs.activeNum),
@@ -378,19 +456,25 @@
       pomodoro: (function(p) { // Ф0.5 (аудит 2026-10-03): помодоро в сейве {active: {id: конец-мс}, done: {"id_день": "день"}} — иначе null; капы чужих дней не храним
         if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
         var active = {}, a = (p.active && typeof p.active === 'object' && !Array.isArray(p.active)) ? p.active : {};
-        Object.keys(a).slice(0, 20).forEach(function(id) { // живых таймеров ≤ числа карточек — 20 с запасом
-          if (!/^\d{1,9}$/.test(id)) return;
-          var end = Number(a[id]);
-          if (!Number.isFinite(end) || end <= 0 || end >= 8.64e15) return; // битая дата — мусор; истёкший валиден, награду выдаст sweep
+        var aKeys = Object.keys(a), aCount = 0;
+        for (var ai = 0; ai < aKeys.length && aCount < 20; ai++) { // живых таймеров ≤ числа карточек — 20 с запасом; фильтр ДО капа
+          var id = aKeys[ai];
+          if (!/^\d{1,9}$/.test(id)) continue;
+          var end = toFiniteNum(a[id]);
+          if (!Number.isFinite(end) || end <= 0 || end >= 8.64e15) continue; // битая дата — мусор; истёкший валиден, награду выдаст sweep
           active[id] = Math.round(end);
-        });
-        var today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10); // МСК-день, как getMSKDayKey в app.js
+          aCount++;
+        }
+        var today = currentGameDayKey(); // игровой день с учётом neurodeck_tz_cfg (local TZ / rolloverHour)
         var done = {}, dn = (p.done && typeof p.done === 'object' && !Array.isArray(p.done)) ? p.done : {};
-        Object.keys(dn).slice(0, 100).forEach(function(k) {
+        var dKeys = Object.keys(dn), dCount = 0;
+        for (var di = 0; di < dKeys.length && dCount < 100; di++) {
+          var k = dKeys[di];
           var m = /^(\d{1,9})_(\d{4}-\d{2}-\d{2})$/.exec(k);
-          if (!m || dn[k] !== m[2] || m[2] !== today) return; // ключ согласован со значением и это сегодня; вчерашние хвосты капов не нужны
+          if (!m || dn[k] !== m[2] || m[2] !== today) continue; // ключ согласован со значением и это сегодня; вчерашние хвосты капов не нужны
           done[k] = m[2];
-        });
+          dCount++;
+        }
         return (Object.keys(active).length || Object.keys(done).length) ? { active: active, done: done } : null;
       })(hero.pomodoro)
     };
@@ -438,21 +522,21 @@
   function sanitizeGoals(input) {
     if (!Array.isArray(input)) return [];
     var out = [];
-    var seen = {};
+    var seen = Object.create(null);
     input.forEach(function(g, i) {
-      if (!g || typeof g !== 'object') return;
+      if (!g || typeof g !== 'object' || Array.isArray(g)) return;
       if (out.length >= 200) return;  // hard cap
       // detect type, fallback to 'short'
       var type = GOAL_TYPES[g.type] ? g.type : 'short';
-      var id = Number(g.id);
-      id = Number.isFinite(id) && id >= 1 ? id : (i + 1);
-      if (seen[id]) id = 'g' + Date.now() + '_' + i;
+      var rawId = toFiniteNum(g.id);
+      var id = Number.isFinite(rawId) && rawId >= 1 ? Math.round(Math.min(1000000000, rawId)) : (i + 1);
+      while (seen[id]) id++;
       seen[id] = true;
       // deadline must be parseable to ms, never NaN
       var dl = Date.parse(g.deadline);
       if (!Number.isFinite(dl)) dl = Date.now() + 86400000;
       // steps validation
-      var steps = Array.isArray(g.steps) ? g.steps : [];
+      var steps = Array.isArray(g.steps) ? g.steps.slice(0, 50) : [];
       steps = steps.map(sanitizeGoalStep);
       if (steps.length === 0) steps = [{ text: 'Шаг 1', done: false }];
       out.push({
@@ -464,7 +548,7 @@
         steps: steps,
         stat: VALID_STATS[g.stat] ? g.stat : 'str',
         failed: typeof g.failed === 'boolean' ? g.failed : false,
-        completedAt: g.completedAt || null
+        completedAt: safeTimestamp(g.completedAt, null)
       });
     });
     return out;
@@ -506,7 +590,7 @@
     while (steps.length < totalSteps) {
       steps.push({ text: 'Шаг ' + (steps.length + 1), done: false });
     }
-    var rawId = Number(goal.id);
+    var rawId = toFiniteNum(goal.id);
     return {
       id: Number.isFinite(rawId) && rawId >= 1 ? Math.round(Math.min(1000000000, rawId)) : (fallbackId || 1),
       type: GOAL_TYPES[goal.type] ? goal.type : 'short',
@@ -557,7 +641,7 @@
         if (b.built !== true) { out[id] = { built: false, corruptionStage: 'ok', debtDays: 0 }; return; }
         out[id] = {
           built: true,
-          builtAt: (typeof b.builtAt === 'number' && b.builtAt > 0) ? b.builtAt : null,
+          builtAt: safeTimestamp(b.builtAt, null),
           corruptionStage: STAGES[b.corruptionStage] ? b.corruptionStage : 'ok',
           debtDays: Math.round(clampNumber(b.debtDays, 0, 365, 0))
         };
@@ -624,12 +708,17 @@
     if (!last || typeof last !== 'object' || Array.isArray(last)) {
       last = null;
     } else {
-      var clean = {};
-      Object.keys(last).filter(isSafeObjKey).slice(0, 16).forEach(function(k) {
-        var v = last[k];
-        if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') clean[k] = v;
-      });
-      last = Object.keys(clean).length > 0 ? clean : null;
+      var clean = {}, lrCount = 0;
+      var lrKeys = Object.keys(last);
+      for (var li = 0; li < lrKeys.length && lrCount < 16; li++) {
+        var lk = lrKeys[li];
+        if (!isSafeObjKey(lk)) continue;
+        var v = last[lk];
+        if (typeof v === 'string') { clean[lk] = sliceSafe(v, 200); lrCount++; }
+        else if (typeof v === 'number' && Number.isFinite(v)) { clean[lk] = v; lrCount++; }
+        else if (typeof v === 'boolean') { clean[lk] = v; lrCount++; }
+      }
+      last = lrCount > 0 ? clean : null;
     }
     var assaultDay = (typeof src.assaultDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.assaultDay)) ? src.assaultDay : null;
     var wkSkips = Math.round(clampNumber(src.wkSkips, 0, 1000, 0));
@@ -649,9 +738,10 @@
   function sanitizeC3(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
     var N = 33, DATE = /^\d{4}-\d{2}-\d{2}$/;
-    if (input.v !== 7 || typeof input.own !== 'string' || input.own.length !== N || !/^[0-6]+$/.test(input.own) || typeof input.day !== 'string' || !DATE.test(input.day)) return null;
+    if (input.v !== 7 || typeof input.own !== 'string' || input.own.length !== N || !/^[0-6]+$/.test(input.own) || !isValidDayKey(input.day)) return null;
     function int(v, lo, hi, d) { return Math.round(clampNumber(v, lo, hi, d)); }
     function arr(a, len, lo, hi, d) { var out = []; for (var i = 0; i < len; i++) out.push(int(Array.isArray(a) ? a[i] : d, lo, hi, d)); return out; }
+    function arrHalf(a, len, lo, hi, d) { var out = []; for (var i = 0; i < len; i++) { var v = clampNumber(Array.isArray(a) ? a[i] : d, lo, hi, d); out.push(Math.round(v * 2) / 2); } return out; }
     function ids(a) { var o = []; (Array.isArray(a) ? a : []).forEach(function(x) { x = int(x, 0, N - 1, 0); if (o.indexOf(x) < 0 && o.length < 8) o.push(x); }); return o; } // узлы без повторов, ≤ 8
     var src = input, res = (src.res && typeof src.res === 'object') ? src.res : {}, pend = (src.pend && typeof src.pend === 'object') ? src.pend : {};
     var i;
@@ -698,15 +788,18 @@
       if (ch === '6') { own = own.slice(0, c) + '1' + own.slice(c + 1); ch = '1'; }
       if (ch === '1') playerTowns++;
     });
-    if (playerTowns === 0 && !(src.im && src.imfail && src.done)) own = '1' + own.slice(1);
+    var mpVal = int(src.mp, 1, 999, 1);
+    if (playerTowns === 0 && !(mpVal >= 2 && src.im && src.imfail && src.done)) own = '1' + own.slice(1);
+    var lzOut = { on: lz.on ? 1 : 0, left: int(lz.left, 0, 30, 7) };
+    if (isValidDayKey(lz.ld)) lzOut.ld = lz.ld;
     var out = {
-      v: 7, gd: int(src.gd, 0, 10, 0), bk: int(src.bk, 0, 11, 0), day: src.day, wk: int(src.wk, 0, 520, 0), idle: int(src.idle, 0, 100000, 0), bc: int(src.bc, 0, 10000000, 0), stk: arr(src.stk, 4, 0, 99, 0), dc: arr(src.dc, 4, 0, 99, 0), ob: arr(src.ob, 4, 0, 2, 0), obb: arr(src.obb, 4, 0, 99, 0), cyc: int(src.cyc, 0, 99, 0), mp: int(src.mp, 1, 999, 1),
+      v: 7, gd: int(src.gd, 0, 10, 0), bk: int(src.bk, 0, 11, 0), day: src.day, wk: int(src.wk, 0, 520, 0), idle: int(src.idle, 0, 100000, 0), bc: int(src.bc, 0, 10000000, 0), stk: arr(src.stk, 4, 0, 99, 0), dc: arr(src.dc, 4, 0, 99, 0), ob: arr(src.ob, 4, 0, 2, 0), obb: arr(src.obb, 4, 0, 99, 0), cyc: int(src.cyc, 0, 99, 0), mp: mpVal,
       tasksToday: int(src.tasksToday, 0, 5, 0), deedsToday: int(src.deedsToday, 0, 1000, 0),
       ap: arr(src.ap, 4, 0, 20, 0), apDay: arr(src.apDay, 4, 0, 6, 0), apWeek: arr(src.apWeek, 4, 0, 1000, 0),
-      pend: { s: arr(pend.s, 4, 0, 1000, 0), h: arr(pend.h, 4, 0, 1000, 0), o: arr(pend.o, 4, 0, 1000, 0) },
+      pend: { s: arr(pend.s, 4, 0, 1000, 0), h: arrHalf(pend.h, 4, 0, 50, 0), o: arr(pend.o, 4, 0, 1000, 0) },
       res: { g: int(res.g, 0, 1e9, 0), st: int(res.st, 0, 1e6, 0), kn: int(res.kn, 0, 1e6, 0), wl: int(res.wl, 0, 1e6, 0), in: int(res['in'], 0, 1e6, 0) },
       heroes: heroes, own: own, seen: (typeof src.seen === 'string' && src.seen.length === N && /^[01]+$/.test(src.seen)) ? src.seen : '0'.repeat(N),
-      gar: arr(src.gar, N, 0, 100000, 0), towns: towns, fac: facs, sg: arr(src.sg, 4, 0, 10, 0), lz: { on: lz.on ? 1 : 0, left: int(lz.left, 0, 30, 7) }, log: log, done: src.done === true
+      gar: arr(src.gar, N, 0, 100000, 0), towns: towns, fac: facs, sg: arr(src.sg, 4, 0, 10, 0), lz: lzOut, log: log, done: src.done === true
     };
     if (src.lg && typeof src.lg === 'object') {
       out.lg = { g: int(src.lg.g, 0, 2000, 0), hall: arr(src.lg.hall, 4, 0, 1, 0), sk: arr(src.lg.sk, 4, 0, 1, 0), a: int(src.lg.a, 0, 1000, 0), l: arr(src.lg.l, 4, 1, 4, 1) }; // наследие 2.0 — для экрана «Наследие»
@@ -786,10 +879,21 @@
       if (edArr.some(Boolean)) out.ed = edArr;
     }
     if (src.dp && typeof src.dp === 'object' && !Array.isArray(src.dp)) {
+      var DP_OK = Object.assign(Object.create(null), { sabotage: 1, provoke: 1, exchange: 1, bargain: 1 });
       var dpOut = {}, dpN = 0;
       [0, 1, 2, 3].forEach(function(fi) {
         var v = src.dp[fi];
-        if (v === 'sabotage' || v === 'provoke' || v === 'exchange' || v === 'bargain') { dpOut[fi] = v; dpN++; }
+        if (typeof v === 'string') {
+          if (DP_OK[v]) {
+            dpOut[fi] = v; dpN++;
+          } else if (v.indexOf('+') !== -1) {
+            var parts = v.split('+'), seenDp = Object.create(null), cleanParts = [];
+            for (var dpi = 0; dpi < parts.length; dpi++) {
+              if (DP_OK[parts[dpi]] && !seenDp[parts[dpi]]) { seenDp[parts[dpi]] = 1; cleanParts.push(parts[dpi]); }
+            }
+            if (cleanParts.length) { dpOut[fi] = cleanParts.join('+'); dpN++; }
+          }
+        }
       });
       if (dpN > 0) out.dp = dpOut;
     }
@@ -1004,11 +1108,11 @@
     if (mww > 0) out.mww = mww;
     if (src.fs && typeof src.fs === 'object' && !Array.isArray(src.fs)) {
       var fsn = int(src.fs.n, 0, N - 1, -1), fsh = int(src.fs.h, 0, 3, -1);
-      var fsend = Number(src.fs.end), fsdur = int(src.fs.dur, 60, 7200, 1500);
-      if (fsn >= 0 && fsh >= 0 && Number.isFinite(fsend) && fsend > 0) {
+      var fsend = toFiniteNum(src.fs.end), fsdur = int(src.fs.dur, 60, 7200, 1500);
+      if (fsn >= 0 && fsh >= 0 && Number.isFinite(fsend) && fsend > 0 && fsend < 8.64e15) {
         out.fs = { n: fsn, h: fsh, cid: int(src.fs.cid, 0, 1e9, 0), cname: safeString(src.fs.cname, 'Осада', 32), end: Math.round(fsend), dur: fsdur, brk: int(src.fs.brk, 0, 3, 0) };
         if (src.fs.sp !== undefined) out.fs.sp = int(src.fs.sp, -1, 3, -1);
-        if (src.fs.hit > 0) out.fs.hit = int(src.fs.hit, 0, 100000, 0);
+        if (typeof src.fs.hit === 'number' && Number.isFinite(src.fs.hit) && src.fs.hit > 0) out.fs.hit = int(src.fs.hit, 0, 100000, 0);
       }
     }
     var fsb = int(src.fsb, 0, N - 1, -1);
@@ -1073,7 +1177,7 @@
       var bLeft = int(src.brg.left, 1, 7, 0);
       if (bLeft > 0) {
         out.brg = { id: src.brg.id, left: bLeft };
-        if (src.brg.due > 0) out.brg.due = int(src.brg.due, 10, 500, 100);
+        if (typeof src.brg.due === 'number' && Number.isFinite(src.brg.due) && src.brg.due > 0) out.brg.due = int(src.brg.due, 10, 500, 100);
       }
     }
     if (src.brgd) out.brgd = 1;
@@ -1107,7 +1211,7 @@
         if (nrSeen[nk]) return;
         nrSeen[nk] = true;
         var it = { h: nh, tier: r.tier, name: nm, motto: safeString(r.motto, '', 24), b: int(r.b, 0, 999, 0) };
-        if (r.cid > 0) it.cid = int(r.cid, 1, 1e9, 0);
+        if (typeof r.cid === 'number' && Number.isFinite(r.cid) && r.cid > 0) it.cid = int(r.cid, 1, 1e9, 0);
         nrOut.push(it);
       });
       if (nrOut.length) out.nr = nrOut;
@@ -1120,7 +1224,7 @@
         if (!wn) return;
         var wd = (typeof w.day === 'string' && DAY_KEY_RE.test(w.day)) ? w.day : out.day;
         var it2 = { name: wn, tier: w.tier, node: int(w.node, 0, N - 1, 0), day: wd };
-        if (w.cid > 0) it2.cid = int(w.cid, 1, 1e9, 0);
+        if (typeof w.cid === 'number' && Number.isFinite(w.cid) && w.cid > 0) it2.cid = int(w.cid, 1, 1e9, 0);
         wfOut.push(it2);
       });
       if (wfOut.length) out.wf = wfOut;
@@ -1133,7 +1237,7 @@
         out.trzn.b = int(src.trzn.b, 0, 999, 0);
       }
     }
-    if (typeof src.ec === 'number' && src.ec >= 0) out.ec = int(src.ec, 0, 99, 0);
+    if (typeof src.ec === 'number' && Number.isFinite(src.ec) && src.ec >= 0) out.ec = int(src.ec, 0, 520, 0);
     if (src.im && out.mp >= 2) out.im = 1;
     if (src.imfail && out.mp >= 2) out.imfail = 1;
     var victory = src.victory;
@@ -1186,7 +1290,7 @@
     if (rly > 0) out.rly = rly;
     if (src.rec && typeof src.rec === 'object' && !Array.isArray(src.rec)) {
       var recO = {};
-      var rm1 = int(src.rec.m1, 1, 52, 0), rb1 = int(src.rec.b1, 1, 52, 0);
+      var rm1 = int(src.rec.m1, 1, 521, 0), rb1 = int(src.rec.b1, 1, 521, 0);
       if (rm1 > 0) recO.m1 = rm1;
       if (rb1 > 0) recO.b1 = rb1;
       if (recO.m1 || recO.b1) out.rec = recO;
@@ -1255,7 +1359,7 @@
     var num = Math.round(clampNumber(src.num, 1, 999, 1));
     var start = (typeof src.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.start)) ? src.start : (todayKey || '2000-01-01');
     var snap = (src.snapshot && typeof src.snapshot === 'object' && !Array.isArray(src.snapshot)) ? src.snapshot : {};
-    var crownBonus = Math.max(0, Math.min(5, Math.round(Number(src.crownBonus) || 0)));
+    var crownBonus = Math.round(clampNumber(src.crownBonus, 0, 5, 0));
     var snapshot = {
       totalXp: Math.round(clampNumber(snap.totalXp, 0, 1e12, 0)),
       gold: Math.round(clampNumber(snap.gold, 0, 1e12, 0)),
@@ -1267,11 +1371,9 @@
     function provObj(srcObj, valFn) { // Г4: ключи '1'..'4', ≤4 записей
       var out = {};
       var s = (srcObj && typeof srcObj === 'object' && !Array.isArray(srcObj)) ? srcObj : {};
-      Object.keys(s).slice(0, 4).forEach(function(k) {
-        if (['1', '2', '3', '4'].indexOf(k) >= 0) {
-          var v = valFn(s[k]);
-          if (v !== null && v !== undefined) out[k] = v;
-        }
+      Object.keys(s).filter(function(k) { return ['1', '2', '3', '4'].indexOf(k) >= 0; }).slice(0, 4).forEach(function(k) {
+        var v = valFn(s[k]);
+        if (v !== null && v !== undefined) out[k] = v;
       });
       return out;
     }
@@ -1308,7 +1410,7 @@
     var progress = {};
     if (src.progress && typeof src.progress === 'object' && !Array.isArray(src.progress)) {
       ['cards', 'gold', 'hire', 'build', 'quest', 'assault'].forEach(function(k) {
-        var n = Number(src.progress[k]);
+        var n = toFiniteNum(src.progress[k]);
         if (Number.isFinite(n) && n > 0) progress[k] = Math.min(1e9, Math.round(n));
       });
     }
@@ -1319,7 +1421,7 @@
   function sanitizeBloodOath(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
     if (['active', 'completed', 'failed'].indexOf(input.status) < 0) return null;
-    var cardId = Number(input.cardId);
+    var cardId = toFiniteNum(input.cardId);
     if (!Number.isFinite(cardId) || cardId < 1) return null;
     var requiredDays = Math.round(clampNumber(input.requiredDays, 1, 30, 5));
     return {

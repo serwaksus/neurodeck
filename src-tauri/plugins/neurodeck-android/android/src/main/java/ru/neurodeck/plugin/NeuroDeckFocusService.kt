@@ -1,5 +1,6 @@
 package ru.neurodeck.plugin
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -25,56 +27,116 @@ class NeuroDeckFocusService : Service() {
     private var target: String = "Оплот Порока"
     private var durationSecs: Int = 1500
     private var startedAtMs: Long = 0L
+    private var startedAtMonoMs: Long = 0L
     private var lastMilestone: Int = 0
+    private var lastStartId: Int = -1
     private var running: Boolean = false
 
     private val tickRunnable = object : Runnable {
         override fun run() {
             if (!running) return
-            val elapsed = ((System.currentTimeMillis() - startedAtMs) / 1000L).coerceIn(0L, durationSecs.toLong()).toInt()
-            val left = (durationSecs - elapsed).coerceAtLeast(0)
-            val pct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
-            if (pct >= 60 && lastMilestone < 2) {
-                lastMilestone = 2
-                pulseVibe(60L)
-            } else if (pct >= 20 && lastMilestone < 1) {
-                lastMilestone = 1
-                pulseVibe(40L)
-            }
-            if (left <= 0) {
-                running = false
-                pulseVibe(120L)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                postDoneNotification()
-                stopSelf()
-                return
-            }
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            try {
-                nm?.notify(NOTIF_ID, buildProgressNotification(elapsed, left))
-            } catch (_: SecurityException) {
-            }
-            handler.postDelayed(this, 1000L)
+            checkProgressAndSchedule()
         }
+    }
+
+    private fun checkProgressAndSchedule() {
+        if (!running) return
+        val elapsed = ((SystemClock.elapsedRealtime() - startedAtMonoMs) / 1000L).coerceIn(0L, durationSecs.toLong()).toInt()
+        val left = (durationSecs - elapsed).coerceAtLeast(0)
+        val pct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
+        if (pct >= 60 && lastMilestone < 2) {
+            lastMilestone = 2
+            pulseVibe(60L)
+        } else if (pct >= 20 && lastMilestone < 1) {
+            lastMilestone = 1
+            pulseVibe(40L)
+        }
+        if (left <= 0) {
+            running = false
+            cancelTickAlarm()
+            handler.removeCallbacks(tickRunnable)
+            pulseVibe(120L)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            postDoneNotification()
+            if (lastStartId > 0) stopSelf(lastStartId) else stopSelf()
+            return
+        }
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        try {
+            nm?.notify(NOTIF_ID, buildProgressNotification(elapsed, left))
+        } catch (_: SecurityException) {
+        }
+        scheduleNextWakeup(elapsed)
+    }
+
+    private fun tickAlarmIntent(): PendingIntent {
+        val intent = Intent(this, NeuroDeckFocusService::class.java).apply {
+            action = ACTION_ALARM_TICK
+        }
+        return PendingIntent.getService(
+            this,
+            REQ_TICK_ALARM,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun scheduleNextWakeup(elapsed: Int) {
+        val m1 = ((durationSecs * 20L + 99L) / 100L).toInt().coerceAtLeast(1)
+        val m2 = ((durationSecs * 60L + 99L) / 100L).toInt().coerceAtLeast(1)
+        val nextTargetSec = when {
+            lastMilestone < 1 && elapsed < m1 -> m1
+            lastMilestone < 2 && elapsed < m2 -> m2
+            else -> durationSecs
+        }
+        val secsToTarget = (nextTargetSec - elapsed).coerceAtLeast(1)
+        val handlerDelayMs = secsToTarget.coerceAtMost(30).toLong() * 1000L
+        handler.removeCallbacks(tickRunnable)
+        handler.postDelayed(tickRunnable, handlerDelayMs)
+
+        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val triggerAtMono = startedAtMonoMs + nextTargetSec.toLong() * 1000L
+        val pi = tickAlarmIntent()
+        am.cancel(pi)
+        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAtMono, pi)
+    }
+
+    private fun cancelTickAlarm() {
+        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        am.cancel(tickAlarmIntent())
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         if (intent == null || intent.action == ACTION_STOP) {
             running = false
+            cancelTickAlarm()
             handler.removeCallbacks(tickRunnable)
             stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (intent.action == ACTION_ALARM_TICK) {
+            if (!running) {
+                cancelTickAlarm()
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            checkProgressAndSchedule()
             return START_NOT_STICKY
         }
         label = intent.getStringExtra(EXTRA_LABEL)?.takeIf { it.isNotBlank() } ?: "Фокус-осада"
         target = intent.getStringExtra(EXTRA_TARGET)?.takeIf { it.isNotBlank() } ?: "Оплот Порока"
         durationSecs = intent.getIntExtra(EXTRA_DURATION, 1500).coerceIn(60, 7200)
         val nowMs = System.currentTimeMillis()
+        val nowMono = SystemClock.elapsedRealtime()
         val rawStart = intent.getLongExtra(EXTRA_STARTED_AT, 0L)
         startedAtMs = if (rawStart > 0L) rawStart.coerceAtMost(nowMs) else nowMs
-        val elapsed = ((nowMs - startedAtMs) / 1000L).coerceIn(0L, durationSecs.toLong()).toInt()
+        val initialElapsedMs = (nowMs - startedAtMs).coerceAtLeast(0L)
+        startedAtMonoMs = nowMono - initialElapsedMs
+        val elapsed = (initialElapsedMs / 1000L).coerceIn(0L, durationSecs.toLong()).toInt()
         val initPct = if (durationSecs > 0) ((elapsed * 100) / durationSecs).coerceIn(0, 100) else 100
         lastMilestone = when {
             initPct >= 60 -> 2
@@ -94,24 +156,27 @@ class NeuroDeckFocusService : Service() {
             }
         } catch (_: Exception) {
             running = false
-            stopSelf()
+            cancelTickAlarm()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         handler.removeCallbacks(tickRunnable)
         if (elapsed >= durationSecs) {
             running = false
+            cancelTickAlarm()
             pulseVibe(120L)
             stopForeground(STOP_FOREGROUND_REMOVE)
             postDoneNotification()
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
-        handler.postDelayed(tickRunnable, 1000L)
+        scheduleNextWakeup(elapsed)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         running = false
+        cancelTickAlarm()
         handler.removeCallbacks(tickRunnable)
         super.onDestroy()
     }
@@ -141,9 +206,8 @@ class NeuroDeckFocusService : Service() {
         target.startsWith("Помодоро", ignoreCase = true)
 
     private fun buildProgressNotification(elapsed: Int, leftSecs: Int): Notification {
-        val mm = leftSecs / 60
-        val ss = leftSecs % 60
-        val clock = String.format(Locale.US, "%02d:%02d", mm, ss)
+        val totalClock = String.format(Locale.US, "%02d:%02d", durationSecs / 60, durationSecs % 60)
+        val endWallMs = System.currentTimeMillis() + leftSecs.toLong() * 1000L
         val pomo = isPomodoroSession()
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         val openPi = if (launch != null) {
@@ -156,10 +220,14 @@ class NeuroDeckFocusService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_stat_neurodeck)
-            .setContentTitle(if (pomo) "🍅 $label · $clock" else "🔥 $label · $clock")
-            .setContentText(if (pomo) "Фокус-сессия Помодоро" else "Осада: $target")
+            .setContentTitle(if (pomo) "🍅 $label" else "🔥 $label")
+            .setContentText(if (pomo) "Фокус-сессия Помодоро · $totalClock" else "Осада: $target · $totalClock")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(true)
+            .setWhen(endWallMs)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
             .setProgress(durationSecs, elapsed.coerceAtMost(durationSecs), false)
             .setContentIntent(openPi)
             .addAction(0, "⏹ Свернуть таймер", stopPi)
@@ -213,6 +281,7 @@ class NeuroDeckFocusService : Service() {
     companion object {
         const val ACTION_START = "ru.neurodeck.action.FOCUS_START"
         const val ACTION_STOP = "ru.neurodeck.action.FOCUS_STOP"
+        const val ACTION_ALARM_TICK = "ru.neurodeck.action.FOCUS_TICK"
         const val EXTRA_LABEL = "label"
         const val EXTRA_TARGET = "target"
         const val EXTRA_DURATION = "duration_secs"
@@ -221,5 +290,6 @@ class NeuroDeckFocusService : Service() {
         private const val CHANNEL_DONE = "neurodeck_focus_done"
         private const val NOTIF_ID = 4501
         private const val NOTIF_DONE_ID = 4502
+        private const val REQ_TICK_ALARM = 4504
     }
 }

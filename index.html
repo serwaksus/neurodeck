@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <!-- Аудит 2026-10-02 (P0): CSP — GitHub Pages не умеет заголовки, поэтому <meta>. Инлайн-скрипт один (регистрация SW), разрешён по хешу;
          хеш сверяет tests/csp.test.js. Любой новый inline-скрипт/обработчик on*= без обновления политики будет заблокирован. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zGtSwB7zZfaIyCjVYrKk/G0u6/CVpSAXVqwvGl10rLI=' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; media-src 'self' data: blob:; frame-src 'self' tg: https://telegram.org https://t.me; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mTSFDdSkxbgunsP0A1x1mYUgp1Hb5OHIRQ2TamZNENM=' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; media-src 'self' data: blob:; frame-src 'self' tg: https://telegram.org https://t.me; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover"
@@ -15,10 +15,10 @@
     <link rel="preload" href="fonts/Philosopher-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/Alegreya-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/cinzel-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts/fonts.css?v=259" />
-    <link rel="stylesheet" href="css/style.css?v=259" />
-    <link rel="stylesheet" href="css/hero-figure.css?v=259" />
-    <link rel="stylesheet" href="css/ai-oracle.css?v=259" />
+    <link rel="stylesheet" href="fonts/fonts.css?v=260" />
+    <link rel="stylesheet" href="css/style.css?v=260" />
+    <link rel="stylesheet" href="css/hero-figure.css?v=260" />
+    <link rel="stylesheet" href="css/ai-oracle.css?v=260" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
   </head>
@@ -137,11 +137,12 @@
         class="modal-overlay"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="bossRewardTitle"
         id="bossRewardModal"
       >
         <div class="modal">
           <div class="modal-header">
-            <h3>🏆 Награда поверенного</h3>
+            <h3 id="bossRewardTitle">🏆 Награда поверенного</h3>
             <button class="modal-close" aria-label="Закрыть" data-action="close-boss-reward">
               ✕
             </button>
@@ -153,16 +154,17 @@
         class="modal-overlay"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="forgeModalTitle"
         id="forgeModal"
       >
         <div class="modal">
           <div class="modal-header">
-            <h3>🔥 Выковать карточку</h3>
+            <h3 id="forgeModalTitle">🔥 Выковать карточку</h3>
             <button class="modal-close" aria-label="Закрыть" data-action="close-forge">✕</button>
           </div>
           <div class="modal-body">
             <div class="form-row">
-              <label class="form-label">Название</label
+              <label class="form-label" for="forgeName">Название</label
               ><input
                 class="form-input"
                 id="forgeName"
@@ -219,16 +221,17 @@
             </div>
             <div class="form-grid-2">
               <div class="form-row">
-                <label class="form-label">🕐 Время</label
+                <label class="form-label" for="forgeTime">🕐 Время</label
                 ><select class="form-select" id="forgeTime">
                   <option>утро</option>
                   <option>день</option>
                   <option>вечер</option>
                   <option>ночь</option>
+                  <option value="любое">любое</option>
                 </select>
               </div>
               <div class="form-row">
-                <label class="form-label">⏱ Минут</label
+                <label class="form-label" for="forgeDuration">⏱ Минут</label
                 ><input
                   class="form-input"
                   type="number"
@@ -275,13 +278,13 @@
             </div>
             <div class="form-grid-2">
               <div class="form-row">
-                <label class="form-label">🏆 Стартовый ранг</label>
+                <label class="form-label" for="forgeRank">🏆 Стартовый ранг</label>
                 <select class="form-select" id="forgeRank" disabled>
                   <option value="C">C</option>
                 </select>
               </div>
               <div class="form-row">
-                <label class="form-label">⚔ Выполнений до ранг-апа</label>
+                <label class="form-label" for="forgeMastery">⚔ Выполнений до ранг-апа</label>
                 <input
                   class="form-input"
                   type="number"
@@ -311,6 +314,7 @@
         class="modal-overlay"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="editCardTitle"
         id="editCardModal"
       >
         <div class="modal">
@@ -370,7 +374,7 @@
               </div>
             </div>
             <div class="form-row">
-              <label class="form-label">Название</label
+              <label class="form-label" for="editCardName">Название</label
               ><input
                 class="form-input"
                 id="editCardName"
@@ -378,7 +382,7 @@
               />
             </div>
             <div class="form-row">
-              <label class="form-label">⚓ Якорь (если — то, до 40 симв.)</label
+              <label class="form-label" for="editCardCue">⚓ Якорь (если — то, до 40 симв.)</label
               ><input
                 class="form-input"
                 id="editCardCue"
@@ -439,16 +443,17 @@
             </div>
             <div class="form-grid-2">
               <div class="form-row">
-                <label class="form-label">🕐 Время</label
+                <label class="form-label" for="editCardTime">🕐 Время</label
                 ><select class="form-select" id="editCardTime">
                   <option>утро</option>
                   <option>день</option>
                   <option>вечер</option>
                   <option>ночь</option>
+                  <option value="любое">любое</option>
                 </select>
               </div>
               <div class="form-row">
-                <label class="form-label">⏱ Минут</label
+                <label class="form-label" for="editCardDuration">⏱ Минут</label
                 ><input
                   class="form-input"
                   type="number"
@@ -494,7 +499,7 @@
               </div>
             </div>
             <div class="form-row">
-              <label class="form-label"
+              <label class="form-label" for="editCardMastery"
                 >⚔ Новое кол-во выполнений до следующего ранг-апа</label
               >
               <input
@@ -524,10 +529,10 @@
           </div>
         </div>
       </div>
-      <div class="modal-overlay" role="dialog" aria-modal="true" id="syncModal">
+      <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle" id="syncModal">
         <div class="modal">
           <div class="modal-header">
-            <h3>☁ Синхронизация</h3>
+            <h3 id="syncModalTitle">☁ Синхронизация</h3>
             <button class="modal-close" aria-label="Закрыть" data-action="close-sync-modal" data-autofocus>
               ✕
             </button>
@@ -660,6 +665,7 @@
                 type="file"
                 id="syncFileInput"
                 accept=".ndsync,.json"
+                aria-label="Файл синхронизации"
                 style="display: none"
               />
             </div>
@@ -730,6 +736,7 @@
                   data-action="audio-mute"
                   data-cat="master"
                   aria-pressed="false"
+                  aria-label="Заглушить общий звук"
                   title="Общая: выключить"
                 >
                   🔊
@@ -755,6 +762,7 @@
                   data-action="audio-mute"
                   data-cat="music"
                   aria-pressed="true"
+                  aria-label="Заглушить музыку"
                   title="Музыка: включить"
                 >
                   🔇
@@ -780,6 +788,7 @@
                   data-action="audio-mute"
                   data-cat="ui"
                   aria-pressed="false"
+                  aria-label="Заглушить звуки интерфейса"
                   title="Интерфейс: выключить"
                 >
                   🔊
@@ -805,6 +814,7 @@
                   data-action="audio-mute"
                   data-cat="siege"
                   aria-pressed="false"
+                  aria-label="Заглушить звуки осады"
                   title="Осада: выключить"
                 >
                   🔊
@@ -830,6 +840,7 @@
                   data-action="audio-mute"
                   data-cat="reward"
                   aria-pressed="false"
+                  aria-label="Заглушить звуки наград"
                   title="Награды: выключить"
                 >
                   🔊
@@ -965,8 +976,8 @@
                 <details class="ndai-adv">
                   <summary>⚙ Свой прокси / PIN (необязательно)</summary>
                   <div class="ndai-settings">
-                    <input type="url" class="ndai-field" id="ndAiUrl" placeholder="По умолчанию: встроенный прокси NVIDIA" autocomplete="off" />
-                    <input type="password" class="ndai-field" id="ndAiPin" placeholder="Личный PIN (не требуется в нативном режиме)" autocomplete="off" />
+                    <input type="url" class="ndai-field" id="ndAiUrl" aria-label="URL прокси ИИ" placeholder="По умолчанию: встроенный прокси NVIDIA" autocomplete="off" />
+                    <input type="password" class="ndai-field" id="ndAiPin" aria-label="Личный PIN прокси ИИ" placeholder="Личный PIN (не требуется в нативном режиме)" autocomplete="off" />
                   </div>
                 </details>
                 <div class="ndai-muted">Встроено нативно: ключ NVIDIA хранится только на сервере, в офлайне игра работает без сбоев.</div>
@@ -980,10 +991,10 @@
           </div>
         </div>
       </div>
-      <div class="modal-overlay" role="dialog" aria-modal="true" id="goalModal">
+      <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="goalModalTitle" id="goalModal">
         <div class="modal">
           <div class="modal-header">
-            <h3>📜 Обет сезона</h3>
+            <h3 id="goalModalTitle">📜 Обет сезона</h3>
             <button class="modal-close" aria-label="Закрыть" data-action="close-goal-modal">
               ✕
             </button>
@@ -1025,7 +1036,7 @@
               </div>
             </div>
             <div class="form-row">
-              <label class="form-label">Название</label
+              <label class="form-label" for="goalName">Название</label
               ><input
                 class="form-input"
                 id="goalName"
@@ -1034,11 +1045,11 @@
             </div>
             <div class="form-grid-2">
               <div class="form-row">
-                <label class="form-label">📅 Дедлайн</label
+                <label class="form-label" for="goalDeadline">📅 Дедлайн</label
                 ><input class="form-input" type="date" id="goalDeadline" />
               </div>
               <div class="form-row">
-                <label class="form-label">🕐 Время</label
+                <label class="form-label" for="goalDeadlineTime">🕐 Время</label
                 ><input
                   class="form-input"
                   type="time"
@@ -1048,7 +1059,7 @@
               </div>
             </div>
             <div class="form-row">
-              <label class="form-label">📊 Шагов к цели</label
+              <label class="form-label" for="goalSteps">📊 Шагов к цели</label
               ><input
                 class="form-input"
                 type="number"
@@ -1113,7 +1124,7 @@
               </div>
             </div>
             <div class="form-row">
-              <label class="form-label">📜 Описание</label
+              <label class="form-label" for="goalDesc">📜 Описание</label
               ><input
                 class="form-input"
                 id="goalDesc"
@@ -1130,15 +1141,15 @@
           </div>
         </div>
       </div>
-    <div class="modal-overlay" role="dialog" aria-modal="true" id="taskModal">
+    <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle" id="taskModal">
       <div class="modal">
         <div class="modal-header">
-          <h3>📋 Новая задача</h3>
+          <h3 id="taskModalTitle">📋 Новая задача</h3>
           <button class="modal-close" aria-label="Закрыть" data-action="close-task-modal">✕</button>
         </div>
         <div class="modal-body">
           <div class="form-row">
-            <label class="form-label">Что сделать</label>
+            <label class="form-label" for="taskName">Что сделать</label>
             <div class="task-name-row">
               <input
                 class="form-input"
@@ -1186,11 +1197,11 @@
           </div>
           <div class="form-grid-2">
             <div class="form-row">
-              <label class="form-label">📅 Дедлайн</label
+              <label class="form-label" for="taskDeadline">📅 Дедлайн</label
               ><input class="form-input" type="date" id="taskDeadline" />
             </div>
             <div class="form-row">
-              <label class="form-label">🕐 Время</label
+              <label class="form-label" for="taskDeadlineTime">🕐 Время</label
               ><input
                 class="form-input"
                 type="time"
@@ -1217,6 +1228,7 @@
       class="modal-overlay"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="confirmTitle"
       id="confirmOverlay"
     >
       <div class="modal confirm-modal">
@@ -1237,7 +1249,7 @@
             <span>Синхра</span>
           </button>
           <div class="hero-mini">
-            <div class="hero-avatar-mini">
+            <div class="hero-avatar-mini" id="heroAvatarMini">
               🗡
               <div class="hero-lvl-badge" id="heroMiniLvl">1</div>
             </div>
@@ -1283,6 +1295,9 @@
             <div tabindex="0"
               class="tab active"
               role="tab"
+              id="tab-deck"
+              aria-selected="true"
+              aria-controls="view-deck"
               data-action="switch-view"
               data-view="deck"
             >
@@ -1291,6 +1306,9 @@
             <div tabindex="0"
               class="tab"
               role="tab"
+              id="tab-strongholds"
+              aria-selected="false"
+              aria-controls="view-strongholds"
               data-action="switch-view"
               data-view="strongholds"
             >
@@ -1299,6 +1317,9 @@
             <div tabindex="0"
               class="tab"
               role="tab"
+              id="tab-hero"
+              aria-selected="false"
+              aria-controls="view-hero"
               data-action="switch-view"
               data-view="hero"
             >
@@ -1307,6 +1328,9 @@
             <div tabindex="0"
               class="tab"
               role="tab"
+              id="tab-stats"
+              aria-selected="false"
+              aria-controls="view-stats"
               data-action="switch-view"
               data-view="stats"
             >
@@ -1314,7 +1338,7 @@
             </div>
           </nav>
           <main class="content" tabindex="0" aria-label="Основная область прокрутки">
-            <section class="view active" id="view-deck">
+            <section class="view active" id="view-deck" role="tabpanel" aria-labelledby="tab-deck">
               <div class="nd-subnav" role="navigation" aria-label="Разделы колоды">
                 <button type="button" class="nd-subtab active" aria-current="page" data-action="switch-view" data-view="deck"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Привычки</button>
                 <button type="button" class="nd-subtab" data-action="switch-view" data-view="quests"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg> Задачи и цели</button>
@@ -1330,7 +1354,7 @@
                       Всего карточек: <b id="deckCount">0</b>
                     </div>
                     <div class="deck-smart-wrap">
-                      <button type="button" class="deck-smart-btn" id="deckSortNowBtn" data-action="toggle-deck-now" title="Сортировать по текущему времени суток (МСК)">⏰ Сейчас</button>
+                      <button type="button" class="deck-smart-btn" id="deckSortNowBtn" data-action="toggle-deck-now" title="Сортировать по текущему времени суток">⏰ Сейчас</button>
                       <button type="button" class="deck-smart-btn" id="dayRitualBtn" data-action="open-day-ritual" title="Утренний совет и итог дня">🌙 Итог</button>
                     </div>
                     <button class="forge-btn" data-action="open-forge">
@@ -1343,7 +1367,7 @@
                 </div>
               </div>
             </section>
-            <section class="view" id="view-quests">
+            <section class="view" id="view-quests" role="tabpanel" aria-labelledby="tab-deck">
   <div class="nd-subnav" role="navigation" aria-label="Разделы колоды">
     <button type="button" class="nd-subtab" data-action="switch-view" data-view="deck"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Привычки</button>
     <button type="button" class="nd-subtab active" aria-current="page" data-action="switch-view" data-view="quests"><svg class="icn" aria-hidden="true"><use href="#i-quests"/></svg> Задачи и цели</button>
@@ -1360,7 +1384,7 @@
     <div id="tasksGone"></div>
   </div>
 </section>
-<section class="view" id="view-hero">
+<section class="view" id="view-hero" role="tabpanel" aria-labelledby="tab-hero">
               <div class="nd-subnav" role="navigation" aria-label="Разделы героя">
                 <button type="button" class="nd-subtab active" aria-current="page" data-action="switch-view" data-view="hero"><svg class="icn" aria-hidden="true"><use href="#i-hero"/></svg> Персонаж</button>
                 <button type="button" class="nd-subtab" data-action="switch-view" data-view="inv"><svg class="icn" aria-hidden="true"><use href="#i-inv"/></svg> Оружейная</button>
@@ -1445,7 +1469,6 @@
                     </div>
                   </div>
                   <div class="streak-calendar" id="streakCalendar"></div>
-                  <button class="demo-btn" data-action="open-goal-modal" style="width: 100%; margin-top: 8px" title="Личная цель на сезон — сдержи, получи венец в конце">📜 Дать обет сезона</button>
                   <div id="totemCard"></div>
                 </div>
                 <div>
@@ -1453,7 +1476,7 @@
                 </div>
               </div>
             </section>
-            <section class="view" id="view-inv">
+            <section class="view" id="view-inv" role="tabpanel" aria-labelledby="tab-hero">
               <div class="nd-subnav" role="navigation" aria-label="Разделы героя">
                 <button type="button" class="nd-subtab" data-action="switch-view" data-view="hero"><svg class="icn" aria-hidden="true"><use href="#i-hero"/></svg> Персонаж</button>
                 <button type="button" class="nd-subtab active" aria-current="page" data-action="switch-view" data-view="inv"><svg class="icn" aria-hidden="true"><use href="#i-inv"/></svg> Оружейная</button>
@@ -1546,7 +1569,7 @@
               </div>
             </section>
             
-            <section class="view" id="view-strongholds">
+            <section class="view" id="view-strongholds" role="tabpanel" aria-labelledby="tab-strongholds">
               <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-strongholds"/></svg> Твердыни</div>
               <div class="view-subtitle">
                 4 провинции × 5 твердынь · штурмуй фронт, строй, нанимай ·
@@ -1555,7 +1578,7 @@
               <div id="c3Root" hidden></div>
               <div id="strongholdsRoot"></div>
             </section>
-            <section class="view" id="view-stats">
+            <section class="view" id="view-stats" role="tabpanel" aria-labelledby="tab-stats">
               <div class="view-title"><svg class="icn" aria-hidden="true"><use href="#i-stats"/></svg> Дневник</div>
               <div class="view-subtitle">
                 Дневник прогресса — отслеживай свой путь из тьмы
@@ -1589,10 +1612,10 @@
         </footer>
       </div>
     </div>
-    <div class="modal-overlay" role="dialog" aria-modal="true" id="returnModal">
+    <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="returnModalTitle" id="returnModal">
       <div class="modal">
         <div class="modal-header">
-          <h3>📅 С возвращением</h3>
+          <h3 id="returnModalTitle">📅 С возвращением</h3>
           <button class="modal-close" aria-label="Закрыть" data-action="close-return-modal">
             ✕
           </button>
@@ -1609,11 +1632,12 @@
       class="modal-overlay"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="chronicleModalTitle"
       id="chronicleModal"
     >
       <div class="modal">
         <div class="modal-header">
-          <h3>📜 Хроника кампании</h3>
+          <h3 id="chronicleModalTitle">📜 Хроника кампании</h3>
           <button class="modal-close" aria-label="Закрыть" data-action="km-chronicle-close">
             ✕
           </button>
@@ -1625,11 +1649,12 @@
       class="modal-overlay"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="weeklyReportModalTitle"
       id="weeklyReportModal"
     >
       <div class="modal">
         <div class="modal-header">
-          <h3>📊 Недельный отчёт</h3>
+          <h3 id="weeklyReportModalTitle">📊 Недельный отчёт</h3>
           <button class="modal-close" aria-label="Закрыть" data-action="close-weekly-report">
             ✕
           </button>
@@ -1646,11 +1671,12 @@
       class="modal-overlay"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="starterDeckModalTitle"
       id="starterDeckModal"
     >
       <div class="modal">
         <div class="modal-header">
-          <h3><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Первые обеты Королевства</h3>
+          <h3 id="starterDeckModalTitle"><svg class="icn" aria-hidden="true"><use href="#i-deck"/></svg> Первые обеты Королевства</h3>
           <button class="modal-close" aria-label="Закрыть" data-action="close-starter-deck">
             ✕
           </button>
@@ -1674,30 +1700,30 @@
     </div>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script>
-      if ('serviceWorker' in navigator && !navigator.webdriver && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      if ('serviceWorker' in navigator && !navigator.webdriver && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         window.addEventListener('load', function () {
           navigator.serviceWorker.register('sw.js').catch(function () {});
         });
       }
     </script>
-    <script src="js/perf.js?v=259" defer></script>
-    <script src="js/perf-compat.js?v=259" defer></script>
-    <script src="js/event-bus.js?v=259" defer></script>
-    <script src="js/audio.js?v=259" defer></script>
-    <script src="js/telemetry.js?v=259" defer></script>
-    <script src="js/bosses-data.js?v=259" defer></script>
-    <script src="js/schedule.js?v=259" defer></script>
-    <script src="js/state-guards.js?v=259" defer></script>
-    <script src="js/sync-merge.js?v=259" defer></script>
-    <script src="js/smart-habits.js?v=259" defer></script>
-    <script src="js/vps-sync.js?v=259" defer></script>
-    <script src="js/storage.js?v=259" defer></script>
-    <script src="js/art.js?v=259" defer></script>
-    <script src="js/armory.js?v=259" defer></script>
-    <script src="js/icons.js?v=259" defer></script>
-    <script src="js/campaign3/c3-loader.js?v=259" defer></script>
-    <script src="js/ai-oracle.js?v=259" defer></script>
-    <script src="js/native-bridge.js?v=259" defer></script>
-    <script src="js/app.js?v=259" defer></script>
+    <script src="js/perf.js?v=260" defer></script>
+    <script src="js/perf-compat.js?v=260" defer></script>
+    <script src="js/event-bus.js?v=260" defer></script>
+    <script src="js/audio.js?v=260" defer></script>
+    <script src="js/telemetry.js?v=260" defer></script>
+    <script src="js/bosses-data.js?v=260" defer></script>
+    <script src="js/schedule.js?v=260" defer></script>
+    <script src="js/state-guards.js?v=260" defer></script>
+    <script src="js/sync-merge.js?v=260" defer></script>
+    <script src="js/smart-habits.js?v=260" defer></script>
+    <script src="js/vps-sync.js?v=260" defer></script>
+    <script src="js/storage.js?v=260" defer></script>
+    <script src="js/art.js?v=260" defer></script>
+    <script src="js/armory.js?v=260" defer></script>
+    <script src="js/icons.js?v=260" defer></script>
+    <script src="js/campaign3/c3-loader.js?v=260" defer></script>
+    <script src="js/ai-oracle.js?v=260" defer></script>
+    <script src="js/native-bridge.js?v=260" defer></script>
+    <script src="js/app.js?v=260" defer></script>
   </body>
 </html>

@@ -6,18 +6,17 @@ use tauri::{
 
 use crate::models::{
     EmptyPayload, FocusTimerConfig, HapticRequest, LaunchShortcutResult, NotificationStatus,
-    PendingActionsResponse, PendingWidgetAction, ReminderConfig, VoiceResult, WidgetPayload,
+    OpenExternalUrlRequest, PendingActionsResponse, PendingWidgetAction, ReminderConfig,
+    VoiceResult, WidgetPayload,
 };
 use crate::Result;
 
-#[cfg(target_os = "android")]
 const PLUGIN_IDENTIFIER: &str = "ru.neurodeck.plugin";
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
     _app: &AppHandle<R>,
     api: PluginApi<R, C>,
 ) -> Result<NeuroDeck<R>> {
-    #[cfg(target_os = "android")]
     let handle = api.register_android_plugin(PLUGIN_IDENTIFIER, "NeuroDeckPlugin")?;
     Ok(NeuroDeck(handle))
 }
@@ -91,6 +90,13 @@ impl<R: Runtime> NeuroDeck<R> {
     pub fn exit_app(&self) -> Result<()> {
         self.0
             .run_mobile_plugin::<EmptyPayload>("exitApp", EmptyPayload {})
+            .map(|_| ())
+            .map_err(Into::into)
+    }
+
+    pub fn open_external_url(&self, url: String) -> Result<()> {
+        self.0
+            .run_mobile_plugin::<EmptyPayload>("openExternalUrl", OpenExternalUrlRequest { url })
             .map(|_| ())
             .map_err(Into::into)
     }

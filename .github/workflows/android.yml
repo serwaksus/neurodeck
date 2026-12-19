@@ -20,6 +20,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -31,8 +34,8 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install JS deps & build _site-tauri
-        run: npm ci && npm run build:tauri
+      - name: Install JS deps, verify release gates & build _site-tauri
+        run: npm ci && npm run check:js && npm run check:ui && node tools/verify-release.cjs && npm run build:tauri
 
       - uses: actions/setup-java@v5
         with:
@@ -45,7 +48,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: android-gradle-${{ runner.os }}-${{ hashFiles('src-tauri/plugins/**/build.gradle.kts', 'src-tauri/Cargo.lock') }}
+          key: android-gradle-${{ runner.os }}-${{ hashFiles('src-tauri/plugins/**/build.gradle.kts', 'src-tauri/Cargo.toml') }}
           restore-keys: |
             android-gradle-${{ runner.os }}-
 
@@ -104,7 +107,11 @@ jobs:
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)"
           "$BUILD_TOOLS/zipalign" -f -p 4 "$RAW_APK" neurodeck-aligned.apk
           if [ -n "$ANDROID_KEYSTORE_B64" ]; then
-            echo "$ANDROID_KEYSTORE_B64" | base64 --decode > release.jks
+            if [ -z "$ANDROID_KEYSTORE_PASS" ]; then
+              echo "::error::ANDROID_KEYSTORE_PASS secret must not be empty when ANDROID_KEYSTORE_B64 is set"
+              exit 1
+            fi
+            (umask 077 && echo "$ANDROID_KEYSTORE_B64" | base64 --decode > release.jks)
             KS_PASS="$ANDROID_KEYSTORE_PASS"
             KEY_ALIAS="${ANDROID_KEY_ALIAS:-neurodeck}"
             KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
@@ -116,13 +123,16 @@ jobs:
             KS_PASS="neurodeck-personal-dev"
             KEY_ALIAS="neurodeck"
             KEY_PASS="$KS_PASS"
-            keytool -genkeypair -v -keystore release.jks -storepass "$KS_PASS" -keypass "$KEY_PASS" \
+            export KS_PASS KEY_PASS
+            (umask 077 && keytool -genkeypair -v -keystore release.jks -storepass:env KS_PASS -keypass:env KEY_PASS \
               -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 3650 \
-              -dname "CN=NeuroDeck, OU=Personal, O=NeuroDeck, L=Moscow, C=RU"
+              -dname "CN=NeuroDeck, OU=Personal, O=NeuroDeck, L=Moscow, C=RU")
           fi
+          export KS_PASS KEY_PASS
           "$BUILD_TOOLS/apksigner" sign --ks release.jks --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" \
+            --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
             --out NeuroDeck-android-arm64.apk neurodeck-aligned.apk
+          rm -f release.jks
           "$BUILD_TOOLS/apksigner" verify --verbose NeuroDeck-android-arm64.apk
           ls -lh NeuroDeck-android-arm64.apk
 

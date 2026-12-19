@@ -75,7 +75,7 @@
   }
 
   function makeBadge(doc, baseKey, rawFull) {
-    var entry = EMOJI_MAP[baseKey];
+    var entry = Object.prototype.hasOwnProperty.call(EMOJI_MAP, baseKey) ? EMOJI_MAP[baseKey] : null;
     if (!entry) return doc.createTextNode(rawFull);
     var wrap = doc.createElement('span');
     wrap.className = 'nd-em';
@@ -182,12 +182,14 @@
   function lookup(ch) {
     if (!ch) return null;
     var clean = String(ch).replace(/\uFE0F/g, '');
-    var entry = EMOJI_MAP[clean];
+    var entry = Object.prototype.hasOwnProperty.call(EMOJI_MAP, clean) ? EMOJI_MAP[clean] : null;
     return entry ? { id: entry[0], tone: entry[1] } : null;
   }
 
   function svgHtml(id, tone) {
-    return '<span class="nd-em"' + (tone ? ' data-tone="' + tone + '"' : '') + '><svg class="icn" aria-hidden="true"><use href="#i-' + id + '"/></svg></span>';
+    var safeId = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    var safeTone = tone ? String(tone).replace(/[^a-zA-Z0-9_-]/g, '') : '';
+    return '<span class="nd-em"' + (safeTone ? ' data-tone="' + safeTone + '"' : '') + '><svg class="icn" aria-hidden="true"><use href="#i-' + safeId + '"/></svg></span>';
   }
 
   var NDIcons = {

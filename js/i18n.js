@@ -17,12 +17,13 @@
     var domBound = false;
     var kbdBound = false;
     var origText = typeof WeakMap === 'function' ? new WeakMap() : null;
-    var origNodes = [];
 
     var EXACT_EN = {
         // Primary navigation & subnav
         'Колода': 'Deck',
         'Королевство': 'Kingdom',
+        'Твердыни': 'Strongholds',
+        'Твердынь': 'Strongholds',
         'Герой': 'Hero',
         'Дневник': 'Journal',
         'Карточки': 'Cards',
@@ -33,13 +34,30 @@
         'Персонаж': 'Character',
         'Оружейная': 'Armory',
         'Синхра': 'Sync',
+        'Синхронизация и настройки': 'Sync & Settings',
+        'Навигация': 'Navigation',
         'Выковать карточку': 'Forge Card',
         'Выполнить': 'Complete',
         'Выполнено': 'Done',
+        'Всего карточек:': 'Total cards:',
+        '⏰ Сейчас': '⏰ Now',
+        '🌙 Итог': '🌙 Summary',
+        '+ Задача': '+ Task',
         'Снаряжение ›': 'Equipment ›',
         'Рюкзак': 'Backpack',
         'Бонусы надетых вещей': 'Equipped Bonuses',
         'Фракции пороков: планы недели · затихли': 'Vice Factions: Weekly Plans · Quiet',
+        'Странник': 'Wanderer',
+        '💰 Казна': '💰 Treasury',
+        'Казна королевства': 'Kingdom Treasury',
+        'Опыт': 'XP',
+        'Всего XP': 'Total XP',
+        'Сумма атрибутов': 'Total Stats',
+        'Множитель XP': 'XP Multiplier',
+        'Приблизить': 'Zoom In',
+        'Повторить': 'Retry',
+        'Оружие': 'Weapon',
+        'Броня': 'Armor',
         // Topbar & Dashboard
         'Золото': 'Gold',
         'Пыль': 'Dust',
@@ -83,18 +101,37 @@
         'Москва (UTC+3)': 'Moscow (UTC+3)',
         'Смена суток (отбой)': 'Day rollover hour',
         '🌐 Язык интерфейса / Language': '🌐 Interface Language',
+        'Язык интерфейса': 'Interface Language',
         '🤝 Общий фронт (кооп без PvP)': '🤝 Shared Front (Co-op, No PvP)',
         'По желанию: общая цель недели и коды «Подмоги» без рейтингов, чата и PvP. По умолчанию выключено.': 'Optional: weekly community goal & Sealed Aid codes with zero leaderboards, chat, or PvP. Off by default.',
+        '🤝 Общий фронт: Выкл': '🤝 Shared Front: OFF',
+        '🤝 Общий фронт: Вкл': '🤝 Shared Front: ON',
+        'Позывной': 'Callsign',
+        'Позывной (3–16 симв.)': 'Callsign (3–16 chars)',
+        'По умолчанию выключено — 0 сетевых запросов, без PvP.': 'Off by default — zero network calls, zero PvP.',
         'Сохранить': 'Save',
         '⚠ Опасная зона': '⚠ Danger Zone',
+        '📈 Метрика': '📈 Metrics',
+        '🔔 Уведомления': '🔔 Notifications',
+        '♻ Восстановить': '♻ Recover',
+        '🗑 Сброс': '🗑 Reset',
+        '🎲 Новая игра (карточки останутся)': '🎲 New Game (keep cards)',
         '🔔 Напоминания': '🔔 Reminders',
         '🧠 ИИ-Советник (NVIDIA)': '🧠 AI Advisor (NVIDIA)',
         'Советник': 'Advisor',
         'Живой враг': 'Living Enemy',
+        'Кузня ИИ': 'AI Forge',
+        'Живой Дух': 'Living Spirit',
+        '⚡ Проверить связь': '⚡ Test Connection',
+        '⏸ Выключить ИИ': '⏸ Disable AI',
+        '▶ Включить ИИ': '▶ Enable AI',
+        '⚙ Свой прокси / PIN (необязательно)': '⚙ Custom Proxy / PIN (optional)',
         '📅 Ежедневно': '📅 Daily',
+        '🛡 Только осады': '🛡 Sieges Only',
         '🌑 Перед ходом пороков': '🌑 Before Vice Turn',
         '🔕 Выкл': '🔕 Off',
         'Отмена': 'Cancel',
+        'Подтвердить': 'Confirm',
         'Закрыть': 'Close',
         'Пропустить': 'Skip',
         'Первые обеты Королевства': 'First Vows of the Kingdom',
@@ -155,9 +192,9 @@
         [/^❔\s*Как это работает$/, '❔ How It Works'],
         [/^🌑\s*Тени пороков за 7 дней:\s*/, '🌑 Vice Shadows (7d): '],
         [/^→\s*сила цитадели\s*×/, '→ citadel power ×'],
-        [/^\s*ур\.\s*(\d+)\s*·\s*сила\s*/, ' lv. $1 · power '],
-        [/^\s*·\s*ходов сегодня\s*\+(\d+\/\d+)/, ' · moves today +$1'],
-        [/\bОД\b/g, 'AP']
+        [/^ур\.\s*(\d+)\s*·\s*сила(\s*)/, 'lv. $1 · power$2'],
+        [/^·\s*ходов сегодня\s*\+(\d+\/\d+)/, '· moves today +$1'],
+        [/(^|[^A-Za-zА-Яа-яЁё0-9])ОД(?=$|[^A-Za-zА-Яа-яЁё0-9])/g, '$1AP']
     ];
 
     function readSavedLang() {
@@ -206,18 +243,31 @@
         for (var i = 0; i < attrs.length; i++) {
             var a = attrs[i];
             var origKey = 'data-i18n-orig-' + a;
+            var trKey = 'data-i18n-tr-' + a;
             if (curLang === 'en') {
                 var val = el.getAttribute(a);
                 if (!val) continue;
-                var orig = el.hasAttribute(origKey) ? el.getAttribute(origKey) : val;
+                var lastTr = el.hasAttribute(trKey) ? el.getAttribute(trKey) : null;
+                var orig = (lastTr !== null && val === lastTr && el.hasAttribute(origKey))
+                    ? el.getAttribute(origKey)
+                    : val;
                 var tr = trText(orig);
                 if (tr !== orig) {
-                    if (!el.hasAttribute(origKey)) el.setAttribute(origKey, orig);
+                    el.setAttribute(origKey, orig);
+                    el.setAttribute(trKey, tr);
                     if (val !== tr) el.setAttribute(a, tr);
+                } else if (lastTr !== null && val !== lastTr) {
+                    el.removeAttribute(origKey);
+                    el.removeAttribute(trKey);
                 }
             } else if (el.hasAttribute(origKey)) {
-                el.setAttribute(a, el.getAttribute(origKey));
+                var curVal = el.getAttribute(a);
+                var prevTr = el.hasAttribute(trKey) ? el.getAttribute(trKey) : null;
+                if (prevTr === null || curVal === prevTr) {
+                    el.setAttribute(a, el.getAttribute(origKey));
+                }
                 el.removeAttribute(origKey);
+                el.removeAttribute(trKey);
             }
         }
     }
@@ -225,27 +275,26 @@
     function walkDom(rootEl) {
         if (!rootEl) return;
         if (rootEl.nodeType === 1) {
-            var tag = rootEl.tagName;
-            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'SVG') return;
+            var tag = rootEl.tagName ? String(rootEl.tagName).toUpperCase() : '';
+            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'SVG' || tag === 'TEXTAREA' || tag === 'CODE') return;
             applyAttrs(rootEl);
             var kids = rootEl.childNodes;
             for (var i = 0; i < kids.length; i++) walkDom(kids[i]);
         } else if (rootEl.nodeType === 3) {
             var cur = rootEl.nodeValue;
             if (!cur || !cur.trim()) return;
+            var rec = origText ? origText.get(rootEl) : null;
             if (curLang === 'en') {
-                var base = (origText && origText.has(rootEl)) ? origText.get(rootEl) : cur;
+                var base = (rec && cur === rec.tr) ? rec.orig : cur;
                 var next = trText(base);
                 if (next !== base) {
-                    if (origText && !origText.has(rootEl)) {
-                        origText.set(rootEl, base);
-                        origNodes.push(rootEl);
-                    }
+                    if (origText) origText.set(rootEl, { orig: base, tr: next });
                     if (cur !== next) rootEl.nodeValue = next;
+                } else if (rec && cur !== rec.tr) {
+                    origText.delete(rootEl);
                 }
-            } else if (origText && origText.has(rootEl)) {
-                var restored = origText.get(rootEl);
-                if (cur !== restored) rootEl.nodeValue = restored;
+            } else if (rec) {
+                if (cur === rec.tr && cur !== rec.orig) rootEl.nodeValue = rec.orig;
                 origText.delete(rootEl);
             }
         }
@@ -290,25 +339,28 @@
     function applyDom(targetEl) {
         var doc = root && root.document;
         syncLangButtons();
-        if (curLang === 'ru' && !dirtyDom) return;
+        if (curLang === 'ru' && !dirtyDom) {
+            if (!targetEl && root && root.NDSocial && typeof root.NDSocial.syncSettingsDom === 'function') {
+                try { root.NDSocial.syncSettingsDom(); } catch (e) {}
+            }
+            return;
+        }
         var el = targetEl || (doc && doc.body);
         if (!el) return;
         disconnectObserver();
         if (curLang === 'en') {
             dirtyDom = true;
             walkDom(el);
+            if (!targetEl && root && root.NDSocial && typeof root.NDSocial.syncSettingsDom === 'function') {
+                try { root.NDSocial.syncSettingsDom(); } catch (e) {}
+            }
             connectObserver();
         } else {
             walkDom(el);
-            for (var i = 0; i < origNodes.length; i++) {
-                var n = origNodes[i];
-                if (origText && origText.has(n)) {
-                    n.nodeValue = origText.get(n);
-                    origText.delete(n);
-                }
-            }
-            origNodes.length = 0;
             dirtyDom = false;
+            if (!targetEl && root && root.NDSocial && typeof root.NDSocial.syncSettingsDom === 'function') {
+                try { root.NDSocial.syncSettingsDom(); } catch (e) {}
+            }
         }
     }
 
@@ -351,6 +403,7 @@
         var doc = root && root.document;
         if (!doc || kbdBound) return;
         kbdBound = true;
+        api._shortcutsBound = true;
 
         var app = doc.querySelector('.app');
         if (app && !doc.getElementById('ndWarRoomBar')) {
@@ -363,15 +416,18 @@
         }
 
         doc.addEventListener('keydown', function(ev) {
-            if (!ev || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+            if (!ev || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
             var tgt = ev.target;
             var tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tgt && tgt.isContentEditable)) return;
-            if (doc.querySelector('.modal-overlay.show, .c3-sheet, #c3TwBattle')) return;
+            if (doc.querySelector('.modal-overlay.show, .c3-sheet, #c3TwBattle, .ndai-modal.is-open, #confirmOverlay.show')) return;
 
             var k = String(ev.key || '').toLowerCase();
             var tabMap = { '1': 'deck', '2': 'strongholds', '3': 'hero', '4': 'stats' };
-            if (tabMap[k] && root && typeof root.switchView === 'function') {
+            if (Object.prototype.hasOwnProperty.call(tabMap, k) && root && typeof root.switchView === 'function') {
+                ev.preventDefault();
+                if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+                if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
                 root.switchView(tabMap[k]);
                 return;
             }
@@ -380,10 +436,15 @@
                 var shView = doc.getElementById('view-strongholds');
                 if (shView && shView.classList.contains('active')) {
                     var tab = doc.querySelector('#c3Root .c3-tab[data-h="' + heroMap[k] + '"]');
-                    if (tab) tab.click();
+                    if (tab) {
+                        ev.preventDefault();
+                        if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+                        if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+                        tab.click();
+                    }
                 }
             }
-        });
+        }, true);
     }
 
     function bindDom() {
@@ -408,6 +469,9 @@
         }
         bindDesktopShortcuts();
         applyDom();
+        if (root && root.NDSocial && typeof root.NDSocial.syncSettingsDom === 'function') {
+            try { root.NDSocial.syncSettingsDom(); } catch (e) {}
+        }
     }
 
     function onChange(fn) {
@@ -418,7 +482,6 @@
         disconnectObserver();
         curLang = 'ru';
         dirtyDom = false;
-        origNodes.length = 0;
         listeners.length = 0;
         try {
             var ls = root && root.localStorage;
@@ -426,18 +489,10 @@
         } catch (e) {}
     }
 
-    curLang = readSavedLang();
-    if (root && root.document) {
-        if (root.document.readyState === 'loading') {
-            root.document.addEventListener('DOMContentLoaded', bindDom);
-        } else {
-            bindDom();
-        }
-    }
-
-    return {
+    var api = {
         STORAGE_KEY: STORAGE_KEY,
         VALID_LANGS: VALID_LANGS,
+        _shortcutsBound: false,
         getLang: function() { return curLang; },
         isEn: function() { return curLang === 'en'; },
         setLang: setLang,
@@ -449,4 +504,15 @@
         bindDom: bindDom,
         _resetForTests: _resetForTests
     };
+
+    curLang = readSavedLang();
+    if (root && root.document) {
+        if (root.document.readyState === 'loading') {
+            root.document.addEventListener('DOMContentLoaded', bindDom);
+        } else {
+            bindDom();
+        }
+    }
+
+    return api;
 });

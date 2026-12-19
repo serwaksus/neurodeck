@@ -7,17 +7,30 @@
     'use strict';
 
     var REM_KEY = 'nd_native_rem_v1';
+    var TZ_KEY = 'neurodeck_tz_cfg';
     var STAT_ICONS = { str: '⚔', end: '🛡', agi: '⚡', int: '🧠', wil: '🧘', cha: '💬' };
     var syncTimer = null;
     var lastBackAt = 0;
     var hooks = null;
     var listenersBound = false;
     var resumeInFlight = null;
+    var nativePlatform = null;
+    var platformDetectPromise = null;
 
     function isTauri() {
         try {
             return Boolean(root && root.__TAURI_INTERNALS__ && typeof root.__TAURI_INTERNALS__.invoke === 'function');
         } catch (e) { return false; }
+    }
+
+    function isAndroid() {
+        if (!isTauri()) return false;
+        if (nativePlatform !== null) return nativePlatform === 'android';
+        try {
+            var ua = root && root.navigator && typeof root.navigator.userAgent === 'string' ? root.navigator.userAgent : '';
+            if (ua && !/Android/i.test(ua)) return false;
+        } catch (e) {}
+        return true;
     }
 
     function invoke(cmd, args) {
@@ -29,9 +42,55 @@
         }
     }
 
+    function detectPlatform() {
+        if (!isTauri()) return Promise.resolve(null);
+        if (nativePlatform !== null) return Promise.resolve(nativePlatform);
+        if (platformDetectPromise) return platformDetectPromise;
+        platformDetectPromise = invoke('get_native_info').then(function(info) {
+            if (info && typeof info.platform === 'string' && info.platform) {
+                var prev = nativePlatform;
+                nativePlatform = info.platform;
+                if (prev !== nativePlatform) renderReminderSection();
+            }
+            return nativePlatform;
+        }).catch(function() {
+            return nativePlatform;
+        });
+        return platformDetectPromise;
+    }
+
     function trunc(s, max) {
         var str = String(s || '').replace(/[\r\n\t]+/g, ' ').trim();
-        return str.length > max ? (str.slice(0, max - 1) + '…') : str;
+        var chars = Array.from(str);
+        return chars.length > max ? (chars.slice(0, Math.max(0, max - 1)).join('') + '…') : str;
+    }
+
+    function safeHttpsUrl(raw) {
+        var s = String(raw || '').trim();
+        return /^https:\/\/[^\s]+$/i.test(s) ? s : '';
+    }
+
+    function getTzConfig() {
+        var mode = 'msk';
+        var rolloverHour = 0;
+        try {
+            var raw = root && root.localStorage ? root.localStorage.getItem(TZ_KEY) : null;
+            if (raw) {
+                var cfg = JSON.parse(raw);
+                if (cfg && typeof cfg === 'object') {
+                    if (cfg.mode === 'local') mode = 'local';
+                    rolloverHour = parseClampInt(cfg.rolloverHour, 0, 5, 0);
+                }
+            }
+        } catch (e) {}
+        var tzOffsetMin = 180;
+        if (mode === 'local') {
+            try {
+                var off = -new Date().getTimezoneOffset();
+                if (isFinite(off)) tzOffsetMin = Math.max(-720, Math.min(840, Math.round(off)));
+            } catch (e2) {}
+        }
+        return { tzMode: mode, tzOffsetMin: tzOffsetMin, rolloverHour: rolloverHour };
     }
 
     function countCapturedLairs(c3State) {
@@ -121,6 +180,7 @@
                 : (wk <= 12 ? ('Нед. ' + wk + '/12') : ('Нед. ' + wk));
             kingdom = wkPart + ' · Логова ' + lairs + '/5';
         }
+        var tz = getTzConfig();
         return {
             day: String(dayKey || ''),
             streak: Number(hero && hero.dayStreak) || 0,
@@ -128,12 +188,15 @@
             total: planned.length,
             pending: pendingCount,
             kingdom: kingdom,
-            items: itemsOut
+            items: itemsOut,
+            tzMode: tz.tzMode,
+            tzOffsetMin: tz.tzOffsetMin,
+            rolloverHour: tz.rolloverHour
         };
     }
 
     function syncWidgetNow() {
-        if (!isTauri() || !hooks) return Promise.resolve(null);
+        if (!isAndroid() || !hooks) return Promise.resolve(null);
         var payload = buildWidgetPayload(
             hooks.getCards ? hooks.getCards() : [],
             hooks.getHero ? hooks.getHero() : null,
@@ -146,7 +209,7 @@
     }
 
     function syncWidget() {
-        if (!isTauri()) return;
+        if (!isAndroid()) return;
         if (syncTimer) clearTimeout(syncTimer);
         syncTimer = setTimeout(function() {
             syncTimer = null;
@@ -156,7 +219,7 @@
     }
 
     function onC3Ready() {
-        if (!isTauri() || !hooks) return;
+        if (!isAndroid() || !hooks) return;
         syncWidgetNow();
         syncReminders();
         var c3s = hooks.getC3State ? hooks.getC3State() : null;
@@ -178,7 +241,7 @@
     }
 
     function consumeWidgetActions() {
-        if (!isTauri() || !hooks || typeof hooks.completeCard !== 'function') return Promise.resolve(0);
+        if (!isAndroid() || !hooks || typeof hooks.completeCard !== 'function') return Promise.resolve(0);
         var today = hooks.getDayKey ? hooks.getDayKey() : '';
         return invoke('consume_widget_actions').then(function(actions) {
             if (!Array.isArray(actions) || actions.length === 0) return 0;
@@ -243,7 +306,7 @@
     }
 
     function syncReminders(cfgOverride) {
-        if (!isTauri()) return Promise.resolve(null);
+        if (!isAndroid()) return Promise.resolve(null);
         var cfg = cfgOverride ? saveReminderConfig(cfgOverride) : getReminderConfig();
         var payload = hooks ? buildWidgetPayload(
             hooks.getCards ? hooks.getCards() : [],
@@ -256,15 +319,28 @@
         var left = typeof payload.pending === 'number' ? payload.pending : Math.max(0, payload.total - payload.done);
         var title = left > 0 ? ('⚔ NeuroDeck · Осталось дел: ' + left) : '⚔ NeuroDeck · Королевство ждёт';
         var body = payload.kingdom ? (payload.kingdom + ' · Отметь привычки дня') : 'Отметь привычки дня, чтобы усилить Королевство';
+        var tz = getTzConfig();
         var resP = invoke('schedule_reminders', {
-            config: { enabled: cfg.enabled, hour: cfg.hour, min: cfg.min, title: title, body: body }
+            config: {
+                enabled: cfg.enabled,
+                hour: cfg.hour,
+                min: cfg.min,
+                title: title,
+                body: body,
+                tzMode: tz.tzMode,
+                tzOffsetMin: tz.tzOffsetMin,
+                rolloverHour: tz.rolloverHour,
+                requestPermission: Boolean(cfgOverride)
+            }
         }).catch(function() { return null; });
-        if (cfgOverride) getNotificationStatus();
+        if (cfgOverride) {
+            resP.then(function() { getNotificationStatus(); });
+        }
         return resP;
     }
 
     function haptic(kind) {
-        if (!isTauri()) return false;
+        if (!isAndroid()) return false;
         invoke('trigger_haptic', { kind: String(kind || 'light') }).catch(function() {});
         return true;
     }
@@ -326,7 +402,7 @@
     }
 
     function startFocusTimer(cfg) {
-        if (!isTauri() || !cfg) return Promise.resolve(null);
+        if (!isAndroid() || !cfg) return Promise.resolve(null);
         return invoke('start_focus_timer', {
             config: {
                 label: trunc(cfg.label || 'Фокус-осада', 48),
@@ -338,17 +414,59 @@
     }
 
     function stopFocusTimer() {
-        if (!isTauri()) return Promise.resolve(null);
+        if (!isAndroid()) return Promise.resolve(null);
         return invoke('stop_focus_timer').catch(function() { return null; });
     }
 
     function startVoiceInput() {
         if (!isTauri()) return Promise.resolve('');
+        if (!isAndroid()) {
+            var SR = root && (root.SpeechRecognition || root.webkitSpeechRecognition);
+            if (!SR) return Promise.resolve('');
+            return new Promise(function(resolve) {
+                var done = false;
+                var finish = function(val) {
+                    if (done) return;
+                    done = true;
+                    resolve(String(val || '').trim());
+                };
+                try {
+                    var rec = new SR();
+                    rec.lang = 'ru-RU';
+                    rec.interimResults = false;
+                    rec.maxAlternatives = 1;
+                    rec.addEventListener('result', function(ev) {
+                        var txt = ev && ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+                        finish(txt);
+                    });
+                    rec.addEventListener('error', function() { finish(''); });
+                    rec.addEventListener('end', function() { finish(''); });
+                    rec.start();
+                } catch (e) {
+                    finish('');
+                }
+            });
+        }
         return invoke('start_voice_input').then(function(res) {
             if (typeof res === 'string') return res.trim();
             if (res && typeof res.text === 'string') return res.text.trim();
             return '';
         }).catch(function() { return ''; });
+    }
+
+    function openExternalUrl(url) {
+        var clean = safeHttpsUrl(url);
+        if (!clean) return Promise.resolve(false);
+        if (isAndroid()) {
+            return invoke('open_external_url', { url: clean }).then(function() { return true; }, function() { return false; });
+        }
+        try {
+            if (root && typeof root.open === 'function') {
+                root.open(clean, '_blank', 'noopener,noreferrer');
+                return Promise.resolve(true);
+            }
+        } catch (e) {}
+        return Promise.resolve(false);
     }
 
     function compareSemver(a, b) {
@@ -371,37 +489,61 @@
                 var span = document.createElement('span');
                 span.textContent = '✨ Доступна v' + res.latest + ' (установлена v' + res.current + ') ';
                 el.appendChild(span);
-                if (res.url && /^https:\/\//.test(String(res.url))) {
+                var safeUrl = safeHttpsUrl(res.url);
+                if (safeUrl) {
                     var link = document.createElement('a');
-                    link.href = res.url;
+                    link.href = safeUrl;
                     link.target = '_blank';
                     link.rel = 'noopener noreferrer';
                     link.className = 'native-upd-link';
                     link.textContent = '⬇ Скачать APK';
+                    if (typeof link.addEventListener === 'function') {
+                        link.addEventListener('click', function(ev) {
+                            if (isAndroid()) {
+                                if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+                                openExternalUrl(safeUrl);
+                            }
+                        });
+                    }
                     el.appendChild(link);
                 }
             } else {
                 el.textContent = '✨ Доступна v' + res.latest + ' (установлена v' + res.current + ')';
             }
+        } else if (res.error) {
+            el.textContent = '⚠ Android APK v' + res.current + ' (не удалось проверить обновления' + (res.status ? ', HTTP ' + res.status : '') + ')';
         } else {
             el.textContent = '✓ Android APK v' + res.current + ' (актуально)';
         }
     }
 
     function checkAppUpdate(force) {
-        if (!isTauri()) return Promise.resolve(null);
+        if (!isAndroid()) return Promise.resolve(null);
         var cacheKey = 'nd_apk_upd_v1';
         var now = Date.now();
         var fetchFn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         return invoke('get_native_info').then(function(info) {
+            if (info && typeof info.platform === 'string' && info.platform) {
+                var prevPlat = nativePlatform;
+                nativePlatform = info.platform;
+                if (nativePlatform !== 'android') {
+                    if (prevPlat !== nativePlatform) renderReminderSection();
+                    return null;
+                }
+            }
             var liveCur = (info && typeof info.version === 'string' && info.version) ? info.version : null;
             var cur = liveCur || '3.57.0';
             if (!force) {
                 try {
                     var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');
-                    if (c && now - (Number(c.checkedAt) || 0) < 86400000) {
+                    var age = c ? (now - (Number(c.checkedAt) || 0)) : -1;
+                    if (c && !c.error && isFinite(age) && age >= 0 && age < 86400000) {
+                        var safeCachedUrl = safeHttpsUrl(c.url);
                         if (!liveCur || !c.current || c.current === liveCur) {
-                            var cachedOut = c.current ? c : Object.assign({}, c, { current: cur });
+                            var cachedOut = Object.assign({}, c, {
+                                current: c.current || cur,
+                                url: safeCachedUrl
+                            });
                             renderUpdateStatus(cachedOut);
                             return cachedOut;
                         }
@@ -409,7 +551,7 @@
                             current: liveCur,
                             latest: c.latest || liveCur,
                             hasUpdate: compareSemver(c.latest || liveCur, liveCur) > 0,
-                            url: c.url || '',
+                            url: safeCachedUrl,
                             checkedAt: c.checkedAt
                         };
                         try { if (root.localStorage) root.localStorage.setItem(cacheKey, JSON.stringify(updatedCache)); } catch (e2) {}
@@ -430,18 +572,27 @@
             }).then(function(r) {
                 if (!r || !r.ok) {
                     clearUpdT();
-                    var fallbackRes = { current: cur, latest: cur, hasUpdate: false, url: '', checkedAt: now };
+                    var fallbackRes = {
+                        current: cur,
+                        latest: cur,
+                        hasUpdate: false,
+                        error: true,
+                        status: Number(r && r.status) || 0,
+                        url: '',
+                        checkedAt: now
+                    };
                     renderUpdateStatus(fallbackRes);
                     return fallbackRes;
                 }
                 return r.json().then(function(rel) {
                     clearUpdT();
                     var latest = String((rel && rel.tag_name) || cur).replace(/^v/i, '');
+                    var safeRelUrl = safeHttpsUrl(rel && rel.html_url) || 'https://github.com/serwaksus/neurodeck/releases';
                     var res = {
                         current: cur,
                         latest: latest,
                         hasUpdate: compareSemver(latest, cur) > 0,
-                        url: String((rel && rel.html_url) || 'https://github.com/serwaksus/neurodeck/releases'),
+                        url: safeRelUrl,
                         checkedAt: now
                     };
                     try { if (root.localStorage) root.localStorage.setItem(cacheKey, JSON.stringify(res)); } catch (e) {}
@@ -459,7 +610,7 @@
     }
 
     function consumeLaunchShortcut() {
-        if (!isTauri()) return Promise.resolve('');
+        if (!isAndroid()) return Promise.resolve('');
         return invoke('consume_launch_shortcut').then(function(res) {
             var act = typeof res === 'string' ? res.trim() : (res && typeof res.action === 'string' ? res.action.trim() : '');
             if (act && hooks && typeof hooks.onShortcut === 'function') {
@@ -470,7 +621,7 @@
     }
 
     function getNotificationStatus() {
-        if (!isTauri()) return Promise.resolve({ granted: true, apiLevel: 0 });
+        if (!isAndroid()) return Promise.resolve({ granted: true, apiLevel: 0 });
         return invoke('get_notification_status').then(function(res) {
             var granted = !(res && res.granted === false);
             var apiLevel = Number(res && res.apiLevel) || 0;
@@ -489,9 +640,10 @@
         if (typeof document === 'undefined') return;
         var sec = document.getElementById('nativeRemSection');
         if (!sec) return;
-        sec.hidden = !isTauri();
-        sec.style.display = isTauri() ? '' : 'none';
-        if (!isTauri()) return;
+        var show = isAndroid();
+        sec.hidden = !show;
+        sec.style.display = show ? '' : 'none';
+        if (!show) return;
         var cfg = getReminderConfig();
         var enEl = document.getElementById('nativeRemEnabled');
         var timeEl = document.getElementById('nativeRemTime');
@@ -502,10 +654,12 @@
     }
 
     function resumeSync() {
+        if (!isAndroid()) return Promise.resolve('');
         if (resumeInFlight) return resumeInFlight;
         var p = consumeWidgetActions().then(function() {
             syncWidgetNow();
             syncReminders();
+            getNotificationStatus();
             return consumeLaunchShortcut();
         });
         resumeInFlight = p.then(function(v) { resumeInFlight = null; return v; }, function() { resumeInFlight = null; });
@@ -515,7 +669,9 @@
     function init(userHooks) {
         hooks = userHooks || null;
         if (!isTauri()) return;
+        detectPlatform();
         renderReminderSection();
+        if (!isAndroid()) return;
         resumeSync();
         if (listenersBound) return;
         listenersBound = true;
@@ -533,6 +689,7 @@
 
     return {
         isTauri: isTauri,
+        isAndroid: isAndroid,
         invoke: invoke,
         buildWidgetPayload: buildWidgetPayload,
         syncWidget: syncWidget,
@@ -546,6 +703,7 @@
         startFocusTimer: startFocusTimer,
         stopFocusTimer: stopFocusTimer,
         startVoiceInput: startVoiceInput,
+        openExternalUrl: openExternalUrl,
         consumeLaunchShortcut: consumeLaunchShortcut,
         getNotificationStatus: getNotificationStatus,
         checkAppUpdate: checkAppUpdate,

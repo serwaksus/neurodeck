@@ -50,6 +50,34 @@ test('AAA-6/7: NDC3 worldLightCount scales 0..20 cleanly & NDHorizon2 audio brid
   const rtSrc = fs.readFileSync(path.join(ROOT, 'js/campaign3/c3-runtime.js'), 'utf8');
   assert.ok(rtSrc.includes('worldLightCount:'), 'c3-runtime exposes worldLightCount');
 
+  // Executable verification of worldLightCount(): obelisks [3,11,19,27] must NOT count; bastions [7,15,23,31] + Citadel 32 scale to 20
+  const D = require('../js/campaign3/c3-data.js');
+  const M = require('../js/campaign3/c3-model.js');
+  const C3Runtime = require('../js/campaign3/c3-runtime.js');
+  D.setWorld(JSON.parse(fs.readFileSync(path.join(ROOT, 'config/c3-world.v1.json'), 'utf8')));
+  const rt = C3Runtime.create({
+    getFlag: () => true,
+    dayKey: () => '2026-12-18',
+    sanitize: (r) => r,
+    save: () => {},
+    render: () => {},
+    toast: () => {}
+  });
+  const stLight = M.newState('2026-12-18');
+  rt.load(stLight);
+  assert.equal(rt.worldLightCount(), 0, 'fresh map starts at 0 light');
+  // Owning 4 obelisks [3,11,19,27] must keep worldLightCount at 0
+  let ownObs = stLight.own.split('');
+  for (const idx of [3, 11, 19, 27]) ownObs[idx] = '1';
+  stLight.own = ownObs.join('');
+  assert.equal(rt.worldLightCount(), 0, 'empty obelisks must not inflate worldLightCount');
+  // Owning 4 bastions [7,15,23,31] + Citadel (32) with all 5 lairs cleared reaches full 20
+  let ownAll = stLight.own.split('');
+  for (const idx of [7, 15, 23, 31, D.LAIR]) ownAll[idx] = '1';
+  stLight.own = ownAll.join('');
+  for (let f = 0; f < 4; f++) stLight.fac[f].dead = 1;
+  assert.equal(rt.worldLightCount(), 20, 'all 4 bastions + Citadel reach max worldLightCount=20');
+
   const H2 = require('../js/aaa-horizon2.js');
   let foleyCalls = [];
   let origCalls = 0;
@@ -81,7 +109,7 @@ test('AAA-8: 11 Boss Guard profiles, Boss Duel 1x gold reward (0 AP, 0 B C3 save
     assert.equal(seal.terrains.length, 3);
   }
 
-  const c3 = { mp: 1, wk: 1, done: false, ap: [0, 0, 0, 0], res: { g: 40, fe: 1, cr: 1, re: 1, in: 1 } };
+  const c3 = { mp: 1, wk: 1, done: false, ap: [0, 0, 0, 0], res: { g: 40, st: 1, kn: 1, wl: 1, in: 1 } };
   const keysBefore = Object.keys(c3).sort();
   assert.equal(H2.canBossDuel(1), true);
   const w1 = H2.recordBossDuelWin(1, c3);
@@ -94,6 +122,37 @@ test('AAA-8: 11 Boss Guard profiles, Boss Duel 1x gold reward (0 AP, 0 B C3 save
   const w2 = H2.recordBossDuelWin(1, c3);
   assert.equal(w2.firstWin, false);
   assert.equal(c3.res.g, 60, 'second duel victory does not farm extra gold');
+
+  // Executable verification of grantBossSpoil('tribute' | 'insight') on canonical C3 resource keys {g, st, kn, wl, in}
+  const prevNDC3 = globalThis.NDC3;
+  const prevHero = globalThis.HERO;
+  try {
+    let savedCount = 0;
+    const heroStub = { xp: 10, totalXp: 100 };
+    globalThis.HERO = heroStub;
+    globalThis.NDC3 = { getState: () => c3, save: () => { savedCount++; } };
+    const tr = H2.grantBossSpoil('tribute', 1);
+    assert.equal(tr.ok, true, 'tribute spoil succeeds on active season');
+    assert.equal(c3.res.g, 120, 'tribute grants +60 gold');
+    assert.equal(c3.res.st, 3, 'tribute grants +2 st (steel)');
+    assert.equal(c3.res.kn, 3, 'tribute grants +2 kn (knowledge)');
+    assert.equal(c3.res.wl, 3, 'tribute grants +2 wl (will)');
+    assert.equal(c3.res.in, 3, 'tribute grants +2 in (influence)');
+    assert.equal(savedCount, 1);
+
+    const ins = H2.grantBossSpoil('insight', 2);
+    assert.equal(ins.ok, true, 'insight spoil succeeds');
+    assert.equal(heroStub.xp, 160, 'insight grants +150 XP to HERO');
+    assert.equal(c3.res.g, 150, 'insight grants +30 gold');
+
+    c3.done = true;
+    const trDone = H2.grantBossSpoil('tribute', 3);
+    assert.equal(trDone.ok, false, 'tribute rejected when season already done');
+    c3.done = false;
+  } finally {
+    if (prevNDC3 === undefined) delete globalThis.NDC3; else globalThis.NDC3 = prevNDC3;
+    if (prevHero === undefined) delete globalThis.HERO; else globalThis.HERO = prevHero;
+  }
 
   const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
   assert.ok(appSrc.includes("bossRewardOptionHtml('tribute'") && appSrc.includes("bossRewardOptionHtml('insight'"), '3-way Boss Spoils rendered');

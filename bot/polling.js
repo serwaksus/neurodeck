@@ -10,13 +10,17 @@ const net = require('net');
 const tls = require('tls');
 const http = require('http');
 const https = require('https');
+const crypto = require('crypto');
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const API_HOST = 'api.telegram.org';
 const PROXY = process.env.TELEGRAM_PROXY || 'socks5h://127.0.0.1:1080'; // xray SOCKS5 (VPS в РФ: прямой выход к TG заблокирован)
-const SOCKS_PORT = parseInt((process.env.TELEGRAM_PROXY || 'socks5h://127.0.0.1:1080').split(':')[2], 10) || 1080;
+const SOCKS_PORT = (() => {
+  try { return parseInt(new URL(PROXY).port, 10) || 1080; } catch (_) { return 1080; }
+})();
 const DATA_DIR = process.env.ND_BOT_DATA_DIR || path.join(__dirname, 'data'); // QA-6: песочница для юнит-тестов (контракт draft-теста)
 const CHATS_FILE = path.join(DATA_DIR, 'chats.json');
+const OFFSET_FILE = path.join(DATA_DIR, 'offset.json');
 const WEBAPP_URL = process.env.NEURODECK_WEBAPP_URL || 'https://serwaksus.github.io/neurodeck/';
 // Прямая ссылка на Mini App после BotFather /newapp (https://t.me/<bot>/<app>):
 // тогда напоминание получает вторую кнопку с контекстом (startapp=strongholds).
@@ -26,51 +30,106 @@ const BEACON_SECRET = process.env.ND_AI_BEACON_SECRET || '';
 const REMIND_HOUR = 21, REMIND_MIN = 30; // дефолт, МСК
 const FIRE_WINDOW_MIN = 5;    // штатное окно срабатывания
 const CATCHUP_MIN = 120;      // бот молчал ≤2 ч — догоняем пропущенное
+const MAX_SEND_ATTEMPTS_DAY = 5;
 
 if (!TOKEN) {
   console.error('[bot] TELEGRAM_BOT_TOKEN не задан. Запуск: TELEGRAM_BOT_TOKEN=xxx node polling.js');
   process.exit(1);
 }
 
+let lastGoodChats = null;
+let lastCorruptHash = '';
+let botUsername = '';
+let shuttingDown = false;
+let globalRetryAfterUntil = 0;
+const sendRetryState = new Map();
+
 // --- chats.json v2: { "<chatId>": { mode, hour, minute, lastFire } } ---
 // Легаси v1 читается на лету: true → daily 21:30, false → off.
 function loadChats() {
   let raw;
-  try { raw = fs.readFileSync(CHATS_FILE, 'utf8'); } catch (e) { return {}; } // файла нет — подписчиков нет
+  try {
+    raw = fs.readFileSync(CHATS_FILE, 'utf8');
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return {}; // файла нет — подписчиков нет
+    console.error('[bot] loadChats FS error:', e && e.code, e && e.message);
+    if (lastGoodChats) return JSON.parse(JSON.stringify(lastGoodChats));
+    throw e;
+  }
   try {
     const db = JSON.parse(raw);
-    if (db && typeof db === 'object' && !Array.isArray(db)) return db;
+    if (db && typeof db === 'object' && !Array.isArray(db)) {
+      lastCorruptHash = '';
+      lastGoodChats = JSON.parse(JSON.stringify(db));
+      return db;
+    }
     throw new Error('chats.json не объект');
   } catch (e) {
     // Битый файл не считаем пустым: иначе следующая запись молча сотрёт все подписки.
-    // Сохраняем улику рядом и пробуем последнюю хорошую копию.
+    // Сохраняем улику рядом (с дедупликацией по хешу содержимого) и пробуем последнюю хорошую копию.
     console.error('[bot] chats.json повреждён:', e.message);
-    try { fs.writeFileSync(CHATS_FILE + '.corrupt-' + Date.now(), raw, { encoding: 'utf8', mode: 0o600 }); } catch (e2) {}
+    const rawHash = crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
+    if (rawHash !== lastCorruptHash) {
+      lastCorruptHash = rawHash;
+      try { fs.writeFileSync(CHATS_FILE + '.corrupt-' + Date.now(), raw, { encoding: 'utf8', mode: 0o600 }); } catch (e2) {}
+    }
     try {
       const bak = JSON.parse(fs.readFileSync(CHATS_FILE + '.bak', 'utf8'));
       if (bak && typeof bak === 'object' && !Array.isArray(bak)) { console.error('[bot] восстановлено из chats.json.bak'); return bak; }
     } catch (e3) {}
+    if (lastGoodChats) return JSON.parse(JSON.stringify(lastGoodChats));
     return {};
   }
 }
 // Атомарная запись: tmp + rename — падение посреди записи не оставляет битый chats.json.
-// Перед заменой текущий (заведомо валидный) файл остаётся как .bak.
+// Перед заменой текущий файл попадает в .bak ТОЛЬКО если он парсится как валидный JSON-объект.
 function saveChats(db) {
   const tmp = CHATS_FILE + '.tmp-' + process.pid;
+  const bakTmp = CHATS_FILE + '.bak.tmp-' + process.pid;
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
     fs.writeFileSync(tmp, JSON.stringify(db), { encoding: 'utf8', mode: 0o600 });
     try {
-      fs.copyFileSync(CHATS_FILE, CHATS_FILE + '.bak');
-      fs.chmodSync(CHATS_FILE + '.bak', 0o600);
-    } catch (e) {}
+      const existingRaw = fs.readFileSync(CHATS_FILE, 'utf8');
+      const parsedExisting = JSON.parse(existingRaw);
+      if (parsedExisting && typeof parsedExisting === 'object' && !Array.isArray(parsedExisting)) {
+        fs.writeFileSync(bakTmp, existingRaw, { encoding: 'utf8', mode: 0o600 });
+        fs.renameSync(bakTmp, CHATS_FILE + '.bak');
+        fs.chmodSync(CHATS_FILE + '.bak', 0o600);
+      }
+    } catch (e) {
+      try { fs.unlinkSync(bakTmp); } catch (_) {}
+    }
     fs.renameSync(tmp, CHATS_FILE);
+    lastGoodChats = JSON.parse(JSON.stringify(db));
+    lastCorruptHash = '';
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch (e2) {}
+    try { fs.unlinkSync(bakTmp); } catch (e3) {}
     console.error('[bot] saveChats:', e.message);
   }
 }
+function loadOffset() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(OFFSET_FILE, 'utf8'));
+    if (parsed && Number.isInteger(parsed.offset) && parsed.offset >= 0) return parsed.offset;
+  } catch (e) {}
+  return 0;
+}
+function saveOffset(offset) {
+  if (!Number.isInteger(offset) || offset < 0) return;
+  const tmp = OFFSET_FILE + '.tmp-' + process.pid;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(tmp, JSON.stringify({ offset }), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmp, OFFSET_FILE);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+  }
+}
 function clampInt(v, lo, hi, dflt) {
+  if (v === null || v === undefined || typeof v === 'boolean') return dflt;
+  if (typeof v === 'string' && v.trim() === '') return dflt;
   const n = Math.round(Number(v));
   return (Number.isFinite(n) && n >= lo && n <= hi) ? n : dflt;
 }
@@ -105,7 +164,8 @@ function socks5Connect(targetHost, targetPort, timeoutMs, proxyOverride) {
     const portNum = Number(targetPort);
     if (!host.length || host.length > 255) return reject(new Error('socks: некорректный хост'));
     if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return reject(new Error('socks: некорректный порт'));
-    const sock = net.connect({ host: u.hostname || '127.0.0.1', port: parseInt(u.port, 10) || SOCKS_PORT });
+    const proxyHost = (u.hostname || '127.0.0.1').replace(/^\[|\]$/g, '');
+    const sock = net.connect({ host: proxyHost, port: parseInt(u.port, 10) || SOCKS_PORT });
     let settled = false;
     let stage = 0;
     let buf = Buffer.alloc(0);
@@ -209,8 +269,21 @@ let api = async function (method, body) {
       res.on('close', () => { if (!res.complete) done(new Error(method + ': response closed prematurely')); });
       res.on('end', () => {
         const data = Buffer.concat(chunks).toString('utf8');
-        try { const json = JSON.parse(data); if (json.ok) done(null, json.result); else done(new Error(method + ': ' + (json.description || res.statusCode))); }
-        catch (e) { done(new Error(method + ': плохой ответ ' + res.statusCode)); }
+        try {
+          const json = JSON.parse(data);
+          if (json.ok) done(null, json.result);
+          else {
+            const err = new Error(method + ': ' + (json.description || res.statusCode));
+            err.errorCode = Number(json.error_code) || res.statusCode || 0;
+            const ra = json.parameters && Number(json.parameters.retry_after);
+            if (Number.isFinite(ra) && ra > 0) err.retryAfter = Math.ceil(ra);
+            done(err);
+          }
+        } catch (e) {
+          const err = new Error(method + ': плохой ответ ' + res.statusCode);
+          err.errorCode = res.statusCode || 0;
+          done(err);
+        }
       });
     });
     req.on('error', (e) => done(e));
@@ -219,6 +292,7 @@ let api = async function (method, body) {
     req.end(payload);
   });
 };
+const defaultApi = api;
 function setApiForTests(fn) { api = fn; }
 
 function mskParts(ts) {
@@ -235,11 +309,20 @@ function mskParts(ts) {
 const REMINDER_TEXT = '🗺 NeuroDeck\nГерои Королевства ждут ходов: каждое отмеченное дело даёт ход герою своей сферы. Заходи закрыть день с достоинством.\nКарта ждёт, Владыка.';
 const SIEGE_TEXT = '🌑 NeuroDeck: завтра ходят пороки!\nВ понедельник фракции пороков делают ход по карте Королевства. Закрой дела недели и проверь армии героев — фронт держит тот, кто в строю.';
 
-function webAppButton() {
+function isGroupChat(chatOrId) {
+  if (chatOrId && typeof chatOrId === 'object') {
+    if (chatOrId.type && chatOrId.type !== 'private') return true;
+    if (chatOrId.id != null) return /^-\d+$/.test(String(chatOrId.id).trim());
+    return false;
+  }
+  return /^-\d+$/.test(String(chatOrId || '').trim());
+}
+function webAppButton(isGroup) {
+  if (isGroup) return { text: '⚔ Открыть NeuroDeck', url: TG_LINK || WEBAPP_URL };
   return { text: '⚔ Открыть NeuroDeck', web_app: { url: WEBAPP_URL } };
 }
-function keyboard(ctx) {
-  const rows = [[webAppButton()]];
+function keyboard(ctx, isGroup) {
+  const rows = [[webAppButton(isGroup)]];
   // Контекстная кнопка появляется, только если задана прямая ссылка на Mini App
   // (BotFather /newapp, env NEURODECK_TG_LINK) — иначе startapp не работает.
   if (TG_LINK && ctx) rows.push([{ text: ctx.label, url: TG_LINK + (TG_LINK.indexOf('?') >= 0 ? '&' : '?') + 'startapp=' + ctx.startapp }]);
@@ -253,10 +336,27 @@ let fetchBeacon = async function (chatId) {
   const headers = BEACON_SECRET ? { 'X-ND-Beacon-Secret': BEACON_SECRET } : {};
   return new Promise((resolve) => {
     let done = false;
-    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    let req = null;
+    let hardTimer = null;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+      resolve(v);
+    };
+    hardTimer = setTimeout(() => {
+      try { if (req && !req.destroyed) req.destroy(); } catch (_) {}
+      finish(null);
+    }, 2500);
     try {
-      const req = mod.get(target, { headers, timeout: 1500 }, (res) => {
-        if (res.statusCode !== 200) { res.resume(); return finish(null); }
+      req = mod.get(target, { headers, timeout: 1500 }, (res) => {
+        if (res.statusCode !== 200) {
+          if (res.statusCode === 401 || res.statusCode === 403 || res.statusCode >= 500) {
+            console.warn('[bot] fetchBeacon HTTP ' + res.statusCode + ' (проверь ND_AI_BEACON_SECRET / nd-ai-proxy)');
+          }
+          res.resume();
+          return finish(null);
+        }
         const chunks = [];
         let bytes = 0;
         res.on('data', (c) => {
@@ -281,6 +381,7 @@ function setBeaconFetcherForTests(fn) { fetchBeacon = fn; }
 
 async function sendReminder(chatId, mode, c3Sunday) {
   const siege = mode === 'sunday';
+  const groupChat = isGroupChat(chatId);
   let beacon = null;
   try { beacon = await fetchBeacon(chatId); } catch (e) { beacon = null; }
   let text = (siege ? SIEGE_TEXT : REMINDER_TEXT) + (c3Sunday ? C3_TEXT : '');
@@ -302,31 +403,45 @@ async function sendReminder(chatId, mode, c3Sunday) {
   await api('sendMessage', {
     chat_id: chatId,
     text,
-    reply_markup: keyboard(ctx)
+    reply_markup: keyboard(ctx, groupChat)
   });
 }
 
-function _resetForTests() { /* lastFire теперь персистится в chats.json — сброс через фикстуру */ }
+function _resetForTests() {
+  lastGoodChats = null;
+  lastCorruptHash = '';
+  botUsername = '';
+  shuttingDown = false;
+  globalRetryAfterUntil = 0;
+  sendRetryState.clear();
+}
+function setBotUsernameForTests(name) { botUsername = String(name || '').trim(); }
 
-// Постоянный отказ доставки: пользователь заблокировал бота / чат удалён — повторять бессмысленно.
+// Постоянный отказ доставки: пользователь заблокировал бота / чат удалён / группа не поддерживает отправку — повторять бессмысленно.
 // Решаем только по описанию ошибки из JSON-ответа Telegram: голый HTTP 403 без JSON (заглушка прокси,
 // блокировка) — сбой канала, а не отказ пользователя; иначе один такой тик выключил бы напоминания всем.
 function isPermanentSendError(err) {
-  return /forbidden: bot was blocked|forbidden: user is deactivated|forbidden: bot was kicked|forbidden: bot can't initiate|chat not found/i.test(String(err && err.message || err));
+  return /forbidden: bot was blocked|forbidden: user is deactivated|forbidden: bot was kicked|forbidden: bot can't initiate|chat not found|button_type_invalid|bot is not a member|group chat was deleted|upgraded to a supergroup|have no rights to send a message|not enough rights to send/i.test(String(err && err.message || err));
 }
 
 let tickRunning = false; // setInterval не должен запускать второй тик поверх идущего (дубли рассылки)
 async function schedulerTick(now = Date.now()) {
-  if (tickRunning) return;
+  if (tickRunning || shuttingDown) return;
+  if (globalRetryAfterUntil && now < globalRetryAfterUntil) return;
   tickRunning = true;
   try {
     const p = mskParts(now);
     const minutesNow = p.hour * 60 + p.minute;
-    const ids = Object.keys(loadChats());
+    let initialDb;
+    try { initialDb = loadChats(); } catch (e) { return; }
+    const ids = Object.keys(initialDb);
     let sent = 0;
     for (const id of ids) {
+      if (shuttingDown) break;
+      if (globalRetryAfterUntil && now < globalRetryAfterUntil) break;
       // Свежая запись на КАЖДЫЙ чат: /stop, пришедший во время предыдущих отправок, обязан сработать.
-      const db0 = loadChats();
+      let db0;
+      try { db0 = loadChats(); } catch (e) { break; }
       if (!Object.prototype.hasOwnProperty.call(db0, id)) continue;
       const e = normEntry(db0[id]);
       if (e.mode === 'off') continue;
@@ -339,23 +454,42 @@ async function schedulerTick(now = Date.now()) {
       const inWindow = diffMin >= 0 && diffMin < FIRE_WINDOW_MIN;
       const catchup = diffMin >= FIRE_WINDOW_MIN && diffMin < CATCHUP_MIN; // бот был мёртв в окне (включая переход через полночь)
       if ((!inWindow && !catchup) || e.lastFire === fireDayKey) continue;
+      const rs = sendRetryState.get(id);
+      if (rs && rs.day === fireDayKey) {
+        if (rs.attempts >= MAX_SEND_ATTEMPTS_DAY || now < rs.nextRetryAt) continue;
+      }
+      if (sent > 0 && api === defaultApi) {
+        await new Promise((r) => setTimeout(r, 40));
+      }
       try {
         await sendReminder(id, e.mode, e.c3 === true && fireDow === 'Sun');
-        // Пишем ТОЛЬКО эту запись поверх свежего файла и сразу — рестарт не дублирует, чужие правки не затираются.
+        sendRetryState.delete(id);
+        // Пишем ТОЛЬКО если пользователь не поменял режим/время во время отправки (защита от гонки /start ЧЧ:ММ).
         const db1 = loadChats();
         if (Object.prototype.hasOwnProperty.call(db1, id)) {
           const cur = normEntry(db1[id]);
-          cur.lastFire = fireDayKey;
-          db1[id] = cur;
-          saveChats(db1);
+          if (cur.mode === e.mode && cur.hour === e.hour && cur.minute === e.minute) {
+            cur.lastFire = fireDayKey;
+            db1[id] = cur;
+            saveChats(db1);
+          }
         }
         sent++;
       } catch (err) {
         console.error('[bot] reminder ->', id, err.message);
         if (isPermanentSendError(err)) {
+          sendRetryState.delete(id);
           const db2 = loadChats();
           if (Object.prototype.hasOwnProperty.call(db2, id)) { const cur = normEntry(db2[id]); cur.mode = 'off'; db2[id] = cur; saveChats(db2); }
           console.error('[bot] чат', id, 'недоступен — напоминания выключены');
+        } else if (err && Number.isFinite(err.retryAfter) && err.retryAfter > 0) {
+          globalRetryAfterUntil = Math.max(globalRetryAfterUntil, now + Math.min(300, err.retryAfter) * 1000);
+          break;
+        } else {
+          const prevAttempts = (rs && rs.day === fireDayKey) ? rs.attempts : 0;
+          const nextAttempts = prevAttempts + 1;
+          const backoffMs = Math.min(30 * 60 * 1000, Math.pow(2, nextAttempts) * 60 * 1000);
+          sendRetryState.set(id, { day: fireDayKey, attempts: nextAttempts, nextRetryAt: now + backoffMs });
         }
       }
     }
@@ -376,10 +510,15 @@ const HELP_TEXT = [
   '/beta3 on | off — воскресная строка-подсказка про тени пороков'
 ].join('\n');
 
-function normalizeCommand(rawText) {
+function normalizeCommand(rawText, knownUser) {
   const t = String(rawText || '').trim();
   // Telegram appends @BotUsername to menu/group commands: "/today@NeuroDeckBot" -> "/today"
-  return t.replace(/^(\/[a-z0-9_]+)@[a-z0-9_]{3,64}(?=\s|$)/i, '$1');
+  // Если имя бота известно (getMe), чужие команды @OtherBot не перехватываем.
+  const m = /^(\/[a-z0-9_]+)@([a-z0-9_]{3,64})(?=\s|$)/i.exec(t);
+  if (!m) return t;
+  const expected = String(knownUser !== undefined ? knownUser : botUsername || '').trim().toLowerCase();
+  if (expected && m[2].toLowerCase() !== expected) return t;
+  return m[1] + t.slice(m[0].length);
 }
 
 function cleanBeaconLines(lines, limit) {
@@ -389,13 +528,33 @@ function cleanBeaconLines(lines, limit) {
     .filter(Boolean);
 }
 
+async function saveAndReply(chatId, prevHad, prevVal, db, msgPayload) {
+  saveChats(db);
+  try {
+    await api('sendMessage', msgPayload);
+  } catch (err) {
+    if (isPermanentSendError(err)) {
+      try {
+        const curDb = loadChats();
+        if (prevHad) curDb[chatId] = prevVal;
+        else delete curDb[chatId];
+        saveChats(curDb);
+      } catch (_) {}
+    }
+    throw err;
+  }
+}
+
 async function handleMessage(msg) {
   if (!msg || !msg.chat || msg.chat.id == null) return;
   const chatId = String(msg.chat.id);
+  const groupChat = isGroupChat(msg.chat);
   const text = normalizeCommand(msg.text);
-  const kb = { inline_keyboard: [[webAppButton()]] };
+  const kb = { inline_keyboard: [[webAppButton(groupChat)]] };
   if (text === '/start' || text.startsWith('/start ')) {
     const db = loadChats();
+    const prevHad = Object.prototype.hasOwnProperty.call(db, chatId);
+    const prevVal = prevHad ? db[chatId] : undefined;
     const cur = normEntry(db[chatId]);
     const arg = text.slice(6).trim();
     const parts = arg ? arg.split(/\s+/) : [];
@@ -407,20 +566,18 @@ async function handleMessage(msg) {
       cur.minute = comboTime.m;
       cur.lastFire = '';
       db[chatId] = cur;
-      saveChats(db);
       const modeLbl = cur.mode === 'sunday' ? 'по воскресеньям' : 'каждый день';
-      await api('sendMessage', { chat_id: chatId, text: '🔔 Напоминание: ' + modeLbl + ' в ' + hhmm(cur) + ' МСК.', reply_markup: kb });
+      await saveAndReply(chatId, prevHad, prevVal, db, { chat_id: chatId, text: '🔔 Напоминание: ' + modeLbl + ' в ' + hhmm(cur) + ' МСК.', reply_markup: kb });
     } else if (arg === 'daily' || arg === 'sunday' || arg === 'off') {
       cur.mode = arg;
       cur.lastFire = ''; // смена режима — разрешаем немедленное подтверждение доставки по новому режиму
       db[chatId] = cur;
-      saveChats(db);
       const says = {
         daily: '🔔 Напоминание каждый день в ' + hhmm(cur) + ' МСК включено.',
         sunday: '🌑 Буду писать только по воскресеньям — перед ходом пороков, в ' + hhmm(cur) + ' МСК.',
         off: '🔕 Напоминания выключены. /start — включить обратно.'
       };
-      await api('sendMessage', { chat_id: chatId, text: says[arg], reply_markup: kb });
+      await saveAndReply(chatId, prevHad, prevVal, db, { chat_id: chatId, text: says[arg], reply_markup: kb });
     } else if (parseHHMM(arg)) {
       const t = parseHHMM(arg);
       cur.hour = t.h;
@@ -428,22 +585,23 @@ async function handleMessage(msg) {
       if (cur.mode === 'off') cur.mode = 'daily';
       cur.lastFire = '';
       db[chatId] = cur;
-      saveChats(db);
-      await api('sendMessage', { chat_id: chatId, text: '⏰ Время напоминания: ' + hhmm(cur) + ' МСК (режим: ' + (cur.mode === 'sunday' ? 'по воскресеньям' : 'каждый день') + ').', reply_markup: kb });
-    } else {
+      await saveAndReply(chatId, prevHad, prevVal, db, { chat_id: chatId, text: '⏰ Время напоминания: ' + hhmm(cur) + ' МСК (режим: ' + (cur.mode === 'sunday' ? 'по воскресеньям' : 'каждый день') + ').', reply_markup: kb });
+    } else if (!arg) {
       cur.mode = 'daily';
       cur.lastFire = '';
       db[chatId] = cur;
-      saveChats(db);
-      await api('sendMessage', { chat_id: chatId, text: '🔔 Подписка включена: напоминание каждый день в ' + hhmm(cur) + ' МСК.\n\n' + HELP_TEXT, reply_markup: kb });
+      await saveAndReply(chatId, prevHad, prevVal, db, { chat_id: chatId, text: '🔔 Подписка включена: напоминание каждый день в ' + hhmm(cur) + ' МСК.\n\n' + HELP_TEXT, reply_markup: kb });
+    } else {
+      await api('sendMessage', { chat_id: chatId, text: 'Неверный формат аргументов /start. Пример: /start 20:00, /start sunday 19:30, /start off.\n\n' + HELP_TEXT, reply_markup: kb });
     }
   } else if (text === '/stop') {
     const db = loadChats();
+    const prevHad = Object.prototype.hasOwnProperty.call(db, chatId);
+    const prevVal = prevHad ? db[chatId] : undefined;
     const cur = normEntry(db[chatId]);
     cur.mode = 'off';
     db[chatId] = cur;
-    saveChats(db);
-    await api('sendMessage', { chat_id: chatId, text: '🔕 Напоминания выключены. /start — включить обратно.', reply_markup: kb });
+    await saveAndReply(chatId, prevHad, prevVal, db, { chat_id: chatId, text: '🔕 Напоминания выключены. /start — включить обратно.', reply_markup: kb });
   } else if (text === '/today') {
     let beacon = null;
     try { beacon = await fetchBeacon(chatId); } catch (e) { beacon = null; }
@@ -459,12 +617,12 @@ async function handleMessage(msg) {
       const out = cleanLines.length > 0
         ? ('🗺 NeuroDeck · Сводка дня\n' + cleanLines.join('\n'))
         : '🗺 NeuroDeck · Сводка дня\nОткрой приложение, чтобы отметить дела и сделать ход в Королевстве.';
-      await api('sendMessage', { chat_id: chatId, text: out, reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' }) });
+      await api('sendMessage', { chat_id: chatId, text: out, reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' }, groupChat) });
     } else if (beacon && !beacon.fresh && Number(beacon.idleDays) >= 3) {
       await api('sendMessage', {
         chat_id: chatId,
         text: '🗺 NeuroDeck · Возвращение\n⚡ Перерыв ' + Math.round(Number(beacon.idleDays)) + ' дн.: первое дело сегодня даст ×2 хода герою — города ждут приказа.',
-        reply_markup: keyboard({ label: '⚔ Вернуться в строй', startapp: 'deck' })
+        reply_markup: keyboard({ label: '⚔ Вернуться в строй', startapp: 'deck' }, groupChat)
       });
     } else {
       await api('sendMessage', {
@@ -493,20 +651,20 @@ async function handleMessage(msg) {
       await api('sendMessage', {
         chat_id: chatId,
         text: rows.join('\n'),
-        reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' })
+        reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' }, groupChat)
       });
     } else if (beacon && beacon.fresh && Array.isArray(beacon.lines) && beacon.lines.length > 0) {
       const lines = cleanBeaconLines(beacon.lines, 2);
       await api('sendMessage', {
         chat_id: chatId,
         text: '🗺 NeuroDeck · Королевство\n' + lines.join('\n'),
-        reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' })
+        reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' }, groupChat)
       });
     } else {
       await api('sendMessage', {
         chat_id: chatId,
         text: '🗺 NeuroDeck · Королевство\nСвежей сводки карты пока нет — открой NeuroDeck, чтобы обновить депешу Королевства.',
-        reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' })
+        reply_markup: keyboard({ label: '🗺 В Королевство', startapp: 'strongholds' }, groupChat)
       });
     }
   } else if (text === '/week') {
@@ -530,19 +688,19 @@ async function handleMessage(msg) {
       await api('sendMessage', {
         chat_id: chatId,
         text: rows.join('\n'),
-        reply_markup: keyboard(isIdle ? { label: '⚔ Вернуться в строй', startapp: 'deck' } : { label: '📊 Открыть статистику', startapp: 'stats' })
+        reply_markup: keyboard(isIdle ? { label: '⚔ Вернуться в строй', startapp: 'deck' } : { label: '📊 Открыть статистику', startapp: 'stats' }, groupChat)
       });
     } else if (beacon && !beacon.fresh && Number(beacon.idleDays) >= 3) {
       await api('sendMessage', {
         chat_id: chatId,
         text: '📊 NeuroDeck · Итоги 7 дней\n⚡ Перерыв ' + Math.round(Number(beacon.idleDays)) + ' дн.: первое дело сегодня даст ×2 хода герою.',
-        reply_markup: keyboard({ label: '⚔ Вернуться в строй', startapp: 'deck' })
+        reply_markup: keyboard({ label: '⚔ Вернуться в строй', startapp: 'deck' }, groupChat)
       });
     } else {
       await api('sendMessage', {
         chat_id: chatId,
         text: '📊 NeuroDeck · Итоги 7 дней\nОткрой NeuroDeck, чтобы синхронизировать статистику недели и увидеть 30-дневную матрицу паттернов.',
-        reply_markup: keyboard({ label: '📊 Открыть статистику', startapp: 'stats' })
+        reply_markup: keyboard({ label: '📊 Открыть статистику', startapp: 'stats' }, groupChat)
       });
     }
   } else if (text === '/status') {
@@ -560,13 +718,17 @@ async function handleMessage(msg) {
     await api('sendMessage', { chat_id: chatId, text: 'Напоминания: ' + state + '. /today — сводка дня, /help — все команды.' + extra, reply_markup: kb });
   } else if (text === '/beta3 on' || text === '/beta3 off' || text === '/beta3') {
     const db = loadChats();
+    const prevHad = Object.prototype.hasOwnProperty.call(db, chatId);
+    const prevVal = prevHad ? db[chatId] : undefined;
     const cur = normEntry(db[chatId]);
+    const replyPayload = { chat_id: chatId, text: 'Воскресная строка про тени пороков ' + ((text === '/beta3 on' ? true : (text === '/beta3 off' ? false : cur.c3)) ? 'включена' : 'выключена') + '. /beta3 on | off.', reply_markup: kb };
     if (text === '/beta3 on' || text === '/beta3 off') {
       if (text === '/beta3 on') cur.c3 = true; else delete cur.c3;
       db[chatId] = cur;
-      saveChats(db);
+      await saveAndReply(chatId, prevHad, prevVal, db, replyPayload);
+    } else {
+      await api('sendMessage', replyPayload);
     }
-    await api('sendMessage', { chat_id: chatId, text: 'Воскресная строка про тени пороков ' + (cur.c3 ? 'включена' : 'выключена') + '. /beta3 on | off.', reply_markup: kb });
   } else if (text === '/help') {
     await api('sendMessage', { chat_id: chatId, text: HELP_TEXT, reply_markup: kb });
   }
@@ -575,35 +737,59 @@ async function handleMessage(msg) {
 
 async function pollOnce(offset, opts) {
   const sleepMs = (opts && opts.sleepMs) || 5000;
+  const persistOffset = !(opts && opts.persistOffset === false);
   for (;;) {
+    if (shuttingDown) return offset;
     try {
-      const updates = await api('getUpdates', { offset, timeout: 50 });
+      const updates = await api('getUpdates', { offset, timeout: 50, limit: 50, allowed_updates: ['message'] });
+      let advanced = false;
       if (Array.isArray(updates)) {
         for (const u of updates) {
-          if (!u || typeof u.update_id !== 'number') continue;
-          offset = u.update_id + 1;
+          if (!u || !Number.isInteger(u.update_id) || u.update_id < 0) continue;
+          if (u.update_id + 1 > offset) {
+            offset = u.update_id + 1;
+            advanced = true;
+          }
           if (u.message && u.message.text) await handleMessage(u.message).catch((e) => console.error('[bot] msg:', e.message));
         }
       }
+      if (advanced && persistOffset) saveOffset(offset);
       return offset;
     } catch (e) {
       console.error('[bot] poll:', e.message);
-      await new Promise((r) => setTimeout(r, sleepMs));
+      if (shuttingDown) return offset;
+      const waitMs = (e && Number.isFinite(e.retryAfter) && e.retryAfter > 0)
+        ? Math.min(300000, Math.ceil(e.retryAfter * 1000))
+        : sleepMs;
+      await new Promise((r) => setTimeout(r, waitMs));
     }
   }
 }
-async function pollLoop() {
-  let offset = 0;
-  for (;;) offset = await pollOnce(offset);
+async function pollLoop(initialOffset) {
+  let offset = Number.isInteger(initialOffset) && initialOffset >= 0 ? initialOffset : loadOffset();
+  while (!shuttingDown) offset = await pollOnce(offset);
+  saveOffset(offset);
 }
 
 async function main() {
   const me = await api('getMe');
-  console.log('[bot] запущен как @' + me.username + ' | режимы: daily/sunday/off, время настраивается /start ЧЧ:МСК | webapp: ' + WEBAPP_URL + (TG_LINK ? '' : ' | hint: задай NEURODECK_TG_LINK после BotFather /newapp для контекстных кнопок'));
-  setInterval(() => schedulerTick().catch((e) => console.error('[bot] tick:', e.message)), 30 * 1000);
-  pollLoop();
+  botUsername = String((me && me.username) || '').trim();
+  console.log('[bot] запущен как @' + botUsername + ' | режимы: daily/sunday/off, время настраивается /start ЧЧ:МСК | webapp: ' + WEBAPP_URL + (TG_LINK ? '' : ' | hint: задай NEURODECK_TG_LINK после BotFather /newapp для контекстных кнопок'));
+  const tickTimer = setInterval(() => schedulerTick().catch((e) => console.error('[bot] tick:', e.message)), 30 * 1000);
+  const shutdown = (sig) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    clearInterval(tickTimer);
+    console.log('[bot] остановка по сигналу ' + sig);
+    const force = setTimeout(() => process.exit(0), 3000);
+    if (typeof force.unref === 'function') force.unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  await pollLoop(loadOffset());
+  process.exit(0);
 }
 if (require.main === module) {
   main().catch((e) => { console.error('[bot] fatal:', e.message); process.exit(1); });
 }
-module.exports = { loadChats, saveChats, isPermanentSendError, mskParts, schedulerTick, handleMessage, normalizeCommand, pollOnce, setApiForTests, setBeaconFetcherForTests, fetchBeacon, socks5Connect, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };
+module.exports = { loadChats, saveChats, loadOffset, saveOffset, isPermanentSendError, isGroupChat, mskParts, schedulerTick, handleMessage, normalizeCommand, setBotUsernameForTests, pollOnce, setApiForTests, setBeaconFetcherForTests, fetchBeacon, socks5Connect, _resetForTests, normEntry, parseHHMM, REMIND_HOUR, REMIND_MIN };

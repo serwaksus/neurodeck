@@ -36,7 +36,9 @@
   _last = computeEco();
   P.onChange(_bridge);
   function _bridge(status) {
-    var eco = status.isLowEffect || status.mode === 'eco';
+    var eco = status && status.mode
+      ? (status.mode === 'eco' || status.mode === 'low' || status.mode === 'effects-off' || (status.mode === 'auto' && Boolean(status.prefersReducedMotion)))
+      : computeEco();
     if (_last === null) { _last = eco; return; }
     if (eco === _last) return;
     _last = eco;

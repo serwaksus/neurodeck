@@ -14,11 +14,16 @@
     var MAX_REDEEM_WEEK = 3;
     var AID_EXPIRY_DAYS = 7;
 
-    var STOPWORDS = [
+    var RESERVED_WORDS = [
         'admin', 'administrator', 'moderator', 'mod', 'system', 'root', 'support',
-        'neurodeck', 'bot', 'null', 'undefined', 'fuck', 'shit', 'bitch', 'cunt',
+        'neurodeck', 'bot', 'null', 'undefined'
+    ];
+    var PROFANITY_WORDS = [
+        'fuck', 'shit', 'bitch', 'cunt',
         'бля', 'хуй', 'хуе', 'пизд', 'еба', 'ёба', 'сука', 'мраз'
     ];
+    var MAX_SEEN_NONCES = 64;
+    var MAX_CLAIMED_TIERS = 16;
 
     var AID_RECIPES = {
         mercs: {
@@ -27,9 +32,9 @@
             nameEn: 'Skirmisher Squad (+2 t2)'
         },
         aegis: {
-            id: 'aegis', costG: AID_COST_G, fe: 2, re: 2,
-            nameRu: 'Обоз укрепления (+2 ⛏ +2 ✨)',
-            nameEn: 'Fortification Supply (+2 ⛏ +2 ✨)'
+            id: 'aegis', costG: AID_COST_G, st: 2, wl: 2,
+            nameRu: 'Обоз укрепления (+2 ⚒ +2 🕯)',
+            nameEn: 'Fortification Supply (+2 ⚒ +2 🕯)'
         },
         ration: {
             id: 'ration', costG: AID_COST_G, gold: 25,
@@ -37,6 +42,12 @@
             nameEn: 'Regimental Chest (+25 💰)'
         }
     };
+
+    function getRecipe(id) {
+        return (typeof id === 'string' && Object.prototype.hasOwnProperty.call(AID_RECIPES, id))
+            ? AID_RECIPES[id]
+            : null;
+    }
 
     var frontCache = null;
     var frontLoading = false;
@@ -49,11 +60,16 @@
             issuedDay: '',
             issuedCode: '',
             mintedNonces: [],
+            seenAidNonces: {},
             redeemedWeek: '',
             redeemedIds: [],
             redeemedRecipes: [],
             claimedTiers: {}
         };
+    }
+
+    function isSafeKey(k) {
+        return typeof k === 'string' && k.length > 0 && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
     }
 
     function readState() {
@@ -69,11 +85,21 @@
             if (typeof parsed.issuedDay === 'string') base.issuedDay = parsed.issuedDay.slice(0, 10);
             if (typeof parsed.issuedCode === 'string') base.issuedCode = parsed.issuedCode.slice(0, MAX_CODE_LEN);
             if (Array.isArray(parsed.mintedNonces)) base.mintedNonces = parsed.mintedNonces.slice(-32).map(String);
+            if (parsed.seenAidNonces && typeof parsed.seenAidNonces === 'object' && !Array.isArray(parsed.seenAidNonces)) {
+                var snKeys = Object.keys(parsed.seenAidNonces).filter(isSafeKey).slice(-MAX_SEEN_NONCES);
+                for (var si = 0; si < snKeys.length; si++) {
+                    var dk = parsed.seenAidNonces[snKeys[si]];
+                    if (typeof dk === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dk)) {
+                        base.seenAidNonces[snKeys[si].slice(0, 16)] = dk;
+                    }
+                }
+            }
             if (typeof parsed.redeemedWeek === 'string') base.redeemedWeek = parsed.redeemedWeek.slice(0, 24);
             if (Array.isArray(parsed.redeemedIds)) base.redeemedIds = parsed.redeemedIds.slice(0, 16).map(String);
             if (Array.isArray(parsed.redeemedRecipes)) base.redeemedRecipes = parsed.redeemedRecipes.slice(0, 16).map(String);
             if (parsed.claimedTiers && typeof parsed.claimedTiers === 'object' && !Array.isArray(parsed.claimedTiers)) {
-                base.claimedTiers = parsed.claimedTiers;
+                var ctKeys = Object.keys(parsed.claimedTiers).filter(function(k) { return isSafeKey(k) && parsed.claimedTiers[k]; }).slice(-MAX_CLAIMED_TIERS);
+                for (var ci = 0; ci < ctKeys.length; ci++) base.claimedTiers[ctKeys[ci]] = 1;
             }
         } catch (e) {}
         return base;
@@ -82,8 +108,12 @@
     function writeState(st) {
         try {
             var ls = root && root.localStorage;
-            if (ls) ls.setItem(STORAGE_KEY, JSON.stringify(st));
-        } catch (e) {}
+            if (!ls) return true;
+            ls.setItem(STORAGE_KEY, JSON.stringify(st));
+            return true;
+        } catch (e) {
+            return false;
+        }
     }
 
     function fnv1a4(str) {
@@ -142,8 +172,12 @@
         if (!/^[A-Za-zА-Яа-яЁё0-9 -]{3,16}$/.test(v)) return { ok: false, reason: 'chars' };
         if (!/[A-Za-zА-Яа-яЁё0-9].*[A-Za-zА-Яа-яЁё0-9]/.test(v)) return { ok: false, reason: 'alnum' };
         var low = v.toLowerCase();
-        for (var i = 0; i < STOPWORDS.length; i++) {
-            if (low.indexOf(STOPWORDS[i]) >= 0) return { ok: false, reason: 'stopword' };
+        for (var i = 0; i < PROFANITY_WORDS.length; i++) {
+            if (low.indexOf(PROFANITY_WORDS[i]) >= 0) return { ok: false, reason: 'stopword' };
+        }
+        var tokens = low.split(/[^a-zа-яё]+/);
+        for (var j = 0; j < tokens.length; j++) {
+            if (tokens[j] && RESERVED_WORDS.indexOf(tokens[j]) >= 0) return { ok: false, reason: 'stopword' };
         }
         return { ok: true, value: v };
     }
@@ -175,15 +209,22 @@
 
     function validateArtifact(doc, nowMs) {
         if (!doc || typeof doc !== 'object' || doc.schema !== 1) return null;
-        if (typeof doc.week !== 'string' || !/^\d{4}-W\d{2}$/.test(doc.week)) return null;
+        var wm = typeof doc.week === 'string' ? /^(\d{4})-W(\d{2})$/.exec(doc.week) : null;
+        if (!wm) return null;
+        var wNum = parseInt(wm[2], 10);
+        if (wNum < 1 || wNum > 53) return null;
         if (typeof doc.expires !== 'string') return null;
         var expMs = Date.parse(doc.expires);
         if (!isFinite(expMs)) return null;
         if (typeof nowMs === 'number' && isFinite(nowMs) && expMs < nowMs) return null;
         if (!doc.goal || typeof doc.goal !== 'object') return null;
-        var target = Math.floor(Number(doc.goal.target) || 0);
-        var current = Math.floor(Number(doc.goal.current) || 0);
-        var participants = Math.floor(Number(doc.goal.participants) || 0);
+        var rawTarget = Number(doc.goal.target);
+        var rawCurrent = Number(doc.goal.current);
+        var rawPart = Number(doc.goal.participants);
+        if (!Number.isFinite(rawTarget) || !Number.isFinite(rawCurrent) || !Number.isFinite(rawPart)) return null;
+        var target = Math.floor(rawTarget);
+        var current = Math.floor(rawCurrent);
+        var participants = Math.floor(rawPart);
         if (target <= 0 || current < 0 || participants < 0) return null;
         if (!Array.isArray(doc.tiers) || doc.tiers.length < 1 || doc.tiers.length > 5) return null;
         if (!Array.isArray(doc.chronicle) || doc.chronicle.length < 1 || doc.chronicle.length > 6) return null;
@@ -193,9 +234,12 @@
         for (var i = 0; i < doc.tiers.length; i++) {
             var t = doc.tiers[i];
             if (!t || typeof t !== 'object' || !t.id) return null;
-            var at = Math.floor(Number(t.at) || 0);
-            var rewardG = Math.max(5, Math.min(50, Math.floor(Number(t.rewardG) || 0)));
-            if (at <= 0 || rewardG < 5) return null;
+            var rawAt = Number(t.at);
+            var rawRew = Number(t.rewardG);
+            if (!Number.isFinite(rawAt) || !Number.isFinite(rawRew)) return null;
+            var at = Math.floor(rawAt);
+            var rewardG = Math.floor(rawRew);
+            if (at <= 0 || rewardG < 5 || rewardG > 50) return null;
             tiers.push({
                 id: safeText(t.id, 16),
                 at: at,
@@ -255,7 +299,7 @@
         return {
             schema: 1,
             week: safeText(weekKey || (frontCache && frontCache.week) || '2026-W51', 16),
-            callsign: st.callsign || 'Страж',
+            callsign: st.callsign || (isEn() ? 'Warden' : 'Страж'),
             lairs: lairs,
             deeds: deeds,
             score: score
@@ -268,9 +312,15 @@
     }
 
     function dayKeyToEpochDay(dayKey) {
-        if (typeof dayKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return NaN;
-        var ms = Date.parse(dayKey + 'T00:00:00Z');
-        return isFinite(ms) ? Math.floor(ms / 86400000) : NaN;
+        if (typeof dayKey !== 'string') return NaN;
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+        if (!m) return NaN;
+        var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+        if (mo < 1 || mo > 12 || d < 1 || d > 31) return NaN;
+        var ms = Date.UTC(y, mo - 1, d);
+        var dt = new Date(ms);
+        if (dt.getUTCFullYear() !== y || (dt.getUTCMonth() + 1) !== mo || dt.getUTCDate() !== d) return NaN;
+        return Math.floor(ms / 86400000);
     }
 
     function aidChecksum(rawJson) {
@@ -279,12 +329,12 @@
 
     function issueAid(c3State, recipeId, dayKey, rngFn) {
         if (!c3State || c3State.done) return { ok: false, reason: 'done' };
-        var rec = AID_RECIPES[recipeId];
+        var rec = getRecipe(recipeId);
         if (!rec) return { ok: false, reason: 'recipe' };
-        var dKey = (typeof dayKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dayKey))
-            ? dayKey
+        var dKey = (dayKey !== undefined && dayKey !== null && dayKey !== '')
+            ? (typeof dayKey === 'string' ? dayKey : '')
             : (typeof c3State.day === 'string' ? c3State.day : '');
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(dKey)) return { ok: false, reason: 'day' };
+        if (!isFinite(dayKeyToEpochDay(dKey))) return { ok: false, reason: 'day' };
 
         var st = readState();
         if (st.issuedDay === dKey) return { ok: false, reason: 'daily_cap' };
@@ -296,19 +346,19 @@
         var pkt = {
             v: 1,
             r: rec.id,
-            c: st.callsign || 'Страж',
+            c: st.callsign || (isEn() ? 'Warden' : 'Страж'),
             d: dKey,
             n: nonce
         };
         var raw = JSON.stringify(pkt);
         var code = 'NDS1.' + toB64Url(raw) + '.' + aidChecksum(raw);
 
-        c3State.res.g -= rec.costG;
         st.issuedDay = dKey;
         st.issuedCode = code;
         st.mintedNonces.push(nonce);
         if (st.mintedNonces.length > 32) st.mintedNonces = st.mintedNonces.slice(-32);
-        writeState(st);
+        if (!writeState(st)) return { ok: false, reason: 'storage' };
+        c3State.res.g -= rec.costG;
         return { ok: true, code: code, recipe: rec, packet: pkt };
     }
 
@@ -323,13 +373,14 @@
             if (aidChecksum(raw) !== parts[2].toLowerCase()) return null;
             var obj = JSON.parse(raw);
             if (!obj || typeof obj !== 'object' || obj.v !== 1) return null;
-            if (!AID_RECIPES[obj.r]) return null;
-            if (typeof obj.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(obj.d)) return null;
+            if (!getRecipe(obj.r)) return null;
+            if (typeof obj.d !== 'string' || !isFinite(dayKeyToEpochDay(obj.d))) return null;
             if (typeof obj.n !== 'string' || !/^[a-z0-9]{4,12}$/i.test(obj.n)) return null;
+            var defCs = isEn() ? 'Warden' : 'Страж';
             return {
                 v: 1,
                 r: obj.r,
-                c: safeText(obj.c || 'Страж', 16) || 'Страж',
+                c: safeText(obj.c || defCs, 16) || defCs,
                 d: obj.d,
                 n: obj.n.toLowerCase()
             };
@@ -338,21 +389,47 @@
         }
     }
 
+    function pruneSeenAidNonces(map, curEpochDay) {
+        var out = {};
+        if (!map || typeof map !== 'object') return out;
+        var ttl = AID_EXPIRY_DAYS + 2;
+        var keys = Object.keys(map).filter(isSafeKey);
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i], dk = map[k];
+            var ep = dayKeyToEpochDay(dk);
+            if (isFinite(ep) && (curEpochDay - ep) <= ttl) out[k] = dk;
+        }
+        var kept = Object.keys(out);
+        if (kept.length > MAX_SEEN_NONCES) {
+            var trimmed = {};
+            kept.slice(-MAX_SEEN_NONCES).forEach(function(k) { trimmed[k] = out[k]; });
+            return trimmed;
+        }
+        return out;
+    }
+
     function redeemAid(c3State, code, heroIdx, currentDayKey, weekKey) {
         if (!c3State || c3State.done) return { ok: false, reason: 'done' };
         var pkt = decodeAid(code);
         if (!pkt) return { ok: false, reason: 'invalid' };
+        var rec = getRecipe(pkt.r);
+        if (!rec) return { ok: false, reason: 'invalid' };
 
         var st = readState();
         if (st.mintedNonces.indexOf(pkt.n) >= 0) return { ok: false, reason: 'self' };
 
-        var curDay = (typeof currentDayKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(currentDayKey))
-            ? currentDayKey
+        var curDay = (currentDayKey !== undefined && currentDayKey !== null && currentDayKey !== '')
+            ? (typeof currentDayKey === 'string' ? currentDayKey : '')
             : (typeof c3State.day === 'string' ? c3State.day : pkt.d);
         var d0 = dayKeyToEpochDay(pkt.d);
         var d1 = dayKeyToEpochDay(curDay);
         if (!isFinite(d0) || !isFinite(d1) || (d1 - d0) < -1 || (d1 - d0) > AID_EXPIRY_DAYS) {
             return { ok: false, reason: 'expired' };
+        }
+
+        st.seenAidNonces = pruneSeenAidNonces(st.seenAidNonces, d1);
+        if (Object.prototype.hasOwnProperty.call(st.seenAidNonces, pkt.n)) {
+            return { ok: false, reason: 'duplicate' };
         }
 
         var wkKey = safeText(weekKey || ((c3State.mp || 1) + ':w' + (c3State.wk || 0)), 24);
@@ -365,24 +442,29 @@
         if (st.redeemedIds.length >= MAX_REDEEM_WEEK) return { ok: false, reason: 'weekly_cap' };
         if (st.redeemedRecipes.indexOf(pkt.r) >= 0) return { ok: false, reason: 'recipe_cap' };
 
-        var rec = AID_RECIPES[pkt.r];
+        var h = 0;
         if (rec.id === 'mercs') {
-            var h = Math.max(0, Math.min(3, Number(heroIdx) || 0));
+            h = Math.max(0, Math.min(3, Number(heroIdx) || 0));
             if (!c3State.heroes || !c3State.heroes[h]) return { ok: false, reason: 'hero' };
-            if (!c3State.heroes[h].army) c3State.heroes[h].army = {};
-            c3State.heroes[h].army[rec.unit] = Math.min(999, (Number(c3State.heroes[h].army[rec.unit]) || 0) + rec.count);
-        } else if (rec.id === 'aegis') {
-            if (!c3State.res) c3State.res = { g: 0, fe: 0, cr: 0, re: 0, in: 0 };
-            c3State.res.fe = (Number(c3State.res.fe) || 0) + rec.fe;
-            c3State.res.re = (Number(c3State.res.re) || 0) + rec.re;
-        } else if (rec.id === 'ration') {
-            if (!c3State.res) c3State.res = { g: 0 };
-            c3State.res.g = (Number(c3State.res.g) || 0) + rec.gold;
         }
 
         st.redeemedIds.push(pkt.n);
         st.redeemedRecipes.push(pkt.r);
-        writeState(st);
+        st.seenAidNonces[pkt.n] = curDay;
+        st.seenAidNonces = pruneSeenAidNonces(st.seenAidNonces, d1);
+        if (!writeState(st)) return { ok: false, reason: 'storage' };
+
+        if (rec.id === 'mercs') {
+            if (!c3State.heroes[h].army) c3State.heroes[h].army = {};
+            c3State.heroes[h].army[rec.unit] = Math.min(999, (Number(c3State.heroes[h].army[rec.unit]) || 0) + rec.count);
+        } else if (rec.id === 'aegis') {
+            if (!c3State.res) c3State.res = { g: 0, st: 0, kn: 0, wl: 0, in: 0 };
+            c3State.res.st = (Number(c3State.res.st) || 0) + rec.st;
+            c3State.res.wl = (Number(c3State.res.wl) || 0) + rec.wl;
+        } else if (rec.id === 'ration') {
+            if (!c3State.res) c3State.res = { g: 0 };
+            c3State.res.g = (Number(c3State.res.g) || 0) + rec.gold;
+        }
         return { ok: true, packet: pkt, recipe: rec };
     }
 
@@ -397,11 +479,17 @@
         var effCur = frontCache.goal.current + localBonus(c3State);
         if (effCur < tier.at) return { ok: false, reason: 'progress' };
         var claimKey = frontCache.week + ':' + tier.id;
-        if (st.claimedTiers[claimKey]) return { ok: false, reason: 'claimed' };
+        if (Object.prototype.hasOwnProperty.call(st.claimedTiers, claimKey) && st.claimedTiers[claimKey]) return { ok: false, reason: 'claimed' };
+        st.claimedTiers[claimKey] = 1;
+        var ctKeys = Object.keys(st.claimedTiers);
+        if (ctKeys.length > MAX_CLAIMED_TIERS) {
+            var pruned = {};
+            ctKeys.slice(-MAX_CLAIMED_TIERS).forEach(function(k) { pruned[k] = 1; });
+            st.claimedTiers = pruned;
+        }
+        if (!writeState(st)) return { ok: false, reason: 'storage' };
         if (!c3State.res) c3State.res = { g: 0 };
         c3State.res.g = (Number(c3State.res.g) || 0) + tier.rewardG;
-        st.claimedTiers[claimKey] = 1;
-        writeState(st);
         return { ok: true, rewardG: tier.rewardG, tier: tier };
     }
 
@@ -437,8 +525,9 @@
 
     function setEnabled(on) {
         var st = readState();
+        var prev = st.enabled;
         st.enabled = Boolean(on);
-        writeState(st);
+        if (!writeState(st)) return prev;
         syncSettingsDom();
         if (st.enabled) {
             loadFrontArtifact(false);
@@ -454,7 +543,10 @@
         if (!v.ok) return v;
         var st = readState();
         st.callsign = v.value;
-        writeState(st);
+        if (!writeState(st)) return { ok: false, reason: 'storage' };
+        var doc = root && root.document;
+        var inp = doc ? doc.getElementById('socCallsignInput') : null;
+        if (inp && inp.dataset) delete inp.dataset.socDirty;
         syncSettingsDom();
         return v;
     }
@@ -506,6 +598,12 @@
             : ('Подмога (0 ОД · принято ' + usedWk + '/' + MAX_REDEEM_WEEK + ' за неделю)');
         var redeemLbl = en ? '🤝 Redeem Aid Code' : '🤝 Принять код подмоги';
 
+        var issuedBox = (aidIssuedToday && st.issuedCode)
+            ? ('<details class="c3-soc-issued"><summary class="c3-mini">' +
+                escHtml(en ? "📋 Show Today's Aid Code" : '📋 Показать код дня') +
+              '</summary><input type="text" class="form-input c3-soc-code" readonly value="' + escHtml(st.issuedCode) + '" aria-label="' + escHtml(en ? 'Issued Aid Code' : 'Код подмоги') + '" /></details>')
+            : '';
+
         return '<details class="c3-facs c3-soc" data-k="social"' + (isOpen ? ' open' : '') + '>' +
             '<summary>' + escHtml(hdr) + '</summary>' +
             '<div class="c3-soc-body">' +
@@ -518,6 +616,7 @@
               '<div class="c3-acts c3-soc-acts">' + aidBtns +
                 '<button type="button" class="c3-mini" data-c3="soc-redeem"' + (c3State.done || usedWk >= MAX_REDEEM_WEEK ? ' disabled' : '') + '>' + escHtml(redeemLbl) + '</button>' +
               '</div>' +
+              issuedBox +
             '</div></details>';
     }
 
@@ -536,7 +635,7 @@
                 ? (st.enabled ? '🤝 Shared Front: ON' : '🤝 Shared Front: OFF')
                 : (st.enabled ? '🤝 Общий фронт: Вкл' : '🤝 Общий фронт: Выкл');
         }
-        if (inp && doc.activeElement !== inp && st.callsign) {
+        if (inp && doc.activeElement !== inp && !(inp.dataset && inp.dataset.socDirty === '1') && st.callsign) {
             inp.value = st.callsign;
         }
         if (note) {
@@ -556,6 +655,12 @@
         var sec = doc.getElementById('langSocialSection');
         if (!sec) return;
         settingsBound = true;
+        var csInp = doc.getElementById('socCallsignInput');
+        if (csInp) {
+            csInp.addEventListener('input', function() {
+                if (csInp.dataset) csInp.dataset.socDirty = '1';
+            });
+        }
         sec.addEventListener('click', function(ev) {
             var btn = ev.target && ev.target.closest ? ev.target.closest('[data-soc]') : null;
             if (!btn) return;

@@ -10,6 +10,8 @@
 (function () {
     'use strict';
     var MAX_EVENTS = 200;       // ёмкость кольца: ~25 КБ JSON в localStorage
+    var MAX_COUNTERS = 100;     // потолок уникальных ключей счётчиков
+    var MAX_NAME_LEN = 64;      // потолок длины имени события
     var DEDUPE_MS = 2000;       // повтор того же имени < 2 c — только в счётчик, не в кольцо
     var LS_LOG_KEY = 'neurodeck_diag_log';
     var LS_COUNTER_KEY = 'neurodeck_diag_counters';
@@ -47,10 +49,13 @@
                 var cnt = JSON.parse(rawCnt);
                 if (cnt && typeof cnt === 'object' && !Array.isArray(cnt)) {
                     counters = Object.create(null);
-                    Object.keys(cnt).forEach(function (k) {
-                        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
-                        if (typeof cnt[k] === 'number' && isFinite(cnt[k])) counters[k] = cnt[k];
-                    });
+                    var cntKeys = Object.keys(cnt);
+                    var cntLoaded = 0;
+                    for (var ci = 0; ci < cntKeys.length && cntLoaded < MAX_COUNTERS; ci++) {
+                        var k = cntKeys[ci];
+                        if (!k || k.length > MAX_NAME_LEN || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+                        if (typeof cnt[k] === 'number' && isFinite(cnt[k])) { counters[k] = cnt[k]; cntLoaded++; }
+                    }
                 }
             }
         } catch (e) { counters = Object.create(null); }
@@ -59,8 +64,12 @@
     // В событие попадают только плоские примитивы: защита от мусора и циклических ссылок.
     function sanitizeData(data) {
         if (data === undefined || data === null) return undefined;
-        if (typeof data !== 'object') {
-            return (typeof data === 'string') ? data.slice(0, 200) : data;
+        var dt = typeof data;
+        if (dt === 'function' || dt === 'symbol') return undefined;
+        if (dt === 'bigint') return String(data).slice(0, 60);
+        if (dt !== 'object') {
+            if (dt === 'number') return isFinite(data) ? data : undefined;
+            return (dt === 'string') ? data.slice(0, 200) : data;
         }
         var out = {};
         var keys = Object.keys(data).slice(0, 8);
@@ -69,28 +78,62 @@
             if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
             var v = data[k];
             if (v === undefined) continue; // undefined не создаёт поле в событии
-            if (v === null || typeof v === 'number' || typeof v === 'boolean') out[k] = v;
-            else if (typeof v === 'string') out[k] = v.slice(0, 200);
+            var vt = typeof v;
+            if (vt === 'function' || vt === 'symbol') continue;
+            if (vt === 'bigint') { out[k] = String(v).slice(0, 60); continue; }
+            if (v === null || vt === 'boolean') out[k] = v;
+            else if (vt === 'number') out[k] = isFinite(v) ? v : String(v);
+            else if (vt === 'string') out[k] = v.slice(0, 200);
             else {
-                try { out[k] = JSON.stringify(v).slice(0, 60); }
-                catch (e2) { out[k] = String(v).slice(0, 60); }
+                try {
+                    var s = JSON.stringify(v);
+                    out[k] = (typeof s === 'string' ? s : String(v)).slice(0, 60);
+                } catch (e2) { out[k] = String(v).slice(0, 60); }
             }
         }
         return out;
     }
 
+    function safeHref() {
+        if (!hasWindow || !window.location) return '';
+        var loc = window.location;
+        if (loc.origin === 'null') return '';
+        if (typeof loc.origin === 'string' && loc.origin) {
+            return loc.origin + (typeof loc.pathname === 'string' ? loc.pathname : '');
+        }
+        if (typeof loc.href === 'string' && loc.href) {
+            try {
+                var u = new URL(loc.href);
+                return (u.origin && u.origin !== 'null') ? (u.origin + (u.pathname || '')) : '';
+            } catch (e) {
+                return loc.href.split('#')[0].split('?')[0];
+            }
+        }
+        return '';
+    }
+
     function bumpCounter(name) {
-        counters[name] = (counters[name] || 0) + 1;
+        if (counters[name] !== undefined) { counters[name] += 1; return; }
+        if (Object.keys(counters).length >= MAX_COUNTERS) return;
+        counters[name] = 1;
     }
 
     function record(name, data, isError) {
+        var normName = String(name).slice(0, MAX_NAME_LEN);
         var now = Date.now();
-        bumpCounter(name);
-        var isRepeat = lastByName[name] !== undefined && (now - lastByName[name]) < DEDUPE_MS && !isError;
+        bumpCounter(normName);
+        var isRepeat = lastByName[normName] !== undefined && (now - lastByName[normName]) < DEDUPE_MS && !isError;
         if (!isRepeat) {
-            events.push({ t: now, n: name, d: sanitizeData(data) });
+            events.push({ t: now, n: normName, d: sanitizeData(data) });
             if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS);
-            lastByName[name] = now;
+            if (lastByName[normName] === undefined && Object.keys(lastByName).length >= MAX_EVENTS) {
+                var lkeys = Object.keys(lastByName);
+                for (var li = 0; li < lkeys.length; li++) {
+                    if (now - lastByName[lkeys[li]] >= DEDUPE_MS) delete lastByName[lkeys[li]];
+                }
+                if (Object.keys(lastByName).length >= MAX_EVENTS) lastByName = Object.create(null);
+            }
+            lastByName[normName] = now;
         }
         if (isError) { flush(); return; } // ошибка → пишем немедленно, чтобы пережила крах вкладки
         if (!dirty) {
@@ -102,8 +145,8 @@
     function flush() {
         if (flushTimer !== null) { clearTimeout(flushTimer); flushTimer = null; }
         dirty = false;
-        lsSet(LS_LOG_KEY, JSON.stringify(events));
-        lsSet(LS_COUNTER_KEY, JSON.stringify(counters));
+        try { lsSet(LS_LOG_KEY, JSON.stringify(events)); } catch (e) {}
+        try { lsSet(LS_COUNTER_KEY, JSON.stringify(counters)); } catch (e) {}
     }
 
     // ---------- публичный API ----------
@@ -119,7 +162,7 @@
                     var dkeys = Object.keys(detail).slice(0, 6);
                     for (var i = 0; i < dkeys.length; i++) {
                         var dk = dkeys[i];
-                        if (dk === '__proto__' || dk === 'constructor' || dk === 'prototype') continue;
+                        if (dk === '__proto__' || dk === 'constructor' || dk === 'prototype' || dk === 'code' || dk === 'message') continue;
                         data[dk] = detail[dk]; // плоско: detail.src, detail.line читаются напрямую
                     }
                 } else if (detail !== undefined && detail !== null) {
@@ -132,9 +175,11 @@
         ring: function () { return events.slice(); },
         dump: function () {
             var nav = (typeof navigator !== 'undefined' && navigator) ? navigator.userAgent : '';
-            return { ts: Date.now(), ua: nav, href: hasWindow && window.location ? window.location.href : '', counters: this.counters(), events: this.ring() };
+            return { ts: Date.now(), ua: nav, href: safeHref(), counters: this.counters(), events: this.ring() };
         },
         clear: function () {
+            if (flushTimer !== null) { clearTimeout(flushTimer); flushTimer = null; }
+            dirty = false;
             events = []; counters = Object.create(null); lastByName = Object.create(null);
             lsSet(LS_LOG_KEY, JSON.stringify(events));
             lsSet(LS_COUNTER_KEY, JSON.stringify(counters));

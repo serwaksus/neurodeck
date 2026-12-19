@@ -24,7 +24,7 @@ cmd_install() {
     install -m 0644 "$SRC_DIR/server.cjs" "$OPT_DIR/server.cjs"
 
     if [[ ! -f "$ENV_FILE" ]]; then
-        local pin nv1="" nv2="" tgtok="" extra_host=""
+        local pin nv1="" nv2="" tgtok="" bsec="" extra_host=""
         pin="$(node -e 'process.stdout.write(require("crypto").randomBytes(12).toString("hex"))')"
         if [[ -f /root/.secrets/m3proxy.env ]]; then
             nv1="$(grep -E '^NVIDIA_API_KEY=' /root/.secrets/m3proxy.env | head -1 | cut -d= -f2- | tr -d "\"'\r")" || true
@@ -32,35 +32,51 @@ cmd_install() {
         fi
         if [[ -f /etc/neurodeck-bot/token.conf ]]; then
             tgtok="$(grep -E '^TELEGRAM_BOT_TOKEN=' /etc/neurodeck-bot/token.conf | head -1 | cut -d= -f2- | tr -d "\"'\r")" || true
+            bsec="$(grep -E '^ND_AI_BEACON_SECRET=' /etc/neurodeck-bot/token.conf | head -1 | cut -d= -f2- | tr -d "\"'\r")" || true
         fi
         if ip -4 addr show 2>/dev/null | grep -q '172\.18\.0\.1/'; then
             extra_host="172.18.0.1"
         fi
-        install -d -m 0755 "$ENV_DIR"
-        {
-            echo "# создано deploy.sh $(date -u +%FT%TZ)"
-            echo "ND_AI_HOST=127.0.0.1"
-            echo "ND_AI_EXTRA_HOST=${extra_host}"
-            echo "ND_AI_PORT=${PORT}"
-            echo "ND_AI_SOCKS_PROXY=socks5h://127.0.0.1:1080"
-            echo "NVIDIA_API_KEY=${nv1}"
-            echo "NVIDIA2_API_KEY=${nv2}"
-            echo "ND_AI_SMART_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b"
-            echo "ND_AI_FAST_MODEL=nvidia/nemotron-3.5-bolt-e4b"
-            echo "ND_AI_PIN=${pin}"
-            echo "TELEGRAM_BOT_TOKEN=${tgtok}"
-            echo "ND_AI_ALLOWED_TG_IDS="
-            echo "ND_AI_NATIVE_OPEN=1"
-            echo "ND_AI_RATE_PER_MIN=15"
-            echo "ND_AI_RATE_PER_DAY=150"
-            echo "ND_AI_RATE_IP_MIN=10"
-            echo "ND_AI_RATE_IP_DAY=60"
-            echo "ND_AI_TIMEOUT_MS=16000"
-        } > "$ENV_FILE"
+        install -d -m 0700 "$ENV_DIR"
+        (
+            umask 077
+            {
+                echo "# создано deploy.sh $(date -u +%FT%TZ)"
+                echo "ND_AI_HOST=127.0.0.1"
+                echo "ND_AI_EXTRA_HOST=${extra_host}"
+                echo "ND_AI_PORT=${PORT}"
+                echo "ND_AI_SOCKS_PROXY=socks5h://127.0.0.1:1080"
+                echo "NVIDIA_API_KEY=${nv1}"
+                echo "NVIDIA2_API_KEY=${nv2}"
+                echo "ND_AI_SMART_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b"
+                echo "ND_AI_FAST_MODEL=nvidia/nemotron-3.5-bolt-e4b"
+                echo "ND_AI_PIN=${pin}"
+                echo "TELEGRAM_BOT_TOKEN=${tgtok}"
+                echo "ND_AI_ALLOWED_TG_IDS="
+                echo "ND_AI_NATIVE_OPEN=1"
+                echo "ND_AI_RATE_PER_MIN=15"
+                echo "ND_AI_RATE_PER_DAY=150"
+                echo "ND_AI_RATE_IP_MIN=10"
+                echo "ND_AI_RATE_IP_DAY=60"
+                echo "ND_AI_TIMEOUT_MS=16000"
+                echo "ND_AI_BEACON_SECRET=${bsec}"
+                echo "ND_AI_BEACON_FILE=/var/lib/neurodeck-ai/beacons.json"
+                echo "ND_SYNC_MAX_BYTES=557056"
+                echo "ND_SYNC_MAX_PAYLOAD_BYTES=524288"
+            } > "$ENV_FILE"
+        )
         chmod 0600 "$ENV_FILE"
         log "создан $ENV_FILE (права 0600; ключи скопированы без вывода в stdout)"
     else
         log "сохранён существующий $ENV_FILE"
+    fi
+
+    if [[ -f "$ENV_FILE" ]]; then
+        local env_port=""
+        env_port="$(grep -E '^ND_AI_PORT=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d "\"'\r[:space:]")" || true
+        if [[ "$env_port" =~ ^[0-9]+$ ]] && (( env_port > 0 && env_port < 65536 )); then
+            PORT="$env_port"
+        fi
     fi
 
     install -m 0644 "$SRC_DIR/$UNIT_NAME" "$UNIT_DST"

@@ -9,18 +9,26 @@ const ROOT = require('path').join(__dirname, '..');
 const OUT = '/tmp/opencode/qa-data';
 fs.mkdirSync(OUT, { recursive: true });
 const PORT = 8820; // инфра-протокол qa-data.md
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+const mime = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp',
+  '.woff2': 'font/woff2', '.json': 'application/json', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
+};
 const urls404 = [];
 let srv = null;
 function startServer(attempt) {
   return new Promise((resolve, reject) => {
     const s = http.createServer((req, res) => {
-      let p = req.url.split('?')[0]; if (p === '/') p = '/index.html';
-      try { const d = fs.readFileSync(path.join(ROOT, p)); res.writeHead(200, { 'Content-Type': mime[path.extname(p)] || 'text/plain' }); res.end(d); }
-      catch (e) { res.writeHead(404); res.end('nf'); urls404.push(p); }
+      const rawUrl = (req.url || '/').split('?')[0];
+      let rel = rawUrl === '/' ? 'index.html' : rawUrl.replace(/^\/+/, '');
+      try { rel = decodeURIComponent(rel); } catch (_) { res.writeHead(400); res.end('bad'); return; }
+      const full = path.resolve(ROOT, rel);
+      if (full !== ROOT && !full.startsWith(ROOT + path.sep)) { res.writeHead(403); res.end('forbidden'); return; }
+      try { const d = fs.readFileSync(full); res.writeHead(200, { 'Content-Type': mime[path.extname(full)] || 'application/octet-stream' }); res.end(d); }
+      catch (e) { res.writeHead(404); res.end('nf'); urls404.push(rawUrl); }
     });
     s.once('error', (e) => { try { s.close(); } catch (x) {} if (attempt < 1) resolve(startServer(attempt + 1)); else reject(e); });
-    s.listen(PORT, () => resolve(s));
+    s.listen(PORT, '127.0.0.1', () => resolve(s));
   });
 }
 
@@ -33,7 +41,7 @@ async function step(name, fn) {
 }
 async function shot(pg, label) {
   shotN++;
-  await pg.screenshot({ path: `${OUT}/shot${String(shotN).padStart(02, '0')}_${label}.png` }).catch(() => {});
+  await pg.screenshot({ path: `${OUT}/shot${String(shotN).padStart(2, '0')}_${label}.png` }).catch(() => {});
 }
 
 // ============================================================
@@ -235,7 +243,7 @@ async function nodePhase() {
   const errors = [];
   pg.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));
   pg.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('ERR_FAILED')) errors.push('CONSOLE: ' + m.text()); });
-  await pg.route('**/*', (r) => { r.request().url().includes('localhost') ? r.continue() : r.abort(); });
+  await pg.route('**/*', (r) => { r.request().url().includes('127.0.0.1') ? r.continue() : r.abort(); });
 
   const ev = (fn, arg) => pg.evaluate(fn, arg);
 
@@ -299,7 +307,7 @@ async function nodePhase() {
 
   // ---------- B0. Старт: онбординг нового игрока ----------
   await step('B1 онбординг: старт-колода принимается (2 карточки), онбординг закрывается — база для слоёв защиты', async () => {
-    await pg.goto('http://localhost:' + PORT + '/', { waitUntil: 'domcontentloaded' });
+    await pg.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'domcontentloaded' });
     await pg.waitForTimeout(1500);
     await pg.waitForSelector('#starterDeckModal.show', { timeout: 6000 });
     const boxes = pg.locator('#starterDeckList input[type="checkbox"]');
@@ -602,8 +610,8 @@ async function nodePhase() {
     const openTab = async () => {
       const p = await pg._ctx.newPage();
       p.on('pageerror', (e) => errors.push('PAGEERROR(tab): ' + e.message));
-      await p.route('**/*', (r) => { r.request().url().includes('localhost') ? r.continue() : r.abort(); });
-      await p.goto('http://localhost:' + PORT + '/', { waitUntil: 'domcontentloaded' });
+      await p.route('**/*', (r) => { r.request().url().includes('127.0.0.1') ? r.continue() : r.abort(); });
+      await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'domcontentloaded' });
       await p.waitForTimeout(1200);
       return p;
     };
@@ -762,7 +770,7 @@ async function nodePhase() {
   const uniq404 = [...new Set(urls404)];
   if (uniq404.length) console.log('404 URL: ' + JSON.stringify(uniq404.slice(0, 10)));
   await b.close(); srv.close();
-  process.exit(fails > 0 ? 1 : 0);
+  process.exit(fails > 0 || errors.length > 0 || uniq404.length > 0 ? 1 : 0);
 })().catch(async (e) => { console.error('FATAL:', e); try { await report(); } catch (x) {} process.exit(2); });
 
 async function report() {

@@ -65,14 +65,14 @@
     return [t0, t1, t2];
   }
 
-  function buildPlayerRegiments(s, h, atkTotal, baseMoraleShift, armyOverride) {
+  function buildPlayerRegiments(s, h, atkTotal, baseMoraleShift, armyOverride, garrisonOnly) {
     var hero = s.heroes[h], army = armyOverride || hero.army || {};
     var raw = [], rawSum = 0;
     D.UNIT_KEYS.forEach(function(k) {
       var cnt = Math.max(0, Math.floor(army[k] || 0));
       if (cnt > 0) {
-        var u = D.UNITS[k], vet = (typeof M.unitVet === 'function') ? M.unitVet(s, h, k) : { rank: 0, name: 'Новобранцы', stars: '', xp: 0, atk: 0, def: 0, morale: 0 };
-        var nr = (typeof M.namedRegimentOf === 'function') ? M.namedRegimentOf(s, h, k) : null;
+        var u = D.UNITS[k], vet = (!garrisonOnly && typeof M.unitVet === 'function') ? M.unitVet(s, h, k) : { rank: 0, name: garrisonOnly ? 'Гарнизон' : 'Новобранцы', stars: '', xp: 0, atk: 0, def: 0, morale: 0 };
+        var nr = (!garrisonOnly && typeof M.namedRegimentOf === 'function') ? M.namedRegimentOf(s, h, k) : null;
         var pw = cnt * u.power * (1 + vet.atk);
         raw.push({ tier: k, role: u.role || 'inf', name: nr ? nr.name : u.name, motto: nr ? nr.motto : '', icon: u.icon, count: cnt, rawPower: pw, vet: vet });
         rawSum += pw;
@@ -90,12 +90,16 @@
       it.count = rest; it.rawPower = rest * uDef.power * vMult;
       raw.push({ tier: it.tier, role: it.role, name: it.name, motto: it.motto || '', icon: it.icon, count: half, rawPower: half * uDef.power * vMult, vet: it.vet });
     }
-    // Не более 6 полков для чистоты экрана 390×844 (если все 7 тиров — самый слабый t1 сливается с t2)
+    // Не более 6 полков для чистоты экрана 390×844 (если все 7 тиров — самый слабый t1 сливается с t2, сохраняя mergedTiers)
     if (raw.length > 6) {
       raw.sort(function(a, b) { return b.rawPower - a.rawPower; });
       var extra = raw.pop();
-      raw[raw.length - 1].rawPower += extra.rawPower;
-      raw[raw.length - 1].count += extra.count;
+      var host = raw[raw.length - 1];
+      host.mergedTiers = (host.mergedTiers || [{ tier: host.tier, rawPower: host.rawPower }]).concat(
+        extra.mergedTiers || [{ tier: extra.tier, rawPower: extra.rawPower }]
+      );
+      host.rawPower += extra.rawPower;
+      host.count += extra.count;
     }
     raw.sort(function(a, b) { return b.rawPower - a.rawPower; });
 
@@ -105,7 +109,7 @@
       var rc = roleInfo(r.role), vt = r.vet || { rank: 0, name: 'Новобранцы', stars: '', xp: 0, atk: 0, def: 0, morale: 0 };
       var mor = clamp(rc.morale + (baseMoraleShift || 0) + (vt.morale || 0), 25, 100);
       return {
-        id: 'p' + idx, side: 'p', tier: r.tier, role: r.role, name: r.name, motto: r.motto || '', icon: r.icon,
+        id: 'p' + idx, side: 'p', tier: r.tier, mergedTiers: r.mergedTiers || null, role: r.role, name: r.name, motto: r.motto || '', icon: r.icon,
         count: r.count, maxHp: hp, hp: hp, maxMorale: 100, morale: mor, baseMorale: mor, routed: false, flank: idx % 3,
         vetRank: vt.rank || 0, vetStars: vt.stars || '', vetName: vt.name || 'Новобранцы', vetXp: vt.xp || 0, vetDef: vt.def || 0,
         banner: null
@@ -200,11 +204,18 @@
     }
   }
   function scoutPreview(s, nodeId) {
+    if (typeof M.hasVow === 'function' && M.hasVow(s, 'fog') && typeof M.isScouted === 'function' && !M.isScouted(s, nodeId)) return null;
     var facIdx = M.facOf(s.own.charAt(nodeId)), sg = siegeInfoOf(s, nodeId);
-    var siegeEngine = (sg && sg.ram) ? (sg.eq || 'ram') : null, hasRam = siegeEngine === 'ram';
+    var focusBreach = !!(s && s.fsb === nodeId);
+    var siegeEngine = (sg && sg.ram) ? (sg.eq || 'ram') : null, hasRam = siegeEngine === 'ram' || focusBreach;
     var terrains = genTerrains(s, nodeId, hasRam);
-    if (nodeId === D.LAIR && typeof M.citadelPrepInfo === 'function') applyCitTerrain(terrains, M.citadelPrepInfo(s));
+    var cpRaw = (nodeId === D.LAIR && typeof M.citadelPrepInfo === 'function') ? M.citadelPrepInfo(s) : null;
+    if (cpRaw) applyCitTerrain(terrains, cpRaw);
     var en = buildEnemyRegiments(s, nodeId, Math.max(4, M.nodeDefense(s, nodeId)), facIdx, hasRam, siegeEngine);
+    if (cpRaw && cpRaw.sealed) {
+      var cpMor = cpRaw.sealed >= 3 ? -15 : -8;
+      en.regs.forEach(function(r) { r.morale = clamp(r.morale + cpMor, 25, 100); });
+    }
     return { terrains: terrains, regs: en.regs, profileName: en.profileName, intent: en.intent };
   }
 
@@ -214,9 +225,11 @@
     var army = (gh && gh.army) || { t1: 10 };
     var keys = D.UNIT_KEYS.filter(function(k) { return (army[k] || 0) > 0; });
     if (!keys.length) keys = ['t1'];
-    var rawSum = keys.reduce(function(a, k) { return a + (army[k] || 1) * D.UNITS[k].power; }, 0) || 1;
+    keys.sort(function(a, b) { return ((army[b] || 1) * D.UNITS[b].power) - ((army[a] || 1) * D.UNITS[a].power); });
+    var picked = keys.slice(0, 4);
+    var rawSum = picked.reduce(function(a, k) { return a + (army[k] || 1) * D.UNITS[k].power; }, 0) || 1;
     var regs = [], flanks = [1, 0, 2];
-    keys.slice(0, 4).forEach(function(k, idx) {
+    picked.forEach(function(k, idx) {
       var u = D.UNITS[k], cnt = army[k] || 1, share = (cnt * u.power) / rawSum;
       var hp = Math.max(8, Math.round(defTotal * share));
       var ri = roleInfo(u.role || 'inf');
@@ -259,7 +272,9 @@
     var bossCount = Math.max(0, Math.floor(Number(opts.bossCount) || 0));
     var bannersUnlocked = (D.REGIMENT_BANNERS || []).filter(function(bn) { return bossCount >= bn.needBosses; });
 
-    var terrains = isGhost ? ['plain', 'hill', 'woods'] : (isConvoy ? ['woods', 'plain', 'woods'] : genTerrains(s, nodeId, hasRam));
+    var terrains = (Array.isArray(opts.terrainsOverride) && opts.terrainsOverride.length === 3)
+      ? opts.terrainsOverride.slice()
+      : (isGhost ? ['plain', 'hill', 'woods'] : (isConvoy ? ['woods', 'plain', 'woods'] : genTerrains(s, nodeId, hasRam)));
     var cpRaw = (!isDefense && !isGhost && !isConvoy && nodeId === D.LAIR && M.citadelPrepInfo) ? M.citadelPrepInfo(s) : null;
     var cpMor = cpRaw ? (cpRaw.sealed >= 3 ? -15 : (cpRaw.sealed >= 1 ? -8 : 0)) : 0;
     var citadelPrep = (cpRaw && (cpRaw.sealed || cpRaw.blasted)) ? { sealed: cpRaw.sealed, blasted: !!cpRaw.blasted, morPen: cpMor, p1Retal: cpRaw.sealed >= 3, p2Retal: !!cpRaw.blasted } : null;
@@ -268,7 +283,7 @@
     if (isWallDef) terrains[1] = 'walls';
     var starving = isGhost ? false : ((typeof M.heroSupply === 'function') ? M.heroSupply(s, h) === 0 : false);
     var suppliesAvail = isGhost ? [] : ((typeof M.heroSupplies === 'function') ? M.heroSupplies(s, h).slice() : []);
-    var defArmyOverride = null;
+    var defArmyOverride = null, garrisonOnly = false;
     var autoBase, b, atkEffective, defEffective;
     if (isGhost) {
       atkEffective = Math.max(4, M.armyPower(s, h));
@@ -291,6 +306,8 @@
       var defFrom = (fcDef && fcDef.from >= 0) ? fcDef.from : -1;
       var heroPresent = (hn === nodeId || adjH.indexOf(nodeId) >= 0 || (defFrom >= 0 && adjH.indexOf(defFrom) >= 0));
       if (!heroPresent && hasGar) {
+        garrisonOnly = true;
+        defBoost = isWallDef ? 1.30 : 1.15;
         defArmyOverride = Object.assign({}, M.townGarrison(s, ti));
         atkEffective = Math.max(4, Math.round(M.townGarrisonPower(s, ti) * defBoost));
       } else if (hasGar) {
@@ -302,7 +319,7 @@
         atkEffective = Math.max(4, Math.round(M.armyPower(s, h) * defBoost));
       }
       defEffective = vPower;
-      var am = traits.indexOf('frugal') >= 0 ? 0.90 : 1;
+      var am = (!garrisonOnly && traits.indexOf('frugal') >= 0) ? 0.90 : 1;
       b = { atk: atkEffective, def: defEffective, baseAtk: atkEffective, baseDef: defEffective, attrMult: am, tactic: null, effP: 0, stance: 'onslaught', countered: false };
       var outDef = M.assaultOutcome(atkEffective, defEffective, { rand: function() { return 0.5; }, attritionMult: am });
       autoBase = { win: outDef.win, ratio: outDef.ratio, attritionPct: outDef.attritionPct, atk: atkEffective, def: defEffective };
@@ -313,44 +330,55 @@
       defEffective = Math.max(4, b.def);
     }
 
+    if (garrisonOnly) {
+      hStance = 'normal';
+      traits = [];
+      motivated = false;
+      starving = false;
+      suppliesAvail = [];
+    }
     var inDebt = (s && s.deb > 0) ? s.deb : 0;
-    var wound = (typeof M.heroWound === 'function') ? M.heroWound(s, h) : null;
-    var scar = (typeof M.heroScar === 'function') ? M.heroScar(s, h) : null;
-    var spec = (typeof M.heroSpec === 'function') ? M.heroSpec(s, h) : null;
-    var heroSk = (s && s.heroes && s.heroes[h]) ? (s.heroes[h].sk || 0) : 0;
+    var wound = (!garrisonOnly && typeof M.heroWound === 'function') ? M.heroWound(s, h) : null;
+    var scar = (!garrisonOnly && typeof M.heroScar === 'function') ? M.heroScar(s, h) : null;
+    var spec = (!garrisonOnly && typeof M.heroSpec === 'function') ? M.heroSpec(s, h) : null;
+    var heroSk = (!garrisonOnly && s && s.heroes && s.heroes[h]) ? (s.heroes[h].sk || 0) : 0;
     var nem = (!isDefense && !isGhost && !isConvoy && typeof M.nemesisAt === 'function') ? M.nemesisAt(s, nodeId) : null;
     var nemExp = !!(nem && typeof M.nemesisExposed === 'function' && M.nemesisExposed(s, nodeId));
-    var po = (typeof M.regimentOath === 'function') ? M.regimentOath(s) : null;
+    var po = (!garrisonOnly && typeof M.regimentOath === 'function') ? M.regimentOath(s) : null;
     var relMor = (typeof M.getRelics === 'function' && M.getRelics().moraleBonus) ? M.getRelics().moraleBonus : 0;
-    var frostCampMor = (typeof M.activeBiome === 'function' && M.activeBiome(s) === 'frost_march' && hStance === 'camp') ? 20 : 0;
+    var frostCampMor = (!garrisonOnly && typeof M.activeBiome === 'function' && M.activeBiome(s) === 'frost_march' && hStance === 'camp') ? 20 : 0;
     var docId = (typeof M.activeDoctrine === 'function') ? M.activeDoctrine(s) : null;
     var docMor = docId === 'vow' ? 8 : (docId === 'guile' ? -6 : 0);
-    var trSpirit = (h === 2 && typeof M.heroTrust === 'function') ? M.heroTrust(s, 2) : 0;
+    var trSpirit = (!garrisonOnly && h === 2 && typeof M.heroTrust === 'function') ? M.heroTrust(s, 2) : 0;
     var trMor = trSpirit <= -2 ? -8 : 0;
     var brgMor = (!isGhost && s && s.brg && s.brg.id === 'gloom') ? -8 : 0;
-    var tradCount = (!isGhost && typeof M.traditionCount === 'function') ? M.traditionCount(s, h) : 0;
+    var tradCount = (!isGhost && !garrisonOnly && typeof M.traditionCount === 'function') ? M.traditionCount(s, h) : 0;
     var tradMorale = tradCount * (D.C.TRAD_BATTLE_MORALE || 6);
-    var hasHaste = !isGhost && typeof M.hasHaste === 'function' && M.hasHaste(s, h);
+    var hasHaste = !isGhost && !garrisonOnly && typeof M.hasHaste === 'function' && M.hasHaste(s, h);
     var manaAvail = isGhost ? 0 : (typeof M.mana === 'function' ? M.mana(s) : 0);
     var manaCap = (typeof M.manaMax === 'function') ? M.manaMax(s) : (D.C.MANA_MAX || 4);
-    var spellPotency = (typeof M.spellPotency === 'function') ? M.spellPotency(s, h) : 1;
-    var hStats = (typeof M.heroStats === 'function') ? M.heroStats(s, h) : { atk: 2, def: 2, spwr: 1, lead: 2, bonusAtk: 0, bonusDef: 0, bonusSpwr: 0, bonusLead: 0 };
-    var perks = (typeof M.heroPerks === 'function') ? M.heroPerks(s, h).slice() : [];
-    var ultEvo = (typeof M.heroUltEvo === 'function') ? M.heroUltEvo(s, h) : null;
-    var fRel = (typeof M.heroFieldRelics === 'function') ? M.heroFieldRelics(s, h) : { slots: [null, null], sets: [], awakened: false };
+    var spellPotency = (!garrisonOnly && typeof M.spellPotency === 'function') ? M.spellPotency(s, h) : 1;
+    var hStats = (!garrisonOnly && typeof M.heroStats === 'function') ? M.heroStats(s, h) : { atk: 2, def: 2, spwr: 1, lead: 2, bonusAtk: 0, bonusDef: 0, bonusSpwr: 0, bonusLead: 0 };
+    var perks = (!garrisonOnly && typeof M.heroPerks === 'function') ? M.heroPerks(s, h).slice() : [];
+    var ultEvo = (!garrisonOnly && typeof M.heroUltEvo === 'function') ? M.heroUltEvo(s, h) : null;
+    var fRel = (!garrisonOnly && typeof M.heroFieldRelics === 'function') ? M.heroFieldRelics(s, h) : { slots: [null, null], sets: [], awakened: false };
     var living = (typeof M.getRelics === 'function' && M.getRelics().living) ? Object.assign({}, M.getRelics().living) : {};
     var unlockedSpells = (typeof M.unlockedBattleSpells === 'function') ? M.unlockedBattleSpells(s) : ['stoneskin', 'blind'];
     var resonance = [0, 1, 2, 3].map(function(si) { return !!(typeof M.spellResonance === 'function' && M.spellResonance(s, si)); });
     var hasFRel = function(id) { return fRel.slots[0] === id || fRel.slots[1] === id; };
     if (fRel.awakened && hasFRel('seal')) starving = false;
+    var starveAtkMult = (!isGhost && !isConvoy && !isDefense && starving)
+      ? ((h === 2 && typeof M.heroTrust === 'function' && M.heroTrust(s, 2) >= 2) ? 0.96 : (D.C.STARVE_P1_MULT || 0.92))
+      : 1;
     var extraMor = (wound && wound.id === 'shaken' ? -10 : 0) + (scar === 'fearless' ? 12 : 0) + (h === 2 && spec === 'b' ? 6 * heroSk : 0) +
       relMor + frostCampMor + (focusBreach ? 15 : 0) + docMor + trMor + brgMor + tradMorale +
       Math.min(24, (hStats.bonusLead || 0) * 3) + (perks.indexOf('ldr') >= 0 ? 12 : 0) + (hasFRel('horn') ? 8 : 0) + (fRel.sets.indexOf('bastion') >= 0 ? 12 : 0);
     var morShift = calcMorShift(b, hStance, ug, traits, season, motivated, isDefense, inDebt, starving, extraMor);
-    var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride);
+    var pRegs = buildPlayerRegiments(s, h, atkEffective, morShift, defArmyOverride, garrisonOnly);
     if (po && po.h === h) {
       pRegs.forEach(function(r) {
-        if (r.tier === po.tier) {
+        var hasOathTier = r.tier === po.tier || (Array.isArray(r.mergedTiers) && r.mergedTiers.some(function(mt) { return mt.tier === po.tier; }));
+        if (hasOathTier) {
           r.oathBroken = po.miss > 0;
           if (po.miss > 0) { r.morale = clamp(r.morale - 20, 20, 100); r.baseMorale = r.morale; }
         }
@@ -362,7 +390,7 @@
     }
     smartInitialPlacement(pRegs, en.regs, terrains);
 
-    var abBase = (D.HERO_ABILITIES && D.HERO_ABILITIES[D.SPHERES[h]]) || null;
+    var abBase = (!garrisonOnly && D.HERO_ABILITIES && D.HERO_ABILITIES[D.SPHERES[h]]) || null;
     var evoMeta = (ultEvo && D.HERO_ULT_EVOS && D.HERO_ULT_EVOS[D.SPHERES[h]] && D.HERO_ULT_EVOS[D.SPHERES[h]][ultEvo]) || null;
     var ab = abBase ? (evoMeta ? Object.assign({}, abBase, { evo: ultEvo, evoId: evoMeta.id, icon: evoMeta.icon, name: evoMeta.name, desc: evoMeta.desc }) : abBase) : null;
     var bossAbKey = (!isDefense && !isGhost && !isConvoy) ? (nodeId === D.LAIR ? 'lair' : (D.NODES[nodeId] && D.NODES[nodeId].type === 'bastion' && facIdx >= 0 && D.FACTIONS[facIdx] ? D.FACTIONS[facIdx].id : null)) : null;
@@ -387,7 +415,9 @@
       slothTurtle: !!(!isGhost && !isConvoy && s && (s.mp || 1) >= 2 && facIdx === 0),
       lastStandOrder: null,
       playerWalls: !!isWallDef,
+      garrisonOnly: !!garrisonOnly,
       starving: starving,
+      starveAtkMult: starveAtkMult,
       wound: wound,
       scar: scar,
       spec: spec,
@@ -494,7 +524,7 @@
     allP.forEach(function(r) {
       var base = typeof r.baseMorale === 'number' ? r.baseMorale : r.morale;
       var bn = r.banner === 'valor' ? 25 : 0;
-      r.morale = clamp(base + bn + shift, 25, 100);
+      r.morale = clamp(base + bn + shift, r.oathBroken ? 20 : 25, 100);
     });
   }
 
@@ -608,7 +638,8 @@
       var pNew = buildPlayerRegiments(s, bt.hero, atkEff, morShift);
       if (bt.oathBroken && bt.oathTier) {
         pNew.forEach(function(r) {
-          if (r.tier === bt.oathTier) {
+          var hasOathT = r.tier === bt.oathTier || (Array.isArray(r.mergedTiers) && r.mergedTiers.some(function(mt) { return mt.tier === bt.oathTier; }));
+          if (hasOathT) {
             r.oathBroken = true;
             r.morale = clamp(r.morale - 20, 20, 100);
             r.baseMorale = r.morale;
@@ -768,9 +799,10 @@
     } else {
       attr = clamp(0.24 + rawLoss * 0.45, 0.24, 0.52);
     }
-    // Модификаторы потерь кампании (Вылазка, реликвии, стойка Лагерь, тактика Строй, Полевой обоз)
+    // Модификаторы потерь кампании (Вылазка, реликвии, стойка Лагерь, тактика Строй, Полевой обоз, штрафы Натиска/Бесстрашия)
     var b = bt.battleParams || {};
     if (b.attrMult && b.attrMult < 1) attr = clamp(attr * b.attrMult, 0.04, 0.48);
+    else if (b.attrMult && b.attrMult > 1 && !forcedRetreat) attr = clamp(attr * b.attrMult, 0.04, 0.55);
     if (bt.heroStance === 'camp') attr = clamp(attr * D.C.STANCE_CAMP_ATTR, 0.04, 0.45);
     if (bt.supplyPick === 'train') attr = clamp(attr * 0.80, 0.04, 0.45);
     attr = Math.round(attr * 1000) / 1000;
@@ -778,6 +810,16 @@
     // 3.8 Хардкор: адресные потери по тирам полков (подставленный и разбитый полк несёт реальную гибель!)
     var tierMax = {}, tierRem = {}, tierWiped = {}, tierRouted = {};
     mainRegs.forEach(function(r) {
+      if (Array.isArray(r.mergedTiers) && r.mergedTiers.length) {
+        var mSum = r.mergedTiers.reduce(function(a, mt) { return a + (mt.rawPower || 1); }, 0) || 1;
+        r.mergedTiers.forEach(function(mt) {
+          var share = (mt.rawPower || 1) / mSum;
+          tierMax[mt.tier] = (tierMax[mt.tier] || 0) + r.maxHp * share;
+          tierRem[mt.tier] = (tierRem[mt.tier] || 0) + r.hp * share;
+          if (r.routed) tierRouted[mt.tier] = true;
+        });
+        return;
+      }
       if (!r.tier) return;
       tierMax[r.tier] = (tierMax[r.tier] || 0) + r.maxHp;
       tierRem[r.tier] = (tierRem[r.tier] || 0) + r.hp;
@@ -938,7 +980,7 @@
       return fn + ': ~' + mainD + ' + ' + Math.round(mainD * ricPct) + ' рикошет';
     }
     if (spellId === 'stoneskin') return fn + ': +' + Math.round(35 * pot) + '% защиты, +' + Math.round(12 * pot) + ' духа';
-    if (spellId === 'resurrect') return fn + ': +' + Math.round(25 * pot) + '% макс. силы в строй';
+    if (spellId === 'resurrect') return fn + ': +' + Math.round(Math.min(55, 25 * pot)) + '% макс. силы в строй';
     if (spellId === 'dispel') return fn + ': снятие дебаффа, +' + Math.round(18 * pot) + ' духа';
     if (spellId === 'blind') return fn + ': −' + Math.round(Math.min(55, 40 * pot)) + '% атаки, −' + Math.round(12 * pot) + ' духа';
     return sp.desc;
@@ -1365,7 +1407,18 @@
           events.push({ flank: 0, kind: 'boss', side: 'e', text: '🗡 Разлад!' });
         } else if (bab.id === 'lair') {
           bt.pRegs.forEach(function(r) { if (r.hp > 0 && !r.routed) applyMoraleHit(r, Math.round(18 * chalHalf), false, events, phLog, pNoRout); });
-          activeOn(bt.pRegs, 1).forEach(function(r) { var bd = Math.max(2, Math.round(r.hp * 0.12)); r.hp = Math.max(0, r.hp - bd); });
+          activeOn(bt.pRegs, 1).forEach(function(r) {
+            var bd = Math.max(2, Math.round(r.hp * 0.12 * chalHalf));
+            if (r.hp - bd <= 0 && btHasLiving(bt, 'shieldWill') && !bt.shieldWillUsed) {
+              bt.shieldWillUsed = true;
+              r.hp = Math.min(r.hp, Math.max(1, Math.round(r.maxHp * 0.15)));
+              r.morale = clamp(r.morale + 20, 0, 100);
+              events.push({ flank: r.flank, kind: 'ability', side: 'p', text: '🛡 Щит Воли!' });
+              phLog.push('🛡 Щит Воли спас полк «' + r.name + '» от Воли Бездны (+20 духа)!');
+              return;
+            }
+            r.hp = Math.max(0, r.hp - bd);
+          });
           events.push({ flank: 1, kind: 'boss', side: 'e', text: '👑 Воля Бездны!' });
         }
         phLog.push(bab.icon + ' Командир врага применил «' + bab.name + '»: ' + bab.desc + '!');
@@ -1476,11 +1529,11 @@
     applyAuras(bt.eRegs, bt.pRegs, pNoRout);
 
     // 2. Модификаторы приказа игрока
-    var pAtk = [1, 1, 1], pDef = [1, 1, 1], pMorHit = [1, 1, 1], pMorSelf = 0;
+    var pAtk = [1, 1, 1], pDef = [1, 1, 1], pMorHit = [1, 1, 1], pMorSelf = 0, volleyTf = -1;
     if (orderId === 'volley') {
-      var tf = (targetFlank >= 0 && targetFlank <= 2) ? targetFlank : 1;
-      pAtk[tf] *= 1.12;
-      events.push({ flank: tf, kind: 'volley', side: 'p', text: '🏹 Залп!' });
+      volleyTf = (targetFlank >= 0 && targetFlank <= 2) ? targetFlank : 1;
+      pAtk[volleyTf] *= 1.12;
+      events.push({ flank: volleyTf, kind: 'volley', side: 'p', text: '🏹 Залп!' });
     } else if (orderId === 'charge') {
       pAtk = [1.25, 1.25, 1.25]; pDef = [0.91, 0.91, 0.91];
     } else if (orderId === 'shieldwall') {
@@ -1565,7 +1618,7 @@
     var towerActive = (bt.siegeEngine === 'tower' && (ph === 1 || ph === 2));
     var sapBreach = (bt.siegeEngine === 'sap' && ph === 1);
     var motivPhase1 = (bt.motivated && ph === 1) ? (1 + (D.C.MOTIV_ATK || 0.05)) : 1;
-    var trainUnstarve = (bt.starving && bt.supplyPick === 'train') ? (1 / (D.C.STARVE_P1_MULT || 0.92)) : 1;
+    var trainUnstarve = (bt.starving && bt.supplyPick === 'train' && bt.starveAtkMult > 0 && bt.starveAtkMult < 1) ? (1 / bt.starveAtkMult) : 1;
     var boltsMult = (bt.supplyPick === 'bolts' && ph === 1) ? 1.25 : 1;
     var ambSpecMult = (bt.hero === 1 && bt.spec === 'a' && bt.heroSk > 0) ? (1 + 0.08 * bt.heroSk) : 1;
     var stormWallMult = (bt.hero === 0 && bt.spec === 'a' && bt.heroSk > 0 && (bt.terrains[1] === 'walls' || bt.terrains[1] === 'breach')) ? (1 + 0.05 * bt.heroSk) : 1;
@@ -1583,7 +1636,7 @@
     if (bt.supplyPick === 'train' && ph === 1) phLog.push('🤝 Полевой обоз: −20% потерь и полное снабжение полков!');
 
     // 3. Фаза 1 — приоритетный залп стрелков (arch) ДО рукопашной
-    function doArchVolley(attackers, defenders, isPlayer) {
+    function doArchVolley(attackers, defenders, isPlayer, attArr, defArr) {
       attackers.forEach(function(r) {
         if (r.hp <= 0 || r.routed || r.role !== 'arch') return;
         var f = r.flank;
@@ -1597,14 +1650,15 @@
         var tm = terrainMod(bt.terrains[f], 'arch', bt.mode === 'defense' ? isPlayer : !isPlayer);
         var cm = counterMult('arch', tgt.role);
         var ordMult = isPlayer ? (orderId === 'volley' ? 1.35 : 1) : (eOrd.id === 'e_volley' ? 1.30 : 1);
+        var attMod = attArr ? (attArr[f] || 1) : 1;
+        if (isPlayer && orderId === 'volley' && f === volleyTf) attMod /= 1.12;
+        var defMod = defArr ? Math.max(0.5, defArr[tgt.flank] || 1) : 1;
         var upgMult = isPlayer ? (pWpnMult * pRngMult * motivPhase1 * boltsMult * trainUnstarve * ambSpecMult * nemIronMult * (bt.playerWalls ? 1.20 : 1) * (r.banner === 'fury' ? 1.20 : 1) * (hasSiegeMaster ? 1.10 : 1) * (btHasRelic(bt, 'bow') ? 1.15 : 1)) : ((1 / (pArmDef * (tgt.banner === 'aegis' ? 1.25 : 1))) * (towerActive ? 0.70 : 1) * (bt.trappedFlank === f ? (bt.ultTrapLocked === f ? 0.70 : 0.80) : 1));
-        if (wing >= 0 && isPlayer && f === wing) ordMult *= (btHasLiving(bt, 'swordDiscipline') ? 1.45 : 1.35);
-        if (wing >= 0 && !isPlayer && tgt.flank !== wing && !btHasAwake(bt, 'std')) ordMult /= 0.85;
         var summerMult = isSummer ? 1.10 : 1;
-        var dmg = Math.max(1, Math.round(r.hp * 0.28 * tm.atk * cm * ordMult * upgMult * summerMult * moraleState(r.morale, r.routed).atkMult));
+        var dmg = Math.max(1, Math.round(r.hp * 0.28 * tm.atk * cm * ordMult * attMod / defMod * upgMult * summerMult * moraleState(r.morale, r.routed).atkMult));
         if (!isPlayer && tgt.hp - dmg <= 0 && btHasLiving(bt, 'shieldWill') && !bt.shieldWillUsed) {
           bt.shieldWillUsed = true;
-          tgt.hp = Math.max(1, Math.round(tgt.maxHp * 0.15));
+          tgt.hp = Math.min(tgt.hp, Math.max(1, Math.round(tgt.maxHp * 0.15)));
           tgt.morale = clamp(tgt.morale + 20, 0, 100);
           events.push({ flank: tgt.flank, kind: 'ability', side: 'p', text: '🛡 Щит Воли!' });
           phLog.push('🛡 Щит Воли спас полк «' + tgt.name + '» от залпа (+20 духа)!');
@@ -1618,8 +1672,8 @@
       });
     }
     if (ph === 1) {
-      doArchVolley(bt.pRegs, bt.eRegs, true);
-      doArchVolley(bt.eRegs, bt.pRegs, false);
+      doArchVolley(bt.pRegs, bt.eRegs, true, pAtk, eDef);
+      doArchVolley(bt.eRegs, bt.pRegs, false, eAtk, pDef);
     }
 
     // 4. Основной обмен ударами по 3 флангам (+ фланговый обход «молот и наковальня», если напротив пусто!)
@@ -1738,10 +1792,11 @@
       if (d > 0) {
         if (r.hp - d <= 0 && btHasLiving(bt, 'shieldWill') && !bt.shieldWillUsed) {
           bt.shieldWillUsed = true;
-          var saveHp = Math.max(1, Math.round(r.maxHp * 0.15));
+          var prevHp = r.hp;
+          var saveHp = Math.min(prevHp, Math.max(1, Math.round(r.maxHp * 0.15)));
           r.hp = saveHp;
           r.morale = clamp(r.morale + 20, 0, 100);
-          totDmgP += Math.max(0, d - saveHp);
+          totDmgP += Math.max(0, prevHp - saveHp);
           events.push({ flank: r.flank, kind: 'ability', side: 'p', text: '🛡 Щит Воли!' });
           phLog.push('🛡 Щит Воли спас полк «' + r.name + '» от гибели (+20 духа)!');
           return;

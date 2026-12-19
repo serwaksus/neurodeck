@@ -27,7 +27,7 @@ function makeFakeC3State() {
     deedsToday: 3,
     apDay: [1, 1, 0, 1],
     ap: [0, 0, 0, 0],
-    res: { g: 60, fe: 4, cr: 2, re: 2, in: 2 },
+    res: { g: 60, st: 4, kn: 2, wl: 2, in: 2 },
     heroes: [
       { lvl: 1, army: { t1: 10, t2: 0 } },
       { lvl: 1, army: { t1: 10, t2: 0 } },
@@ -149,12 +149,12 @@ test('AAA-5.4 NDSocial: NDS1 Sealed Aid minting, self-redeem block, expiry, week
   assert.equal(S.redeemAid(recvState, r1.code, 0, '2026-12-20', '1:w2').reason, 'duplicate');
   assert.equal(S.redeemAid(recvState, r4.code, 0, '2026-12-21', '1:w2').reason, 'recipe_cap');
 
-  // Redeem aegis (+2 fe, +2 re) & ration (+25 g)
+  // Redeem aegis (+2 st, +2 wl) & ration (+25 g)
   const a2 = S.redeemAid(recvState, r2.code, 0, '2026-12-20', '1:w2');
   const a3 = S.redeemAid(recvState, r3.code, 0, '2026-12-20', '1:w2');
   assert.equal(a2.ok && a3.ok, true);
-  assert.equal(recvState.res.fe, 6);
-  assert.equal(recvState.res.re, 4);
+  assert.equal(recvState.res.st, 6);
+  assert.equal(recvState.res.wl, 4);
   assert.equal(recvState.res.g, 85);
   assert.deepEqual(recvState.ap, ap0, 'C4 invariant: all aid recipes grant 0 AP');
 
@@ -218,5 +218,5 @@ test('AAA-5.6 Desktop War Room CSS, PWA manifest & verify-release.cjs gate', () 
   assert.ok(Array.isArray(manifest.display_override) && manifest.display_override.includes('standalone'));
 
   const out = execFileSync(process.execPath, [path.join(ROOT, 'tools/verify-release.cjs')], { encoding: 'utf8' });
-  assert.ok(/RELEASE READY v3\.5\d+\.\d+/.test(out), `verify-release output: ${out}`);
+  assert.ok(/RELEASE READY v\d+\.\d+\.\d+/.test(out), `verify-release output: ${out}`);
 });

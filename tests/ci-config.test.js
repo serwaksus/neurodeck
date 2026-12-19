@@ -73,3 +73,32 @@ test('M7: всё, что приложение грузит по относите
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     for (const m of sw.matchAll(/'((?:css|js|fonts|img|config)\/[^'?]+)/g)) assert.ok(fs.existsSync(path.join(ROOT, m[1])), 'прекэш SW ссылается на несуществующий ' + m[1]);
 });
+
+test('CSS asset parity: все локальные url(...) во всех css/*.css существуют на диске', () => {
+    const cssDir = path.join(ROOT, 'css');
+    const files = fs.readdirSync(cssDir).filter((f) => f.endsWith('.css')).sort();
+    assert.ok(files.length >= 4, 'ожидали все css/*.css');
+    let checked = 0;
+    for (const fname of files) {
+        const raw = fs.readFileSync(path.join(cssDir, fname), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const m of raw.matchAll(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/g)) {
+            const ref = m[2].trim();
+            if (!ref || ref.startsWith('#') || ref.startsWith('data:') || /^(?:https?:)?\/\//i.test(ref)) continue;
+            checked++;
+            const cleanRef = ref.split(/[?#]/)[0];
+            const resolved = path.resolve(cssDir, cleanRef);
+            assert.ok(fs.existsSync(resolved), `css/${fname}: битая ссылка url(${ref}) -> ${path.relative(ROOT, resolved)}`);
+        }
+    }
+    assert.ok(checked >= 3, 'проверены локальные url(...) в CSS: ' + checked);
+});
+
+test('CI security: least-privilege permissions, android.yml без Cargo.lock и pass: в argv', () => {
+    const andYml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'android.yml'), 'utf8');
+    assert.match(yml, /^permissions:\s*\n\s+contents:\s*read/m, 'ci.yml задаёт top-level permissions: contents: read');
+    assert.match(andYml, /^permissions:\s*\n\s+contents:\s*read/m, 'android.yml задаёт top-level permissions: contents: read');
+    assert.equal(andYml.includes('Cargo.lock'), false, 'android.yml не ссылается на отсутствующий Cargo.lock');
+    assert.equal(andYml.includes('--ks-pass "pass:'), false, 'android.yml передаёт пароль keystore через env:, а не argv');
+    assert.ok(andYml.includes('--ks-pass env:KS_PASS'), 'apksigner использует env:KS_PASS');
+    assert.ok(andYml.includes('npm run check:js') && andYml.includes('npm run check:ui') && andYml.includes('verify-release.cjs'), 'android.yml прогоняет JS/UI/release гейты до сборки');
+});
