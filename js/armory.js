@@ -199,6 +199,280 @@
             paint(c, id, [l], [-size/2,-size/2,size,size], 212);
         });
     }
+    var _uiCtx = null;
+    function bindUI(getter) { _uiCtx = typeof getter === 'function' ? getter : null; }
+    function ctx() { return _uiCtx ? _uiCtx() : null; }
+    var ui = {
+        armArt: function(item, cls) {
+            var c = ctx();
+            if (['swordGlacier','chestWyrm','chestRanger','axeMoon'].includes(item.id))
+                return '<canvas class="arm-icon ' + cls + '" data-sprite="' + item.id + '" width="212" height="212" aria-hidden="true"></canvas>';
+            return c.ndArtImg('relic-' + item.id, cls);
+        },
+        armDeltas: function(ch) {
+            var c = ctx(), diff = delta(ch.old, ch.item);
+            return Object.keys(diff).filter(function(k) { return diff[k] && c.STATS[k]; }).map(function(k) {
+                return '<span class="' + (diff[k] > 0 ? 'arm-gain' : 'arm-loss') + '">' +
+                    c.STATS[k].name + ' ' + (diff[k] > 0 ? '+' : '−') + Math.abs(diff[k]) + '</span>';
+            }).join('');
+        },
+        armKingdomDelta: function(ch) {
+            var c = ctx(), M = window.NeuroDeckC3Model, D = window.NeuroDeckC3Data;
+            if (ch.worn || !M || !D || !c.ndC3On()) return '';
+            function calc(eq) { return M.calcRelicBonuses(eq, c.HERO.bosses, c.HERO.totem && c.HERO.totem.id, c.STATS); }
+            var now = calc(c.INVENTORY.equipped), next = calc(preview(c.INVENTORY.equipped, ch.item, ch.slot));
+            var fields = { atk:'Сила армий', attr:'Снижение потерь', def:'Оборона', income:'Доход',
+                hire:'Скидка на найм', build:'Скидка на стройку', shadow:'Ослабление теней', loot:'Добыча', tactic:'Тактики' };
+            var lines = Object.keys(fields).filter(function(k) { return now[k] !== next[k]; }).map(function(k) {
+                return '<span class="' + (next[k] > now[k] ? 'arm-gain' : 'arm-loss') + '">' + fields[k] + ' ' +
+                    Math.round(now[k]*100) + '% → ' + Math.round(next[k]*100) + '%</span>';
+            });
+            Object.keys(D.RELIC_SETS || {}).forEach(function(k) {
+                var was = now.sets.includes(k), after = next.sets.includes(k);
+                if (was !== after) lines.push('<span class="' + (after ? 'arm-gain' : 'arm-loss') + '">' +
+                    (after ? '+ ' : '− ') + c.esc(D.RELIC_SETS[k].name) + '</span>');
+            });
+            if (ch.old && now.living[ch.old.id]) lines.push('<span class="arm-loss">Уйдёт особый эффект «' + c.esc(ch.old.name) + '»</span>');
+            return '<div class="arm-result">Итог в Королевстве' + (lines.join('') || '<span>Процентные бонусы сохранятся</span>') + '</div>';
+        },
+        armSaveSet: function(index) {
+            var c = ctx();
+            if (index !== 0 && index !== 1) return;
+            if (!Object.values(c.INVENTORY.equipped).some(Boolean)) return;
+            var ids = snapshot(c.INVENTORY.equipped);
+            function save() {
+                c.INVENTORY.loadouts[index] = ids;
+                c.saveGameState(); ui.armRenderSets(); c.showToast('Комплект ' + (index + 1), 'Запомнил надетые вещи');
+            }
+            if (c.INVENTORY.loadouts[index]) c.dungeonConfirm('Обновить комплект?', 'Сохранить вещи, которые надеты сейчас?').then(function(ok) { if (ok) save(); });
+            else save();
+        },
+        armWearSet: function(index) {
+            var c = ctx();
+            if (index !== 0 && index !== 1) return;
+            var pl = plan(c.INVENTORY, c.INVENTORY.loadouts[index], c.ARTIFACTS, function(a) {
+                var rr = c.getArtifactReqRank(a.rank);
+                return !rr || c.countCardsAtRankOrHigher(rr) >= 2;
+            });
+            if (pl.error) { c.showToast('Комплект не надет', pl.error, 'blood'); return; }
+            c.INVENTORY.equipped = pl.equipped;
+            c.INVENTORY.backpack = pl.backpack;
+            c.armChoose(null); c.ndC3SyncRelics(true);
+            c.updateTotalBonuses(); c.renderStats(); ui.updateHeroAvatarSprites();
+            c.saveGameState(); c.sfxEquip(); c.haptic('medium');
+            c.showToast('Комплект ' + (index + 1), 'Снаряжение заменено');
+        },
+        armRenderSets: function() {
+            var c = ctx(), box = document.getElementById('armSets');
+            if (!box) return;
+            var current = snapshot(c.INVENTORY.equipped), empty = !current.some(Boolean);
+            box.innerHTML = [0,1].map(function(i) {
+                var ids = c.INVENTORY.loadouts[i], same = ids && ids.join('|') === current.join('|');
+                var label = ids && ids.map(function(id) { return c.ARTIFACTS[id]; }).filter(Boolean).map(function(a) { return a.name; });
+                var desc = ids ? ids.filter(Boolean).length + '/9 · ' +
+                    (ids[4] && c.ARTIFACTS[ids[4]] && c.ARTIFACTS[ids[4]].name || ids[2] && c.ARTIFACTS[ids[2]] && c.ARTIFACTS[ids[2]].name || 'Без оружия') : 'Пусто';
+                return '<div class="arm-set"><span title="' + (label ? c.esc(label.join(', ')) : '') + '"><b>Комплект ' + (i+1) +
+                    '</b> ' + desc + '</span>' +
+                    (ids ? '<button class="arm-control" data-action="arm-wear" data-index="' + i + '"' + (same ? ' disabled>Надет' : '>Надеть') + '</button>' : '') +
+                    '<button class="arm-control" data-action="arm-save" data-index="' + i + '"' + (empty || same ? ' disabled' : '') + '>' + (ids ? 'Обновить' : 'Запомнить') + '</button></div>';
+            }).join('');
+        },
+        armAction: function(ch) {
+            if (ch.sample) return '<span class="arm-lock">Ещё не добыто</span>';
+            var item = ch.item;
+            if (ch.worn) return '<button class="item-btn danger" data-action="unequip-item" data-slot="' + ch.slot + '">Снять</button>';
+            if (ch.locked) return '<span class="arm-lock">Карты ' + ch.required + '+ · ' + ch.count + ' из 2</span>';
+            return '<button class="item-btn arm-equip" data-action="equip-item" data-uid="' + item.uid + '">' + (ch.old ? 'Заменить' : 'Надеть') + '</button>';
+        },
+        renderPaperdollFigure: function() {
+            var c = ctx(), canvas = document.getElementById('armModel');
+            if (!canvas) return;
+            var ch = c.armChoice(), eq = c.INVENTORY.equipped;
+            if (!ch) c.armView.current = false;
+            var trying = ch && !ch.worn && !c.armView.current;
+            var display = trying ? preview(eq, ch.item, ch.slot) : eq;
+            var fcs = c.armView.zoom ? (ch ? ch.slot : 'chest') : '';
+            var stage = document.getElementById('armStage');
+            stage.dataset.path = c.heroFigureKind();
+            stage.dataset.tier = c.heroTierKey();
+            stage.classList.toggle('is-trying', !!trying);
+            stage.classList.toggle('is-close', !!fcs);
+            var zoom = document.getElementById('armZoom');
+            zoom.textContent = fcs ? 'Во весь рост' : 'Приблизить';
+            zoom.setAttribute('aria-pressed', String(!!fcs));
+            var total = Object.values(eq).filter(Boolean).length;
+            document.getElementById('armIdentity').textContent = c.HERO.name + ' · ур. ' + c.HERO.level;
+            if (window.NDHorizon2 && window.NDHorizon2.syncArmoryCrownBadge) window.NDHorizon2.syncArmoryCrownBadge();
+            if (window.NDHorizon3 && window.NDHorizon3.syncArmoryShowcase) window.NDHorizon3.syncArmoryShowcase();
+            document.getElementById('armStatus').textContent = trying ? 'Примерка' : 'Надето ' + total + ' / 9';
+            canvas.setAttribute('aria-label', (trying ? 'Примерка. ' : 'Надето. ') +
+                (Object.values(display).filter(Boolean).map(function(it) { return it.name; }).join(', ') || 'Без снаряжения'));
+            figure(canvas, display, fcs);
+            ['weapon','chest'].forEach(function(slot, i) {
+                var list = c.armOptions(slot);
+                var idx = list.findIndex(function(it) { return display[slot] && it.id === display[slot].id; });
+                document.getElementById(i ? 'armArmor' : 'armWeapon').textContent = (idx + 1) + ' / ' + list.length;
+            });
+            var detail = document.getElementById('armSelection');
+            if (!ch) {
+                detail.innerHTML = '<div class="arm-help">Выбери вещь в рюкзаке или нажми на слот, чтобы примерить её.</div>';
+                document.getElementById('itemPanelContent').innerHTML = '<div class="arm-intro"><strong>Примерочная</strong>' +
+                    'Посмотри, как сидят доспехи. Кнопки «Броня» и «Оружие» покажут и те вещи, которые ещё предстоит найти.</div>';
+                return;
+            }
+            var ring = !ch.worn && isRing(ch.slot) ? '<button class="arm-control" data-action="arm-hand">Кольцо ' + (ch.slot === 'ring1' ? '1 → 2' : '2 → 1') + '</button>' : '';
+            var name = c.armView.current ? 'Сейчас · ' + (ch.old ? ch.old.name : 'Пустой слот') : ch.item.name;
+            detail.innerHTML = '<div class="arm-picked"><strong>' + c.esc(name) + '</strong>' +
+                (ch.worn ? '<span>На герое</span>' : c.armView.current ? '' : ui.armDeltas(ch)) + '</div>' +
+                '<div class="arm-actions">' + (c.armView.current ? '' : ui.armAction(ch) + ring) +
+                (ch.worn ? '' : '<button class="arm-control" data-action="arm-compare" aria-pressed="' + c.armView.current + '">' + (c.armView.current ? 'Примерить' : 'Сравнить') + '</button>') +
+                '<button class="arm-control" data-action="arm-cancel" aria-label="Закрыть примерку">✕</button></div>';
+            ui.renderItemPanel(ch.item, ch.worn ? 'equipped' : 'backpack', ch);
+        },
+        armPortrait: function(host, eq) {
+            if (!host) return;
+            var cv = host.querySelector('.arm-portrait');
+            if (!cv) {
+                cv = document.createElement('canvas');
+                cv.className = 'arm-portrait';
+                cv.setAttribute('aria-hidden', 'true');
+                host.insertBefore(cv, host.firstChild);
+            }
+            figure(cv, eq, 'portrait');
+        },
+        renderItemPanel: function(item, source, choice) {
+            var c = ctx(), rc = c.getRankColorInfo(item.rank), panel = document.getElementById('itemPanel');
+            panel.style.setProperty('--panel-glow', rc.glow.replace('0.5', '0.2').replace('0.7', '0.25'));
+            panel.style.setProperty('--item-color', rc.color);
+            panel.style.setProperty('--item-bg', rc.bg);
+            panel.style.setProperty('--item-glow', rc.glow);
+            var slotLabels = { head: 'Голова', amulet: 'Амулет', chest: 'Торс', cape: 'Плащ', weapon: 'Оружие', shield: 'Щит', ring1: 'Кольцо 1', ring2: 'Кольцо 2', boots: 'Обувь' };
+            var isEquipped = source === 'equipped', before = choice.old;
+            var rules = window.NeuroDeckC3Data && window.NeuroDeckC3Data.LIVING_RELIC_RULES, live = rules && rules[item.id];
+            var panelContent = document.getElementById('itemPanelContent');
+            panelContent.innerHTML =
+                '<div class="item-preview rank-' + item.rank + '" style="--item-color:' + rc.color + '; --item-bg:' + rc.bg + '; --item-glow:' + rc.glow + ';">' +
+                (ui.armArt(item, 'item-art-img') || c.artIconHtml(c.ART_ICON[item.id]) || item.icon) +
+                '<div class="item-preview-rank" style="background:' + rc.color + '">' + item.rank + '</div></div>' +
+                '<div class="item-name" style="color:' + rc.color + '">' + item.name + '</div>' +
+                '<div class="item-type">' + item.type + ' · Слот: ' + (slotLabels[choice.slot] || '—') + '</div>' +
+                '<div class="item-lore">' + item.lore + '</div>' +
+                (choice.sample ? '<div class="arm-note">Образец из коллекции. Найди предмет в награде за карту' + (item.rank === 'S' ? ' или перекуй три реликвии A' : '') + '.</div>' : '') +
+                (!isEquipped && before ? '<div class="arm-note">Заменит «' + c.esc(before.name) + '»</div>' : '') +
+                ui.armKingdomDelta(choice) +
+                '<div class="item-bonuses"><div class="item-bonuses-title">Свойства</div>' +
+                item.bonuses.map(function(b) { return '<div class="item-bonus"><span class="item-bonus-name">' + b.label + '</span><span class="item-bonus-val">+' + b.value + '</span></div>'; }).join('') +
+                (item.special ? '<div class="item-bonus special"><span class="item-bonus-name">★ Особое</span><span class="item-bonus-val">' + item.special + '</span></div>' : '') +
+                (c.ndC3On() && c.ndC3RelicDesc(item.id) ? '<div class="item-bonus kingdom"><span class="item-bonus-name">🗺 Королевство</span><span class="item-bonus-val">' + c.esc(c.ndC3RelicDesc(item.id)) + '</span></div>' : '') +
+                (c.ndC3On() && live ? '<div class="arm-living">' + c.esc(live.desc) + '</div>' : '') + '</div>' +
+                (!isEquipped && choice.required ? '<div class="arm-note">Нужно 2 карты ' + choice.required + '+ · есть ' + choice.count + '</div>' : '') +
+                '<div class="item-actions">' + ui.armAction(choice) +
+                (!isEquipped && !choice.sample ? '<button class="item-btn danger" data-action="discard-item" data-uid="' + item.uid + '">Выбросить</button>' : '') + '</div>';
+            thumbs(panelContent);
+        },
+        renderBackpack: function() {
+            var c = ctx(), grid = document.getElementById('backpackGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            var filtered = c.currentFilter !== 'all' ? c.INVENTORY.backpack.filter(function(i) { return i.category === c.currentFilter; }) : c.INVENTORY.backpack;
+            document.getElementById('bpCount').textContent = c.INVENTORY.backpack.length;
+            document.getElementById('bpMax').textContent = c.INVENTORY.maxSlots;
+            var bpHead = document.querySelector('.backpack-header');
+            if (bpHead && !document.getElementById('bpShards')) {
+                var sd = document.createElement('div');
+                sd.className = 'backpack-info'; sd.id = 'bpShards'; bpHead.appendChild(sd);
+            }
+            var shardEl = document.getElementById('bpShards');
+            if (shardEl) shardEl.textContent = '💰 ' + c.ndGoldNow();
+            filtered.forEach(function(item) {
+                var rc = c.getRankColorInfo(item.rank), cell = document.createElement('button');
+                cell.type = 'button';
+                cell.setAttribute('aria-label', item.name + ', ранг ' + item.rank);
+                cell.setAttribute('aria-pressed', String(c.selectedItemId === item.uid));
+                cell.className = 'bp-cell has-item rank-' + item.rank;
+                cell.style.setProperty('--item-color', rc.color);
+                cell.style.setProperty('--item-bg', rc.bg);
+                cell.style.setProperty('--item-glow', rc.glow);
+                if (c.selectedItemId === item.uid) cell.classList.add('selected');
+                cell.innerHTML = (ui.armArt(item, 'bp-art-img') || c.artIconHtml(c.ART_ICON[item.id], 'bp-icon') || '<span class="bp-icon">' + item.icon + '</span>') + '<span class="bp-rank">' + item.rank + '</span>';
+                cell.addEventListener('click', function(e) {
+                    c.selectItem(item.uid);
+                    var stage = document.getElementById('armStage'), panel = document.querySelector('.content');
+                    if (stage && panel && stage.getBoundingClientRect().top < panel.getBoundingClientRect().top) stage.scrollIntoView({ block: 'start', behavior: 'instant' });
+                    if (e.detail === 0) { var act = document.querySelector('#armSelection button'); if (act) act.focus({ preventScroll: true }); }
+                });
+                cell.addEventListener('mouseenter', function(e) { c.showTooltip(e, item); });
+                cell.addEventListener('mousemove', function(e) { c.moveTooltip(e); });
+                cell.addEventListener('mouseleave', c.hideTooltip);
+                grid.appendChild(cell);
+            });
+            thumbs(grid);
+            var hint = document.getElementById('armHint');
+            if (hint) hint.textContent = filtered.length ? '' : c.INVENTORY.backpack.length ? 'В этой категории пока пусто.' : 'Артефакты выпадают за выполненные карты. Надетые вещи можно снять через слоты.';
+            var rfBox = document.getElementById('bpReforge');
+            var rfBtns = ['C', 'B', 'A'].map(function(rk) {
+                var need = rk === 'A' ? 3 : 2, cnt = c.INVENTORY.backpack.filter(function(i) { return i.rank === rk; }).length, nxt = { C: 'B', B: 'A', A: 'S' }[rk];
+                if (cnt < need || !Object.values(c.ARTIFACTS).some(function(a) { return a.rank === nxt && !c.armOwned(a.id); })) return '';
+                return '<button type="button" class="c3-reforge-btn" data-action="reforge-relics" data-rank="' + rk + '">⚒ ' + need + '×' + rk + ' → ' + nxt + ' (30💰 3⚒)</button>';
+            }).filter(Boolean);
+            if (rfBtns.length && grid.parentNode) {
+                if (!rfBox) { rfBox = document.createElement('div'); rfBox.id = 'bpReforge'; rfBox.className = 'c3-reforge-bar'; grid.parentNode.insertBefore(rfBox, grid.nextSibling); }
+                rfBox.innerHTML = '<div class="c3-reforge-h">⚒ Кузница реликвий (0 ОД)</div><div class="c3-reforge-acts">' + rfBtns.join('') + '</div>';
+            } else if (rfBox) rfBox.remove();
+        },
+        reforgeRelics: function(rank) {
+            var c = ctx(), nextRank = { C: 'B', B: 'A', A: 'S' }[rank], need = rank === 'A' ? 3 : 2;
+            if (!nextRank) return;
+            var same = c.INVENTORY.backpack.filter(function(i) { return i.rank === rank; });
+            if (same.length < need) return;
+            var picked = Object.values(c.ARTIFACTS).find(function(a) { return a.rank === nextRank && !c.armOwned(a.id); });
+            if (!picked) { c.showToast('Коллекция полна', 'Все предметы ранга ' + nextRank + ' уже собраны.'); return; }
+            if (!window.NDC3 || !window.NDC3.act || typeof window.NDC3.act.payReforge !== 'function') { c.showToast('⚒ Подожди секунду', 'Королевство ещё загружается', 'save'); return; }
+            var pr = window.NDC3.act.payReforge();
+            if (!pr || !pr.ok) { c.showToast('⚒ Не хватает ресурсов', pr && pr.reason === 'steel' ? 'Нужно 3 ⚒ стали Королевства' : 'Нужно 30 💰 золота Королевства', 'blood'); c.sfxError(); c.haptic('warning'); return; }
+            var drop = same.slice(0, need);
+            c.INVENTORY.backpack = c.INVENTORY.backpack.filter(function(it) { return !drop.includes(it); });
+            var forged = Object.assign({}, picked, { uid: c.armUid() });
+            c.INVENTORY.backpack.push(forged);
+            c.sfxForge(); c.haptic('heavy');
+            c.showToast('⚒ Перековано → ' + nextRank, forged.icon + ' ' + forged.name, 'save');
+            c.armChoose(forged); c.updateTotalBonuses(); c.saveGameState();
+        },
+        updateHeroAvatarSprites: function() {
+            var c = ctx(), tier = c.heroTierKey(), lvl = c.HERO.level || 1;
+            var evoId = 'evo-' + (lvl >= 15 ? 5 : lvl >= 10 ? 4 : lvl >= 6 ? 3 : lvl >= 3 ? 2 : 1);
+            var evoUrl = typeof c.art === 'function' ? c.art(evoId) : '';
+            var av = document.getElementById('heroAvatar');
+            if (av) {
+                var old = av.querySelector('.hero-avatar-img'); if (old) old.remove();
+                var svg = av.querySelector('.champion'), evoImg = av.querySelector('.hero-evo-img'), kind = c.heroFigureKind();
+                if (evoUrl) {
+                    if (svg) svg.remove();
+                    if (!evoImg) av.insertAdjacentHTML('afterbegin', c.ndArtImg(evoId, 'hero-evo-img'));
+                    else if (evoImg.getAttribute('src') !== evoUrl) evoImg.setAttribute('src', evoUrl);
+                } else {
+                    if (evoImg) evoImg.remove();
+                    if (!svg) av.insertAdjacentHTML('afterbegin', c.championSvg(tier, kind));
+                    else if (svg.getAttribute('data-hf') !== kind + '-' + tier) svg.outerHTML = c.championSvg(tier, kind);
+                }
+            }
+            var mini = document.getElementById('heroAvatarMini') || document.querySelector('.hero-avatar-mini');
+            if (mini) {
+                var mImg = mini.querySelector('.hero-evo-mini');
+                if (evoUrl) {
+                    mini.classList.add('has-evo');
+                    if (!mImg) mini.insertAdjacentHTML('afterbegin', c.ndArtImg(evoId, 'hero-evo-mini'));
+                    else if (mImg.getAttribute('src') !== evoUrl) mImg.setAttribute('src', evoUrl);
+                } else {
+                    mini.classList.remove('has-evo');
+                    if (mImg) mImg.remove();
+                    if (mini.id === 'heroAvatarMini' && !mini.querySelector('.icn')) mini.innerHTML = '<svg class="icn icn-18" aria-hidden="true"><use href="#i-hero"/></svg>';
+                }
+            }
+            if (evoUrl) { ui.armPortrait(av, c.INVENTORY.equipped); ui.armPortrait(mini, c.INVENTORY.equipped); }
+            else { var ap = av && av.querySelector('.arm-portrait'); if (ap) ap.remove(); var mp = mini && mini.querySelector('.arm-portrait'); if (mp) mp.remove(); }
+        }
+    };
     return {slots: slots, key: key, plan: plan, snapshot: snapshot, target: target, preview: preview, isRing: isRing, delta: delta,
-        frame: frame, rig: rig, draw: draw, figure: figure, thumbs: thumbs};
+        frame: frame, rig: rig, draw: draw, figure: figure, thumbs: thumbs, bindUI: bindUI, ui: ui};
 });

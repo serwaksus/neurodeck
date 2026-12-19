@@ -67,7 +67,7 @@ const shellEntries = [...shellBlock.matchAll(/'([^']+)'/g)].map((m) => m[1].spli
 const missingShell = shellEntries.filter((u) => u !== './' && !fs.existsSync(path.join(ROOT, u)));
 check(shellBlock.length > 0 && shellEntries.length >= 20, `sw.js SHELL array parsed (${shellEntries.length} entries >= 20)`);
 check(missingShell.length === 0, `sw.js SHELL files on disk (${shellEntries.length} checked, missing=${missingShell.length})`);
-check(shellEntries.includes('js/social.js') && shellEntries.includes('js/i18n.js') && shellEntries.includes('js/aaa-horizon2.js') && shellEntries.includes('config/social-front.v1.json'), 'sw.js SHELL includes Wave AAA-5..10 modules');
+check(shellEntries.includes('js/social.js') && shellEntries.includes('js/i18n.js') && shellEntries.includes('js/aaa-horizon2.js') && shellEntries.includes('js/aaa-horizon3.js') && shellEntries.includes('config/social-front.v1.json'), 'sw.js SHELL includes Wave AAA-5..15 modules');
 
 // 5. Social Front artifact checksum & schema validation
 const NDSocial = require('../js/social.js');

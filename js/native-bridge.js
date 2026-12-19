@@ -687,6 +687,120 @@
         }
     }
 
+    var _tgHomeStatus = '', _tg8Bound = false, TG_HOME_KEY = 'nd_tg_home_v1', _tgCtx = null;
+    var tgBridge = {
+        bind: function(getter) { _tgCtx = typeof getter === 'function' ? getter : null; },
+        atLeast: function(ver) {
+            try { var tg = root && root.Telegram && root.Telegram.WebApp; return Boolean(tg && typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast(ver)); } catch (e) { return false; }
+        },
+        canFullscreen: function() {
+            var tg = root && root.Telegram && root.Telegram.WebApp;
+            return Boolean(tgBridge.atLeast('8.0') && tg && typeof tg.requestFullscreen === 'function');
+        },
+        isFullscreen: function() {
+            var tg = root && root.Telegram && root.Telegram.WebApp;
+            return Boolean(tg && tg.isFullscreen);
+        },
+        syncSafeArea: function() {
+            try {
+                var tg = root && root.Telegram && root.Telegram.WebApp;
+                var fs = Boolean(tg && tg.isFullscreen);
+                if (typeof document !== 'undefined' && document.body) document.body.classList.toggle('tg-fullscreen', fs);
+                var top = 0, bot = 0;
+                if (fs && tg) {
+                    top = ((tg.safeAreaInset && tg.safeAreaInset.top) || 0) + ((tg.contentSafeAreaInset && tg.contentSafeAreaInset.top) || 0);
+                    bot = ((tg.safeAreaInset && tg.safeAreaInset.bottom) || 0) + ((tg.contentSafeAreaInset && tg.contentSafeAreaInset.bottom) || 0);
+                }
+                if (typeof document !== 'undefined' && document.documentElement) {
+                    document.documentElement.style.setProperty('--tg-safe-top', Math.max(0, Math.round(top)) + 'px');
+                    document.documentElement.style.setProperty('--tg-safe-bottom', Math.max(0, Math.round(bot)) + 'px');
+                }
+            } catch (e) {}
+        },
+        toggleFullscreen: function() {
+            try {
+                var tg = root && root.Telegram && root.Telegram.WebApp;
+                if (!tgBridge.canFullscreen()) return false;
+                if (tg.isFullscreen && typeof tg.exitFullscreen === 'function') tg.exitFullscreen();
+                else tg.requestFullscreen();
+                return true;
+            } catch (e) { return false; }
+        },
+        canAddHome: function() {
+            try {
+                var tg = root && root.Telegram && root.Telegram.WebApp;
+                if (!tgBridge.atLeast('8.0') || !tg || typeof tg.addToHomeScreen !== 'function') return false;
+                if (_tgHomeStatus === 'added' || _tgHomeStatus === 'unsupported') return false;
+                var st = root && root.localStorage ? root.localStorage.getItem(TG_HOME_KEY) : null;
+                if (st === 'added' || st === 'dismissed') return false;
+                var c = _tgCtx ? _tgCtx() : null;
+                var maxS = ((c && c.FORGED) || []).reduce(function(m, card) { return Math.max(m, (card && card.streak) || 0); }, 0);
+                return maxS >= 7 || ((c && c.HERO && c.HERO.consecutivePerfectDays) || 0) >= 7;
+            } catch (e) { return false; }
+        },
+        addHome: function() {
+            try {
+                var tg = root && root.Telegram && root.Telegram.WebApp;
+                if (!tgBridge.canAddHome()) return false;
+                tg.addToHomeScreen();
+                return true;
+            } catch (e) { return false; }
+        },
+        dismissHome: function() {
+            try { if (root && root.localStorage) root.localStorage.setItem(TG_HOME_KEY, 'dismissed'); } catch (e) {}
+            var c = _tgCtx ? _tgCtx() : null;
+            if (c && typeof c.renderDashboard === 'function') c.renderDashboard();
+        },
+        initTelegram8: function(tg) {
+            if (!tg || !tgBridge.atLeast('8.0') || _tg8Bound) return;
+            _tg8Bound = true;
+            var c = _tgCtx ? _tgCtx() : null;
+            try {
+                if (tg.SettingsButton && typeof tg.SettingsButton.show === 'function') {
+                    tg.SettingsButton.show();
+                    if (typeof tg.SettingsButton.onClick === 'function') {
+                        tg.SettingsButton.onClick(function() {
+                            var cx = _tgCtx ? _tgCtx() : c;
+                            if (cx && typeof cx.openSyncModal === 'function') {
+                                cx.openSyncModal();
+                                if (root.NDAI && typeof root.NDAI.syncSettingsUI === 'function') root.NDAI.syncSettingsUI();
+                                if (root.NDVpsSync && typeof root.NDVpsSync.renderSection === 'function') { root.NDVpsSync.renderSection(); if (typeof root.NDVpsSync.fetchSyncInfo === 'function') root.NDVpsSync.fetchSyncInfo(); }
+                                renderReminderSection();
+                            }
+                        });
+                    }
+                }
+                if (typeof tg.checkHomeScreenStatus === 'function') {
+                    tg.checkHomeScreenStatus(function(status) {
+                        _tgHomeStatus = String(status || '');
+                        if (_tgHomeStatus === 'added') { try { if (root && root.localStorage) root.localStorage.setItem(TG_HOME_KEY, 'added'); } catch (e) {} }
+                        var cx = _tgCtx ? _tgCtx() : c;
+                        if (cx && typeof cx.renderDashboard === 'function') cx.renderDashboard();
+                    });
+                }
+                if (typeof tg.onEvent === 'function') {
+                    var onLayout = function() {
+                        tgBridge.syncSafeArea();
+                        if (typeof root.renderCampaign3 === 'function') root.renderCampaign3();
+                        if (root.NDC3BattleUI && typeof root.NDC3BattleUI.syncFullscreen === 'function') root.NDC3BattleUI.syncFullscreen();
+                    };
+                    tg.onEvent('fullscreenChanged', onLayout);
+                    tg.onEvent('safeAreaChanged', onLayout);
+                    tg.onEvent('contentSafeAreaChanged', onLayout);
+                    tg.onEvent('homeScreenAdded', function() {
+                        _tgHomeStatus = 'added';
+                        try { if (root && root.localStorage) root.localStorage.setItem(TG_HOME_KEY, 'added'); } catch (e) {}
+                        var cx = _tgCtx ? _tgCtx() : c;
+                        if (cx && typeof cx.showToast === 'function') cx.showToast('📲 На главном экране', 'NeuroDeck добавлен на главный экран.', 'success');
+                        if (cx && typeof cx.renderDashboard === 'function') cx.renderDashboard();
+                    });
+                }
+                tgBridge.syncSafeArea();
+            } catch (e) {}
+        },
+        applyTelegramTheme: function() { try { if (typeof document !== 'undefined' && document.body) document.body.classList.remove('tg-light'); } catch (e) {} }
+    };
+
     return {
         isTauri: isTauri,
         isAndroid: isAndroid,
@@ -710,6 +824,7 @@
         compareSemver: compareSemver,
         handleBack: handleBack,
         renderReminderSection: renderReminderSection,
+        tg: tgBridge,
         init: init
     };
 });

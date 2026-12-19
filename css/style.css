@@ -1434,18 +1434,24 @@ body::before {
 .boss-reward-text b { color: var(--gold-bright); font-size: 13px; }
 .boss-reward-text em { color: var(--text-dim); font-style: normal; font-size: 11px; }
 .boss-reward-note { font-size: 11px; color: var(--text-dim); text-align: center; margin-top: 8px; }
-/* P22: reward reveal — секвенция появления наград (задержки 0.45/0.85/1.25/1.6с + 0.4с = ≤2с).
-   Класс .reveal вешает showBossRewardChoice ТОЛЬКО при ndMotionOk() (правило 19), а :root.perf-eco
-   клампит animation-duration — в eco/reduced-motion всё видно сразу. Анимируются дети кнопки:
-   сама кнопка не анимируется (opacity детей не блокирует клик, bounding-box стабилен). */
+/* AAA-11: snappy reward reveal — instant silhouette visibility with crisp 70ms cascade (<= 220ms, never blank). */
 #bossRewardModal.reveal .boss-reward-opt .boss-reward-emoji,
 #bossRewardModal.reveal .boss-reward-opt .boss-reward-text,
-#bossRewardModal.reveal .boss-reward-note { opacity: 0; animation: ndRevealFade 0.4s ease backwards; animation-delay: var(--nd-rv, 0s); }
-#bossRewardModal.reveal .modal-body .boss-reward-opt:nth-of-type(1) { --nd-rv: 0.45s; }
-#bossRewardModal.reveal .modal-body .boss-reward-opt:nth-of-type(2) { --nd-rv: 0.85s; }
-#bossRewardModal.reveal .modal-body .boss-reward-opt:nth-of-type(3) { --nd-rv: 1.25s; }
-#bossRewardModal.reveal .boss-reward-note { --nd-rv: 1.6s; }
-@keyframes ndRevealFade { from { opacity: 0; } to { opacity: 1; } }
+#bossRewardModal.reveal .boss-reward-note { animation: ndRevealFade 0.22s ease both; animation-delay: var(--nd-rv, 0s); }
+#bossRewardModal.reveal .modal-body .boss-reward-opt:nth-of-type(1) { --nd-rv: 0s; }
+#bossRewardModal.reveal .modal-body .boss-reward-opt:nth-of-type(2) { --nd-rv: 0.07s; }
+#bossRewardModal.reveal .modal-body .boss-reward-opt:nth-of-type(3) { --nd-rv: 0.14s; }
+#bossRewardModal.reveal .boss-reward-note { --nd-rv: 0.2s; }
+@keyframes ndRevealFade { from { opacity: 0.35; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+/* AAA-11: 60-sec Interactive Guided FTUE banner & target pulse */
+.nd-ftue-bar { position: sticky; top: 4px; z-index: var(--z-header); display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--gold); box-shadow: 0 4px 16px var(--shadow-55); font-size: 13px; color: var(--text); }
+.nd-ftue-step { font-size: 11px; font-weight: 700; color: var(--gold-bright); letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 2px; }
+.nd-ftue-text { font-size: 13px; line-height: 1.35; }
+.nd-ftue-skip { flex: 0 0 auto; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg-card-2); color: var(--text-dim); font-size: 11px; cursor: pointer; }
+.nd-ftue-pulse { outline: 2px solid var(--gold-bright); outline-offset: 2px; animation: ndFtuePulse 1.4s ease-in-out infinite; }
+@keyframes ndFtuePulse { 0%, 100% { box-shadow: 0 0 0 0 var(--gold-20); } 50% { box-shadow: 0 0 0 6px var(--gold-12); } }
+:root.perf-eco .nd-ftue-pulse { animation: none; }
+@media (prefers-reduced-motion: reduce) { .nd-ftue-pulse { animation: none; } }
 /* Г2-2 «Глазами ворона»: погода */
 .km-weather { font-size: 26px; }
 .km-wi-clear { fill: var(--wi-clear); }

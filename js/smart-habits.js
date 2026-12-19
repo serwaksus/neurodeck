@@ -1247,6 +1247,149 @@
         return Number.isFinite(ms) ? ms : null;
     }
 
+    function buildSphereRadarHtml(forged, hero, S, todayKey) {
+        if (!S || typeof S.sphereBalance !== 'function' || !forged || !forged.length) return '';
+        var history = (hero && hero.cardHistory) || {};
+        var keys = Object.keys(history).filter(function(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey; }).sort().slice(-28);
+        if (keys.length < 3) return '';
+        var bal = S.sphereBalance(forged, history, keys);
+        if (!bal || bal.active === 0) return '';
+        var meta = [
+            { k: 'body', name: 'Тело', fac: 'Лень', dx: 0, dy: -1, lx: 110, ly: 16, anc: 'middle' },
+            { k: 'mind', name: 'Разум', fac: 'Рассеянность', dx: 1, dy: 0, lx: 186, ly: 92, anc: 'start' },
+            { k: 'spirit', name: 'Дух', fac: 'Уныние', dx: 0, dy: 1, lx: 110, ly: 168, anc: 'middle' },
+            { k: 'ties', name: 'Связи', fac: 'Отчуждение', dx: -1, dy: 0, lx: 34, ly: 92, anc: 'end' }
+        ];
+        var cx = 110, cy = 88, R = 56;
+        var ring = function(f) {
+            var r = (R * f).toFixed(1);
+            return '<polygon class="radar-grid" points="' + cx + ',' + (cy - r) + ' ' + (cx + Number(r)) + ',' + cy + ' ' + cx + ',' + (cy + Number(r)) + ' ' + (cx - Number(r)) + ',' + cy + '"/>';
+        };
+        var pts = meta.map(function(m) {
+            var v = bal.spheres[m.k].pct;
+            var rad = R * Math.max(0.08, (v === null ? 0 : v) / 100);
+            return (cx + m.dx * rad).toFixed(1) + ',' + (cy + m.dy * rad).toFixed(1);
+        }).join(' ');
+        var dots = meta.map(function(m) {
+            var v = bal.spheres[m.k].pct;
+            var rad = R * Math.max(0.08, (v === null ? 0 : v) / 100);
+            return '<circle class="radar-dot" cx="' + (cx + m.dx * rad).toFixed(1) + '" cy="' + (cy + m.dy * rad).toFixed(1) + '" r="3.2"/>';
+        }).join('');
+        var labels = meta.map(function(m) {
+            var v = bal.spheres[m.k].pct;
+            return '<text class="radar-lbl" x="' + m.lx + '" y="' + m.ly + '" text-anchor="' + m.anc + '">' + m.name + (v === null ? ' —' : ' ' + v + '%') + '</text>';
+        }).join('');
+        var note = '';
+        if (bal.weakest && bal.spheres[bal.weakest].pct < 75) {
+            var wm = meta.filter(function(x) { return x.k === bal.weakest; })[0];
+            note = '<div class="radar-note is-warn">⚑ Проседает сфера <b>«' + wm.name + '»</b> (' + bal.spheres[wm.k].pct + '% за ' + keys.length + ' дн.) — именно «' + wm.fac + '» чаще копит тени в Королевстве</div>';
+        } else if (bal.strongest) {
+            var sm = meta.filter(function(x) { return x.k === bal.strongest; })[0];
+            note = '<div class="radar-note is-ok">✦ Ровный баланс сфер · лидер «' + sm.name + '» (' + bal.spheres[sm.k].pct + '%) держит рубежи Королевства</div>';
+        }
+        return '<div class="radar-card" role="region" aria-label="Баланс 4 сфер жизни">' +
+            '<div class="radar-head">🧭 Баланс 4 сфер (' + keys.length + ' дн.)</div>' +
+            '<div class="radar-wrap"><svg class="radar-svg" viewBox="0 0 220 176" aria-hidden="true">' +
+            ring(1) + ring(0.66) + ring(0.33) +
+            '<line class="radar-axis" x1="110" y1="32" x2="110" y2="144"/>' +
+            '<line class="radar-axis" x1="54" y1="88" x2="166" y2="88"/>' +
+            '<polygon class="radar-poly" points="' + pts + '"/>' + dots + labels +
+            '</svg></div>' + note + '</div>';
+    }
+
+    function comboHintText(c, STATS) {
+        if (c.need === 3) return 'Три разных пути за день';
+        if (c.any) return STATS[c.need[0]].icon + ' ' + STATS[c.need[0]].name + ' + любой стат за день';
+        return c.need.map(function(s) { return STATS[s].icon; }).join('+') + ' за один день';
+    }
+
+    function buildGrimoireHtml(hero, combos, STATS) {
+        var found = (hero && hero.combosFound) || [];
+        var html = '<div class="grimoire-head" data-action="grimoire-toggle">📖 Гримуар связей <span class="grimoire-count">' + found.length + '/' + combos.length + '</span><span class="grimoire-hint">комбо статов за один день</span></div><div class="grimoire-grid">';
+        combos.forEach(function(c) {
+            if (found.indexOf(c.id) !== -1) {
+                html += '<div class="grimoire-cell found" title="' + c.desc + '"><div class="grimoire-icon">' + c.icon + '</div><div class="grimoire-name">' + c.name + '</div><div class="grimoire-desc">' + c.desc + '</div></div>';
+            } else {
+                html += '<div class="grimoire-cell" title="Не открыто"><div class="grimoire-icon">❓</div><div class="grimoire-name">???</div><div class="grimoire-desc">' + comboHintText(c, STATS) + '</div></div>';
+            }
+        });
+        return html + '</div>';
+    }
+
+    function renderTraditionsDom(forged, STATS, esc, grid) {
+        grid = grid || (typeof document !== 'undefined' && document.getElementById('cardGrid'));
+        if (!grid) return;
+        var old = grid.querySelector('.traditions-section');
+        if (old) old.remove();
+        var trads = (forged || []).filter(function(c) { return !!(c && c.trad); });
+        if (!trads.length) return;
+        var sec = document.createElement('div');
+        sec.className = 'traditions-section';
+        var html = '<div class="traditions-head">🏛 Традиции Королевства (' + trads.length + ')</div>';
+        trads.forEach(function(c) {
+            var st = STATS[c.stat] || { icon: '🏛', name: c.stat };
+            var cue = c.cue ? ' <span class="card-cue">⚓ ' + esc(c.cue) + '</span>' : '';
+            html += '<div class="trad-item" data-id="' + c.id + '"><span class="trad-name">' + st.icon + ' ' + esc(c.name) + cue + '</span><span class="trad-badge">+10 🛡</span></div>';
+        });
+        sec.innerHTML = html;
+        grid.appendChild(sec);
+    }
+
+    function renderGoalsDom(ctx) {
+        if (typeof document === 'undefined') return;
+        var list = document.getElementById('goalsList');
+        if (!list) return;
+        var GOALS = ctx.GOALS, currentGoalFilter = ctx.currentGoalFilter, GOAL_REWARDS = ctx.GOAL_REWARDS, STATS = ctx.STATS, esc = ctx.esc;
+        GOALS.forEach(function(g) {
+            if (typeof g.deadline === 'string' && g.deadline) {
+                var dl = g.deadline.indexOf('T') !== -1 ? Date.parse(g.deadline) : Date.parse(g.deadline + 'T23:59:59+03:00');
+                g.deadline = Number.isFinite(dl) ? dl : null;
+            }
+        });
+        list.innerHTML = '';
+        var filtered = currentGoalFilter !== 'all' ? GOALS.filter(function(g) { return g.type === currentGoalFilter; }) : GOALS;
+        if (filtered.length === 0) {
+            list.innerHTML = '<div class="goals-empty">' + (currentGoalFilter === 'all' ? 'У тебя пока нет целей.<br>Создай первую — путь из Камеры начинается с решения.' : 'Нет целей этого типа.') + '</div>';
+            ctx.updateHeroSummary();
+            return;
+        }
+        filtered.forEach(function(goal) {
+            var rewards = GOAL_REWARDS[goal.type] || GOAL_REWARDS.short;
+            var st = STATS[goal.stat] || STATS.str;
+            if (!goal.steps || goal.steps.length === 0) {
+                goal.steps = [];
+                for (var si = 0; si < goal.totalSteps; si++) goal.steps.push({ text: 'Шаг ' + (si + 1), done: si < goal.currentStep });
+            }
+            var progressPct = (goal.currentStep / goal.totalSteps) * 100;
+            var countdownHtml = '';
+            if (goal.deadline && !goal.completed && !goal.failed) {
+                var remaining = goal.deadline - Date.now();
+                if (remaining > 0) {
+                    var d = Math.floor(remaining / 86400000), h = Math.floor((remaining % 86400000) / 3600000), m = Math.floor((remaining % 3600000) / 60000);
+                    countdownHtml = '<span class="goal-countdown ' + (remaining < 3600000 ? 'critical' : remaining < 86400000 ? 'warning' : 'safe') + '">⏱ ' + (d > 0 ? d + 'д ' + h + 'ч' : h > 0 ? h + 'ч ' + m + 'м' : m + 'м') + '</span>';
+                } else {
+                    countdownHtml = '<span class="goal-countdown critical">⏱ ПРОСРОЧЕНО</span>';
+                }
+            }
+            var deadlineStr = goal.deadline ? new Date(goal.deadline).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+            var stepsHtml = '<div class="goal-steps">' + goal.steps.map(function(step, idx) {
+                var act = (!goal.completed && !goal.failed) ? ' data-action="toggle-goal-step" data-id="' + goal.id + '" data-step="' + idx + '"' : '';
+                return '<div class="' + (step.done ? 'goal-step done' : 'goal-step') + '"' + act + '><span class="goal-step-check">' + (step.done ? '✓' : '○') + '</span><span class="goal-step-text">' + esc(step.text) + '</span></div>';
+            }).join('') + '</div>';
+            var el = document.createElement('div');
+            el.className = 'goal-card ' + goal.type + ' ' + (goal.completed ? 'completed' : goal.failed ? 'failed' : '');
+            el.innerHTML = '<div class="goal-head"><div class="goal-name">' + esc(goal.name) + '</div><div class="goal-type-badge">' + rewards.label + '</div></div>' +
+                (goal.desc ? '<div class="goal-desc-txt">' + esc(goal.desc) + '</div>' : '') +
+                '<div class="goal-meta">' + (deadlineStr ? '<span>📅 <b>' + deadlineStr + '</b></span>' : '') + countdownHtml +
+                '<span>✨ <b>+' + goal.xp + ' XP</b></span><span class="txt-gold">💰 <b>+' + (goal.gold || 0) + '</b></span>' +
+                '<span style="color:' + st.color + '">' + st.icon + ' <b>+' + goal.statBonus + ' пул</b></span></div>' + stepsHtml +
+                '<div class="goal-progress-wrap"><div class="goal-progress-bar"><div class="goal-progress-fill" style="width:' + progressPct + '%"></div></div><div class="goal-progress-label"><b>' + goal.currentStep + '</b>/' + goal.totalSteps + '</div></div>' +
+                '<div class="goal-actions">' + (!goal.completed && !goal.failed ? '<button class="goal-btn delete" data-action="delete-goal" data-id="' + goal.id + '">✕</button>' : '<button class="goal-btn goal-btn-done" disabled>' + (goal.failed ? '💀 Провалена' : '✓ Выполнено') + '</button>') + '</div>';
+            list.appendChild(el);
+        });
+        ctx.updateHeroSummary();
+    }
+
     return {
         SPARK_WEEK_LIMIT: SPARK_WEEK_LIMIT,
         SLOT_LABELS: SLOT_LABELS,
@@ -1280,6 +1423,11 @@
         buildCardHeatmapHtml: buildCardHeatmapHtml,
         buildXpAreaChartHtml: buildXpAreaChartHtml,
         buildStreakHeatmapHtml: buildStreakHeatmapHtml,
+        buildSphereRadarHtml: buildSphereRadarHtml,
+        comboHintText: comboHintText,
+        buildGrimoireHtml: buildGrimoireHtml,
+        renderTraditionsDom: renderTraditionsDom,
+        renderGoalsDom: renderGoalsDom,
         formatDayDigestText: formatDayDigestText,
         resolveHotkey: resolveHotkey,
         parseVoiceTask: parseVoiceTask,
