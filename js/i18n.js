@@ -349,12 +349,12 @@
     var EN_PACK_URL = 'config/i18n-en-content.v1.json';
     var EN_PACK_KEY = 'neurodeck_en_pack_v1';
     var enPack = null;
-    var enPackLoading = false;
+    var enPackPromise = null;
 
     function loadContentPack(force) {
         if (!force && curLang !== 'en') return Promise.resolve(null);
         if (enPack && !force) return Promise.resolve(enPack);
-        if (enPackLoading) return Promise.resolve(enPack);
+        if (enPackPromise) return enPackPromise;
         try {
             var ls = root && root.localStorage;
             var cached = !force && ls ? ls.getItem(EN_PACK_KEY) : null;
@@ -368,11 +368,10 @@
         } catch (e) {}
         var fn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
         if (!fn) return Promise.resolve(null);
-        enPackLoading = true;
-        return Promise.resolve().then(function() { return fn(EN_PACK_URL, { credentials: 'same-origin' }); })
+        enPackPromise = Promise.resolve().then(function() { return fn(EN_PACK_URL, { credentials: 'same-origin' }); })
             .then(function(r) { return r && r.ok ? r.json() : null; })
             .then(function(doc) {
-                enPackLoading = false;
+                enPackPromise = null;
                 if (doc && doc.v === 1 && doc.events && doc.bosses) {
                     enPack = doc;
                     try { if (root && root.localStorage) root.localStorage.setItem(EN_PACK_KEY, JSON.stringify(doc)); } catch (e) {}
@@ -383,7 +382,8 @@
                 }
                 return enPack;
             })
-            .catch(function() { enPackLoading = false; return enPack; });
+            .catch(function() { enPackPromise = null; return enPack; });
+        return enPackPromise;
     }
 
     function setContentPackForTests(doc) { enPack = doc || null; return enPack; }
@@ -436,7 +436,7 @@
     function applyDom(targetEl) {
         var doc = root && root.document;
         syncLangButtons();
-        if (curLang === 'en' && !enPack && !enPackLoading) loadContentPack(false);
+        if (curLang === 'en' && !enPack && !enPackPromise) loadContentPack(false);
         if (curLang === 'ru' && !dirtyDom) {
             if (!targetEl && root && root.NDSocial && typeof root.NDSocial.syncSettingsDom === 'function') {
                 try { root.NDSocial.syncSettingsDom(); } catch (e) {}

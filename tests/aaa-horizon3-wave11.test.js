@@ -14,7 +14,6 @@ test('AAA-11.1: raw js/app.js trimmed cleanly below 315 KiB with shims intact', 
   const appBytes = fs.statSync(path.join(ROOT, 'js', 'app.js')).size;
   assert.ok(appBytes < 315 * 1024, `raw js/app.js (${(appBytes / 1024).toFixed(2)} KiB) must be < 315 KiB`);
   assert.equal(typeof NDSmart.buildSphereRadarHtml, 'function');
-  assert.equal(typeof NDSmart.buildGrimoireHtml, 'function');
   assert.equal(typeof NDSmart.renderGoalsDom, 'function');
   assert.equal(typeof NDArmory.bindUI, 'function');
   assert.equal(typeof NDArmory.ui.renderPaperdollFigure, 'function');

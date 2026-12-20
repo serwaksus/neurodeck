@@ -388,6 +388,17 @@
                                 if (staged[fk] === arr[fi]) delete staged[fk];
                             }
                         }
+                        if (putErr && putErr.status === 409) {
+                            var conflictDetail = { localUpdatedAt: cache.updatedAt || 0, serverUpdatedAt: Number(putErr.serverUpdatedAt) || 0 };
+                            try {
+                                if (root && root.NDHorizon3 && typeof root.NDHorizon3.showSyncConflict === 'function') {
+                                    root.NDHorizon3.showSyncConflict(conflictDetail);
+                                }
+                                if (root && typeof root.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+                                    root.dispatchEvent(new CustomEvent('nd:sync-conflict', { detail: conflictDetail }));
+                                }
+                            } catch (e) {}
+                        }
                         throw putErr;
                     });
                 });
@@ -511,6 +522,16 @@
                 box.style.display = 'flex';
                 var codeEl = document.getElementById('vpsPairCodeVal');
                 if (codeEl) codeEl.textContent = lastPairCode;
+                if (root && root.NDHorizon3 && typeof root.NDHorizon3.qrSvg === 'function') {
+                    var qrEl = document.getElementById('vpsPairQr');
+                    if (!qrEl) {
+                        qrEl = document.createElement('span');
+                        qrEl.id = 'vpsPairQr';
+                        qrEl.className = 'nd-qr-wrap';
+                        box.appendChild(qrEl);
+                    }
+                    qrEl.innerHTML = root.NDHorizon3.qrSvg('#pair=' + lastPairCode);
+                }
             } else {
                 box.hidden = true;
                 box.style.display = 'none';

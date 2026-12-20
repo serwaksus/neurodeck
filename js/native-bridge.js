@@ -553,7 +553,7 @@
                 }
             }
             var liveCur = (info && typeof info.version === 'string' && info.version) ? info.version : null;
-            var cur = liveCur || '3.57.0';
+            var cur = liveCur || '3.58.0';
             if (!force) {
                 try {
                     var c = JSON.parse(root.localStorage && root.localStorage.getItem(cacheKey) || 'null');

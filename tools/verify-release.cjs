@@ -32,7 +32,7 @@ const tauri = JSON.parse(read('src-tauri/tauri.conf.json'));
 const nb = read('js/native-bridge.js');
 const cargoVer = (cargo.match(/^version\s*=\s*"([^"]+)"/m) || [])[1];
 const nbVer = (nb.match(/liveCur\s*\|\|\s*'([^']+)'/) || [])[1];
-check(Boolean(cargoVer) && cmpSemver(cargoVer, '3.57.0') >= 0, `Cargo.toml version ${cargoVer} >= 3.57.0`);
+check(Boolean(cargoVer) && cmpSemver(cargoVer, '3.58.0') >= 0, `Cargo.toml version ${cargoVer} >= 3.58.0`);
 check(tauri.version === cargoVer, `tauri.conf.json version (${tauri.version}) === Cargo.toml (${cargoVer})`);
 check(nbVer === cargoVer, `native-bridge.js version (${nbVer}) === Cargo.toml (${cargoVer})`);
 check(
@@ -74,6 +74,11 @@ const NDSocial = require('../js/social.js');
 const frontDoc = JSON.parse(read('config/social-front.v1.json'));
 const validFront = NDSocial.validateArtifact(frontDoc, Date.now());
 check(Boolean(validFront), `config/social-front.v1.json valid (week=${frontDoc.week}, checksum=${frontDoc.checksum})`);
+
+// 5b. Lazy EN Content Pack (Wave AAA-14)
+const enPackRaw = read('config/i18n-en-content.v1.json');
+const enPack = JSON.parse(enPackRaw);
+check(enPack && enPack.events && Object.keys(enPack.events).length === 80 && enPack.bosses && Object.keys(enPack.bosses).length === 11 && !/[А-Яа-яЁё]/.test(enPackRaw), 'config/i18n-en-content.v1.json valid (80 events, 11 bosses, 0 Cyrillic)');
 
 // 6. Raw app.js budget
 const appBytes = fs.statSync(path.join(ROOT, 'js', 'app.js')).size;

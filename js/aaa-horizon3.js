@@ -50,26 +50,10 @@
     }
 
     function ftueCopy(step) {
-        var en = isEn();
-        if (step === 1) {
-            return {
-                badge: en ? 'Step 1/3 · First Deed' : 'Шаг 1/3 · Первое дело',
-                text: en ? 'Tap ✓ on any starter card — the wax seal awakens your Kingdom hero.' : 'Отметь 1-е дело кнопкой ✓ — восковая печать разбудит героя Королевства.',
-                skip: en ? 'Skip' : 'Пропустить'
-            };
-        }
-        if (step === 2) {
-            return {
-                badge: en ? 'Step 2/3 · Enter the Kingdom' : 'Шаг 2/3 · В Королевство',
-                text: en ? 'Open the Kingdom tab — your hero now has 1 action move ready.' : 'Открой вкладку «Королевство» — у героя появился первый ход.',
-                skip: en ? 'Skip' : 'Пропустить'
-            };
-        }
-        return {
-            badge: en ? 'Step 3/3 · First Campaign Move' : 'Шаг 3/3 · Первый ход',
-            text: en ? 'Tap a glowing node on the map (or "Reachable?") to make your first move.' : 'Нажми на доступный узел карты (или «Куда дойду?»), чтобы сделать первый ход.',
-            skip: en ? 'Skip' : 'Пропустить'
-        };
+        var en = isEn(), skip = en ? 'Skip' : 'Пропустить';
+        if (step === 1) return { badge: en ? 'Step 1/3 · First Deed' : 'Шаг 1/3 · Первое дело', text: en ? 'Tap ✓ on a starter card to awaken your hero.' : 'Отметь 1-е дело кнопкой ✓ — печать разбудит героя.', skip: skip };
+        if (step === 2) return { badge: en ? 'Step 2/3 · Kingdom' : 'Шаг 2/3 · Королевство', text: en ? 'Open Kingdom — your hero has 1 action move ready.' : 'Открой «Королевство» — у героя появился первый ход.', skip: skip };
+        return { badge: en ? 'Step 3/3 · First Move' : 'Шаг 3/3 · Первый ход', text: en ? 'Tap a glowing node on the map to make your first move.' : 'Нажми на доступный узел карты для первого хода.', skip: skip };
     }
 
     function renderFtue() {
@@ -279,6 +263,248 @@
     }
     if (typeof document !== 'undefined') bindA11y();
 
+    // --- Wave AAA-15: Armory Showcase 2.0 (Relic Auras, Hall of 11 Boss Trophies, 4-Hero Warband) ---
+    var activeWarbandIdx = 0;
+    var ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+    var WARBAND_META = [
+        { k: 'body', ru: 'Воитель', en: 'Champion', ic: '⚔' },
+        { k: 'mind', ru: 'Мудрец', en: 'Sage', ic: '📜' },
+        { k: 'spirit', ru: 'Подвижник', en: 'Ascetic', ic: '🕯' },
+        { k: 'ties', ru: 'Посол', en: 'Envoy', ic: '🤝' }
+    ];
+
+    function buildHallOfTrophiesHtml(bossesState) {
+        var en = isEn();
+        var def = (bossesState && Array.isArray(bossesState.defeated)) ? bossesState.defeated : [];
+        var rc = (bossesState && bossesState.rewardChoice && typeof bossesState.rewardChoice === 'object') ? bossesState.rewardChoice : {};
+        var cells = '';
+        for (var i = 1; i <= 11; i++) {
+            var won = def.indexOf(i) >= 0;
+            var ch = rc[i] || 'artifact';
+            var ic = won ? (ch === 'tribute' ? '💰' : ch === 'insight' ? '🎖' : '🏆') : '🛡';
+            var ttl = (en ? 'Warden ' : 'Поверенный ') + ROMAN[i - 1] + (won ? (en ? ' — Defeated' : ' — Повержен') : '');
+            cells += '<div class="nd-trophy-cell' + (won ? ' is-won' : '') + '" title="' + ttl + '"><span>' + ic + '</span><b>' + ROMAN[i - 1] + '</b></div>';
+        }
+        return '<div class="nd-showcase-head"><span>🏆 ' + (en ? 'Hall of Wardens' : 'Зал Поверенных') + '</span><span>' + def.length + '/11</span></div>' +
+            '<div class="nd-trophy-grid">' + cells + '</div>';
+    }
+
+    function buildWarbandHtml(c3State, selectedIdx) {
+        var en = isEn();
+        var idx = Math.max(0, Math.min(3, Number(selectedIdx) || 0));
+        var tabs = WARBAND_META.map(function(m, i) {
+            return '<button type="button" class="nd-wb-tab' + (i === idx ? ' is-active' : '') + '" data-wb-idx="' + i + '">' + m.ic + ' ' + (en ? m.en : m.ru) + '</button>';
+        }).join('');
+        var detail = en ? 'Enter the Kingdom to inspect live hero stats.' : 'Открой Королевство, чтобы увидеть сводку героя.';
+        if (c3State && Array.isArray(c3State.h) && c3State.h[idx]) {
+            var h = c3State.h[idx];
+            var ap = (Array.isArray(c3State.ap) ? Number(c3State.ap[idx]) : 0) || 0;
+            var lvl = Number(h.lv) || 1;
+            var trust = (c3State.dm && Array.isArray(c3State.dm.trust)) ? (Number(c3State.dm.trust[idx]) || 0) : 0;
+            var stance = (h.st || 'march');
+            var wound = Number(h.w) > 0 ? (en ? (' · 🩹 Wounded (' + h.w + ')') : (' · 🩹 Ранен (' + h.w + ')')) : '';
+            var cap = (c3State.cap && c3State.cap.h === idx) ? (en ? ' · ⛓ Captive' : ' · ⛓ В плену') : '';
+            detail = (en
+                ? ('Lv. ' + lvl + ' · AP: ' + ap + ' · Trust: ' + (trust >= 0 ? '+' : '') + trust + ' · Stance: ' + stance + wound + cap)
+                : ('Ур. ' + lvl + ' · Ходы (ОД): ' + ap + ' · Доверие: ' + (trust >= 0 ? '+' : '') + trust + ' · Строй: ' + stance + wound + cap));
+        }
+        return '<div class="nd-showcase-head"><span>⚔ ' + (en ? 'Council of Four' : 'Совет Четырёх') + '</span></div>' +
+            '<div class="nd-warband-tabs">' + tabs + '</div>' +
+            '<div class="nd-wb-detail">' + detail + '</div>';
+    }
+
+    function syncArmoryShowcase() {
+        if (typeof document === 'undefined') return;
+        var stage = document.getElementById('armStage');
+        var eqCount = 0;
+        try {
+            var stEl = document.getElementById('armStatus');
+            var m = stEl && stEl.textContent ? stEl.textContent.match(/(\d+)\s*\/\s*9/) : null;
+            if (m) eqCount = parseInt(m[1], 10) || 0;
+        } catch (e) {}
+        if (stage) stage.dataset.aura = String(eqCount >= 6 ? 3 : eqCount >= 3 ? 2 : eqCount >= 1 ? 1 : 0);
+
+        var heroView = document.getElementById('view-hero');
+        if (!heroView) return;
+        var host = document.getElementById('ndArmoryShowcase');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'ndArmoryShowcase';
+            heroView.appendChild(host);
+            host.addEventListener('click', function(ev) {
+                var btn = ev.target && ev.target.closest ? ev.target.closest('[data-wb-idx]') : null;
+                if (!btn) return;
+                activeWarbandIdx = parseInt(btn.getAttribute('data-wb-idx'), 10) || 0;
+                syncArmoryShowcase();
+            });
+        }
+        var bossesState = null;
+        try {
+            var h = root && root.NDNative && root.NDNative._hero ? root.NDNative._hero : null;
+            if (!h && root && root.localStorage) {
+                var rawS = root.localStorage.getItem('neurodeck_full_save');
+                if (rawS) { var parsedS = JSON.parse(rawS); bossesState = parsedS && parsedS.hero && parsedS.hero.bosses; }
+            }
+        } catch (e) {}
+        var c3State = null;
+        try {
+            if (root && root.__ndC3Raw === undefined && root.NDC3 && typeof root.NDC3.getState === 'function') c3State = root.NDC3.getState();
+        } catch (e) {}
+        host.innerHTML = '<div class="nd-showcase-card" id="ndHallOfTrophies">' + buildHallOfTrophiesHtml(bossesState) + '</div>' +
+            '<div class="nd-showcase-card" id="ndWarbandInspector">' + buildWarbandHtml(c3State, activeWarbandIdx) + '</div>';
+    }
+
+    // --- Wave AAA-15: Zero-Dependency Byte-Mode QR Code v2 (25x25, ECC-L) SVG Generator ---
+    function qrMatrix(text) {
+        var bytes = [];
+        var str = String(text || '').slice(0, 32);
+        for (var i = 0; i < str.length; i++) bytes.push(str.charCodeAt(i) & 0xff);
+        // Version 2-L: 34 data codewords, 10 EC codewords (total 44), 25x25
+        var bits = [];
+        function pushBits(val, len) { for (var b = len - 1; b >= 0; b--) bits.push((val >>> b) & 1); }
+        pushBits(0x4, 4); // Byte mode
+        pushBits(bytes.length, 8);
+        for (var bi = 0; bi < bytes.length; bi++) pushBits(bytes[bi], 8);
+        pushBits(0, 4); // Terminator
+        while (bits.length % 8 !== 0) bits.push(0);
+        var data = [];
+        for (var k = 0; k < bits.length; k += 8) {
+            var v = 0;
+            for (var j = 0; j < 8; j++) v = (v << 1) | bits[k + j];
+            data.push(v);
+        }
+        var pad = [0xec, 0x11], pi = 0;
+        while (data.length < 34) { data.push(pad[pi & 1]); pi++; }
+        // GF(256) Reed-Solomon 10 EC bytes (poly 0x11d)
+        var exp = new Array(512), log = new Array(256), x = 1;
+        for (var e = 0; e < 255; e++) { exp[e] = x; log[x] = e; x = (x << 1) ^ (x & 0x80 ? 0x11d : 0); }
+        for (var e2 = 255; e2 < 512; e2++) exp[e2] = exp[e2 - 255];
+        function mul(a, b) { return (a && b) ? exp[log[a] + log[b]] : 0; }
+        var gen = [1];
+        for (var g = 0; g < 10; g++) {
+            var nextG = new Array(gen.length + 1).fill(0);
+            for (var gi = 0; gi < gen.length; gi++) {
+                nextG[gi] ^= gen[gi];
+                nextG[gi + 1] ^= mul(gen[gi], exp[g]);
+            }
+            gen = nextG;
+        }
+        var rem = data.concat(new Array(10).fill(0));
+        for (var ri = 0; ri < 34; ri++) {
+            var f = rem[ri];
+            if (f) for (var rj = 0; rj < gen.length; rj++) rem[ri + rj] ^= mul(gen[rj], f);
+        }
+        var codewords = data.concat(rem.slice(34));
+        var N = 25;
+        var m = Array.from({ length: N }, function() { return new Array(N).fill(0); });
+        var fn = Array.from({ length: N }, function() { return new Array(N).fill(false); });
+        function setF(r, c, dark) { if (r >= 0 && r < N && c >= 0 && c < N) { m[r][c] = dark ? 1 : 0; fn[r][c] = true; } }
+        function finder(r0, c0) {
+            for (var dr = -1; dr <= 7; dr++) for (var dc = -1; dc <= 7; dc++) {
+                var dark = (dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6) && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+                setF(r0 + dr, c0 + dc, dark);
+            }
+        }
+        finder(0, 0); finder(0, N - 7); finder(N - 7, 0);
+        // Alignment pattern at (18, 18) for v2
+        for (var ar = -2; ar <= 2; ar++) for (var ac = -2; ac <= 2; ac++) {
+            setF(18 + ar, 18 + ac, Math.max(Math.abs(ar), Math.abs(ac)) !== 1);
+        }
+        for (var t = 8; t < N - 8; t++) { setF(6, t, t % 2 === 0); setF(t, 6, t % 2 === 0); }
+        setF(N - 8, 8, true); // Dark module
+        // Format info for ECC-L (01) + Mask 0 (000) -> 0x77c4 (15 bits)
+        var fmt = 0x77c4;
+        for (var fi = 0; fi < 15; fi++) {
+            var bit = (fmt >>> fi) & 1;
+            if (fi < 6) setF(fi, 8, bit);
+            else if (fi < 8) setF(fi + 1, 8, bit);
+            else setF(N - 15 + fi, 8, bit);
+            if (fi < 8) setF(8, N - 1 - fi, bit);
+            else if (fi < 9) setF(8, 15 - fi, bit);
+            else setF(8, 14 - fi, bit);
+        }
+        var bitIdx = 0;
+        for (var col = N - 1; col > 0; col -= 2) {
+            if (col === 6) col--;
+            var up = ((N - 1 - col) >> 1) % 2 === 0;
+            for (var step = 0; step < N; step++) {
+                var row = up ? (N - 1 - step) : step;
+                for (var cc = 0; cc < 2; cc++) {
+                    var c2 = col - cc;
+                    if (fn[row][c2]) continue;
+                    var bVal = bitIdx < codewords.length * 8 ? ((codewords[bitIdx >> 3] >>> (7 - (bitIdx & 7))) & 1) : 0;
+                    bitIdx++;
+                    if ((row + c2) % 2 === 0) bVal ^= 1; // Mask 0
+                    m[row][c2] = bVal;
+                }
+            }
+        }
+        return m;
+    }
+
+    function qrSvg(text) {
+        var mat = qrMatrix(text);
+        var N = mat.length, quiet = 2, sz = N + quiet * 2;
+        var rects = '';
+        for (var r = 0; r < N; r++) {
+            for (var c = 0; c < N; c++) {
+                if (mat[r][c]) rects += '<rect x="' + (c + quiet) + '" y="' + (r + quiet) + '" width="1" height="1"/>';
+            }
+        }
+        return '<svg class="nd-qr-svg" viewBox="0 0 ' + sz + ' ' + sz + '" role="img" aria-label="QR ' + String(text || '').replace(/"/g, '') + '"><rect width="' + sz + '" height="' + sz + '" fill="#fff"/><g fill="#000">' + rects + '</g></svg>';
+    }
+
+    function parsePairHash(hashStr) {
+        var m = /#pair=([A-Za-z0-9]{3})-?([A-Za-z0-9]{3})\b/.exec(String(hashStr || ''));
+        return m ? (m[1] + '-' + m[2]).toUpperCase() : '';
+    }
+
+    function showSyncConflict(info) {
+        if (typeof document === 'undefined') return false;
+        var host = document.getElementById('vpsSyncStatus');
+        if (!host || !host.parentNode) return false;
+        var old = document.getElementById('ndSyncConflictBox');
+        if (old) old.remove();
+        var en = isEn();
+        var locT = info && info.localUpdatedAt ? new Date(info.localUpdatedAt).toLocaleTimeString() : '—';
+        var srvT = info && info.serverUpdatedAt ? new Date(info.serverUpdatedAt).toLocaleTimeString() : '—';
+        var box = document.createElement('div');
+        box.id = 'ndSyncConflictBox';
+        box.className = 'nd-sync-conflict';
+        box.setAttribute('role', 'alert');
+        box.innerHTML = '<div><b>' + (en ? '⚠ Cloud Sync Conflict (409)' : '⚠ Конфликт синхронизации (409)') + '</b><br>' +
+            (en ? ('Local: ' + locT + ' · Cloud: ' + srvT) : ('Локально: ' + locT + ' · Облако: ' + srvT)) + '</div>' +
+            '<div class="nd-sync-conflict-acts">' +
+            '<button type="button" class="demo-btn primary" data-sc="merge">' + (en ? 'Smart Merge (3-way)' : 'Слить умно (3-way)') + '</button>' +
+            '<button type="button" class="demo-btn" data-sc="cloud">' + (en ? 'Take Cloud Save' : 'Взять из облака') + '</button>' +
+            '<button type="button" class="demo-btn" data-sc="local">' + (en ? 'Overwrite Cloud' : 'Перезаписать облако') + '</button></div>';
+        box.addEventListener('click', function(ev) {
+            var b = ev.target && ev.target.closest ? ev.target.closest('[data-sc]') : null;
+            if (!b) return;
+            var act = b.getAttribute('data-sc');
+            box.remove();
+            if (info && typeof info.onResolve === 'function') info.onResolve(act);
+            else if (root && typeof root.smartCloudSync === 'function') root.smartCloudSync();
+        });
+        host.parentNode.insertBefore(box, host.nextSibling);
+        announce(en ? 'Cloud sync conflict detected' : 'Обнаружен конфликт облачной синхронизации');
+        return true;
+    }
+
+    function applyPairHashOnBoot() {
+        try {
+            if (typeof window === 'undefined' || !window.location) return;
+            var code = parsePairHash(window.location.hash);
+            if (!code) return;
+            var inp = document.getElementById('vpsPairInput');
+            if (inp) inp.value = code;
+        } catch (e) {}
+    }
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyPairHashOnBoot);
+        else applyPairHashOnBoot();
+    }
+
     return {
         FTUE_KEY: FTUE_KEY,
         isFtueDone: isFtueDone,
@@ -291,6 +517,13 @@
         renderFtue: renderFtue,
         announce: announce,
         ensureLiveRegion: ensureLiveRegion,
-        getTopDynamicOverlay: getTopDynamicOverlay
+        getTopDynamicOverlay: getTopDynamicOverlay,
+        buildHallOfTrophiesHtml: buildHallOfTrophiesHtml,
+        buildWarbandHtml: buildWarbandHtml,
+        syncArmoryShowcase: syncArmoryShowcase,
+        qrMatrix: qrMatrix,
+        qrSvg: qrSvg,
+        parsePairHash: parsePairHash,
+        showSyncConflict: showSyncConflict
     };
 });

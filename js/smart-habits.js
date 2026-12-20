@@ -1249,8 +1249,7 @@
 
     function buildSphereRadarHtml(forged, hero, S, todayKey) {
         if (!S || typeof S.sphereBalance !== 'function' || !forged || !forged.length) return '';
-        var history = (hero && hero.cardHistory) || {};
-        var keys = Object.keys(history).filter(function(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey; }).sort().slice(-28);
+        var history = (hero && hero.cardHistory) || {}, keys = Object.keys(history).filter(function(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey; }).sort().slice(-28);
         if (keys.length < 3) return '';
         var bal = S.sphereBalance(forged, history, keys);
         if (!bal || bal.active === 0) return '';
@@ -1261,59 +1260,24 @@
             { k: 'ties', name: 'Связи', fac: 'Отчуждение', dx: -1, dy: 0, lx: 34, ly: 92, anc: 'end' }
         ];
         var cx = 110, cy = 88, R = 56;
-        var ring = function(f) {
-            var r = (R * f).toFixed(1);
-            return '<polygon class="radar-grid" points="' + cx + ',' + (cy - r) + ' ' + (cx + Number(r)) + ',' + cy + ' ' + cx + ',' + (cy + Number(r)) + ' ' + (cx - Number(r)) + ',' + cy + '"/>';
-        };
-        var pts = meta.map(function(m) {
-            var v = bal.spheres[m.k].pct;
-            var rad = R * Math.max(0.08, (v === null ? 0 : v) / 100);
-            return (cx + m.dx * rad).toFixed(1) + ',' + (cy + m.dy * rad).toFixed(1);
-        }).join(' ');
-        var dots = meta.map(function(m) {
-            var v = bal.spheres[m.k].pct;
-            var rad = R * Math.max(0.08, (v === null ? 0 : v) / 100);
-            return '<circle class="radar-dot" cx="' + (cx + m.dx * rad).toFixed(1) + '" cy="' + (cy + m.dy * rad).toFixed(1) + '" r="3.2"/>';
-        }).join('');
-        var labels = meta.map(function(m) {
-            var v = bal.spheres[m.k].pct;
-            return '<text class="radar-lbl" x="' + m.lx + '" y="' + m.ly + '" text-anchor="' + m.anc + '">' + m.name + (v === null ? ' —' : ' ' + v + '%') + '</text>';
-        }).join('');
+        var ring = function(f) { var r = (R * f).toFixed(1); return '<polygon class="radar-grid" points="' + cx + ',' + (cy - r) + ' ' + (cx + Number(r)) + ',' + cy + ' ' + cx + ',' + (cy + Number(r)) + ' ' + (cx - Number(r)) + ',' + cy + '"/>'; };
+        var pts = [], dots = [], labels = [];
+        meta.forEach(function(m) {
+            var v = bal.spheres[m.k].pct, rad = R * Math.max(0.08, (v === null ? 0 : v) / 100);
+            var px = (cx + m.dx * rad).toFixed(1), py = (cy + m.dy * rad).toFixed(1);
+            pts.push(px + ',' + py);
+            dots.push('<circle class="radar-dot" cx="' + px + '" cy="' + py + '" r="3.2"/>');
+            labels.push('<text class="radar-lbl" x="' + m.lx + '" y="' + m.ly + '" text-anchor="' + m.anc + '">' + m.name + (v === null ? ' —' : ' ' + v + '%') + '</text>');
+        });
         var note = '';
         if (bal.weakest && bal.spheres[bal.weakest].pct < 75) {
             var wm = meta.filter(function(x) { return x.k === bal.weakest; })[0];
-            note = '<div class="radar-note is-warn">⚑ Проседает сфера <b>«' + wm.name + '»</b> (' + bal.spheres[wm.k].pct + '% за ' + keys.length + ' дн.) — именно «' + wm.fac + '» чаще копит тени в Королевстве</div>';
+            note = '<div class="radar-note is-warn">⚑ Проседает сфера <b>«' + wm.name + '»</b> (' + bal.spheres[wm.k].pct + '% за ' + keys.length + ' дн.) — «' + wm.fac + '» копит тени</div>';
         } else if (bal.strongest) {
             var sm = meta.filter(function(x) { return x.k === bal.strongest; })[0];
-            note = '<div class="radar-note is-ok">✦ Ровный баланс сфер · лидер «' + sm.name + '» (' + bal.spheres[sm.k].pct + '%) держит рубежи Королевства</div>';
+            note = '<div class="radar-note is-ok">✦ Ровный баланс сфер · лидер «' + sm.name + '» (' + bal.spheres[sm.k].pct + '%)</div>';
         }
-        return '<div class="radar-card" role="region" aria-label="Баланс 4 сфер жизни">' +
-            '<div class="radar-head">🧭 Баланс 4 сфер (' + keys.length + ' дн.)</div>' +
-            '<div class="radar-wrap"><svg class="radar-svg" viewBox="0 0 220 176" aria-hidden="true">' +
-            ring(1) + ring(0.66) + ring(0.33) +
-            '<line class="radar-axis" x1="110" y1="32" x2="110" y2="144"/>' +
-            '<line class="radar-axis" x1="54" y1="88" x2="166" y2="88"/>' +
-            '<polygon class="radar-poly" points="' + pts + '"/>' + dots + labels +
-            '</svg></div>' + note + '</div>';
-    }
-
-    function comboHintText(c, STATS) {
-        if (c.need === 3) return 'Три разных пути за день';
-        if (c.any) return STATS[c.need[0]].icon + ' ' + STATS[c.need[0]].name + ' + любой стат за день';
-        return c.need.map(function(s) { return STATS[s].icon; }).join('+') + ' за один день';
-    }
-
-    function buildGrimoireHtml(hero, combos, STATS) {
-        var found = (hero && hero.combosFound) || [];
-        var html = '<div class="grimoire-head" data-action="grimoire-toggle">📖 Гримуар связей <span class="grimoire-count">' + found.length + '/' + combos.length + '</span><span class="grimoire-hint">комбо статов за один день</span></div><div class="grimoire-grid">';
-        combos.forEach(function(c) {
-            if (found.indexOf(c.id) !== -1) {
-                html += '<div class="grimoire-cell found" title="' + c.desc + '"><div class="grimoire-icon">' + c.icon + '</div><div class="grimoire-name">' + c.name + '</div><div class="grimoire-desc">' + c.desc + '</div></div>';
-            } else {
-                html += '<div class="grimoire-cell" title="Не открыто"><div class="grimoire-icon">❓</div><div class="grimoire-name">???</div><div class="grimoire-desc">' + comboHintText(c, STATS) + '</div></div>';
-            }
-        });
-        return html + '</div>';
+        return '<div class="radar-card" role="region" aria-label="Баланс 4 сфер жизни"><div class="radar-head">🧭 Баланс 4 сфер (' + keys.length + ' дн.)</div><div class="radar-wrap"><svg class="radar-svg" viewBox="0 0 220 176" aria-hidden="true">' + ring(1) + ring(0.66) + ring(0.33) + '<line class="radar-axis" x1="110" y1="32" x2="110" y2="144"/><line class="radar-axis" x1="54" y1="88" x2="166" y2="88"/><polygon class="radar-poly" points="' + pts.join(' ') + '"/>' + dots.join('') + labels.join('') + '</svg></div>' + note + '</div>';
     }
 
     function renderTraditionsDom(forged, STATS, esc, grid) {
@@ -1424,8 +1388,6 @@
         buildXpAreaChartHtml: buildXpAreaChartHtml,
         buildStreakHeatmapHtml: buildStreakHeatmapHtml,
         buildSphereRadarHtml: buildSphereRadarHtml,
-        comboHintText: comboHintText,
-        buildGrimoireHtml: buildGrimoireHtml,
         renderTraditionsDom: renderTraditionsDom,
         renderGoalsDom: renderGoalsDom,
         formatDayDigestText: formatDayDigestText,
