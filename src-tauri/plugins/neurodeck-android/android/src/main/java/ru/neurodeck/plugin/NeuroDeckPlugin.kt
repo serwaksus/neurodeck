@@ -52,6 +52,8 @@ class WidgetPayloadArg {
     var tzMode: String? = null
     var tzOffsetMin: Int? = null
     var rolloverHour: Int? = null
+    var lang: String? = null
+    var sphereAp: String? = null
 }
 
 @InvokeArg
@@ -65,6 +67,7 @@ class ReminderConfigArg {
     var tzOffsetMin: Int? = null
     var rolloverHour: Int? = null
     var requestPermission: Boolean = false
+    var lang: String? = null
 }
 
 @InvokeArg
@@ -83,6 +86,7 @@ class FocusTimerArg {
     var target: String = "Оплот Порока"
     var durationSecs: Int = 1500
     var startedAtMs: Long = 0L
+    var lang: String? = null
 }
 
 @TauriPlugin
@@ -139,6 +143,7 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(WidgetPayloadArg::class.java)
         synchronized(NeuroDeckWidgetProvider.STATE_LOCK) {
             NeuroDeckWidgetProvider.saveTzConfig(activity, args.tzMode, args.tzOffsetMin, args.rolloverHour)
+        NeuroDeckWidgetProvider.saveLang(activity, args.lang)
             val root = JSONObject()
             root.put("day", args.day)
             root.put("streak", args.streak)
@@ -178,10 +183,14 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
             if (rawPending != null && rawPending >= 0) {
                 root.put("pending", (rawPending - extraDone).coerceAtLeast(0))
             }
+            if (!args.sphereAp.isNullOrBlank()) {
+                root.put("sphereAp", args.sphereAp)
+            }
             root.put("items", arr)
 
             prefs.edit().putString(NeuroDeckWidgetProvider.KEY_STATE, root.toString()).apply()
         }
+        NeuroDeckWidgetProvider.saveLang(activity, args.lang)
         NeuroDeckWidgetProvider.refreshAll(activity)
         invoke.resolve(JSObject())
     }
@@ -243,6 +252,7 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
     fun scheduleReminders(invoke: Invoke) {
         val args = invoke.parseArgs(ReminderConfigArg::class.java)
         NeuroDeckWidgetProvider.saveTzConfig(activity, args.tzMode, args.tzOffsetMin, args.rolloverHour)
+        NeuroDeckWidgetProvider.saveLang(activity, args.lang)
         if (args.enabled && args.requestPermission) {
             requestNotificationPermission(explicit = true)
         }
@@ -297,6 +307,7 @@ class NeuroDeckPlugin(private val activity: Activity) : Plugin(activity) {
                 putExtra(NeuroDeckFocusService.EXTRA_TARGET, args.target)
                 putExtra(NeuroDeckFocusService.EXTRA_DURATION, args.durationSecs)
                 putExtra(NeuroDeckFocusService.EXTRA_STARTED_AT, args.startedAtMs)
+                if (!args.lang.isNullOrBlank()) putExtra(NeuroDeckFocusService.EXTRA_LANG, args.lang)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 activity.startForegroundService(intent)

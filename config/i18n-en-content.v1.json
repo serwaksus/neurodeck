@@ -1,0 +1,932 @@
+{
+  "v": 1,
+  "lang": "en",
+  "orders": {
+    "march": {
+      "name": "March of {SG}",
+      "sub": "First deed of \"{S}\"",
+      "rew": "+1 AP to {SG} hero (<= 6)"
+    },
+    "drill": {
+      "name": "Drill of {SG}",
+      "sub": "Each \"{S}\" deed (up to 3)",
+      "rew": "+1 XP to {SG} hero per deed"
+    },
+    "supply": {
+      "name": "Supply of {SG}",
+      "sub": "Each \"{S}\" deed (up to 3)",
+      "rew": "+1 {R} per deed"
+    },
+    "purge": {
+      "name": "Purge of {SG}",
+      "sub": "2 deeds of \"{S}\"",
+      "rew": "-1 \"{F}\" shadow"
+    },
+    "convoy": {
+      "name": "War Convoy",
+      "sub": ">= 3 deeds across >= 2 spheres",
+      "rew": "+1 resource per active sphere"
+    },
+    "watch": {
+      "name": "Border Watch",
+      "sub": "Deeds in >= 3 spheres",
+      "rew": "+10 defense to all owned nodes until Mon"
+    },
+    "raid": {
+      "name": "Dawn Raid",
+      "sub": ">= 2 deeds before battle",
+      "rew": "First battle today: losses x0.8"
+    },
+    "muster": {
+      "name": "Grand Muster",
+      "sub": ">= 4 deeds today",
+      "rew": "+1 melee recruit in each owned town"
+    }
+  },
+  "events": {
+    "ev_cart": {
+      "title": "Mired Merchant Wagon",
+      "text": "A merchant cart is stuck at the edge of the mist. The driver begs for aid or road cover.",
+      "a": "Collect road toll",
+      "b": "Pull wagon free"
+    },
+    "ev_smith": {
+      "title": "Wandering Armorer",
+      "text": "By a roadside fire a smith tempers blades, offering raw supplies to one who proves discipline.",
+      "a": "Take small stock",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ev_scouts": {
+      "title": "Hilltop Outriders",
+      "text": "From the ridge the whole march is visible, but the guides demand silver or time on the trail.",
+      "a": "Survey the border",
+      "b": "Buy their charts"
+    },
+    "ev_militia": {
+      "title": "Fugitive Levy",
+      "text": "Soldiers escaped a fallen outpost and will join your banner if rations are found.",
+      "a": "Take them light",
+      "b": "Equip the squad"
+    },
+    "ev_lantern": {
+      "title": "Wayfarer Lantern",
+      "text": "A road beacon burns at the crossroads. Folk say shadows spare those who return with a deed.",
+      "a": "Claim the coins",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ev_barricade": {
+      "title": "Abandoned Palisade",
+      "text": "Stakes and timber remain from an old garrison. Rebuild the wall or salvage the stock.",
+      "a": "Salvage supplies",
+      "b": "Rebuild palisade"
+    },
+    "ev_chronicler": {
+      "title": "Itinerant Chronicler",
+      "text": "An old scribe records campaigns and offers hard-won lessons on the march or at camp.",
+      "a": "Hear his notes",
+      "b": "Camp & study"
+    },
+    "ev_archer": {
+      "title": "Keen Marksman",
+      "text": "A shadow-bowman watches from above the road, swearing only to leaders who keep rhythm.",
+      "a": "Trade provisions",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ev_vein": {
+      "title": "Rich Ore Vein",
+      "text": "Fresh ore glints in the ravine. Gather surface shards on the move or dig deep.",
+      "a": "Skim the surface",
+      "b": "Work the vein"
+    },
+    "ev_taxman": {
+      "title": "Forgotten Toll Chest",
+      "text": "Under the bridge lies an ironbound tax box — seal intact, lock rusted.",
+      "a": "Pry open here",
+      "b": "Escort with ledger"
+    },
+    "ev_shrine_dust": {
+      "title": "Cold Roadside Shrine",
+      "text": "Ash covers the altar stone, yet a spark endures. One living \"{S}\" deed will rekindle it.",
+      "a": "Gather offerings",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ev_quartermaster": {
+      "title": "Army Quartermaster",
+      "text": "The steward offers to split travel rations or trade surplus stock for silver.",
+      "a": "Take travel rations",
+      "b": "Trade raw stock"
+    },
+    "ev_watchtower": {
+      "title": "Old Watchtower",
+      "text": "The tower leans, yet overlooks the vice strongholds. Scout the approaches or post a guard.",
+      "a": "Scout the approaches",
+      "b": "Post a garrison"
+    },
+    "ev_herbalist": {
+      "title": "Border Herbalist",
+      "text": "A healer dries bitter roots by the mist. Trades tonics for silver or a vow of discipline.",
+      "a": "Take field salve",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ev_armory": {
+      "title": "Field Forge Cache",
+      "text": "Racks of spears and oiled mail rest beneath tarpaulin. Claim what fits or reinforce the guard.",
+      "a": "Claim iron stock",
+      "b": "Reinforce the post"
+    },
+    "ev_bounty": {
+      "title": "Bounty Notice",
+      "text": "A weathered warrant nailed to a post promises coin for clearing the road.",
+      "a": "Take advance coin",
+      "b": "Sweep the flank"
+    },
+    "ev_whisper": {
+      "title": "Whisper in the Fog",
+      "text": "A dark voice offers easy gold to look away from the frontier. Discipline holds stronger.",
+      "a": "Refuse & steady line",
+      "b": "Take dubious coin"
+    },
+    "ev_veteran": {
+      "title": "Scarred Veteran",
+      "text": "An old sergeant sharpens his halberd and offers drill to a commander who earns respect.",
+      "a": "Hear tactical drill",
+      "b": "Recruit the veteran"
+    },
+    "ev_bridge": {
+      "title": "Broken Stone Bridge",
+      "text": "The crossing is cracked, slowing patrols. Patch the span or ford below.",
+      "a": "Salvage cut stone",
+      "b": "Shore up the span"
+    },
+    "ev_oathstone": {
+      "title": "Runic Oathstone",
+      "text": "Ancient vows carved in ironstone test the resolve of every passing hero.",
+      "a": "Inscribe a promise",
+      "b": "Claim tribute dust"
+    },
+    "ev_mapmaker": {
+      "title": "Cartographer Camp",
+      "text": "Ink-stained maps show hidden trails behind the vice lines.",
+      "a": "Copy border trail",
+      "b": "Fund full survey"
+    },
+    "ev_bell": {
+      "title": "Sunken Signal Bell",
+      "text": "A bronze warning bell lies half-buried in mud. Raise it to warn nearby garrisons.",
+      "a": "Strip bronze fittings",
+      "b": "Raise the alarm bell"
+    },
+    "ev_cache_herb": {
+      "title": "Hidden Apothecary Cache",
+      "text": "Sealed flasks and bandages wait beneath an oak root.",
+      "a": "Take dry supplies",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ev_bonfire": {
+      "title": "Signal Bonfire",
+      "text": "Dry timber is stacked high on the ridge — one spark pushes back the surrounding gloom.",
+      "a": "Collect dry wood",
+      "b": "Light the beacon"
+    },
+    "ch_caravan_2": {
+      "title": "Merchant Guild Escort",
+      "text": "The rescued wagon brought word to the guild. Their convoy now seeks safe passage.",
+      "a": "Collect escort fee",
+      "b": "Guard the convoy"
+    },
+    "ch_caravan_3": {
+      "title": "Golden Charter of Trade",
+      "text": "Grateful merchants offer a permanent charter of tribute for your border towns.",
+      "a": "Accept gold chest",
+      "b": "Sign supply charter"
+    },
+    "ch_blade_2": {
+      "title": "Tempered Steel Trials",
+      "text": "The wandering smith returns with a gleaming masterwork blade seeking a worthy test.",
+      "a": "Claim extra iron",
+      "b": "Test the edge"
+    },
+    "ch_blade_3": {
+      "title": "Masterwork Warband",
+      "text": "Your discipline inspired the smith to outfit an entire flank of elite soldiers.",
+      "a": "Take war tribute",
+      "b": "Arm the regiment"
+    },
+    "ch_atlas_2": {
+      "title": "Secret Frontier Trails",
+      "text": "The scouts uncovered smugglers' paths bypassing enemy bastions.",
+      "a": "Reveal dark nodes",
+      "b": "Ambush supply line"
+    },
+    "ch_atlas_3": {
+      "title": "Grand War Atlas",
+      "text": "Every vice strongpoint is now charted down to the last gatehouse.",
+      "a": "Study weak points",
+      "b": "Claim scout hoard"
+    },
+    "ch_rift_2": {
+      "title": "Echo of the Whisper",
+      "text": "The fog thickens where shadows lingered. Stand firm or sever the dark bargain.",
+      "a": "Purge the shadow",
+      "b": "Extract bitter coin"
+    },
+    "ch_rift_3": {
+      "title": "Dawn Over the Rift",
+      "text": "Consistent deeds shatter the lingering gloom, leaving clean ground and veteran resolve.",
+      "a": "Claim purified stock",
+      "b": "Fortify the ridge"
+    },
+    "ch_guard_2": {
+      "title": "Outpost Reinforced",
+      "text": "The palisade you raised drew volunteers from nearby farms.",
+      "a": "Draft fresh levy",
+      "b": "Collect border tax"
+    },
+    "ch_guard_3": {
+      "title": "Iron Frontier Bastion",
+      "text": "What began as a crude fence now stands as a proud stone redoubt.",
+      "a": "Strengthen walls",
+      "b": "Muster veteran guard"
+    },
+    "ch_vow_2": {
+      "title": "Keeper of the Oathstone",
+      "text": "Word of your kept pledge echoes across the marches; morale rises.",
+      "a": "Honor the oath",
+      "b": "Claim pilgrims' gold"
+    },
+    "ch_vow_3": {
+      "title": "Crown of Unbroken Word",
+      "text": "Three vows kept without faltering — the realm rallies behind your banner.",
+      "a": "Rally the legions",
+      "b": "Fill the war chest"
+    },
+    "ce_body_1": {
+      "title": "Trial of the Vanguard (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_body_2": {
+      "title": "Campfire Reckoning (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Commit 1 AP"
+    },
+    "ce_body_3": {
+      "title": "Broken Banner (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_body_4": {
+      "title": "Silent Watch (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Commit 1 AP"
+    },
+    "ce_body_5": {
+      "title": "Weight of the Shield (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_body_6": {
+      "title": "Crossroads Envoy (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Commit 1 AP"
+    },
+    "ce_body_7": {
+      "title": "Frost on the Ramparts (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_body_8": {
+      "title": "Oath of the Garrison (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Commit 1 AP"
+    },
+    "ce_body_9": {
+      "title": "March Through Ash (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_body_10": {
+      "title": "Lantern in the Storm (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_body_11": {
+      "title": "Last Stand at Dawn (Body)",
+      "text": "Along the Iron March, Sloth tests your Stamina. Choose between a quick boon or a deeper commitment to the Body front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_mind_1": {
+      "title": "Trial of the Vanguard (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Commit 1 AP"
+    },
+    "ce_mind_2": {
+      "title": "Campfire Reckoning (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_mind_3": {
+      "title": "Broken Banner (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_mind_4": {
+      "title": "Silent Watch (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_mind_5": {
+      "title": "Weight of the Shield (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_mind_6": {
+      "title": "Crossroads Envoy (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_mind_7": {
+      "title": "Frost on the Ramparts (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Commit 1 AP"
+    },
+    "ce_mind_8": {
+      "title": "Oath of the Garrison (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_mind_9": {
+      "title": "March Through Ash (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_mind_10": {
+      "title": "Lantern in the Storm (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_mind_11": {
+      "title": "Last Stand at Dawn (Mind)",
+      "text": "Along the Arcane Spire, Distraction tests your Clarity. Choose between a quick boon or a deeper commitment to the Mind front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_spirit_1": {
+      "title": "Trial of the Vanguard (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_spirit_2": {
+      "title": "Campfire Reckoning (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_spirit_3": {
+      "title": "Broken Banner (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_spirit_4": {
+      "title": "Silent Watch (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_spirit_5": {
+      "title": "Weight of the Shield (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Commit 1 AP"
+    },
+    "ce_spirit_6": {
+      "title": "Crossroads Envoy (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_spirit_7": {
+      "title": "Frost on the Ramparts (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_spirit_8": {
+      "title": "Oath of the Garrison (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_spirit_9": {
+      "title": "March Through Ash (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_spirit_10": {
+      "title": "Lantern in the Storm (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_spirit_11": {
+      "title": "Last Stand at Dawn (Spirit)",
+      "text": "Along the Ashen Cloister, Despair tests your Resolve. Choose between a quick boon or a deeper commitment to the Spirit front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_ties_1": {
+      "title": "Trial of the Vanguard (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_ties_2": {
+      "title": "Campfire Reckoning (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_ties_3": {
+      "title": "Broken Banner (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Commit 1 AP"
+    },
+    "ce_ties_4": {
+      "title": "Silent Watch (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_ties_5": {
+      "title": "Weight of the Shield (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_ties_6": {
+      "title": "Crossroads Envoy (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_ties_7": {
+      "title": "Frost on the Ramparts (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Commit 1 AP"
+    },
+    "ce_ties_8": {
+      "title": "Oath of the Garrison (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_ties_9": {
+      "title": "March Through Ash (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    },
+    "ce_ties_10": {
+      "title": "Lantern in the Storm (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Invest resources"
+    },
+    "ce_ties_11": {
+      "title": "Last Stand at Dawn (Ties)",
+      "text": "Along the Embassy Road, Estrangement tests your Fellowship. Choose between a quick boon or a deeper commitment to the Ties front.",
+      "a": "Claim immediate gain",
+      "b": "Pledge a \"{S}\" deed"
+    }
+  },
+  "bosses": {
+    "1": {
+      "name": "Rot-Ear, Shepherd of Plague Herds",
+      "lore": "Blighted herds drift across the borders while their shepherd pipes a rotten whistle.",
+      "dialogues": {
+        "intro": "Hear the whistle? Your habits wander like a herd without a keeper. Why hurry today?",
+        "phase2": "You held the line for one day. Let us see if your breath lasts tomorrow.",
+        "phase3": "Your stubbornness burns my fog! Yet you will never gather gold for the whole march!",
+        "defeat": "The whistle falls silent... Take the staff, Wanderer. The herds retreat to the mire.",
+        "vow": "Not one missed step — discipline holds the line."
+      },
+      "artifact": {
+        "name": "Shepherd's Staff",
+        "desc": "+3% Kingdom town income"
+      }
+    },
+    "2": {
+      "name": "Mist-Over-Mire",
+      "lore": "The bog breathes whenever the ruler stays silent, counting every traveler's breath.",
+      "dialogues": {
+        "intro": "Pause a moment, Wanderer. In the quiet of the mire no one asks about tomorrow.",
+        "phase2": "Your streak still flickers? One idle evening and the bog swallows the trail.",
+        "phase3": "You march through the fog with eyes open... Will that lantern never die?",
+        "defeat": "The mist parts. Take the Mire Lantern — let it light the heavy roads.",
+        "vow": "While the streak burns, the bog cannot close."
+      },
+      "artifact": {
+        "name": "Mire Lantern",
+        "desc": "-3% battle losses in the Kingdom"
+      }
+    },
+    "3": {
+      "name": "Smith of Ashen Bonds",
+      "lore": "Every link on his chain is someone's vow forged under duress.",
+      "dialogues": {
+        "intro": "You forged your own shackles out of promises. Drop the hammer and feel light.",
+        "phase2": "Four deeds in a day? Let us see if you clear every task before dusk.",
+        "phase3": "The chain cracks in your grip! One slip and I will forge it anew.",
+        "defeat": "The ash cools. Your vows are armor, not chains. Take the Ashen Shackles.",
+        "vow": "A vow kept to oneself is stronger than iron."
+      },
+      "artifact": {
+        "name": "Ashen Shackles",
+        "desc": "+4% node & town defense"
+      }
+    },
+    "4": {
+      "name": "Baron of Salt Mines",
+      "lore": "He pays in salt, and salt corrodes everything except duty.",
+      "dialogues": {
+        "intro": "Everything in this realm is for sale. Pay in salt for comfort and forget the march.",
+        "phase2": "The treasury rings, yet will your deeds suffice to hold the mines?",
+        "phase3": "You refuse dark credit... Then prove your endurance without a single slip!",
+        "defeat": "The salt throne crumbles. The Scepter is yours — town coffers serve truth.",
+        "vow": "Honest labor outweighs any bargain with vice."
+      },
+      "artifact": {
+        "name": "Salt Scepter",
+        "desc": "+3% Kingdom town income"
+      }
+    },
+    "5": {
+      "name": "Widow of Copper Pits",
+      "lore": "The pits closed long ago, yet the webs in the shafts remain taut and waiting.",
+      "dialogues": {
+        "intro": "A thousand petty chores already tangle your day. Can you really finish them all?",
+        "phase2": "Threads snapped, yet deep in the shaft I will spin fresh distraction.",
+        "phase3": "You slice the web with pure rhythm... Try filling the treasury to the brim!",
+        "defeat": "The thread snaps. Take the Copper Yarn — let it shield your soldiers.",
+        "vow": "Focus cuts through every web of clutter."
+      },
+      "artifact": {
+        "name": "Copper Yarn",
+        "desc": "-3% battle losses in the Kingdom"
+      }
+    },
+    "6": {
+      "name": "Reaper of Granaries",
+      "lore": "The harvest ripened wherever he walked. No one remains to complain.",
+      "dialogues": {
+        "intro": "What did you sow this week? I reap only the hollow husks of excuses.",
+        "phase2": "Your grain is still green. Finish every daily quest — then we speak.",
+        "phase3": "Four solid deeds beneath my scythe? Let us see if your hand trembles!",
+        "defeat": "The scythe blunts against your shield. The Harvest Sickle guards your walls.",
+        "vow": "What labor sows, darkness cannot reap."
+      },
+      "artifact": {
+        "name": "Harvest Sickle",
+        "desc": "+4% node & town defense"
+      }
+    },
+    "7": {
+      "name": "Herd-Without-Keeper",
+      "lore": "A thousand horns on the horizon. Not a single shepherd. Run.",
+      "dialogues": {
+        "intro": "Chaos outruns every order! Scatter your plans and flee while the earth shakes!",
+        "phase2": "You held four deeds under the stampede? Now double the treasury!",
+        "phase3": "No one halted an avalanche alone... Hold your streak if you dare!",
+        "defeat": "The thunder fades. The Herd Yoke is yours — order triumphed over storm.",
+        "vow": "Steady rhythm tames every storm."
+      },
+      "artifact": {
+        "name": "Herd Yoke",
+        "desc": "+3% Kingdom town income"
+      }
+    },
+    "8": {
+      "name": "Tide of the Exiled",
+      "lore": "A wave of all that was cast aside. It returns twice every day.",
+      "dialogues": {
+        "intro": "Every past slip returns as a tide. Why build the seawall again?",
+        "phase2": "The first wave broke. Yet the tide knows no fatigue — hold your streak!",
+        "phase3": "Four deeds in one day against the whole sea? Prove the shore holds!",
+        "defeat": "The wave recedes. The Tide Shell sings now of your endurance.",
+        "vow": "Every new day is a shore I rebuild anew."
+      },
+      "artifact": {
+        "name": "Tide Shell",
+        "desc": "-3% battle losses in the Kingdom"
+      }
+    },
+    "9": {
+      "name": "Choir of Hollow Bells",
+      "lore": "The bells toll without a ringer, and every stroke calls a name.",
+      "dialogues": {
+        "intro": "Hear the chime? Hollow promises ringing in the towers. Join our choir.",
+        "phase2": "Triple gold will not drown the echo — close your deeds before midnight!",
+        "phase3": "Your voice outrings the bronze! Will your streak hold after the final stroke?",
+        "defeat": "The towers fall silent. The Bell Clapper rings now for your victories.",
+        "vow": "Let finished deeds ring louder than words."
+      },
+      "artifact": {
+        "name": "Bell Clapper",
+        "desc": "+10% all XP · +10% node loot"
+      }
+    },
+    "10": {
+      "name": "Frost Kenti",
+      "lore": "Smiles in the bitter cold. Never blinks. Never once blinks.",
+      "dialogues": {
+        "intro": "Cold is more honest than warmth: it reveals at once whose fire has died.",
+        "phase2": "Four deeds in the gale? Let us see if every task falls before nightfall.",
+        "phase3": "Ice cracks beneath your boots! Gather triple gold and I will yield.",
+        "defeat": "The frost smile melts. The Icicle Fang is yours — your fire outlasts winter.",
+        "vow": "Inner fire never yields to winter."
+      },
+      "artifact": {
+        "name": "Icicle Fang",
+        "desc": "+3% Kingdom town income"
+      }
+    },
+    "11": {
+      "name": "The Flayed King",
+      "lore": "His crown rests on an honest word — a word he already pawned to Darkness.",
+      "dialogues": {
+        "intro": "I wore this crown until I yielded to fatigue. Stand beside me — the throne is empty.",
+        "phase2": "Gold is gathered, yet a ruler is judged by every small duty of the day.",
+        "phase3": "Five deeds in a single dawn?! Endure, and the crown is rightfully yours!",
+        "defeat": "The flayed diadem falls at your feet. Rule honestly, Wanderer.",
+        "vow": "My crown stands not on words, but on every lived day."
+      },
+      "artifact": {
+        "name": "Flayed Crown",
+        "desc": "-6% build cost · -4% recruit cost"
+      }
+    }
+  },
+  "world": {
+    "RELIC_EFFECTS": {
+      "axeMoon": {
+        "label": "+2% bonus bonus bonus bonus"
+      },
+      "chestRanger": {
+        "label": "−1% bonus bonus bonus"
+      },
+      "swordGlacier": {
+        "label": "+3% bonus bonus bonus"
+      },
+      "chestWyrm": {
+        "label": "−9% bonus bonus bonus"
+      },
+      "swordDiscipline": {
+        "label": "+4% bonus bonus bonus bonus"
+      },
+      "shieldWill": {
+        "label": "−5% bonus bonus bonus"
+      },
+      "amuletFocus": {
+        "label": "+2% bonus bonus bonus"
+      },
+      "ringCharisma": {
+        "label": "−4% bonus bonus bonus"
+      },
+      "bootsWanderer": {
+        "label": "+8% bonus bonus bonus bonus"
+      },
+      "crownArchon": {
+        "label": "+3% bonus bonus · +5% bonus bonus"
+      },
+      "capeShadows": {
+        "label": "−8% bonus bonus bonus"
+      },
+      "chestVirtue": {
+        "label": "+6% bonus bonus bonus bonus"
+      },
+      "ringInsight": {
+        "label": "−4% bonus bonus (💰)"
+      }
+    },
+    "BOSS_TROPHY_EFFECTS": {
+      "1": {
+        "label": "+3% bonus bonus"
+      },
+      "2": {
+        "label": "−3% bonus bonus bonus"
+      },
+      "3": {
+        "label": "+4% bonus bonus bonus bonus"
+      },
+      "4": {
+        "label": "+3% bonus bonus"
+      },
+      "5": {
+        "label": "−3% bonus bonus bonus"
+      },
+      "6": {
+        "label": "+4% bonus bonus bonus bonus"
+      },
+      "7": {
+        "label": "+3% bonus bonus"
+      },
+      "8": {
+        "label": "−3% bonus bonus bonus"
+      },
+      "9": {
+        "label": "+10% bonus bonus bonus (+10% XP bonus)"
+      },
+      "10": {
+        "label": "+3% bonus bonus"
+      },
+      "11": {
+        "label": "−6% bonus bonus · −4% bonus"
+      }
+    },
+    "TOTEM_EFFECTS": {
+      "wolf": {
+        "label": "+5% bonus bonus bonus"
+      },
+      "bear": {
+        "label": "+5% bonus bonus bonus bonus"
+      },
+      "owl": {
+        "label": "+10% XP bonus"
+      }
+    },
+    "PACTS": {
+      "iron": {
+        "name": "Iron Covenant",
+        "desc": "Disciplined economy and sturdy garrisons"
+      },
+      "blood": {
+        "name": "Blood Vanguard",
+        "desc": "Aggressive shock tactics with higher stakes"
+      },
+      "dawn": {
+        "name": "Dawn Accord",
+        "desc": "Balanced four-sphere synergy and morale"
+      }
+    },
+    "BASTION_TRAITS": {
+      "sloth": {
+        "name": "Sloth",
+        "desc": "Bastion Traits effect (sloth)"
+      },
+      "distract": {
+        "name": "Distract",
+        "desc": "Bastion Traits effect (distract)"
+      },
+      "gloom": {
+        "name": "Gloom",
+        "desc": "Bastion Traits effect (gloom)"
+      },
+      "estrange": {
+        "name": "Estrange",
+        "desc": "Bastion Traits effect (estrange)"
+      }
+    },
+    "HERO_STANCES": {
+      "march": {
+        "name": "Forced March",
+        "desc": "Balanced advance across friendly and frontier roads"
+      },
+      "assault": {
+        "name": "Vanguard Assault",
+        "desc": "+8% attack power, slightly higher casualties"
+      },
+      "shield": {
+        "name": "Iron Shieldwall",
+        "desc": "-12% battle losses and stronger node defense"
+      },
+      "scout": {
+        "name": "Shadow Recon",
+        "desc": "Reveals fog and boosts loot on neutral nodes"
+      }
+    },
+    "EDICTS": {
+      "tax": {
+        "name": "War Tithe",
+        "desc": "Boosts town gold income across controlled provinces"
+      },
+      "muster": {
+        "name": "Call to Arms",
+        "desc": "Accelerates garrison recruitment in every town"
+      },
+      "fortify": {
+        "name": "Stone Ramparts",
+        "desc": "Reinforces walls and frontier watchtowers"
+      }
+    },
+    "ARMY_UPGRADES": {
+      "wpn": {
+        "name": "Wpn",
+        "desc": "Army Upgrades effect (wpn)"
+      },
+      "arm": {
+        "name": "Arm",
+        "desc": "Army Upgrades effect (arm)"
+      },
+      "rng": {
+        "name": "Rng",
+        "desc": "Army Upgrades effect (rng)"
+      },
+      "bnr": {
+        "name": "Bnr",
+        "desc": "Army Upgrades effect (bnr)"
+      }
+    },
+    "HERO_ABILITIES": {
+      "body": {
+        "name": "Body",
+        "desc": "Hero Abilities effect (body)"
+      },
+      "mind": {
+        "name": "Mind",
+        "desc": "Hero Abilities effect (mind)"
+      },
+      "spirit": {
+        "name": "Spirit",
+        "desc": "Hero Abilities effect (spirit)"
+      },
+      "ties": {
+        "name": "Ties",
+        "desc": "Hero Abilities effect (ties)"
+      }
+    },
+    "HERO_TRAITS": {
+      "siege_master": {
+        "name": "Siege Master",
+        "desc": "Hero Traits effect (siege_master)"
+      },
+      "flanker": {
+        "name": "Flanker",
+        "desc": "Hero Traits effect (flanker)"
+      },
+      "frugal": {
+        "name": "Frugal",
+        "desc": "Hero Traits effect (frugal)"
+      },
+      "oathkeeper": {
+        "name": "Oathkeeper",
+        "desc": "Hero Traits effect (oathkeeper)"
+      },
+      "unbroken": {
+        "name": "Unbroken",
+        "desc": "Hero Traits effect (unbroken)"
+      },
+      "guardian": {
+        "name": "Guardian",
+        "desc": "Hero Traits effect (guardian)"
+      }
+    }
+  },
+  "battle": {
+    "victory": "Victory",
+    "defeat": "Defeat",
+    "retreat": "Tactical Retreat",
+    "phase": "Phase",
+    "flank_left": "Left Flank",
+    "flank_center": "Center",
+    "flank_right": "Right Flank",
+    "mvp_label": "MVP Regiment",
+    "coach_label": "Tactical Coach",
+    "boss_guard": "Boss Guard Showdown",
+    "rematch_tip": "Reinforce the weakest flank or swap tactical orders before rematch."
+  },
+  "oracle": {
+    "advisor_verdict": "The frontier demands a steady hand today.",
+    "advisor_habit": "Seal your most important starter habit first to keep shadows low.",
+    "advisor_map": "Spend hero AP to secure nearby mines before Monday's vice march.",
+    "advisor_order": "One honest deed breaks the inertia.",
+    "commander_taunt": "Your flanks look thin, Wanderer. Show me if your discipline holds!",
+    "commander_reason": "Enemy pressed your exposed flank in Phase 2.",
+    "spirit_line": "Steel remembers every day you did not yield."
+  }
+}

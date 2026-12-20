@@ -25,6 +25,7 @@ class NeuroDeckFocusService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var label: String = "Фокус-осада"
     private var target: String = "Оплот Порока"
+    private var isEn: Boolean = false
     private var durationSecs: Int = 1500
     private var startedAtMs: Long = 0L
     private var startedAtMonoMs: Long = 0L
@@ -127,8 +128,10 @@ class NeuroDeckFocusService : Service() {
             checkProgressAndSchedule()
             return START_NOT_STICKY
         }
-        label = intent.getStringExtra(EXTRA_LABEL)?.takeIf { it.isNotBlank() } ?: "Фокус-осада"
-        target = intent.getStringExtra(EXTRA_TARGET)?.takeIf { it.isNotBlank() } ?: "Оплот Порока"
+        val extraLang = intent.getStringExtra(EXTRA_LANG)
+        isEn = if (!extraLang.isNullOrBlank()) extraLang.equals("en", ignoreCase = true) else NeuroDeckWidgetProvider.isEn(this)
+        label = intent.getStringExtra(EXTRA_LABEL)?.takeIf { it.isNotBlank() } ?: (if (isEn) "Focus Siege" else "Фокус-осада")
+        target = intent.getStringExtra(EXTRA_TARGET)?.takeIf { it.isNotBlank() } ?: (if (isEn) "Vice Stronghold" else "Оплот Порока")
         durationSecs = intent.getIntExtra(EXTRA_DURATION, 1500).coerceIn(60, 7200)
         val nowMs = System.currentTimeMillis()
         val nowMono = SystemClock.elapsedRealtime()
@@ -221,7 +224,10 @@ class NeuroDeckFocusService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_stat_neurodeck)
             .setContentTitle(if (pomo) "🍅 $label" else "🔥 $label")
-            .setContentText(if (pomo) "Фокус-сессия Помодоро · $totalClock" else "Осада: $target · $totalClock")
+            .setContentText(
+                if (isEn) (if (pomo) "Pomodoro Focus · $totalClock" else "Siege: $target · $totalClock")
+                else (if (pomo) "Фокус-сессия Помодоро · $totalClock" else "Осада: $target · $totalClock")
+            )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(true)
@@ -230,7 +236,7 @@ class NeuroDeckFocusService : Service() {
             .setChronometerCountDown(true)
             .setProgress(durationSecs, elapsed.coerceAtMost(durationSecs), false)
             .setContentIntent(openPi)
-            .addAction(0, "⏹ Свернуть таймер", stopPi)
+            .addAction(0, if (isEn) "⏹ Stop timer" else "⏹ Свернуть таймер", stopPi)
             .build()
     }
 
@@ -246,10 +252,13 @@ class NeuroDeckFocusService : Service() {
         val mins = (durationSecs / 60).coerceAtLeast(1)
         val doneNotif = NotificationCompat.Builder(this, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_stat_neurodeck)
-            .setContentTitle(if (pomo) "🍅 Помодоро завершён!" else "⚡ Боевой прорыв Фокус-осады!")
+            .setContentTitle(
+                if (isEn) (if (pomo) "🍅 Pomodoro Complete!" else "⚡ Focus Siege Breakthrough!")
+                else (if (pomo) "🍅 Помодоро завершён!" else "⚡ Боевой прорыв Фокус-осады!")
+            )
             .setContentText(
-                if (pomo) "«$label» — $mins мин фокуса выдержаны (+5 XP)"
-                else "«$target» ослаблен — открой NeuroDeck и закрепи победу"
+                if (isEn) (if (pomo) "\"$label\" — $mins min focus complete (+5 XP)" else "\"$target\" weakened — open NeuroDeck to seal victory")
+                else (if (pomo) "«$label» — $mins мин фокуса выдержаны (+5 XP)" else "«$target» ослаблен — открой NeuroDeck и закрепи победу")
             )
             .setAutoCancel(true)
             .setContentIntent(openPi)
@@ -286,6 +295,7 @@ class NeuroDeckFocusService : Service() {
         const val EXTRA_TARGET = "target"
         const val EXTRA_DURATION = "duration_secs"
         const val EXTRA_STARTED_AT = "started_at_ms"
+        const val EXTRA_LANG = "lang"
         private const val CHANNEL_ONGOING = "neurodeck_focus_timer"
         private const val CHANNEL_DONE = "neurodeck_focus_done"
         private const val NOTIF_ID = 4501

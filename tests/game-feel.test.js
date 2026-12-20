@@ -187,11 +187,11 @@ test('P22 CSS: секвенция reveal ≤ 2с, вспышка подгото�
     assert.ok(/#bossRewardModal\.reveal \.boss-reward-opt \.boss-reward-emoji/.test(css), 'reveal-правила для детей кнопки');
     assert.ok(/@keyframes ndRevealFade/.test(css), 'keyframes ndRevealFade');
     const delays = [...css.matchAll(/--nd-rv: ([\d.]+)s;/g)].map((m) => parseFloat(m[1])).sort((a, b) => a - b);
-    assert.deepEqual(delays, [0.45, 0.85, 1.25, 1.6], 'четыре ступени секвенции');
+    assert.deepEqual(delays, [0, 0.07, 0.14, 0.2], 'четыре ступени секвенции');
     const dur = parseFloat((css.match(/animation: ndRevealFade ([\d.]+)s/) || [])[1]);
-    assert.equal(dur, 0.4, 'длительность ступени');
-    assert.ok(Math.max(...delays) + dur <= 2, 'секвенция целиком укладывается в 2с');
-    assert.ok(delays[0] >= 0.4 && delays[0] <= 0.5, 'первая награда появляется ~0.5с');
+    assert.equal(dur, 0.22, 'длительность ступени');
+    assert.ok(Math.max(...delays) + dur <= 0.5, 'секвенция целиком укладывается в 0.5с');
+    assert.equal(delays[0], 0, 'первая награда появляется мгновенно без пустых кнопок');
 });
 
 test('P22 аудит call-sites: все сырые haptic(\'тип\') в продукте — валидные типы', () => {

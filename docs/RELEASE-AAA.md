@@ -1,4 +1,4 @@
-# NeuroDeck AAA Release & Packaging Runbook (`v3.56.0`, `pin 254`)
+# NeuroDeck AAA Release & Packaging Runbook (`v3.58.0`, `pin 265`)
 
 ## 1. Pre-Release Deterministic Gates
 Run all gates from `/Users/evgenijsimakov/work/neurodeck-c3` before tagging any release:
@@ -18,7 +18,7 @@ npm run test:qa:data && npm run test:qa:chaos && npm run test:sim:c3
 - Offline-first Service Worker (`sw.js`) caches the full critical shell including `js/social.js`, `js/i18n.js`, and `config/social-front.v1.json`.
 
 ## 3. Android Signed APK / AAB (Tauri 2)
-- Ensure `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and `js/native-bridge.js` match (`v3.56.0`).
+- Ensure `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and `js/native-bridge.js` match (`v3.58.0`).
 - Build frontend bundle: `npm run build:tauri` (writes `_site-tauri/`).
 - Signed release build via CI (`ANDROID_KEYSTORE_B64`) or local Tauri CLI:
   ```bash
@@ -33,6 +33,8 @@ npm run test:qa:data && npm run test:qa:chaos && npm run test:sim:c3
   npm run build:tauri && npx tauri build
   ```
 
-## 5. Weekly «Общий фронт» Artifact Rotation (`config/social-front.v1.json`)
+## 5. Weekly «Общий фронт» Live Backend & Playtest Telemetry
 - Strictly opt-in (`DEFAULT OFF`), zero PvP, zero chat, zero user IDs (`docs/design/SOCIAL.md`).
-- Update `week`, `expires`, `goal`, `tiers`, `chronicle`, recompute `checksum` via `NDSocial.computeArtifactChecksum(doc)`, and verify with `node tools/verify-release.cjs`.
+- Live aggregate endpoints (`GET /v1/social/front`, `POST /v1/social/contribute`, `C5` daily cap `<= 15`, `NDF1` checksum) live in `service/nd-ai-proxy/server.cjs` with offline fallback to `config/social-front.v1.json`.
+- Lazy bilingual EN content pack (`config/i18n-en-content.v1.json`, 80 events + 8 orders + 11 bosses) loads on demand only when `EN` is selected.
+- Analyze 14-day opt-in playtest logs via `node tools/analyze-telemetry.cjs --input /var/lib/neurodeck-config/telemetry.jsonl`.

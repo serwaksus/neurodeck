@@ -8,7 +8,10 @@
     'use strict';
 
     var STORAGE_KEY = 'neurodeck_social';
+    var FRONT_CACHE_KEY = 'neurodeck_social_front_cache';
+    var ANON_KEY_STORAGE = 'neurodeck_social_anon';
     var FRONT_URL = 'config/social-front.v1.json';
+    var DEFAULT_LIVE_BASE = 'https://mail.finance-uchet.ru/nd-ai';
     var MAX_CODE_LEN = 512;
     var AID_COST_G = 15;
     var MAX_REDEEM_WEEK = 3;
@@ -501,17 +504,78 @@
         return frontCache;
     }
 
+    function getLiveBaseUrl() {
+        try {
+            if (root && root.NDVpsSync && typeof root.NDVpsSync.getBaseUrl === 'function') {
+                var u = root.NDVpsSync.getBaseUrl();
+                if (u) return String(u).replace(/\/+$/, '');
+            }
+        } catch (e) {}
+        return DEFAULT_LIVE_BASE;
+    }
+
+    function getAnonKey() {
+        try {
+            var ls = root && root.localStorage;
+            if (!ls) return '0123456789abcdef0123456789abcdef';
+            var cur = ls.getItem(ANON_KEY_STORAGE);
+            if (cur && /^[a-f0-9]{32}$/.test(cur)) return cur;
+            var hex = '';
+            if (root.crypto && typeof root.crypto.getRandomValues === 'function') {
+                var arr = new Uint8Array(16);
+                root.crypto.getRandomValues(arr);
+                for (var i = 0; i < arr.length; i++) hex += arr[i].toString(16).padStart(2, '0');
+            } else {
+                for (var j = 0; j < 32; j++) hex += Math.floor(Math.random() * 16).toString(16);
+            }
+            ls.setItem(ANON_KEY_STORAGE, hex);
+            return hex;
+        } catch (e) { return '0123456789abcdef0123456789abcdef'; }
+    }
+
+    function fetchJsonTimeout(url, opts, ms) {
+        var fn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
+        if (!fn) return Promise.resolve(null);
+        var reqOpts = Object.assign({}, opts || {});
+        var ctrl = (!reqOpts.signal && typeof AbortController === 'function') ? new AbortController() : null;
+        var timer = null;
+        if (ctrl) {
+            reqOpts.signal = ctrl.signal;
+            timer = setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, ms || 5000);
+        }
+        return Promise.resolve().then(function() { return fn(url, reqOpts); })
+            .then(function(r) { if (timer) clearTimeout(timer); return r && r.ok ? r.json() : null; })
+            .catch(function() { if (timer) clearTimeout(timer); return null; });
+    }
+
     function loadFrontArtifact(force) {
         if (!force && !isEnabled()) return Promise.resolve(null);
         if (frontCache && !force) return Promise.resolve(frontCache);
         if (frontLoading) return Promise.resolve(frontCache);
-        if (typeof fetch !== 'function') return Promise.resolve(null);
+        var fn = (root && typeof root.fetch === 'function') ? root.fetch : (typeof fetch === 'function' ? fetch : null);
+        if (!fn) return Promise.resolve(null);
         frontLoading = true;
-        return fetch(FRONT_URL, { credentials: 'same-origin' })
-            .then(function(r) { return r && r.ok ? r.json() : null; })
-            .then(function(doc) {
+        var liveUrl = getLiveBaseUrl() + '/v1/social/front';
+        return fetchJsonTimeout(liveUrl, { method: 'GET' }, 5000)
+            .then(function(liveDoc) {
+                var validLive = validateArtifact(liveDoc, Date.now());
+                if (validLive) {
+                    try { if (root && root.localStorage) root.localStorage.setItem(FRONT_CACHE_KEY, JSON.stringify(validLive)); } catch (e) {}
+                    return validLive;
+                }
+                try {
+                    var cachedRaw = root && root.localStorage ? root.localStorage.getItem(FRONT_CACHE_KEY) : null;
+                    if (cachedRaw) {
+                        var validCached = validateArtifact(JSON.parse(cachedRaw), Date.now());
+                        if (validCached) return validCached;
+                    }
+                } catch (e) {}
+                return fetchJsonTimeout(FRONT_URL, { credentials: 'same-origin' }, 5000)
+                    .then(function(localDoc) { return validateArtifact(localDoc, Date.now()); });
+            })
+            .then(function(valid) {
                 frontLoading = false;
-                frontCache = validateArtifact(doc, Date.now());
+                frontCache = valid || null;
                 if (frontCache && root && typeof root.renderCampaign3 === 'function') {
                     try { root.renderCampaign3(); } catch (e) {}
                 }
@@ -521,6 +585,31 @@
                 frontLoading = false;
                 return null;
             });
+    }
+
+    var lastContribAt = 0;
+    function contribute(delta, kind) {
+        if (!isEnabled()) return Promise.resolve(null);
+        var d = Math.floor(Number(delta) || 0);
+        if (d < 1 || d > 15) return Promise.resolve(null);
+        var now = Date.now();
+        if (now - lastContribAt < 4000) return Promise.resolve(null);
+        lastContribAt = now;
+        var url = getLiveBaseUrl() + '/v1/social/contribute';
+        return fetchJsonTimeout(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ delta: d, kind: kind || 'deed', anonKey: getAnonKey() })
+        }, 5000).then(function(res) {
+            if (res && res.ok && res.front) {
+                var valid = validateArtifact(res.front, Date.now());
+                if (valid) {
+                    frontCache = valid;
+                    try { if (root && root.localStorage) root.localStorage.setItem(FRONT_CACHE_KEY, JSON.stringify(valid)); } catch (e) {}
+                }
+            }
+            return res || null;
+        }).catch(function() { return null; });
     }
 
     function setEnabled(on) {
@@ -726,6 +815,7 @@
         computeArtifactChecksum: computeArtifactChecksum,
         validateArtifact: validateArtifact,
         loadFrontArtifact: loadFrontArtifact,
+        contribute: contribute,
         getFront: getFront,
         setFrontForTests: setFrontForTests,
         buildContribution: buildContribution,

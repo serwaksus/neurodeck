@@ -36,7 +36,8 @@ test('Ф11.1 sphereBalance честно считает 4 сферы с учёт�
 
 test('Ф11.2 renderSphereRadar подключён в renderStats без инлайн-стилей', () => {
     const src = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+    const smart = fs.readFileSync(path.join(ROOT, 'js/smart-habits.js'), 'utf8');
     assert.ok(/renderSphereRadar\(\)/.test(src));
     assert.ok(/function renderSphereRadar\(\)/.test(src));
-    assert.ok(/class="radar-card"/.test(src));
+    assert.ok(/class="radar-card"/.test(src + smart));
 });
